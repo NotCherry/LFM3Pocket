@@ -1,6 +1,6 @@
 # ADR 0031 — Offline FTS index for saved chat history
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-29
 - Related: [#352](https://github.com/NotCherry/LFM3Pocket/pull/352), [ADR 0003](0003-turn-write-ahead.md), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md), [`DESIGN.md`](../DESIGN.md) §6.8
 

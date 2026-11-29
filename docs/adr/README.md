@@ -63,7 +63,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0028](0028-separate-diagnostics-export-from-github-issues.md) | Separate diagnostics export from lightweight multi-purpose GitHub issue flows | Accepted |
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
 | [0030](0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
-| [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Proposed |
+| [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted |
 
 ## Numbering gaps
 
