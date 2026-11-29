@@ -25,5 +25,8 @@ public final class TestTimeouts {
     public static final Timeout SELF_CHECK_RULE =
             Timeout.builder().withTimeout(2, TimeUnit.SECONDS).build();
 
+    /** Seeded property tests (500–2000 iterations); {@code @Test(timeout=…)} per ADR 0023. */
+    public static final int PROPERTY_TEST_MS = 120_000;
+
     private TestTimeouts() {}
 }

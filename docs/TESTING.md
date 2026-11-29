@@ -52,12 +52,17 @@ The JVM workflow jstack loop in `build-apk.yml` remains a second line of defence
 
 ## Property-based (fuzz) JVM tests
 
-Trust-boundary parsers (`WorkspacePath`, `StrictToolJson`, MCP SSE payload extraction, `MarkdownParser`, `DocumentChunker`) have seeded property tests under `app/src/test/java/com/notcherry/lfm3pocket/*PropertyTest*`. They use a **dependency-free JUnit 4 harness** (`PropertyTestHarness`) with `java.util.Random` — not Jazzer — so the existing JUnit 4 suite and CI inventory stay unchanged (no JUnit 5 / Vintage migration).
+Trust-boundary parsers (`WorkspacePath`, `StrictToolJson`, MCP SSE payload extraction, `MarkdownParser`, `DocumentChunker`) have seeded property tests under `app/src/test/java/com/notcherry/lfm3pocket/*PropertyTest*`. They use a **dependency-free JUnit 4 harness** (`PropertyTestHarness.kt`, ADR 0027 Kotlin-first) with `java.util.Random` — not Jazzer — so the existing JUnit 4 suite and CI inventory stay unchanged (no JUnit 5 / Vintage migration). Property test methods use `@Test(timeout = TestTimeouts.PROPERTY_TEST_MS)` (ADR 0023).
 
 | Control | Purpose |
 | --- | --- |
-| `-Phanami.propertyTest.iterations=N` (Gradle) | Sets `-Dhanami.propertyTest.iterations` on JVM unit tasks (default **200** locally if unset). |
-| `-Dhanami.propertyTest.iterations=N` | Same, when running a single test from the IDE. |
-| `-Dhanami.propertyTest.seed=S` | Reproduce a failing seed (optional `-Dhanami.propertyTest.seed.<caseName>=S` per property case). |
+| `-Phanami.propertyTest.iterations=N` (Gradle) | Forwards `hanami.propertyTest.iterations` to the unit-test JVM (default **200** locally if unset). |
+| `-Phanami.propertyTest.seed=S` (Gradle) | Forwards `hanami.propertyTest.seed` (global base; each case uses `S ^ caseName.hashCode` unless overridden). |
+| `-Phanami.propertyTest.seed.<caseName>=S` (Gradle) | Forwards per-case seed (exact `Random` seed — use this to reproduce a failure). |
+| IDE | Set the same `hanami.propertyTest.*` system properties on the run configuration. |
 
-CI runs **500** iterations per property case on pull requests; the scheduled workflow uses **2000**. To stress locally: `gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true -Phanami.propertyTest.iterations=10000 -Dhanami.propertyTest.seed=12345 --tests '*PropertyTest*'`.
+Each property failure prints a **full Gradle re-run line** with `-Phanami.propertyTest.seed.<caseName>=…` and `--tests '…'`. Example:
+
+`gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true -Phanami.propertyTest.iterations=500 -Phanami.propertyTest.seed.workspacePathJail=123456789 --tests 'com.notcherry.lfm3pocket.WorkspacePathPropertyTest.traversalFocusedPathsEnforceJailWithAcceptanceFloor'`
+
+CI runs **500** iterations per property case on pull requests; the scheduled workflow uses **2000** and a **varying global seed** (`github.run_id`, echoed in `ci-diag/property-test-seed.txt` when present).

@@ -7,17 +7,23 @@ import java.util.Random
 /** Property tests: MarkdownParser never throws; plain text preserves literal characters in order. */
 class MarkdownParserPropertyTest {
 
-    @Test
+    @Test(timeout = TestTimeouts.PROPERTY_TEST_MS.toLong())
     fun parseNeverThrows() {
-        PropertyTestHarness.run("markdownNeverThrows") { rng: Random, _: Int ->
+        PropertyTestHarness.run(
+            caseName = "markdownNeverThrows",
+            reproTestFilter = "com.notcherry.lfm3pocket.MarkdownParserPropertyTest.parseNeverThrows",
+        ) { rng: Random, _: Int ->
             val source = PropertyTestHarness.randomText(rng, 800)
             MarkdownParser.plainText(MarkdownParser.parse(source))
         }
     }
 
-    @Test
+    @Test(timeout = TestTimeouts.PROPERTY_TEST_MS.toLong())
     fun plainAlphanumericInputPreservesOrder() {
-        PropertyTestHarness.run("markdownPlainOrder") { rng: Random, _: Int ->
+        PropertyTestHarness.run(
+            caseName = "markdownPlainOrder",
+            reproTestFilter = "com.notcherry.lfm3pocket.MarkdownParserPropertyTest.plainAlphanumericInputPreservesOrder",
+        ) { rng: Random, _: Int ->
             val len = rng.nextInt(120)
             val sb = StringBuilder(len)
             for (i in 0 until len) {
@@ -34,9 +40,12 @@ class MarkdownParserPropertyTest {
         }
     }
 
-    @Test
+    @Test(timeout = TestTimeouts.PROPERTY_TEST_MS.toLong())
     fun metacharacterFreeInputPreservesPlainText() {
-        PropertyTestHarness.run("markdownMetaFree") { rng: Random, _: Int ->
+        PropertyTestHarness.run(
+            caseName = "markdownMetaFree",
+            reproTestFilter = "com.notcherry.lfm3pocket.MarkdownParserPropertyTest.metacharacterFreeInputPreservesPlainText",
+        ) { rng: Random, _: Int ->
             val len = rng.nextInt(200)
             val sb = StringBuilder(len)
             val safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,!?'\n"
