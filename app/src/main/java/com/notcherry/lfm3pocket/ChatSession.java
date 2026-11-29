@@ -1270,6 +1270,9 @@ public final class ChatSession {
         private String cachedResourceSuffix = "";
         private int decodedTokens;
         private boolean sawNativeProgress;
+        private int kvReusedTokens = -1;
+        private int kvPromptTokens = -1;
+        private String specDecodeSummary = "";
 
         ProgressSink(Turn turn, boolean useSearch) {
             this.turn = turn;
@@ -1293,6 +1296,15 @@ public final class ChatSession {
             return cachedResourceSuffix;
         }
 
+        private String formatKvReuseSuffix() {
+            if (kvPromptTokens <= 0 || kvReusedTokens < 0) return "";
+            if (kvReusedTokens == 0) {
+                return " · kv=0/" + kvPromptTokens + " (cold)";
+            }
+            int pct = Math.min(100, Math.max(0, (kvReusedTokens * 100) / kvPromptTokens));
+            return " · kv=" + kvReusedTokens + "/" + kvPromptTokens + " (" + pct + "% reused)";
+        }
+
         private void record(String stage, long durationMs, String detail) {
             ProcessingTelemetry sink = telemetry;
             if (sink != null) sink.record(stage, durationMs, detail);
@@ -1312,6 +1324,36 @@ public final class ChatSession {
         @Override public void onProgress(String stage, int done, int total) {
             if (stage == null || turn.cancelled || !current(turn)) return;
             sawNativeProgress = true;
+            // Lightweight metadata stages folded into PREFILL_DONE / DECODE summaries
+            // without extra resource sampling or ring-buffer churn.
+            if ("kv_reuse".equals(stage)) {
+                kvReusedTokens = Math.max(0, done);
+                kvPromptTokens = Math.max(0, total);
+                return;
+            }
+            if ("spec_ngram".equals(stage)) {
+                int accepted = Math.max(0, done);
+                int drafted = Math.max(0, total);
+                if (drafted > 0) {
+                    int pct = Math.min(100, Math.max(0, (accepted * 100) / drafted));
+                    specDecodeSummary = " · ngram-mod " + accepted + "/" + drafted + " (" + pct + "% accept)";
+                } else {
+                    specDecodeSummary = " · ngram-mod 0/0 drafted";
+                }
+                return;
+            }
+            if ("spec_fallback".equals(stage)) {
+                specDecodeSummary = " · ngram-mod fallback(hybrid)";
+                return;
+            }
+            if ("spec_skip".equals(stage)) {
+                String reason = done == 1 ? "media"
+                        : done == 2 ? "tool-grammar"
+                        : done == 3 ? "reasoning-budget"
+                        : "other";
+                specDecodeSummary = " · ngram-mod skipped(" + reason + ")";
+                return;
+            }
             long now = System.currentTimeMillis();
             boolean stageBoundary = !"prefill".equals(stage) || prefillStartMs == 0L;
             String res = resourceSuffix(now, stageBoundary);
@@ -1344,8 +1386,9 @@ public final class ChatSession {
                     break;
                 }
                 case "decode": {
-                    if (prefillStartMs > 0L && decodeStartMs == 0L) {
-                        record("PREFILL_DONE", Math.max(0L, now - prefillStartMs), "ready" + res);
+                    if ((prefillStartMs > 0L || kvPromptTokens > 0) && decodeStartMs == 0L) {
+                        long prefillElapsed = prefillStartMs > 0L ? Math.max(0L, now - prefillStartMs) : 0L;
+                        record("PREFILL_DONE", prefillElapsed, "ready" + formatKvReuseSuffix() + res);
                     }
                     decodeStartMs = now;
                     lastDecodeStatusMs = now;
@@ -1383,11 +1426,13 @@ public final class ChatSession {
             if (error != null) {
                 record("ERROR", decodeElapsed, error + res);
             } else if (turn.cancelled) {
-                record("STOPPED", decodeElapsed, decodedTokens + " tok" + res);
+                record("STOPPED", decodeElapsed, decodedTokens + " tok" + specDecodeSummary + res);
             } else if (decodedTokens > 0 && decodeElapsed > 0L) {
                 double tps = (decodedTokens * 1000.0) / decodeElapsed;
                 record("DECODE", decodeElapsed, String.format(Locale.US,
-                        "%d tok (%.1f tok/s)%s", decodedTokens, tps, res));
+                        "%d tok (%.1f tok/s)%s%s", decodedTokens, tps, specDecodeSummary, res));
+            } else if (decodedTokens > 0 && !specDecodeSummary.isEmpty()) {
+                record("DECODE", 0L, decodedTokens + " tok" + specDecodeSummary + res);
             }
         }
     }

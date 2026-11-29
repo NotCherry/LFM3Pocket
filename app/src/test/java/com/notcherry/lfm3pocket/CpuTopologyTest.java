@@ -52,6 +52,20 @@ public class CpuTopologyTest {
         assertTrue(threads <= CpuTopology.logicalProcessors());
     }
 
+    @Test public void batchThreadsScalePrefillWithoutBreakingSingleThreadMode() {
+        // RMX2170 (8 cores): big-core decode (2) still prefills with 6 compute threads.
+        assertEquals(6, CpuTopology.recommendedBatchThreads(2, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(4, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(6, 8));
+        assertEquals(8, CpuTopology.recommendedBatchThreads(8, 8));
+        // Explicit single-thread decode stays single-threaded for prefill too.
+        assertEquals(1, CpuTopology.recommendedBatchThreads(1, 8));
+        // Smaller CPUs clamp cleanly to logical cores.
+        assertEquals(4, CpuTopology.recommendedBatchThreads(2, 4));
+        assertEquals(2, CpuTopology.recommendedBatchThreads(2, 2));
+        assertEquals(1, CpuTopology.recommendedBatchThreads(4, 1));
+    }
+
     private static List<Integer> freqs(int nHigh, int high, int nLow, int low) {
         List<Integer> out = new ArrayList<>();
         out.addAll(Collections.nCopies(nHigh, high));

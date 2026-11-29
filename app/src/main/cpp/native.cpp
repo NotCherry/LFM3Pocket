@@ -95,6 +95,18 @@ int32_t choose_batch_size(int context_tokens) {
     return std::max(64, context_tokens / 2);
 }
 
+int32_t choose_batch_threads(int32_t decode_threads, unsigned cpu) {
+    const int32_t hw = static_cast<int32_t>(std::max(1u, cpu));
+    const int32_t clamped_decode = std::clamp(decode_threads, 1, hw);
+    if (clamped_decode <= 1) return 1;
+    // Batched prompt prefill is compute-bound (unlike single-token decode, which suffers
+    // little-core barrier stalls on 2+6 SoCs such as RMX2170). Scale up to 80% of cores
+    // (capped at 6 by default to leave Android UI headroom) while respecting higher
+    // user-configured thread counts.
+    const int32_t recommended = hw <= 4 ? hw : std::min(6, std::max(1, (hw * 4) / 5));
+    return std::clamp(std::max(clamped_decode, recommended), 1, hw);
+}
+
 llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, int threads,
                                      int n_rs_seq = 0) {
     llama_context_params ctx_params = llama_context_default_params();
@@ -111,7 +123,7 @@ llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, in
     const unsigned cpu = std::thread::hardware_concurrency();
     ctx_params.n_threads = static_cast<int32_t>(
             std::min(static_cast<unsigned>(threads), std::max(1u, cpu)));
-    ctx_params.n_threads_batch = ctx_params.n_threads;
+    ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, cpu);
     return ctx_params;
 }
 
@@ -737,6 +749,7 @@ static jstring run_generate_utf8(
                 }
             }
             position = static_cast<int>(shared);
+            report_progress(env, sink, progress_cb, "kv_reuse", position, converted);
             if (position < converted) {
                 if (!eval_with_checkpoints(shared)) {
                     // Cancel or decode error: drop partial session so the next turn
@@ -747,6 +760,7 @@ static jstring run_generate_utf8(
                     if (shared > 0 && !state->cancelled.load()) {
                         error.clear();
                         if (ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
+                            report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
                             if (!eval_with_checkpoints(0)) {
                                 state->release_session();
                             } else {
@@ -777,6 +791,7 @@ static jstring run_generate_utf8(
             if (mem) llama_memory_clear(mem, true);
             state->cached_tokens.clear();
             state->checkpoints.clear();
+            report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
             if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
                              env, sink, progress_cb, converted)) {
                 state->release_session();
@@ -786,6 +801,12 @@ static jstring run_generate_utf8(
         }
     }
     if (error.empty() && prompt_ready && state->ctx && !state->cancelled.load()) {
+        if (prompt_lookup && !use_ngram) {
+            const int skip_reason = has_media ? 1 : (has_lazy_grammar ? 2 : (enforce_reasoning_budget ? 3 : 0));
+            if (skip_reason > 0) {
+                report_progress(env, sink, progress_cb, "spec_skip", skip_reason, 0);
+            }
+        }
         report_progress(env, sink, progress_cb, "decode", 0, max_tokens);
     }
     bool ngram_fallback_sequential = false;
@@ -811,9 +832,15 @@ static jstring run_generate_utf8(
                 error.clear();
                 ngram_fallback_sequential = true;
                 use_ngram = false;
+                report_progress(env, sink, progress_cb, "spec_fallback", 0, 0);
             }
-        } else if (error.empty() && !session_tokens.empty()) {
-            state->cached_tokens = std::move(session_tokens);
+        } else {
+            if (error.empty()) {
+                report_progress(env, sink, progress_cb, "spec_ngram", stats.n_accept, stats.n_drafted);
+                if (!session_tokens.empty()) {
+                    state->cached_tokens = std::move(session_tokens);
+                }
+            }
         }
     }
     if ((!use_ngram || ngram_fallback_sequential) && error.empty() && prompt_ready && state->ctx &&
@@ -1144,17 +1171,20 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const char * arch_note = "arch: native";
 #endif
     char line[768];
+    const int32_t bench_decode_threads = ctx_params.n_threads;
+    const int32_t bench_batch_threads = ctx_params.n_threads_batch;
     if (!spec_error.empty()) {
         std::snprintf(line, sizeof(line),
                 "Hanami llama-bench\n"
                 "pp %d tokens: %.2f tok/s (%.0f ms)\n"
                 "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
                 "tg (ngram-mod): unavailable (%s)\n"
-                "context=%d threads=%d n_batch=%d\n"
+                "context=%d threads=%d batch_threads=%d n_batch=%d\n"
                 "%s",
                 pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
                 spec_error.c_str(),
-                context_tokens, threads, choose_batch_size(context_tokens),
+                context_tokens, bench_decode_threads, bench_batch_threads,
+                choose_batch_size(context_tokens),
                 arch_note);
         return make_string(env, line);
     }
@@ -1165,11 +1195,12 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
             "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
             "tg %d tokens (ngram-mod): %.2f tok/s (%.0f ms)\n"
             "ngram accept: %.1f%% (%d/%d drafted)\n"
-            "context=%d threads=%d n_batch=%d\n"
+            "context=%d threads=%d batch_threads=%d n_batch=%d\n"
             "%s",
             pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
             spec_decoded, tg_spec_tps, tg_spec_ms, accept_pct, spec_stats.n_accept, spec_stats.n_drafted,
-            context_tokens, threads, choose_batch_size(context_tokens),
+            context_tokens, bench_decode_threads, bench_batch_threads,
+            choose_batch_size(context_tokens),
             arch_note);
     return make_string(env, line);
 }

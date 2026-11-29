@@ -311,6 +311,22 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 nat.contains("hanami::kNgramMaxDraft"));
         assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
                 nat.contains("tg (ngram-mod): unavailable"));
+        assertTrue("native.cpp must decouple n_threads_batch from decode n_threads",
+                nat.contains("ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, cpu);"));
+        assertTrue("native.cpp must emit kv_reuse and spec_ngram telemetry stages",
+                nat.contains("\"kv_reuse\"") && nat.contains("\"spec_ngram\"")
+                        && nat.contains("\"spec_fallback\"") && nat.contains("\"spec_skip\""));
+        assertTrue("runBenchmarkUtf8 must print batch_threads alongside decode threads",
+                nat.contains("batch_threads=%d"));
+
+        String infSettings = new String(
+                Files.readAllBytes(root.resolve(
+                        "app/src/main/java/com/notcherry/lfm3pocket/InferenceSettingsSection.java")),
+                StandardCharsets.UTF_8);
+        assertTrue("promptLookupBox must auto-save on user toggle",
+                infSettings.contains("promptLookupBox.setOnCheckedChangeListener"));
+        assertTrue("syncFields must guard programmatic updates with bindingFields",
+                infSettings.contains("bindingFields = true;"));
     }
 
     private static Path repoRoot() {

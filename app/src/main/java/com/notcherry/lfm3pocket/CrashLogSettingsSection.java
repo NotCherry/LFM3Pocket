@@ -75,11 +75,7 @@ final class CrashLogSettingsSection {
         try {
             nativeBuild = NativeBridge.nativeBuildInfo();
         } catch (Throwable ignored) {}
-        InferenceSettings limits = settings == null ? InferenceSettings.DEFAULT : settings;
-        String limitSummary = "ctx=" + limits.contextTokens
-                + ", threads=" + limits.threads
-                + ", maxTokens=" + limits.maxTokens
-                + ", promptLookup=" + limits.promptLookup;
+        String limitSummary = formatInferenceLimits(settings, CpuTopology.logicalProcessors());
         String abis = Build.SUPPORTED_ABIS == null ? "" : String.join(", ", Arrays.asList(Build.SUPPORTED_ABIS));
         String modelLabel = Build.MANUFACTURER + " " + Build.MODEL;
         int pageSizeBytes = queryPageSizeBytes();
@@ -95,6 +91,17 @@ final class CrashLogSettingsSection {
                 projectorLoaded,
                 limitSummary,
                 DeviceResourceMonitor.sample(activity));
+    }
+
+    static String formatInferenceLimits(InferenceSettings settings, int logicalProcessors) {
+        InferenceSettings limits = settings == null ? InferenceSettings.DEFAULT : settings;
+        int batchThreads = CpuTopology.recommendedBatchThreads(limits.threads, logicalProcessors);
+        return "ctx=" + limits.contextTokens
+                + ", threads=" + limits.threads
+                + ", batchThreads=" + batchThreads
+                + ", maxTokens=" + limits.maxTokens
+                + ", promptLookup=" + limits.promptLookup
+                + ", reasoning=" + limits.reasoningLevel.wireName();
     }
 
     static int queryPageSizeBytes() {

@@ -35,6 +35,7 @@ final class InferenceSettingsSection {
     private final BundledImageSettings bundledImages;
     private final Consumer<CharSequence> chatStatus;
     private boolean benchmarkRunning;
+    private boolean bindingFields;
     private EditText settingsContextField;
     private EditText settingsThreadsField;
     private EditText settingsTokensField;
@@ -91,6 +92,7 @@ final class InferenceSettingsSection {
         promptLookupBox.setText(R.string.prompt_lookup_label);
         StillwaterUi.styleCheck(promptLookupBox);
         promptLookupBox.setChecked(initial.promptLookup);
+        promptLookupBox.setOnCheckedChangeListener((button, checked) -> savePromptLookupToggle(checked));
         inferenceCard.addView(promptLookupBox, new LinearLayout.LayoutParams(-1, -2));
         StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.prompt_lookup_hint));
 
@@ -160,12 +162,17 @@ final class InferenceSettingsSection {
     void syncFields() {
         if (settingsContextField == null || !settingsLoaded.getAsBoolean()) return;
         InferenceSettings settings = currentSettings.get();
-        settingsContextField.setText(Integer.toString(settings.contextTokens));
-        settingsThreadsField.setText(Integer.toString(settings.threads));
-        settingsTokensField.setText(Integer.toString(settings.maxTokens));
-        if (promptLookupBox != null) promptLookupBox.setChecked(settings.promptLookup);
-        selectedReasoningLevel = settings.reasoningLevel;
-        highlightReasoning(selectedReasoningLevel);
+        bindingFields = true;
+        try {
+            settingsContextField.setText(Integer.toString(settings.contextTokens));
+            settingsThreadsField.setText(Integer.toString(settings.threads));
+            settingsTokensField.setText(Integer.toString(settings.maxTokens));
+            if (promptLookupBox != null) promptLookupBox.setChecked(settings.promptLookup);
+            selectedReasoningLevel = settings.reasoningLevel;
+            highlightReasoning(selectedReasoningLevel);
+        } finally {
+            bindingFields = false;
+        }
     }
 
     void focusContextField() {
@@ -199,6 +206,43 @@ final class InferenceSettingsSection {
             if (settingsInlineError != null) settingsInlineError.setText(invalid.getMessage());
             chatStatus.accept(invalid.getMessage());
         }
+    }
+
+    private void savePromptLookupToggle(boolean checked) {
+        if (bindingFields) return;
+        if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) {
+            if (promptLookupBox != null) {
+                bindingFields = true;
+                try {
+                    promptLookupBox.setChecked(currentSettings.get().promptLookup);
+                } finally {
+                    bindingFields = false;
+                }
+            }
+            return;
+        }
+        if (settingsInlineError != null) settingsInlineError.setText("");
+        InferenceSettings current = currentSettings.get();
+        if (current.promptLookup == checked) return;
+        InferenceSettings next;
+        try {
+            next = readFieldsFromUi();
+        } catch (RuntimeException ignored) {
+            next = new InferenceSettings(current.contextTokens, current.threads,
+                    current.maxTokens, checked, current.reasoningLevel);
+        }
+        final InferenceSettings toSave = next;
+        store.save(toSave, () -> {
+            if (host.isHostFinishing()) return;
+            onSettingsSaved.accept(toSave);
+            configureEngine.accept(toSave);
+            updateControls.run();
+            chatStatus.accept(toSave.summary());
+        }, failure -> {
+            if (host.isHostFinishing()) return;
+            if (settingsInlineError != null)
+                settingsInlineError.setText("Settings were not saved: " + failure);
+        });
     }
 
     private Button reasoningChoice(ReasoningLevel level, int labelRes, int viewId) {
