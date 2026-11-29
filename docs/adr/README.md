@@ -44,7 +44,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | 0009 | — | Unused. See below. |
 | [0010](0010-tiny-voca-english-tts.md) | Optional English tiny-voca TTS | Accepted |
 | [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted |
-| [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted |
+| [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0029](0029-retire-deep-tier-flake-triage-stress-gate.md)) |
 | [0013](0013-atlas-color-tokens-ci-hex-guard.md) | Atlas color tokens and the CI hex guard | Accepted |
 | [0014](0014-calendar-tools-picked-calendar.md) | Calendar tools and the picked calendar | Accepted (reconstructed retrospectively) |
 | [0015](0015-loopback-api-local-only.md) | Loopback API is local, bounded, and cannot approve | Accepted (reconstructed retrospectively) |
@@ -61,6 +61,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0026](0026-android-12-to-17-compatibility-and-permission-gates.md) | Android 12–17 compatibility, 16 KB page-size packaging, and versioned permission gates | Accepted |
 | [0027](0027-kotlin-first-adoption-and-incremental-migration.md) | Kotlin-first adoption for new modules and incremental Java migration | Accepted |
 | [0028](0028-separate-diagnostics-export-from-github-issues.md) | Separate diagnostics export from lightweight multi-purpose GitHub issue flows | Accepted |
+| [0029](0029-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
 
 ## Numbering gaps
 

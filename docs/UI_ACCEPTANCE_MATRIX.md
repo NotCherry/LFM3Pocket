@@ -21,7 +21,7 @@ Style guide: [`DESIGN.md`](DESIGN.md). E2E ID / flat-transcript contract: [`UI_E
 
 | ID | Requirement | Owner issues | Automated / doc evidence | Device visual | Status |
 | --- | --- | --- | --- | --- | --- |
-| UT-01 | Atlas theme tokens applied app-wide (Home / Chat / History / Settings) | [#118](https://github.com/NotCherry/LFM3Pocket/issues/118) U01, [#120](https://github.com/NotCherry/LFM3Pocket/issues/120) U03, [#126](https://github.com/NotCherry/LFM3Pocket/issues/126) U09, [#127](https://github.com/NotCherry/LFM3Pocket/issues/127) U10, [#128](https://github.com/NotCherry/LFM3Pocket/issues/128) U11, [#129](https://github.com/NotCherry/LFM3Pocket/issues/129) U12, [#130](https://github.com/NotCherry/LFM3Pocket/issues/130) U13, [#131](https://github.com/NotCherry/LFM3Pocket/issues/131) U14 | DESIGN.md + `PocketTheme` on ComposeHost / ChatPanel / History / Settings recipe; MainActivity charcoal shell U10/U13 | U16 checklist PENDING (`device-evidence/reports/ui-atlas/REPORT.md`) | PARTIAL |
+| UT-01 | Atlas theme tokens applied app-wide (Home / Chat / History / Settings) | [#118](https://github.com/NotCherry/LFM3Pocket/issues/118) U01, [#120](https://github.com/NotCherry/LFM3Pocket/issues/120) U03, [#126](https://github.com/NotCherry/LFM3Pocket/issues/126) U09, [#127](https://github.com/NotCherry/LFM3Pocket/issues/127) U10, [#128](https://github.com/NotCherry/LFM3Pocket/issues/128) U11, [#129](https://github.com/NotCherry/LFM3Pocket/issues/129) U12, [#130](https://github.com/NotCherry/LFM3Pocket/issues/130) U13, [#131](https://github.com/NotCherry/LFM3Pocket/issues/131) U14 | DESIGN.md + `PocketTheme` on ComposeHost / ChatPanel / History / Settings recipe; MainActivity charcoal shell U10/U13 | U16 device visual PENDING | PARTIAL |
 | UT-02 | Structured turns; no raw thinking / XML tags in answer body | [#122](https://github.com/NotCherry/LFM3Pocket/issues/122) U05, [#123](https://github.com/NotCherry/LFM3Pocket/issues/123) U06, [#125](https://github.com/NotCherry/LFM3Pocket/issues/125) U08 | JVM: `ChatSessionTest` structured+flat parity + think-tag strip; `ThinkingSanitizerTest`; `FlatTranscriptTest` / `FlatTranscriptFormatterTest`. U08 `ChatTurnList` + flat host on `chat_transcript`. EMU-FAKE: `ChatUiE2eTest.scriptedThinkTagsDoNotAppearInFlatTranscript` (U15; needs emulator CI) | Optional transcript screenshot PENDING | PARTIAL |
 | UT-03 | Markdown + sources + media chips readable | [#124](https://github.com/NotCherry/LFM3Pocket/issues/124) U07, [#125](https://github.com/NotCherry/LFM3Pocket/issues/125) U08, [#129](https://github.com/NotCherry/LFM3Pocket/issues/129) U12 | JVM: `MarkdownParserTest`. `MarkdownBody` + ChatTurnList/history shared renderer landed | Device read of sample turn PENDING | PARTIAL |
 | UT-04 | Reasoning rail collapse/expand; stream cursor preserved | [#123](https://github.com/NotCherry/LFM3Pocket/issues/123) U06, [#125](https://github.com/NotCherry/LFM3Pocket/issues/125) U08, [#132](https://github.com/NotCherry/LFM3Pocket/issues/132) U15 | JVM: sanitizer extracts reasoning + streaming cleaned partial/`▌` in flat (`ChatSessionTest`). Rail UI + flat contract U08/U15 | Device rail expand note PENDING | PARTIAL |
@@ -35,14 +35,14 @@ Style guide: [`DESIGN.md`](DESIGN.md). E2E ID / flat-transcript contract: [`UI_E
 | Code | Issue | Closeout note |
 | --- | --- | --- |
 | U15 | [#132](https://github.com/NotCherry/LFM3Pocket/issues/132) | Closed via [#137](https://github.com/NotCherry/LFM3Pocket/pull/137); Stage 1 EMU CI green on main ([run 43703089138](https://github.com/NotCherry/LFM3Pocket/actions/runs/43703089138)). |
-| U16 | [#133](https://github.com/NotCherry/LFM3Pocket/issues/133) | Protocol + PENDING report under `device-evidence/reports/ui-atlas/`. **Operator device run still required** — leave open. |
+| U16 | [#133](https://github.com/NotCherry/LFM3Pocket/issues/133) | **Operator device visual run still required** — leave open. |
 | U17 | [#134](https://github.com/NotCherry/LFM3Pocket/issues/134) | README navigation + RELEASE Atlas-vs-AT note + matrix/DESIGN links refreshed. |
 
 ## Maintenance contract
 
 1. Every Atlas UI PR identifies its **UT** ID(s) (and AT IDs if behavior overlaps Stage 1).
 2. Update **Automated / doc evidence** only after the listed test or doc lands; link CI run or JVM class names.
-3. **Device visual** updates come from U16 protocol output under `device-evidence/reports/ui-atlas/`. Device visuals may move a UT row to PARTIAL/VERIFIED for *look*, but must not be used to mark AT-01..AT-09 VERIFIED.
+3. **Device visual** updates come from a physical-device U16 check. Device visuals may move a UT row to PARTIAL/VERIFIED for *look*, but must not be used to mark AT-01..AT-09 VERIFIED.
 4. If chat E2E or ID discovery regresses, demote UT-08 (and related rows) and reopen U15 / owning issues.
 5. Keep this file’s UT-01..UT-08 rows present with owners and explicit status (mirror Stage 1 matrix maintenance spirit in short form).
 6. Prefer EMU-FAKE for integration claims; never claim Stage 1 release readiness from Atlas chrome alone.

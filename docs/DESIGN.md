@@ -299,7 +299,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 - [ ] New interactive chrome either reuses a recipe above or extends DESIGN.md in the same PR.
 - [ ] E2E IDs preserved; flat transcript contract intact.
 - [ ] UT row(s) noted in PR; matrix updated when evidence lands.
-- [ ] Screenshots (if any) filed under device evidence for U16 — they do not flip AT rows.
+- [ ] Screenshots (if any) are U16 device-visual notes and do not flip AT rows.
 - [ ] Font-scale / narrow-width / PL chrome still readable (section 11).
 
 ---

@@ -19,12 +19,12 @@ Physical qualification for F01 / AT-04. DeviceCheck package
 
 | Pathway | Result | Evidence |
 | --- | --- | --- |
-| Text chat (Polish prompt) | PASS | `device-evidence/reports/probe-text.json` |
-| Image + matching projector | PASS | `device-evidence/reports/probe-image.json` — blue square / yellow circle on red |
-| Audio ASR English (SAPI) | PARTIAL | `probe-audio-en-rmx2170.json` — number OK; animal wrong |
-| Audio ASR Polish (SAPI Paulina) | PASS (exact) | `probe-audio-pl-asr-rmx2170.json` |
-| ASR → text answer (V02 path) | PASS | `probe-audio-pl-answer-text-rmx2170.json`; ChatSession PR #113 |
-| Mismatched projector | FAIL safe | `probe-mismatch-rmx2170.json` — `Select a multimodal projector, not a language model` |
+| Text chat (Polish prompt) | PASS | Polish local reply on RMX2170 |
+| Image + matching projector | PASS | blue square / yellow circle on red |
+| Audio ASR English (SAPI) | PARTIAL | number OK; animal wrong |
+| Audio ASR Polish (SAPI Paulina) | PASS (exact) | exact match on the Polish ASR fixture |
+| ASR → text answer (V02 path) | PASS | ChatSession PR #113 |
+| Mismatched projector | FAIL safe | `Select a multimodal projector, not a language model` |
 | Flashlight CameraManager | PASS | #84 closed |
 
 ## Failing / limited
@@ -36,7 +36,7 @@ Physical qualification for F01 / AT-04. DeviceCheck package
 | Human-microphone Polish | NOT_RUN | Requires operator utterance; fixtures above are OS TTS |
 | True airplane-mode TX | BLOCKED on Wi-Fi ADB | Protocol requires USB or on-device handoff (`ARM64_OMNI_TEST_PROTOCOL.md`) |
 | Gallery / CameraX UI import | NOT_RUN on ARM64 | Emulator E2E exists; native image path proven via probe |
-| Omni speech (TTS) generation | PASS | `probe-speech-rmx2170.json` / `.wav` — after #116 TTS prompt ends with `<|audio_start|>`; 24 kHz mono PCM, `pcmBytes=38400`, `firstAudioMs=4112`, `speechMs=6832` |
+| Omni speech (TTS) generation | PASS | after #116 TTS prompt ends with `<|audio_start|>`; 24 kHz mono PCM, `pcmBytes=38400`, `firstAudioMs=4112`, `speechMs=6832` |
 
 ## Missing / out of Stage 1 scope
 

@@ -30,10 +30,10 @@ This is the authoritative **test-to-requirement map**, not a feature-completion 
 
 - Device: realme RMX2170, `arm64-v8a`, Android 12 / API 31 (Wi-Fi ADB).
 - **#84 flashlight:** PASS — `FlashlightCameraManagerTest` with `CAMERA` granted via `adb install -g`; production `CameraManager.setTorchMode` on/off. Issue closed.
-- **Omni text (RD-02 / F01 pathway):** PASS — `RealOmniProbeTest` `caseId=text`; `firstTokenMs=5112`, `loadMs=2320`, Polish local reply in `device-evidence/reports/probe-text.json`. Host weights were `LFM3-Omni-2B-Q4_0` + `mmproj-LFM3-Omni-2B-Q8_0` renamed to probe filenames.
-- **Omni image:** PASS — `caseId=image`; synthetic two-shape fixture; output correctly names red background, blue square left, yellow circle right; `firstTokenMs=17737`, `decodeMs=22096`; `device-evidence/reports/probe-image.json`.
-- **Mismatched projector:** FAIL safe — language-model file used as projector → `Select a multimodal projector, not a language model` (`probe-mismatch-rmx2170.json`).
-- **Omni audio / Polish ASR:** native path PASS. English SAPI ASR partial (`blanket` vs `blue cat`). Polish SAPI (Paulina) ASR exact match on `Perform ASR.`; `device-evidence/reports/probe-audio-pl-asr-rmx2170.json`. ChatSession ASR→transcript reply (#113). Compatibility report: `docs/ARM64_COMPATIBILITY_REPORT.md`.
+- **Omni text (RD-02 / F01 pathway):** PASS — `RealOmniProbeTest` `caseId=text`; `firstTokenMs=5112`, `loadMs=2320`, Polish local reply on RMX2170. Host weights were `LFM3-Omni-2B-Q4_0` + `mmproj-LFM3-Omni-2B-Q8_0` renamed to probe filenames.
+- **Omni image:** PASS — `caseId=image`; synthetic two-shape fixture; output correctly names red background, blue square left, yellow circle right; `firstTokenMs=17737`, `decodeMs=22096`.
+- **Mismatched projector:** FAIL safe — language-model file used as projector → `Select a multimodal projector, not a language model`.
+- **Omni audio / Polish ASR:** native path PASS. English SAPI ASR partial (`blanket` vs `blue cat`). Polish SAPI (Paulina) ASR exact match on `Perform ASR.`. ChatSession ASR→transcript reply (#113). Compatibility report: `docs/ARM64_COMPATIBILITY_REPORT.md`.
 - **Human-mic Polish / true airplane TX / gallery UI:** human utterance and Wi-Fi-ADB airplane remain operator-gated; gallery/CameraX ARM64 UI not separately re-run (native image path proven).
 
 ## Currently observed CI evidence
