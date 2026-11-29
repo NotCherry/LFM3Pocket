@@ -55,22 +55,67 @@ Many Android 15–17 flagships (including recent Snapdragon 8 Elite Xiaomi devic
 2. **Signature mismatch:** Android refuses to install a signed `v*` release over a previously installed debug APK (`Hanami-latest-arm64-debug.apk`) or unsigned build with the same `dev.notcherry.hanami` package ID.
    - **Fix:** Uninstall the previous `Hanami` app first (Settings → Apps → Hanami → Uninstall), then install the signed release APK.
 
-### Cause C — Xiaomi HyperOS Security Scan / Google Play Protect
-Xiaomi's Package Installer (HyperOS Security Center / GetApps) and Google Play Protect aggressively flag sideloaded APKs that declare sensitive capabilities (`BIND_VOICE_INTERACTION`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `RECORD_AUDIO`, `READ_CONTACTS`, `READ_CALENDAR`).
+### Cause C — Google Play Protect enhanced fraud protection (NotificationListener)
+Play Protect’s **enhanced fraud protection** (select markets) **hard-blocks** APKs installed from internet-sideloading sources (browser, messaging app, file manager) when the APK declares **NotificationListener**, **Accessibility**, or **SMS** permissions/components. Prompt text is typically: *“This app can request access to sensitive data…”* / *“App blocked to protect your device.”*
+
+- **Root cause in Hanami ≤ v0.23.1:** `aapt2 dump badging` reported `provides-component:'notification-listener'` because `HanamiNotificationListenerService` was declared in the main manifest ([ADR 0029](adr/0029-play-protect-sideload-notification-listener.md)).
+- **Fix (this release line):** default GitHub / CI APKs **omit** `NotificationListenerService`. CI enforces `--forbid-sideload-fraud-triggers`.
+- **Docs:** [Play Protect developer guidance](https://developers.google.com/android/play-protect/warning-dev-guidance), [fraud-protection pilot](https://security.googleblog.com/2024/02/piloting-new-ways-to-protect-Android-users-from%20financial-fraud.html).
+
+### Cause D — Xiaomi HyperOS Security Scan / generic Play Protect warnings
+Xiaomi's Package Installer (HyperOS Security Center / GetApps) and generic Play Protect “unknown app” scans can still warn on sideloaded APKs with voice / mic / contacts / calendar capabilities even after NotificationListener is removed.
 - **On-device install:**
   1. Ensure **Install unknown apps** is enabled for the browser / file manager / Obtainium used to open the APK.
-  2. When Play Protect shows *"Unsafe app blocked"* or *"App not recognized"*, tap **More details → Install anyway** (only after verifying the APK SHA-256 against the release `.sha256` file!).
+  2. When Play Protect shows *"App scan recommended"* or *"App not recognized"*, complete the scan; if it offers **Install anyway**, do so only after verifying the APK SHA-256 against the release `.sha256` file.
   3. On HyperOS, if the Xiaomi Security installer silently aborts, try installing via **Obtainium** or `adb install` (note: HyperOS requires enabling **USB debugging** *and* **Install via USB** in Developer Options; otherwise ADB fails with `INSTALL_FAILED_USER_RESTRICTED`).
 
-### Cause D — Android 17 "Apps from Unverified Developers" Sideloading Gate
+### Cause E — Android 17 "Apps from Unverified Developers" Sideloading Gate
 Starting with Android 17 (and late-2026 Developer Verification rollouts), direct sideloading of APKs whose signing key is not registered in Google's Android Developer Verification program may be blocked by default in the system installer.
 - **Workarounds on Android 17:**
   - **ADB install:** `adb install Hanami-v<version>-arm64-v8a.apk` bypasses the consumer sideloading gate for development/testing.
   - **On-device advanced flow:** Settings → System → Developer options → **Apps from Unverified Developers** (requires PIN/biometric confirmation, reboot, and Android 17's 24-hour cooldown before selecting *Allow temporarily* or *Allow indefinitely*).
 
-### Cause E — Android 13–17 "Restricted Settings" (After Install)
-Even after a clean install, Android 13–17 blocks sideloaded apps from enabling **Notification Access** (`list_notifications`).
+### Cause F — Android 13–17 "Restricted Settings" (After Install, listener builds only)
+Builds that still declare `NotificationListenerService` (non-default overlay) remain blocked from enabling **Notification Access** on sideloaded installs until Restricted Settings are allowed.
 - **Fix:** Open **Settings → Apps → Hanami → ⋮ (top-right menu) → Allow restricted settings**, authenticate, and then enable Notification Access for Hanami.
+- Default GitHub APKs omit the listener, so this gate does not apply to stock releases.
+
+---
+
+## 3b. Root causes by Android version (API 33–37)
+
+| Android | API | Install / Play Protect | Runtime notes for Hanami |
+| --- | ---: | --- | --- |
+| **13** | 33 | Play Protect may warn on unknown sideloads; enhanced fraud protection hard-blocks NLS/SMS/Accessibility sideloads in select markets. `targetSdk` must be ≥ 31 to avoid “built for older Android” warnings. | `POST_NOTIFICATIONS` runtime; Restricted Settings for NLS (listener builds); `RECEIVER_NOT_EXPORTED` for dynamic receivers. |
+| **14** | 34 | Same fraud-protection hard-block for NLS sideloads. Platform also **rejects installs with `targetSdk < 23`** (N/A for Hanami `targetSdk 35`). | FGS must declare `foregroundServiceType` + matching `FOREGROUND_SERVICE_*` permissions (already wired for `specialUse\|mediaPlayback\|microphone` + WorkManager `dataSync`). |
+| **15** | 35 | Fraud-protection hard-block for NLS sideloads; 16 KB page-size devices reject misaligned native libs; Restricted Settings expanded. | 16 KB ELF+ZIP required (`useLegacyPackaging false`); `dataSync` FGS 6h timeout; edge-to-edge. |
+| **16** | 36 | Same as 15 for Play Protect fraud triggers; 16 KB compatibility dialog for non-compliant apps. | Predictive back default; JobScheduler quota hardening. Hanami stays on `targetSdk 35` (Stage A) until Stage B. |
+| **17** | 37 | Same Play Protect fraud triggers + **Unverified Developers** sideload gate for consumer installers. | Future `ACCESS_LOCAL_NETWORK` when `targetSdk 37`; memory limiter (`MemoryLimiter:AnonSwap`). |
+
+**Verified in CI / lab for this change:** APK packaging + signing + fraud-trigger absence via `aapt2`/`apksigner`/`assert-apk-android-compat.py`. **Not verifiable in CI:** live Google Play Protect cloud scan / market-specific hard-block UI (requires a physical device with Play services in an affected market).
+
+---
+
+## 3c. Dawid verify-on-device checklist (Play Protect)
+
+1. Download `Hanami-v<version>-arm64-v8a.apk` **and** the matching `.sha256` from [GitHub Releases](https://github.com/NotCherry/LFM3Pocket/releases).
+2. Verify: `sha256sum -c Hanami-v<version>-arm64-v8a.apk.sha256`.
+3. Optional local static checks (SDK build-tools):
+   ```bash
+   aapt2 dump badging Hanami-v*.apk | grep -E "provides-component|notification-listener|targetSdk|package:"
+   # Expect: NO provides-component:'notification-listener'
+   apksigner verify --verbose Hanami-v*.apk   # Expect: v2=true, v3=true
+   zipalign -c -P 16 -v 4 Hanami-v*.apk      # Expect: Verification succesful
+   ```
+4. Uninstall any prior `dev.notcherry.hanami` (debug/unsigned) to avoid signature mismatch.
+5. Install via the same path that previously failed (browser / Files). If Play Protect still blocks after this fix:
+   - Note the **exact dialog title + body**.
+   - Capture `adb install -r Hanami-v*.apk` output (ADB often bypasses the consumer installer path).
+   - Try **Obtainium** (session PackageInstaller API).
+6. If a heuristic block remains (no NotificationListener in badging), submit a **Play Protect appeal**:
+   - Open [Play Protect developer guidance → Appeals](https://developers.google.com/android/play-protect/warning-dev-guidance)
+   - Use **File a Play Protect appeal**, attach the APK SHA-256, applicationId `dev.notcherry.hanami`, signing cert SHA-256, and a short description that Hanami is an offline-first open-source assistant (MIT) with no SMS/Accessibility/NotificationListener in the GitHub APK.
+7. On Android 17, if the system blocks “unverified developer” installs, use ADB or Developer options → Apps from Unverified Developers (Cause E).
 
 ---
 

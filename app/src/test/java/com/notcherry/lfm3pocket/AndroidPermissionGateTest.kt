@@ -29,6 +29,15 @@ class AndroidPermissionGateTest {
         assertFalse(AndroidPermissionGate.prefersUserInitiatedDownloadJob(33))
         assertTrue(AndroidPermissionGate.usesLegacySystemBarColorApis(33))
 
+        assertTrue(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("notification-listener"))
+        assertTrue(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("NOTIFICATION_LISTENER"))
+        assertTrue(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("accessibility"))
+        assertTrue(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("READ_SMS"))
+        assertTrue(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("receive_sms"))
+        assertFalse(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent("record_audio"))
+        assertFalse(AndroidPermissionGate.isPlayProtectSideloadFraudTriggerComponent(null))
+        assertFalse(AndroidPermissionGate.isNotificationListenerComponentDeclared(null))
+
         // Android 14 (API 34)
         assertTrue(AndroidPermissionGate.requiresExplicitForegroundServiceType(34))
         assertTrue(AndroidPermissionGate.prefersUserInitiatedDownloadJob(34))

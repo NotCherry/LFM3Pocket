@@ -185,6 +185,7 @@
     <string name="notification_access_heading">DOSTĘP DO POWIADOMIEŃ</string>
     <string name="notification_access_enabled">Zezwól na streszczenia powiadomień (opcjonalnie)</string>
     <string name="notification_access_help">Domyślnie wyłączone. Po włączeniu Hanami może odczytywać listę powiadomień tylko z dozwolonych aplikacji, gdy w ustawieniach systemu włączysz dostęp do powiadomień dla Hanami. Treść powiadomień jest traktowana jako niezaufane dane i nie może autoryzować działań.</string>
+    <string name="notification_access_unavailable">Streszczenia powiadomień nie są dostępne w tej kompilacji. Komponent systemowego listenera powiadomień jest pomijany w APK z GitHub Releases, aby Google Play Protect nie blokował instalacji z nieoficjalnych źródeł.</string>
     <string name="notification_access_restricted_settings_hint">Po instalacji z APK na Androidzie 13+: jeśli dostęp do powiadomień jest wyszarzony, otwórz Ustawienia systemu → Aplikacje → Hanami → menu ⋮ → Zezwól na ustawienia z ograniczeniami.</string>
     <string name="notification_access_open_settings">Otwórz systemowy dostęp do powiadomień</string>
     <string name="notification_access_allowlist_label">Dozwolone pakiety aplikacji (jeden w wierszu)</string>

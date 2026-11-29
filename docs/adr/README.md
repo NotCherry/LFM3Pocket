@@ -61,6 +61,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0026](0026-android-12-to-17-compatibility-and-permission-gates.md) | Android 12–17 compatibility, 16 KB page-size packaging, and versioned permission gates | Accepted |
 | [0027](0027-kotlin-first-adoption-and-incremental-migration.md) | Kotlin-first adoption for new modules and incremental Java migration | Accepted |
 | [0028](0028-separate-diagnostics-export-from-github-issues.md) | Separate diagnostics export from lightweight multi-purpose GitHub issue flows | Accepted |
+| [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
 
 ## Numbering gaps
 

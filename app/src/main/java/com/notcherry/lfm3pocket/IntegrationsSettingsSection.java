@@ -153,60 +153,70 @@ final class IntegrationsSettingsSection {
 
         LinearLayout notifCard = StillwaterUi.settingsCard(configuration,
                 host.getString(R.string.notification_access_heading));
-        notificationAccessBox = new CheckBox(host.settingsActivity());
-        notificationAccessBox.setId(R.id.settings_notification_access);
-        notificationAccessBox.setText(R.string.notification_access_enabled);
-        StillwaterUi.styleCheck(notificationAccessBox);
-        notificationAccessBox.setOnCheckedChangeListener((button, checked) -> {
-            if (bindingFields) return;
-            deps.preferences.get().setNotificationAccessEnabled(checked);
-        });
-        notifCard.addView(notificationAccessBox);
-        StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_help));
-        if (AndroidPermissionGate.hasRestrictedSideloadNotificationSettings(android.os.Build.VERSION.SDK_INT)) {
-            StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_restricted_settings_hint));
-        }
-
-        Button openNotificationAccessSettings = host.button(host.getString(R.string.notification_access_open_settings));
-        openNotificationAccessSettings.setId(R.id.settings_notification_open_system);
-        StillwaterUi.outlined(openNotificationAccessSettings);
-        openNotificationAccessSettings.setOnClickListener(v -> {
-            try {
-                host.settingsActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-            } catch (Exception e) {
-                deps.chatStatus.accept("Could not open notification access settings.");
+        boolean listenerDeclared = AndroidPermissionGate.isNotificationListenerComponentDeclared(
+                host.settingsActivity());
+        if (!listenerDeclared) {
+            // Default GitHub / CI APKs omit NotificationListenerService so Play Protect
+            // enhanced fraud protection does not hard-block internet sideloads (ADR 0029).
+            StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_unavailable));
+            notificationAccessBox = null;
+            notificationAllowlistField = null;
+        } else {
+            notificationAccessBox = new CheckBox(host.settingsActivity());
+            notificationAccessBox.setId(R.id.settings_notification_access);
+            notificationAccessBox.setText(R.string.notification_access_enabled);
+            StillwaterUi.styleCheck(notificationAccessBox);
+            notificationAccessBox.setOnCheckedChangeListener((button, checked) -> {
+                if (bindingFields) return;
+                deps.preferences.get().setNotificationAccessEnabled(checked);
+            });
+            notifCard.addView(notificationAccessBox);
+            StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_help));
+            if (AndroidPermissionGate.hasRestrictedSideloadNotificationSettings(android.os.Build.VERSION.SDK_INT)) {
+                StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_restricted_settings_hint));
             }
-        });
-        StillwaterReadable.addFlexibleFullWidth(notifCard, openNotificationAccessSettings, 48);
 
-        StillwaterUi.settingsDivider(notifCard);
+            Button openNotificationAccessSettings = host.button(host.getString(R.string.notification_access_open_settings));
+            openNotificationAccessSettings.setId(R.id.settings_notification_open_system);
+            StillwaterUi.outlined(openNotificationAccessSettings);
+            openNotificationAccessSettings.setOnClickListener(v -> {
+                try {
+                    host.settingsActivity().startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                } catch (Exception e) {
+                    deps.chatStatus.accept("Could not open notification access settings.");
+                }
+            });
+            StillwaterReadable.addFlexibleFullWidth(notifCard, openNotificationAccessSettings, 48);
 
-        TextView notificationAllowlistLabel = host.label(host.getString(R.string.notification_access_allowlist_label), 15, ink);
-        notificationAllowlistLabel.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
-        notificationAllowlistLabel.setPadding(0, 0, 0, host.dp(8));
-        StillwaterReadable.prepareWrappingLabel(notificationAllowlistLabel);
-        notifCard.addView(notificationAllowlistLabel);
+            StillwaterUi.settingsDivider(notifCard);
 
-        notificationAllowlistField = new EditText(host.settingsActivity());
-        notificationAllowlistField.setId(R.id.settings_notification_allowlist);
-        notificationAllowlistField.setMinLines(3);
-        notificationAllowlistField.setMaxLines(8);
-        notificationAllowlistField.setGravity(Gravity.TOP | Gravity.START);
-        notificationAllowlistField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        notificationAllowlistField.setHint(host.getString(R.string.notification_access_allowlist_hint));
-        StillwaterReadable.setTextSizeSp(notificationAllowlistField, 14f);
-        notificationAllowlistField.setTypeface(StillwaterUi.mono(host.settingsActivity()));
-        StillwaterUi.styleBoxedInput(notificationAllowlistField);
-        notificationAllowlistField.setHintTextColor(StillwaterUi.DISABLED);
-        notifCard.addView(notificationAllowlistField, new LinearLayout.LayoutParams(-1, -2));
+            TextView notificationAllowlistLabel = host.label(host.getString(R.string.notification_access_allowlist_label), 15, ink);
+            notificationAllowlistLabel.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
+            notificationAllowlistLabel.setPadding(0, 0, 0, host.dp(8));
+            StillwaterReadable.prepareWrappingLabel(notificationAllowlistLabel);
+            notifCard.addView(notificationAllowlistLabel);
 
-        Button saveNotificationAllowlist = host.button(host.getString(R.string.notification_access_save_allowlist));
-        saveNotificationAllowlist.setId(R.id.settings_notification_save_allowlist);
-        StillwaterUi.outlined(saveNotificationAllowlist);
-        saveNotificationAllowlist.setOnClickListener(v -> saveNotificationAllowlist());
-        StillwaterReadable.addFlexibleFullWidth(notifCard, saveNotificationAllowlist, 48);
-        StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_empty_allowlist));
+            notificationAllowlistField = new EditText(host.settingsActivity());
+            notificationAllowlistField.setId(R.id.settings_notification_allowlist);
+            notificationAllowlistField.setMinLines(3);
+            notificationAllowlistField.setMaxLines(8);
+            notificationAllowlistField.setGravity(Gravity.TOP | Gravity.START);
+            notificationAllowlistField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            notificationAllowlistField.setHint(host.getString(R.string.notification_access_allowlist_hint));
+            StillwaterReadable.setTextSizeSp(notificationAllowlistField, 14f);
+            notificationAllowlistField.setTypeface(StillwaterUi.mono(host.settingsActivity()));
+            StillwaterUi.styleBoxedInput(notificationAllowlistField);
+            notificationAllowlistField.setHintTextColor(StillwaterUi.DISABLED);
+            notifCard.addView(notificationAllowlistField, new LinearLayout.LayoutParams(-1, -2));
+
+            Button saveNotificationAllowlist = host.button(host.getString(R.string.notification_access_save_allowlist));
+            saveNotificationAllowlist.setId(R.id.settings_notification_save_allowlist);
+            StillwaterUi.outlined(saveNotificationAllowlist);
+            saveNotificationAllowlist.setOnClickListener(v -> saveNotificationAllowlist());
+            StillwaterReadable.addFlexibleFullWidth(notifCard, saveNotificationAllowlist, 48);
+            StillwaterUi.settingsHelp(notifCard, host.getString(R.string.notification_access_empty_allowlist));
+        }
 
         LinearLayout calendarCard = StillwaterUi.settingsCard(configuration,
                 host.getString(R.string.calendar_heading));

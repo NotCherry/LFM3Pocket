@@ -250,7 +250,7 @@ jobs:
       - name: Assert smoke APK packages dizione JNI (x86_64)
         run: python3 .github/scripts/assert-dizione-jni-in-apk.py app/build/outputs/apk/smoke/debug/app-smoke-debug.apk --abis x86_64
       - name: Assert smoke APK Android 15-17 compatibility (16 KB ELF + ZIP + manifest)
-        run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
+        run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
       - name: Enable KVM access for Android emulator
         run: |
           test -e /dev/kvm
@@ -423,7 +423,7 @@ jobs:
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Assert phone APK Android 15-17 compatibility (16 KB ELF + ZIP + manifest)
-        run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 app/build/outputs/apk/phone/debug/app-phone-debug.apk
+        run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Verify effective native CPU optimization
         run: |
           python3 .github/scripts/assert-native-optimization.py --self-test
