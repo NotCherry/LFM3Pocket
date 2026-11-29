@@ -1,6 +1,7 @@
 package com.notcherry.lfm3pocket
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -44,6 +45,24 @@ object AndroidPermissionGate {
     @JvmStatic
     fun hasRestrictedSideloadNotificationSettings(sdkInt: Int): Boolean =
         sdkInt >= API_NOTIFICATIONS_RUNTIME
+
+    /**
+     * Returns true when this installed package still declares {@code HanamiNotificationListenerService}
+     * (reference overlay / non-default builds). Default release APKs return false (ADR 0029).
+     */
+    @JvmStatic
+    fun isNotificationListenerComponentDeclared(context: Context?): Boolean {
+        if (context == null) return false
+        return try {
+            val component = ComponentName(context, HanamiNotificationListenerService::class.java)
+            context.packageManager.getServiceInfo(component, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
 
     /** Android 15 (API 35) deprecated and disabled setStatusBarColor/setNavigationBarColor under edge-to-edge. */
     @JvmStatic

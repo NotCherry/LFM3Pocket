@@ -1283,7 +1283,8 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         && app.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR)
                                 == android.content.pm.PackageManager.PERMISSION_GRANTED
                         && pickedId != null && !pickedId.trim().isEmpty();
-                boolean notifReady = preferences.notificationAccessEnabled()
+                boolean notifReady = AndroidPermissionGate.isNotificationListenerComponentDeclared(app)
+                        && preferences.notificationAccessEnabled()
                         && !preferences.notificationAllowlist().isEmpty();
                 String wsUri = preferences.workspaceTreeUri();
                 boolean wsReady = wsUri != null && !wsUri.trim().isEmpty();

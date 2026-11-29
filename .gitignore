@@ -10,3 +10,6 @@ third_party/
 *.gguf
 app/src/main/rust/**/target/
 vendor/voca/
+
+__pycache__/
+*.py[cod]

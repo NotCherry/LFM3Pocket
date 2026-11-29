@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Android 15-17 APK compatibility invariants (ADR 0026).
+"""Verify Android 15-17 APK compatibility invariants (ADR 0026 / ADR 0029).
 
 Checks:
 1. Every 64-bit native library (lib/arm64-v8a/*.so, lib/x86_64/*.so) has:
@@ -9,6 +9,9 @@ Checks:
    (0x7109871a) and v3 (0xf05368c0).
 3. When aapt2 is available (or --require-aapt2 is set), manifest does not set
    extractNativeLibs=true and does not declare required camera/microphone features.
+4. When --forbid-sideload-fraud-triggers is set (requires aapt2), reject APKs that
+   declare Play Protect enhanced-fraud triggers for internet-sideloaded installs:
+   notification-listener / accessibility components, or READ_SMS / RECEIVE_SMS.
 
 Run with --self-test to prove both positive and negative controls without external tools.
 """
@@ -126,7 +129,50 @@ def find_aapt2(explicit: str | None) -> str | None:
     return None
 
 
-def verify_manifest_with_aapt2(apk_path: Path, aapt2_bin: str) -> list[str]:
+SIDELOAD_FRAUD_COMPONENTS = (
+    "provides-component:'notification-listener'",
+    "provides-component:'accessibility'",
+)
+SIDELOAD_FRAUD_PERMISSION_PREFIXES = (
+    "uses-permission:",
+    "uses-permission-sdk-23:",
+)
+SIDELOAD_FRAUD_PERMISSION_NAMES = (
+    "name='android.permission.READ_SMS'",
+    "name='android.permission.RECEIVE_SMS'",
+)
+
+
+def collect_sideload_fraud_trigger_errors(badging_out: str) -> list[str]:
+    """Pure parser for aapt2 dump badging output (ADR 0029 Play Protect fraud triggers).
+
+    Prefers precise ``provides-component`` / ``uses-permission`` lines from badging over
+    substring searches in xmltree, which can false-positive on class/meta-data names.
+    """
+    errors: list[str] = []
+    for line in badging_out.splitlines():
+        stripped = line.strip()
+        if stripped in SIDELOAD_FRAUD_COMPONENTS:
+            errors.append(
+                f"Play Protect sideload fraud trigger present: {stripped} "
+                "(omit NotificationListener/Accessibility from GitHub sideload APKs; ADR 0029)"
+            )
+        if stripped.startswith(SIDELOAD_FRAUD_PERMISSION_PREFIXES) and any(
+            perm in stripped for perm in SIDELOAD_FRAUD_PERMISSION_NAMES
+        ):
+            errors.append(
+                f"Play Protect sideload fraud trigger present: {stripped} "
+                "(SMS permissions hard-block internet-sideloaded installs; ADR 0029)"
+            )
+    return errors
+
+
+def verify_manifest_with_aapt2(
+    apk_path: Path,
+    aapt2_bin: str,
+    *,
+    forbid_sideload_fraud_triggers: bool = False,
+) -> list[str]:
     errors: list[str] = []
     xml_out = subprocess.check_output(
         [aapt2_bin, "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk_path)],
@@ -148,6 +194,8 @@ def verify_manifest_with_aapt2(apk_path: Path, aapt2_bin: str) -> list[str]:
             "uses-feature: name='android.hardware.camera'",
         ):
             errors.append(f"Manifest implies required hardware feature: {stripped} (declare android:required=\"false\")")
+    if forbid_sideload_fraud_triggers:
+        errors.extend(collect_sideload_fraud_trigger_errors(badging_out))
     return errors
 
 
@@ -157,6 +205,7 @@ def verify_apk(
     require_v2_v3: bool = False,
     aapt2_bin: str | None = None,
     require_aapt2: bool = False,
+    forbid_sideload_fraud_triggers: bool = False,
 ) -> tuple[list[str], dict[str, int]]:
     errors: list[str] = []
     checked_sos = 0
@@ -209,14 +258,24 @@ def verify_apk(
         if SIG_V3_ID not in sig_ids and SIG_V31_ID not in sig_ids:
             errors.append("APK Signing Block missing APK Signature Scheme v3 (0xf05368c0)")
 
+    if forbid_sideload_fraud_triggers and not require_aapt2:
+        # Fraud-trigger checks need aapt2 badging/xmltree; upgrade the requirement.
+        require_aapt2 = True
+
     resolved_aapt2 = find_aapt2(aapt2_bin)
     if resolved_aapt2:
         try:
-            errors.extend(verify_manifest_with_aapt2(apk_path, resolved_aapt2))
+            errors.extend(
+                verify_manifest_with_aapt2(
+                    apk_path,
+                    resolved_aapt2,
+                    forbid_sideload_fraud_triggers=forbid_sideload_fraud_triggers,
+                )
+            )
         except subprocess.CalledProcessError as exc:
             errors.append(f"aapt2 verification failed: {exc.output}")
     elif require_aapt2:
-        errors.append("aapt2 requested (--require-aapt2) but not found on PATH or ANDROID_HOME")
+        errors.append("aapt2 requested (--require-aapt2 / --forbid-sideload-fraud-triggers) but not found on PATH or ANDROID_HOME")
 
     return errors, {"checked_sos": checked_sos}
 
@@ -312,7 +371,48 @@ def run_self_test() -> None:
         errs, _ = verify_apk(v2_only, require_v2_v3=True, aapt2_bin="/nonexistent")
         assert any("Scheme v3" in e for e in errs), f"Expected missing v3 failure, got: {errs}"
 
-    print("assert-apk-android-compat.py self-test passed (1 positive, 4 negative controls).")
+        # 6. --forbid-sideload-fraud-triggers without aapt2 -> REJECT (requires aapt2)
+        errs, _ = verify_apk(
+            good,
+            forbid_sideload_fraud_triggers=True,
+            aapt2_bin="/nonexistent",
+        )
+        assert any("aapt2" in e for e in errs), f"Expected aapt2 requirement for fraud-trigger gate, got: {errs}"
+
+        # 7. Pure badging parser: notification-listener / accessibility / SMS -> REJECT
+        nls_badging = (
+            "package: name='dev.notcherry.hanami'\n"
+            "targetSdkVersion:'35'\n"
+            "provides-component:'notification-listener'\n"
+            "native-code: 'arm64-v8a'\n"
+        )
+        nls_errs = collect_sideload_fraud_trigger_errors(nls_badging)
+        assert any("notification-listener" in e for e in nls_errs), f"Expected NLS rejection, got: {nls_errs}"
+
+        a11y_errs = collect_sideload_fraud_trigger_errors(
+            "package: name='dev.notcherry.hanami'\n"
+            "provides-component:'accessibility'\n"
+        )
+        assert any("accessibility" in e for e in a11y_errs), f"Expected accessibility rejection, got: {a11y_errs}"
+
+        clean_badging = (
+            "package: name='dev.notcherry.hanami'\n"
+            "targetSdkVersion:'35'\n"
+            "native-code: 'arm64-v8a'\n"
+        )
+        assert collect_sideload_fraud_trigger_errors(clean_badging) == [], "Clean badging must pass"
+
+        sms_errs = collect_sideload_fraud_trigger_errors(
+            "uses-permission: name='android.permission.READ_SMS'\n"
+            "uses-permission: name='android.permission.RECEIVE_SMS' maxSdkVersion='32'\n"
+            "uses-permission-sdk-23: name='android.permission.READ_SMS'\n"
+        )
+        assert len(sms_errs) == 3, f"Expected all SMS permissions rejected, got: {sms_errs}"
+        assert collect_sideload_fraud_trigger_errors(
+            "uses-permission: name='android.permission.RECORD_AUDIO'\n"
+        ) == [], "RECORD_AUDIO must not be treated as a fraud trigger"
+
+    print("assert-apk-android-compat.py self-test passed (1 positive, 6 negative controls).")
 
 
 def main() -> int:
@@ -321,6 +421,11 @@ def main() -> int:
     parser.add_argument("--require-v2-v3", action="store_true", help="Require APK Signature Scheme v2 and v3")
     parser.add_argument("--aapt2", default=None, help="Explicit path to aapt2 binary")
     parser.add_argument("--require-aapt2", action="store_true", help="Fail if aapt2 is unavailable")
+    parser.add_argument(
+        "--forbid-sideload-fraud-triggers",
+        action="store_true",
+        help="Fail if APK declares NotificationListener/Accessibility/SMS (Play Protect sideload fraud triggers)",
+    )
     parser.add_argument("--self-test", action="store_true", help="Run built-in positive/negative self-tests")
     args = parser.parse_args()
 
@@ -335,6 +440,7 @@ def main() -> int:
         require_v2_v3=args.require_v2_v3,
         aapt2_bin=args.aapt2,
         require_aapt2=args.require_aapt2,
+        forbid_sideload_fraud_triggers=args.forbid_sideload_fraud_triggers,
     )
     if errors:
         print(f"Android 15-17 APK compatibility check FAILED for {args.apk}:", file=sys.stderr)

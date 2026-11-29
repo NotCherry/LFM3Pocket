@@ -140,6 +140,7 @@
     <string name="notification_access_heading">NOTIFICATION ACCESS</string>
     <string name="notification_access_enabled">Allow notification summaries (opt-in)</string>
     <string name="notification_access_help">Off by default. When on, Hanami can list notifications only from apps you allow, after you enable system notification access for Hanami. Notification text is treated as untrusted data and cannot authorize actions.</string>
+    <string name="notification_access_unavailable">Notification summaries are not available in this build. The system notification-listener component is omitted from GitHub release APKs so Google Play Protect does not hard-block internet-sideloaded installs.</string>
     <string name="notification_access_restricted_settings_hint">Sideloaded on Android 13+: if Notification Access is greyed out, open System Settings → Apps → Hanami → ⋮ menu → Allow restricted settings first.</string>
     <string name="notification_access_open_settings">Open system notification access</string>
     <string name="notification_access_allowlist_label">Allowed app packages (one per line)</string>
