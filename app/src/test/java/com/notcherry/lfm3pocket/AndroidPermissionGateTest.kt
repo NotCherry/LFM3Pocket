@@ -106,5 +106,6 @@ class AndroidPermissionGateTest {
     fun unattachedApplicationFailsClosedWithoutThrowing() {
         assertFalse(AndroidPermissionGate.hasContactsPermission(null))
         assertFalse(AndroidPermissionGate.hasContactsPermission(Lfm3PocketApplication()))
+        assertFalse(AndroidPermissionGate.isNotificationListenerComponentDeclared(Lfm3PocketApplication()))
     }
 }

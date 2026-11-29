@@ -133,9 +133,13 @@ SIDELOAD_FRAUD_COMPONENTS = (
     "provides-component:'notification-listener'",
     "provides-component:'accessibility'",
 )
-SIDELOAD_FRAUD_PERMISSIONS = (
-    "uses-permission: name='android.permission.READ_SMS'",
-    "uses-permission: name='android.permission.RECEIVE_SMS'",
+SIDELOAD_FRAUD_PERMISSION_PREFIXES = (
+    "uses-permission:",
+    "uses-permission-sdk-23:",
+)
+SIDELOAD_FRAUD_PERMISSION_NAMES = (
+    "name='android.permission.READ_SMS'",
+    "name='android.permission.RECEIVE_SMS'",
 )
 
 
@@ -153,7 +157,9 @@ def collect_sideload_fraud_trigger_errors(badging_out: str) -> list[str]:
                 f"Play Protect sideload fraud trigger present: {stripped} "
                 "(omit NotificationListener/Accessibility from GitHub sideload APKs; ADR 0029)"
             )
-        if any(stripped.startswith(prefix) for prefix in SIDELOAD_FRAUD_PERMISSIONS):
+        if stripped.startswith(SIDELOAD_FRAUD_PERMISSION_PREFIXES) and any(
+            perm in stripped for perm in SIDELOAD_FRAUD_PERMISSION_NAMES
+        ):
             errors.append(
                 f"Play Protect sideload fraud trigger present: {stripped} "
                 "(SMS permissions hard-block internet-sideloaded installs; ADR 0029)"
@@ -383,6 +389,12 @@ def run_self_test() -> None:
         nls_errs = collect_sideload_fraud_trigger_errors(nls_badging)
         assert any("notification-listener" in e for e in nls_errs), f"Expected NLS rejection, got: {nls_errs}"
 
+        a11y_errs = collect_sideload_fraud_trigger_errors(
+            "package: name='dev.notcherry.hanami'\n"
+            "provides-component:'accessibility'\n"
+        )
+        assert any("accessibility" in e for e in a11y_errs), f"Expected accessibility rejection, got: {a11y_errs}"
+
         clean_badging = (
             "package: name='dev.notcherry.hanami'\n"
             "targetSdkVersion:'35'\n"
@@ -393,8 +405,9 @@ def run_self_test() -> None:
         sms_errs = collect_sideload_fraud_trigger_errors(
             "uses-permission: name='android.permission.READ_SMS'\n"
             "uses-permission: name='android.permission.RECEIVE_SMS' maxSdkVersion='32'\n"
+            "uses-permission-sdk-23: name='android.permission.READ_SMS'\n"
         )
-        assert len(sms_errs) == 2, f"Expected both SMS permissions rejected, got: {sms_errs}"
+        assert len(sms_errs) == 3, f"Expected all SMS permissions rejected, got: {sms_errs}"
         assert collect_sideload_fraud_trigger_errors(
             "uses-permission: name='android.permission.RECORD_AUDIO'\n"
         ) == [], "RECORD_AUDIO must not be treated as a fraud trigger"
