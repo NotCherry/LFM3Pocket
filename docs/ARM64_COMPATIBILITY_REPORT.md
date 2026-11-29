@@ -27,6 +27,8 @@ Physical qualification for F01 / AT-04. DeviceCheck package
 | Mismatched projector | FAIL safe | `Select a multimodal projector, not a language model` |
 | Flashlight CameraManager | PASS | #84 closed |
 
+Raw `device-evidence/reports/` probe JSON/WAV dumps were removed in [#345](https://github.com/NotCherry/LFM3Pocket/pull/345); retrieve them from git history at `f21a4b2^:device-evidence/reports/` (includes TTS probe artifacts).
+
 ## Failing / limited
 
 | Item | Status | Notes |

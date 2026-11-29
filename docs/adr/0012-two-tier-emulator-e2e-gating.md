@@ -1,11 +1,11 @@
 # ADR 0012 — Two-tier emulator E2E gating: PR smoke vs deep/nightly
 
-- Status: Accepted (flake-triage stress gate superseded by [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md))
+- Status: Accepted (stress gate superseded by [0029](0029-retire-deep-tier-flake-triage-stress-gate.md))
 - Date: 2026-11-22
 - Related: [#252](https://github.com/NotCherry/LFM3Pocket/pull/252), [#239](https://github.com/NotCherry/LFM3Pocket/issues/239), [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md)
 - Amended: 2026-11-23 ([#278](https://github.com/NotCherry/LFM3Pocket/pull/278) inventory check + EXCLUDED_CLASSES)
 - Amended: 2026-11-23 — Exception to “no blanket retry” on emulator E2E: Stage 1 may re-start the emulator once (two starts total) only when attempt 1 fails before connected tests begin (pre-test infrastructure flake). Real tier test failures still fail the job; see [ADR 0023](0023-layered-test-timeouts.md) ([#283](https://github.com/NotCherry/LFM3Pocket/pull/283)).
-- Amended: 2026-11-29 ([#345](https://github.com/NotCherry/LFM3Pocket/pull/345) deep/nightly flake-triage stress gate retired; see [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md))
+- Amended: 2026-11-29 ([#346](https://github.com/NotCherry/LFM3Pocket/pull/346) flake-triage stress gate retired after [#345](https://github.com/NotCherry/LFM3Pocket/pull/345); see [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md))
 
 ## Context
 
@@ -29,7 +29,9 @@ The smoke tier stays intentionally narrow and fast, and it always includes three
 
 The connected contract is an explicit inventory of the full intended `androidTest` set, including heavy, matrix, stress, native-deep, and accessibility-at-scale coverage. Harness and helper types stay outside that inventory. Deep includes the smoke proofs and also runs the broader scripted cross-process durability proofs (history survival across restart, and the history journey).
 
-On every deep pass — a non-documentation push to `main`, the nightly schedule, and a manual deep dispatch — the gate is the explicit inventory plus the scripted durability proofs above. It does not include a flake-triage stress run, and there is no separate triage dispatch for one. That clause is superseded by [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md).
+~~On every deep pass — a non-documentation push to `main`, the nightly schedule, and a manual deep dispatch — the flake-triage stress script runs after those proofs. It does not add classes to either contract. A failure fails the deep job, so the script gates that tier. The same script can be dispatched on its own for triage.~~ Superseded by [ADR 0029](0029-retire-deep-tier-flake-triage-stress-gate.md).
+
+On every deep pass — a non-documentation push to `main`, the nightly schedule, and a manual deep dispatch — the gate is the explicit inventory plus the scripted durability proofs above. It does not include a flake-triage stress run, and there is no separate triage dispatch for one.
 
 ### Enrolling a new instrumentation class
 

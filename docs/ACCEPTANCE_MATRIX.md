@@ -28,6 +28,8 @@ This is the authoritative **test-to-requirement map**, not a feature-completion 
 
 ## Physical ARM64 evidence (RMX2170)
 
+Raw probe JSON/WAV dumps were removed in [#345](https://github.com/NotCherry/LFM3Pocket/pull/345); they remain in git history before `f21a4b2`.
+
 - Device: realme RMX2170, `arm64-v8a`, Android 12 / API 31 (Wi-Fi ADB).
 - **#84 flashlight:** PASS — `FlashlightCameraManagerTest` with `CAMERA` granted via `adb install -g`; production `CameraManager.setTorchMode` on/off. Issue closed.
 - **Omni text (RD-02 / F01 pathway):** PASS — `RealOmniProbeTest` `caseId=text`; `firstTokenMs=5112`, `loadMs=2320`, Polish local reply on RMX2170. Host weights were `LFM3-Omni-2B-Q4_0` + `mmproj-LFM3-Omni-2B-Q8_0` renamed to probe filenames.
