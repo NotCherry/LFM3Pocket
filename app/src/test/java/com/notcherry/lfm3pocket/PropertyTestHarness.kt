@@ -17,20 +17,39 @@ object PropertyTestHarness {
 
     fun iterations(): Int {
         val fromSys = System.getProperty(ITERATIONS_PROPERTY)?.trim()
-        if (!fromSys.isNullOrEmpty()) return maxOf(1, fromSys.toInt())
+        if (!fromSys.isNullOrEmpty()) {
+            return maxOf(1, parseIntProperty(ITERATIONS_PROPERTY, fromSys))
+        }
         return DEFAULT_ITERATIONS
     }
 
     fun globalSeed(): Long {
         val fromSys = System.getProperty(SEED_PROPERTY)?.trim()
-        if (!fromSys.isNullOrEmpty()) return fromSys.toLong()
+        if (!fromSys.isNullOrEmpty()) return parseLongProperty(SEED_PROPERTY, fromSys)
         return DEFAULT_GLOBAL_SEED
     }
 
     fun effectiveSeed(caseName: String): Long {
-        val perCase = System.getProperty("$SEED_PROPERTY.$caseName")?.trim()
-        if (!perCase.isNullOrEmpty()) return perCase.toLong()
+        val key = "$SEED_PROPERTY.$caseName"
+        val perCase = System.getProperty(key)?.trim()
+        if (!perCase.isNullOrEmpty()) return parseLongProperty(key, perCase)
         return globalSeed() xor caseName.hashCode().toLong()
+    }
+
+    private fun parseIntProperty(property: String, raw: String): Int {
+        try {
+            return raw.toInt()
+        } catch (e: NumberFormatException) {
+            throw IllegalArgumentException("Invalid $property: not an integer: $raw", e)
+        }
+    }
+
+    private fun parseLongProperty(property: String, raw: String): Long {
+        try {
+            return raw.toLong()
+        } catch (e: NumberFormatException) {
+            throw IllegalArgumentException("Invalid $property: not a long: $raw", e)
+        }
     }
 
     fun run(caseName: String, reproTestFilter: String, body: (Random, Int) -> Unit) {
@@ -61,8 +80,11 @@ object PropertyTestHarness {
         val rate = accepted.toDouble() / n
         if (rate < minAcceptedFraction) {
             throw AssertionError(
-                "Property [$caseName] accepted only ${"%.1f".format(rate * 100)}% ($accepted/$n); " +
-                    "need >= ${"%.1f".format(minAcceptedFraction * 100)}%. seed=$seed",
+                buildString {
+                    append("Property [$caseName] accepted only ${"%.1f".format(rate * 100)}% ($accepted/$n); ")
+                    append("need >= ${"%.1f".format(minAcceptedFraction * 100)}%. seed=$seed\n")
+                    append(reproCommand(caseName, seed, n, reproTestFilter))
+                },
             )
         }
     }
@@ -87,12 +109,7 @@ object PropertyTestHarness {
         reproTestFilter: String,
         t: Throwable,
     ): AssertionError {
-        val repro = buildString {
-            append("Re-run: gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true ")
-            append("-Phanami.propertyTest.iterations=").append(iterations).append(' ')
-            append("-Phanami.propertyTest.seed.").append(caseName).append('=').append(seed).append(' ')
-            append("--tests '").append(reproTestFilter).append("'")
-        }
+        val repro = reproCommand(caseName, seed, iterations, reproTestFilter)
         val msg = buildString {
             append("Property [$caseName] failed at iteration ").append(failingIndex)
             append(" (effectiveSeed=").append(seed)
@@ -102,6 +119,14 @@ object PropertyTestHarness {
         }
         return if (t is AssertionError) AssertionError(msg, t) else AssertionError("$msg (${t.javaClass.simpleName})", t)
     }
+
+    private fun reproCommand(caseName: String, seed: Long, iterations: Int, reproTestFilter: String): String =
+        buildString {
+            append("Re-run: gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true ")
+            append("-Phanami.propertyTest.iterations=").append(iterations).append(' ')
+            append("-Phanami.propertyTest.seed.").append(caseName).append('=').append(seed).append(' ')
+            append("--tests '").append(reproTestFilter).append('\'')
+        }
 
     fun randomText(rng: Random, maxLen: Int): String {
         val len = rng.nextInt(maxLen + 1)
@@ -154,7 +179,7 @@ object PropertyTestHarness {
             4 -> base + "/\u0000evil"
             5 -> "." 
             6 -> ".."
-            else -> "a/${".".repeat(120)}/b"
+            else -> "a/${".".repeat(WorkspacePath.MAX_SEGMENT_LENGTH + 1)}/b"
         }
     }
 
@@ -242,17 +267,32 @@ object PropertyTestHarness {
     }
 
     private fun randomJsonStringLiteral(rng: Random): String {
-        val raw = when (rng.nextInt(8)) {
-            0 -> buildString { repeat(rng.nextInt(200)) { append(rng.nextInt(0x10FFFF).toChar()) } }
-            1 -> "\\u0000\\u0041\\uD800\\uDC00"
-            2 -> "\\b\\f\\n\\r\\t"
-            3 -> "\uD800" // lone high surrogate as Java-escaped content inside quotes
-            4 -> "\\uD800"
-            5 -> randomText(rng, 60)
-            else -> "plain"
+        return when (rng.nextInt(10)) {
+            // Raw JSON source (do not pass through escapeForJsonSource — avoids double-escaping).
+            1 -> "\"\\u0000\\u0041\\uD800\\uDC00\""
+            2 -> "\"\\b\\f\\n\\r\\t\""
+            4 -> "\"\\uD800\"" // lone surrogate via JSON escape (StrictToolJson must reject decoded string)
+            5 -> "\"\\u12\"" // incomplete \\u hex — must reject
+            3 -> buildString {
+                append('"')
+                append('\uD800') // lone high surrogate as literal UTF-16 in the JSON token
+                append('"')
+            }
+            0 -> {
+                val inner = buildString { repeat(rng.nextInt(200)) { appendCodePoint(validCodePointForJson(rng)) } }
+                "\"${escapeForJsonSource(inner, rng)}\""
+            }
+            6 -> "\"${escapeForJsonSource(randomText(rng, 60), rng)}\""
+            else -> "\"${escapeForJsonSource("plain", rng)}\""
         }
-        val escaped = escapeForJsonSource(raw, rng)
-        return "\"$escaped\""
+    }
+
+    private fun validCodePointForJson(rng: Random): Int = when (rng.nextInt(6)) {
+        0 -> rng.nextInt(0x60) + 0x20
+        1 -> 0x00E9
+        2 -> 0x3042
+        3 -> 0x1F600
+        else -> rng.nextInt(0xD7FF - 0x80) + 0x80
     }
 
     private fun escapeForJsonSource(s: String, rng: Random): String {

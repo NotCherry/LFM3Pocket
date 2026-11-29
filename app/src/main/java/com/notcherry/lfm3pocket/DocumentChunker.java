@@ -10,16 +10,23 @@ final class DocumentChunker {
 
     private DocumentChunker() {}
 
-    static List<String> chunk(String text, int maxChunkChars, int maxTotalChars) {
-        if (text == null) return Collections.emptyList();
+    /** Package-visible for JVM property tests (same normalization as {@link #chunk}). */
+    static String normalizeDocumentText(String text, int maxChunkChars, int maxTotalChars) {
+        if (text == null) return "";
         String normalized = text.replace("\r\n", "\n").replace('\r', '\n').trim();
-        if (normalized.isEmpty()) return Collections.emptyList();
+        if (normalized.isEmpty()) return "";
         int chunkLimit = Math.max(50, maxChunkChars);
         int totalLimit = Math.max(chunkLimit, maxTotalChars);
         if (normalized.length() > totalLimit) {
             normalized = normalized.substring(0, safeTruncateIndex(normalized, totalLimit)).trim();
         }
+        return normalized;
+    }
+
+    static List<String> chunk(String text, int maxChunkChars, int maxTotalChars) {
+        String normalized = normalizeDocumentText(text, maxChunkChars, maxTotalChars);
         if (normalized.isEmpty()) return Collections.emptyList();
+        int chunkLimit = Math.max(50, maxChunkChars);
 
         ArrayList<String> chunks = new ArrayList<>();
         int index = 0;

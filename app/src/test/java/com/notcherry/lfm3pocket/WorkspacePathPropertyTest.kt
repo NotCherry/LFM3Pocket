@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /** Property tests: workspace jail — normalized paths never escape the vault root. */
@@ -44,6 +45,7 @@ class WorkspacePathPropertyTest {
             val raw = PropertyTestHarness.randomHostilePath(rng)
             try {
                 WorkspacePath.normalize(raw, false)
+                fail("expected hostile path to be rejected: $raw")
             } catch (_: IllegalArgumentException) {
                 // expected
             }
@@ -72,7 +74,7 @@ class WorkspacePathPropertyTest {
             } else {
                 try {
                     WorkspacePath.normalize(raw, false)
-                    assertFalse("expected depth rejection for depth=$depth", true)
+                    fail("expected depth rejection for depth=$depth")
                 } catch (_: IllegalArgumentException) {
                     // expected when depth > MAX_DEPTH
                 }

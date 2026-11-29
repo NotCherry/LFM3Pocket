@@ -33,7 +33,7 @@ class DocumentChunkerPropertyTest {
                 )
                 sum += chunk.length
             }
-            val normalized = normalizeInput(text, effectiveChunkLimit, totalLimit)
+            val normalized = DocumentChunker.normalizeDocumentText(text, chunkLimit, totalLimit)
             assertTrue("total chunked chars exceed budget", sum <= normalized.length)
             if (normalized.isNotEmpty() && chunks.isNotEmpty()) {
                 assertArrayEquals(
@@ -42,17 +42,6 @@ class DocumentChunkerPropertyTest {
                 )
             }
         }
-    }
-
-    private fun normalizeInput(text: String, chunkLimit: Int, totalLimit: Int): String {
-        val totalCap = maxOf(chunkLimit, totalLimit)
-        var n = text.replace("\r\n", "\n").replace('\r', '\n').trim()
-        if (n.length > totalCap) {
-            var cut = totalCap
-            if (cut > 0 && Character.isHighSurrogate(n[cut - 1])) cut--
-            n = n.substring(0, cut).trim()
-        }
-        return n
     }
 
     private fun nonWhitespaceCodePoints(s: String): IntArray {
