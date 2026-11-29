@@ -408,6 +408,34 @@ bool generate_ngram_mod(
         }
     }
 
+    // ngram-mod verifies small batches (id_last + up to kNgramMaxDraft drafts) on every
+    // decode step. Keep those verification batches on the decode thread count (e.g. big cores
+    // only on 2+6 SoCs like RMX2170) so little cores do not introduce barrier stalls, then
+    // restore n_threads_batch on exit so subsequent turns keep full-speed prompt prefill.
+    struct ScopedDecodeBatchThreads {
+        llama_context * ctx;
+        int32_t saved_threads;
+        int32_t saved_batch_threads;
+        bool changed = false;
+
+        explicit ScopedDecodeBatchThreads(llama_context * c)
+            : ctx(c),
+              saved_threads(c ? llama_n_threads(c) : 0),
+              saved_batch_threads(c ? llama_n_threads_batch(c) : 0) {
+            if (ctx && saved_threads > 0 && saved_batch_threads != saved_threads) {
+                llama_set_n_threads(ctx, saved_threads, saved_threads);
+                changed = true;
+            }
+        }
+
+        ~ScopedDecodeBatchThreads() {
+            if (changed && ctx) {
+                llama_set_n_threads(ctx, saved_threads, saved_batch_threads);
+            }
+        }
+    };
+    ScopedDecodeBatchThreads decode_threads_guard(ctx);
+
     SamplerPtr smpl(make_chat_sampler(vocab));
     if (!smpl) {
         error = "Failed to initialize sampler for prompt lookup";

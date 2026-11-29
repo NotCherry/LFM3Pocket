@@ -86,6 +86,20 @@ public final class CpuTopology {
         return Math.max(MIN_THREADS, capped);
     }
 
+    /** Recommended batched prefill threads matching native {@code choose_batch_threads}. */
+    public static int recommendedBatchThreads(int decodeThreads) {
+        return recommendedBatchThreads(decodeThreads, logicalProcessors());
+    }
+
+    /** Pure policy for unit tests matching native {@code choose_batch_threads}. */
+    public static int recommendedBatchThreads(int decodeThreads, int logicalProcessors) {
+        int hw = Math.max(1, logicalProcessors);
+        int clampedDecode = Math.max(MIN_THREADS, Math.min(decodeThreads, hw));
+        if (clampedDecode <= 1) return 1;
+        int recommended = hw <= 4 ? hw : Math.min(6, Math.max(1, (hw * 4) / 5));
+        return Math.max(MIN_THREADS, Math.min(Math.max(clampedDecode, recommended), hw));
+    }
+
     public static String cpuFeatures() {
         StringBuilder features = new StringBuilder();
         try (BufferedReader br = new BufferedReader(new FileReader("/proc/cpuinfo"))) {

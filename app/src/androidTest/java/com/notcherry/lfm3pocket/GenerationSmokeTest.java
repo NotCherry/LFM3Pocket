@@ -62,10 +62,27 @@ public final class GenerationSmokeTest {
             CountDownLatch retryFinished = new CountDownLatch(1);
             StringBuilder retry = new StringBuilder();
             AtomicReference<String> retryError = new AtomicReference<>();
+            final int[] reportedThreads = new int[] { -1, -1 };
+            final int[] reportedKvReuse = new int[] { -1, -1 };
             Thread secondGeneration = new Thread(() -> {
                 try {
-                    retryError.set(NativeBridge.generate(handle,
-                            "A short story:", null, 12, retry::append));
+                    retryError.set(NativeBridge.generateWithSettings(handle,
+                            "A short story:", null,
+                            new InferenceSettings(512, 2, 12, false),
+                            new NativeBridge.TokenSink() {
+                                @Override public void onToken(String piece) {
+                                    retry.append(piece);
+                                }
+                                @Override public void onProgress(String stage, int done, int total) {
+                                    if ("threads".equals(stage)) {
+                                        reportedThreads[0] = done;
+                                        reportedThreads[1] = total;
+                                    } else if ("kv_reuse".equals(stage)) {
+                                        reportedKvReuse[0] = done;
+                                        reportedKvReuse[1] = total;
+                                    }
+                                }
+                            }));
                 } catch (Throwable t) {
                     retryError.set(t.toString());
                 } finally {
@@ -76,6 +93,19 @@ public final class GenerationSmokeTest {
             assertTrue("Generation after Stop did not finish", retryFinished.await(30, TimeUnit.SECONDS));
             assertNull("Retry reported an error: " + retryError.get(), retryError.get());
             assertTrue("Generation after Stop produced no output: " + retryError.get(), retry.length() > 0);
+            assertTrue("Native must report active decode/batch threads, got "
+                            + reportedThreads[0] + "/" + reportedThreads[1],
+                    reportedThreads[0] >= 1 && reportedThreads[1] >= reportedThreads[0]);
+            assertTrue("Native must report kv_reuse prompt count, got "
+                            + reportedKvReuse[0] + "/" + reportedKvReuse[1],
+                    reportedKvReuse[0] >= 0 && reportedKvReuse[1] > 0);
+
+            NativeBridge.resetStop();
+            String bench = NativeBridge.runBenchmarkUtf8(handle, 16, 8, 512, 2);
+            assertTrue("Benchmark must report batch_threads alongside decode threads: " + bench,
+                    bench != null && bench.contains("batch_threads="));
+            assertTrue("Benchmark must exercise ngram-mod path: " + bench,
+                    bench.contains("tg (ngram-mod)") || bench.contains("ngram accept:"));
         } finally {
             NativeBridge.stop();
             NativeBridge.unloadModel(handle);
