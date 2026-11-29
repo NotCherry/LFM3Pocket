@@ -179,7 +179,7 @@ public final class HistoryRepositoryTest {
         List<HistorySearchHit> speechHits=repository.searchMessages("rain");
         assertEquals(1,speechHits.size());
         assertEquals("message-user",speechHits.get(0).getMessageId());
-        assertTrue(repository.searchMessages("""()*:""").isEmpty());
+        assertTrue(repository.searchMessages("():\"*").isEmpty());
     }
 
     @Test public void searchMatchesUnicodeCaseAndDiacritics() {
