@@ -27,19 +27,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +54,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
@@ -97,10 +104,15 @@ class HistoryActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var dao: HistoryDao
+    private lateinit var repository: HistoryRepository
     private var conversations by mutableStateOf<List<HistoryPreview>>(emptyList())
     private var selected by mutableStateOf<HistoryTranscript?>(null)
     private var loading by mutableStateOf(true)
     private var error by mutableStateOf<String?>(null)
+    private var searchQuery by mutableStateOf("")
+    private var searchResults by mutableStateOf<List<HistorySearchHit>>(emptyList())
+    private var searchLoading by mutableStateOf(false)
+    private var scrollToMessageId by mutableStateOf<String?>(null)
 
     private var attachedInterfaceScale = InterfaceSize.DEFAULT
 
@@ -123,7 +135,9 @@ class HistoryActivity : ComponentActivity() {
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.isAppearanceLightStatusBars = false
         insetsController.isAppearanceLightNavigationBars = false
-        dao = HistoryDatabase.get(this).history()
+        val database = HistoryDatabase.get(this)
+        dao = database.history()
+        repository = HistoryRepository(database)
         setContent {
             PocketTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -133,12 +147,26 @@ class HistoryActivity : ComponentActivity() {
                         selected = selected,
                         loading = loading,
                         error = error,
+                        searchQuery = searchQuery,
+                        searchResults = searchResults,
+                        searchLoading = searchLoading,
+                        scrollToMessageId = scrollToMessageId,
+                        onSearchQueryChange = ::updateSearchQuery,
                         onOpen = ::openConversation,
+                        onOpenSearchHit = ::openSearchHit,
                         onContinueChat = ::continueConversationInChat,
                         onDeleteConversation = ::deleteConversation,
                         onDeleteAll = ::deleteAllConversations,
-                        onBack = { if (selected != null) selected = null else finish() },
+                        onBack = {
+                            if (selected != null) {
+                                selected = null
+                                scrollToMessageId = null
+                            } else {
+                                finish()
+                            }
+                        },
                         onNewChat = ::startNewChat,
+                        onScrollToMessageConsumed = { scrollToMessageId = null },
                     )
                 }
             }
@@ -165,15 +193,45 @@ class HistoryActivity : ComponentActivity() {
         }
     }
 
-    private fun openConversation(id: String) {
+    private fun openConversation(id: String, messageId: String? = null) {
         worker.execute {
             try {
                 val conversation = dao.conversation(id) ?: return@execute
                 val transcript = HistoryTranscript(conversation, dao.messages(id), dao.toolOutcomes(id))
-                main.post { selected = transcript; error = null }
+                main.post {
+                    selected = transcript
+                    scrollToMessageId = messageId
+                    error = null
+                }
             } catch (failure: Exception) {
                 main.post {
                     error = failure.message ?: getString(R.string.history_open_error)
+                }
+            }
+        }
+    }
+
+    private fun openSearchHit(hit: HistorySearchHit) {
+        searchQuery = ""
+        searchResults = emptyList()
+        openConversation(hit.conversationId, hit.messageId)
+    }
+
+    private fun updateSearchQuery(query: String) {
+        searchQuery = query
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            searchResults = emptyList()
+            searchLoading = false
+            return
+        }
+        searchLoading = true
+        worker.execute {
+            val hits = repository.searchMessages(trimmed)
+            main.post {
+                if (searchQuery.trim() == trimmed) {
+                    searchResults = hits
+                    searchLoading = false
                 }
             }
         }
@@ -234,6 +292,23 @@ class HistoryActivity : ComponentActivity() {
     }
 }
 
+internal fun historySearchSnippetAnnotated(snippet: String, base: SpanStyle, highlight: SpanStyle) = buildAnnotatedString {
+    val start = HistoryFtsQuery.SNIPPET_HIGHLIGHT_START
+    val end = HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
+    var i = 0
+    var inHighlight = false
+    while (i < snippet.length) {
+        when (val ch = snippet[i]) {
+            start -> inHighlight = true
+            end -> inHighlight = false
+            else -> {
+                if (inHighlight) withStyle(highlight) { append(ch) } else withStyle(base) { append(ch) }
+            }
+        }
+        i++
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryScreen(
@@ -242,12 +317,19 @@ private fun HistoryScreen(
     selected: HistoryTranscript?,
     loading: Boolean,
     error: String?,
+    searchQuery: String,
+    searchResults: List<HistorySearchHit>,
+    searchLoading: Boolean,
+    scrollToMessageId: String?,
+    onSearchQueryChange: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onOpenSearchHit: (HistorySearchHit) -> Unit,
     onContinueChat: (HistoryConversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onDeleteAll: () -> Unit,
     onBack: () -> Unit,
     onNewChat: () -> Unit,
+    onScrollToMessageConsumed: () -> Unit,
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
     val atlas = MaterialTheme.atlasColors
@@ -344,7 +426,91 @@ private fun HistoryScreen(
                 }
             }
             Spacer(Modifier.height(space.space2))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(tag("history_search_input")),
+                textStyle = type.body,
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                placeholder = {
+                    Text(
+                        stringResource(R.string.history_search_hint),
+                        style = type.body,
+                        color = atlas.inkDisabled,
+                    )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = atlas.ink,
+                    unfocusedTextColor = atlas.ink,
+                    focusedBorderColor = atlas.borderStrong,
+                    unfocusedBorderColor = atlas.border,
+                    cursorColor = atlas.accent,
+                    focusedContainerColor = atlas.surface,
+                    unfocusedContainerColor = atlas.surface,
+                    focusedPlaceholderColor = atlas.inkDisabled,
+                    unfocusedPlaceholderColor = atlas.inkDisabled,
+                    selectionColors = TextSelectionColors(
+                        handleColor = atlas.accent,
+                        backgroundColor = atlas.accent.copy(alpha = 0.35f),
+                    ),
+                ),
+            )
+            Spacer(Modifier.height(space.space2))
             when {
+                searchQuery.trim().isNotEmpty() -> when {
+                    searchLoading -> Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = atlas.accent)
+                    }
+                    searchResults.isEmpty() -> Text(
+                        stringResource(R.string.history_search_empty),
+                        style = type.body,
+                        color = atlas.inkSoft,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = space.space3)
+                            .testTag(tag("history_search_empty")),
+                    )
+                    else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                        items(searchResults, key = { "${it.conversationId}:${it.messageId}" }) { hit ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenSearchHit(hit) }
+                                        .padding(vertical = space.space3)
+                                        .testTag(tag("history_search_result")),
+                                ) {
+                                    Text(
+                                        hit.conversationTitle,
+                                        style = type.title,
+                                        color = atlas.ink,
+                                        modifier = Modifier.testTag(tag("history_search_result_title")),
+                                    )
+                                    Text(
+                                        historySearchSnippetAnnotated(
+                                            hit.snippet,
+                                            SpanStyle(color = atlas.inkSoft, fontSize = type.bodySmall.fontSize),
+                                            SpanStyle(color = atlas.ink, fontWeight = FontWeight.SemiBold),
+                                        ),
+                                        style = type.bodySmall,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .padding(top = 4.dp)
+                                            .testTag(tag("history_search_result_snippet")),
+                                    )
+                                }
+                                HorizontalDivider(color = atlas.border, thickness = 1.dp)
+                            }
+                        }
+                    }
+                }
                 loading -> Box(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
@@ -457,14 +623,28 @@ private fun HistoryScreen(
                     .testTag(tag("history_reader_title"))
                     .semantics { contentDescription = selected.conversation.title },
             )
-            Column(
-                Modifier
+            val listState = rememberLazyListState()
+            val scrollIndex = remember(selected.messages, scrollToMessageId) {
+                scrollToMessageId?.let { id -> selected.messages.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
+            }
+            LaunchedEffect(scrollIndex) {
+                val index = scrollIndex ?: return@LaunchedEffect
+                listState.scrollToItem(index.coerceAtMost((selected.messages.size - 1).coerceAtLeast(0)))
+                onScrollToMessageConsumed()
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .testTag(tag("history_reader")),
             ) {
-                selected.messages.forEach { message ->
+                items(selected.messages, key = { it.id }) { message ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag(tag("history_message_${message.id}")),
+                    ) {
                     val messageCalls = selected.outcomes
                         .filter { it.messageId == message.id }
                         .map { outcome ->
@@ -586,6 +766,7 @@ private fun HistoryScreen(
                             color = atlas.inkMuted,
                             modifier = Modifier.padding(top = space.space1),
                         )
+                    }
                     }
                 }
             }

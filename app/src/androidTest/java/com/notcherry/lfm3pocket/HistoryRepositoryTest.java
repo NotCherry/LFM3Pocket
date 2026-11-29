@@ -166,6 +166,22 @@ public final class HistoryRepositoryTest {
         assertEquals("Hi there",done.get(1).getText());
     }
 
+    @Test public void searchFindsIndexedTextAndSpeechTranscript() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","Chat",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "message-user","conversation",0,"user","Weather in Warsaw","spoken rain forecast",10));
+        List<HistorySearchHit> textHits=repository.searchMessages("Warsaw");
+        assertEquals(1,textHits.size());
+        assertEquals("message-user",textHits.get(0).getMessageId());
+        assertFalse(textHits.get(0).getSnippet().isBlank());
+        List<HistorySearchHit> speechHits=repository.searchMessages("rain");
+        assertEquals(1,speechHits.size());
+        assertEquals("message-user",speechHits.get(0).getMessageId());
+        assertTrue(repository.searchMessages("""()*:""").isEmpty());
+    }
+
     @Test public void conversationSummaryPersistsWithoutDroppingMessages() {
         db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
         HistoryRepository repository=new HistoryRepository(db);

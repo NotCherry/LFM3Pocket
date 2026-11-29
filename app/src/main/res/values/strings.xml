@@ -309,6 +309,8 @@ com.whatsapp</string>
     <string name="done">Done</string>
     <string name="history_read_error">Could not read saved conversations</string>
     <string name="history_open_error">Could not open this conversation</string>
+    <string name="history_search_hint">Search saved messages</string>
+    <string name="history_search_empty">No messages match your search.</string>
 
     <!-- Camera & Tool Confirmation -->
     <string name="camera_capture_cd">Capture</string>

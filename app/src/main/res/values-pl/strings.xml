@@ -309,6 +309,8 @@ com.whatsapp</string>
     <string name="done">Gotowe</string>
     <string name="history_read_error">Nie udało się odczytać zapisanych rozmów</string>
     <string name="history_open_error">Nie udało się otworzyć tej rozmowy</string>
+    <string name="history_search_hint">Szukaj w zapisanych wiadomościach</string>
+    <string name="history_search_empty">Brak wiadomości pasujących do wyszukiwania.</string>
 
     <!-- Camera & Tool Confirmation -->
     <string name="camera_capture_cd">Zrób zdjęcie</string>
