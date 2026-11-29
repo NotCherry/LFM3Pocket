@@ -49,6 +49,12 @@ public final class McpClientTest {
         }
     }
 
+    @Test public void jsonRpcIdMatching_rejectsStringIdForNumericClientRequest() {
+        assertTrue(McpClient.jsonRpcIdMatchesClientRequest(2L, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest("2", 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(2.5d, 2L));
+    }
+
     @Test public void sseParser_ignoresNotificationsAndMatchesById() throws Exception {
         String sse = ""
                 + "event: message\n"
@@ -57,10 +63,21 @@ public final class McpClientTest {
                 + "event: message\n"
                 + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[]}}\n"
                 + "\n";
-        McpClient.SseParseResult parsed = McpClient.readSseUntilResponse(
-                new java.io.ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)), 2, 64_000);
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
         assertNotNull(parsed.responseJson);
         assertTrue(parsed.responseJson.containsKey("result"));
+    }
+
+    @Test public void sseParser_rejectsServerRequestWithSameNumericId() throws Exception {
+        String sse = ""
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n"
+                + "\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}\n"
+                + "\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
+        assertNotNull(parsed.responseJson);
+        assertTrue(parsed.responseJson.containsKey("result"));
+        assertFalse(parsed.responseJson.containsKey("method"));
     }
 
     @Test public void sseParser_handlesMultilineData() throws Exception {
@@ -71,10 +88,21 @@ public final class McpClientTest {
                 + "data:   \"result\": {\"ok\": true}\n"
                 + "data: }\n"
                 + "\n";
-        McpClient.SseParseResult parsed = McpClient.readSseUntilResponse(
-                new java.io.ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)), 5, 64_000);
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 5);
         assertNotNull(parsed.responseJson);
         assertTrue(parsed.responseJson.containsKey("result"));
+    }
+
+    @Test public void sseParser_rejectsOversizedLine() throws Exception {
+        StringBuilder huge = new StringBuilder("data: ");
+        for (int i = 0; i < 70 * 1024; i++) huge.append('x');
+        huge.append("\n\n");
+        try {
+            parseSseFixture(huge.toString(), 1);
+            fail("expected IOException");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("SSE line exceeded"));
+        }
     }
 
     @Test public void mcpClientEndToEndInitializeListAndCallOverLoopbackHttpAndSse() throws Exception {
@@ -87,7 +115,8 @@ public final class McpClientTest {
             Thread thread = new Thread(() -> {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
-                        handleMockMcpRequest(socket, seenAuth, seenSessionOnCall, protocolHeaders, MockMode.STANDARD);
+                        handleMockMcpRequest(socket, seenAuth, seenSessionOnCall, protocolHeaders,
+                                new AtomicReference<>(), null, null, MockMode.STANDARD);
                     } catch (IOException ignored) {
                         break;
                     }
@@ -120,12 +149,17 @@ public final class McpClientTest {
                     false, false, false, false, "", false, false, "", provider.discoverTools());
             LfmToolCatalog.SearchResult sr = LfmToolCatalog.searchTools("git", caps, 5);
             assertTrue(sr.formattedToolResponse.contains("\"name\":\"mcp.termux.git_status\""));
+            assertTrue(LfmToolGrammar.build(sr.matched).contains("<function=mcp.termux.git_status>"));
+            assertTrue(LfmToolGrammar.build(sr.matched).contains("<parameter=repo>"));
 
             ToolRegistry registry = new ToolRegistry(() -> 1000L, Collections.singletonList(provider));
             ToolRegistry.Parsed parsed = registry.parse(
                     "{\"tool\":\"mcp.termux.git_status\",\"arguments\":{\"repo\":\"notes\"}}");
             assertTrue(parsed.message, parsed.isValid());
-            assertEquals(ToolCoordinator.Risk.CONFIRM, McpToolProvider.riskForTool(tools.get(0)));
+            String preview = ToolCoordinator.formatForDisplay(parsed.request, "");
+            assertTrue(preview.contains("MCP tool: git_status"));
+            assertTrue(preview.contains("Server: Termux Local"));
+            assertTrue(preview.contains("repo: notes"));
 
             ToolCoordinator coordinator = new ToolCoordinator(
                     req -> {
@@ -139,43 +173,52 @@ public final class McpClientTest {
             assertTrue(done.result.message, done.result.succeeded);
             assertEquals("sess-42", seenSessionOnCall.get());
             assertTrue(done.result.message.startsWith("UNTRUSTED_MCP"));
+            assertTrue(done.result.message.contains("On branch main (repo=notes)"));
         }
     }
 
-    @Test public void mcpAnnotations_tightenConfirmationOnly() throws Exception {
+    @Test public void mcpAnnotations_destructiveHintForcesTaintWarningPath() throws Exception {
         McpServerConfig.ToolDef destructive = new McpServerConfig.ToolDef(
                 "wipe", "wipe", Collections.emptyList(), "{}",
                 new McpServerConfig.ToolAnnotations(true, false, false, false));
         McpServerConfig.ToolDef readOnly = new McpServerConfig.ToolDef(
                 "read", "read", Collections.emptyList(), "{}",
                 new McpServerConfig.ToolAnnotations(false, true, false, false));
-        assertEquals(ToolCoordinator.Risk.CONFIRM, McpToolProvider.riskForTool(destructive));
-        assertEquals(ToolCoordinator.Risk.CONFIRM, McpToolProvider.riskForTool(readOnly));
 
         String[] storedJson = { "[]" };
         McpToolProvider provider = new McpToolProvider(() -> storedJson[0], json -> storedJson[0] = json);
         provider.addOrReplace(new McpServerConfig(
                 "lab", "Lab", "https://example.com/mcp", "", true, false,
-                Collections.singletonList(readOnly)));
+                Arrays.asList(destructive, readOnly)));
+        assertTrue(provider.destructiveHintRequiresTaintWarning("mcp.lab.wipe"));
+        assertFalse(provider.destructiveHintRequiresTaintWarning("mcp.lab.read"));
+
         ToolRegistry registry = new ToolRegistry(() -> 1000L, Collections.singletonList(provider));
-        ToolRegistry.Parsed parsed = registry.parse(
-                "{\"tool\":\"mcp.lab.read\",\"arguments\":{}}");
-        assertTrue(parsed.isValid());
-        assertTrue(parsed.request instanceof ToolRegistry.ExternalToolRequest);
-        ToolRegistry.ExternalToolRequest ext = (ToolRegistry.ExternalToolRequest) parsed.request;
-        assertTrue(ext.mcpReadOnlyHint);
-        assertEquals(ToolCoordinator.Risk.CONFIRM, ToolCoordinator.risk(ext));
+        ToolRegistry.Parsed wipe = registry.parse("{\"tool\":\"mcp.lab.wipe\",\"arguments\":{}}");
+        assertTrue(wipe.isValid());
+        ToolRegistry.ExternalToolRequest wipeExt = (ToolRegistry.ExternalToolRequest) wipe.request;
+        assertTrue(wipeExt.mcpDestructiveHint);
+
+        ToolRegistry.Parsed read = registry.parse("{\"tool\":\"mcp.lab.read\",\"arguments\":{}}");
+        assertTrue(read.isValid());
+        assertTrue(((ToolRegistry.ExternalToolRequest) read.request).mcpReadOnlyHint);
+        assertEquals(ToolCoordinator.Risk.CONFIRM, ToolCoordinator.risk(read.request));
     }
 
     @Test public void mcpClient_sseDisconnectResumesWithLastEventId() throws Exception {
         AtomicInteger resumeGets = new AtomicInteger(0);
+        AtomicReference<String> resumeLastEventId = new AtomicReference<>("");
+        AtomicReference<String> resumeProtocol = new AtomicReference<>("");
+        AtomicReference<String> resumeSession = new AtomicReference<>("");
+        ConcurrentLinkedQueue<String> resumeHeaders = new ConcurrentLinkedQueue<>();
         try (ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
             int port = server.getLocalPort();
             Thread thread = new Thread(() -> {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
                         handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
-                                new ConcurrentLinkedQueue<>(), MockMode.RESUME_LIST);
+                                resumeHeaders, resumeLastEventId, resumeProtocol, resumeSession,
+                                MockMode.RESUME_LIST);
                         resumeGets.incrementAndGet();
                     } catch (IOException ignored) {
                         break;
@@ -190,7 +233,10 @@ public final class McpClientTest {
             List<McpServerConfig.ToolDef> tools = McpClient.listTools(serverCfg);
             assertEquals(1, tools.size());
             assertEquals("ping", tools.get(0).name);
-            assertTrue("expected at least one GET resume", resumeGets.get() >= 1);
+            assertTrue("expected GET resume", resumeGets.get() >= 2);
+            assertEquals("evt-prime", resumeLastEventId.get());
+            assertEquals("2025-11-25", resumeProtocol.get());
+            assertEquals("sess-42", resumeSession.get());
         }
     }
 
@@ -201,7 +247,8 @@ public final class McpClientTest {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
                         handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
-                                new ConcurrentLinkedQueue<>(), MockMode.UNSUPPORTED_VERSION);
+                                new ConcurrentLinkedQueue<>(), new AtomicReference<>(),
+                                null, null, MockMode.UNSUPPORTED_VERSION);
                     } catch (IOException ignored) {
                         break;
                     }
@@ -221,6 +268,15 @@ public final class McpClientTest {
         }
     }
 
+    private static McpClient.SseParseResult parseSseFixture(String sse, long expectedId) throws IOException {
+        return McpClient.readSseUntilResponse(
+                new java.io.ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)),
+                expectedId,
+                512 * 1024,
+                System.currentTimeMillis() + 20_000L,
+                null);
+    }
+
     private enum MockMode { STANDARD, RESUME_LIST, UNSUPPORTED_VERSION }
 
     private static void handleMockMcpRequest(
@@ -228,6 +284,9 @@ public final class McpClientTest {
             AtomicReference<String> seenAuth,
             AtomicReference<String> seenSessionOnCall,
             ConcurrentLinkedQueue<String> protocolHeaders,
+            AtomicReference<String> resumeLastEventId,
+            AtomicReference<String> resumeProtocol,
+            AtomicReference<String> resumeSession,
             MockMode mode) throws IOException {
         BufferedReader reader = new BufferedReader(
                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
@@ -237,6 +296,7 @@ public final class McpClientTest {
         int contentLength = 0;
         String sessionHeader = "";
         String lastEventId = "";
+        String protocolVersionHeader = "";
         String line;
         while ((line = reader.readLine()) != null && !line.isEmpty()) {
             int colon = line.indexOf(':');
@@ -246,9 +306,16 @@ public final class McpClientTest {
                 if ("content-length".equals(k)) contentLength = Integer.parseInt(v);
                 else if ("authorization".equals(k)) seenAuth.set(v);
                 else if ("mcp-session-id".equals(k)) sessionHeader = v;
-                else if ("mcp-protocol-version".equals(k)) protocolHeaders.add("MCP-Protocol-Version: " + v);
-                else if ("last-event-id".equals(k)) lastEventId = v;
+                else if ("mcp-protocol-version".equals(k)) {
+                    protocolVersionHeader = v;
+                    if (!isGet) protocolHeaders.add("MCP-Protocol-Version: " + v);
+                } else if ("last-event-id".equals(k)) lastEventId = v;
             }
+        }
+        if (isGet) {
+            if (resumeLastEventId != null) resumeLastEventId.set(lastEventId);
+            if (resumeProtocol != null) resumeProtocol.set(protocolVersionHeader);
+            if (resumeSession != null) resumeSession.set(sessionHeader);
         }
         String body = "";
         if (!isGet && contentLength > 0) {
@@ -276,10 +343,13 @@ public final class McpClientTest {
                     + "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock\"}}}";
         } else if (body.contains("\"method\":\"notifications/initialized\"")) {
             responseBody = "";
+        } else if (body.contains("\"method\":\"ping\"") || body.contains("\"result\":{}") && body.contains("\"id\"")) {
+            responseBody = "";
         } else if (body.contains("\"method\":\"tools/list\"")) {
             if (mode == MockMode.RESUME_LIST && lastEventId.isEmpty()) {
                 contentType = "text/event-stream";
                 responseBody = "id: evt-prime\n"
+                        + "retry: 10\n"
                         + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/ping\"}\n"
                         + "\n";
             } else {

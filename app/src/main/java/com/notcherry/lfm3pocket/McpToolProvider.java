@@ -94,30 +94,12 @@ public final class McpToolProvider implements ExternalToolProvider {
     }
 
     /**
-     * Applies untrusted MCP {@code annotations} per ADR 0025 — hints may only tighten confirmation.
-     * {@code destructiveHint} always requires confirmation; {@code readOnlyHint} must never relax
-     * confirmation that Hanami would otherwise require for MCP tools.
+     * Untrusted {@code destructiveHint} escalates to the taint-aware confirmation card (ADR 0025).
+     * {@code readOnlyHint} never relaxes Hanami's required MCP confirmation.
      */
-    public ToolCoordinator.Risk riskForWireName(String wireName) {
+    public boolean destructiveHintRequiresTaintWarning(String wireName) {
         Resolved resolved = resolve(wireName);
-        if (resolved == null) {
-            return ToolCoordinator.Risk.CONFIRM;
-        }
-        return riskForTool(resolved.tool);
-    }
-
-    public static ToolCoordinator.Risk riskForTool(McpServerConfig.ToolDef tool) {
-        if (tool == null) {
-            return ToolCoordinator.Risk.CONFIRM;
-        }
-        // MCP tool calls always require explicit user confirmation regardless of annotations.
-        if (tool.annotations.destructiveHint) {
-            return ToolCoordinator.Risk.CONFIRM;
-        }
-        if (tool.annotations.readOnlyHint) {
-            return ToolCoordinator.Risk.CONFIRM;
-        }
-        return ToolCoordinator.Risk.CONFIRM;
+        return resolved != null && resolved.tool.annotations.destructiveHint;
     }
 
     public McpServerConfig.ToolDef toolDefForWire(String wireName) {
