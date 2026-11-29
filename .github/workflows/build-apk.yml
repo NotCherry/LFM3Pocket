@@ -83,7 +83,11 @@ jobs:
           set -euo pipefail
           mkdir -p ci-diag
           : > gradle-jvm-tests.log
-          gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace > gradle-jvm-tests.log 2>&1 &
+          PROP_ITERATIONS=500
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            PROP_ITERATIONS=2000
+          fi
+          gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true -Phanami.propertyTest.iterations="${PROP_ITERATIONS}" --no-daemon --stacktrace > gradle-jvm-tests.log 2>&1 &
           GRADLE_PID=$!
           tail -n +1 -F gradle-jvm-tests.log &
           TAIL_PID=$!
