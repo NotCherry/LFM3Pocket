@@ -1,4 +1,4 @@
-# ADR 0029 — Retire the deep-tier flake-triage stress gate
+# ADR 0030 — Retire the deep-tier flake-triage stress gate
 
 - Status: Accepted
 - Date: 2026-11-29
