@@ -40,7 +40,11 @@ data class HistoryMessage @JvmOverloads constructor(
     }
 }
 
-@Fts4(contentEntity = HistoryMessage::class)
+@Fts4(
+    contentEntity = HistoryMessage::class,
+    tokenizer = FtsOptions.TOKENIZER_UNICODE61,
+    tokenizerArgs = ["remove_diacritics=1"],
+)
 @Entity(tableName = "messages_fts")
 data class HistoryMessageFts(
     val text: String,
@@ -117,6 +121,8 @@ interface HistoryDao {
         """,
     )
     fun searchMessages(match: String): List<HistorySearchHit>
+    @Query("INSERT INTO messages_fts(messages_fts) VALUES('optimize')")
+    fun optimizeMessagesFts()
 }
 
 @Database(
@@ -168,7 +174,8 @@ abstract class HistoryDatabase:RoomDatabase() {
             override fun migrate(db:SupportSQLiteDatabase){
                 db.execSQL(
                     "CREATE VIRTUAL TABLE IF NOT EXISTS `messages_fts` USING FTS4(" +
-                        "`text` TEXT NOT NULL, `speechTranscript` TEXT, content=`messages`" +
+                        "`text` TEXT NOT NULL, `speechTranscript` TEXT, " +
+                        "tokenize=unicode61 `remove_diacritics=1`, content=`messages`" +
                         ")",
                 )
                 db.execSQL(

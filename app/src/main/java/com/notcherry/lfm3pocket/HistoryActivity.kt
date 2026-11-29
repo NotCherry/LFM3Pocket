@@ -102,7 +102,10 @@ internal fun cleanHistoryPreviewText(role: String, raw: String): String {
 
 class HistoryActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val searchWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private var searchGeneration = 0
+    private var searchDebounce: Runnable? = null
     private lateinit var dao: HistoryDao
     private lateinit var repository: HistoryRepository
     private var conversations by mutableStateOf<List<HistoryPreview>>(emptyList())
@@ -212,29 +215,57 @@ class HistoryActivity : ComponentActivity() {
     }
 
     private fun openSearchHit(hit: HistorySearchHit) {
+        cancelSearchDebounce()
+        ++searchGeneration
         searchQuery = ""
         searchResults = emptyList()
+        searchLoading = false
         openConversation(hit.conversationId, hit.messageId)
     }
 
-    private fun updateSearchQuery(query: String) {
-        searchQuery = query
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            searchResults = emptyList()
-            searchLoading = false
-            return
-        }
+    private fun cancelSearchDebounce() {
+        searchDebounce?.let { main.removeCallbacks(it) }
+        searchDebounce = null
+    }
+
+    private fun runSearchNow(trimmed: String) {
         searchLoading = true
-        worker.execute {
+        val generation = ++searchGeneration
+        searchWorker.execute {
             val hits = repository.searchMessages(trimmed)
             main.post {
-                if (searchQuery.trim() == trimmed) {
+                if (generation == searchGeneration && searchQuery.trim() == trimmed) {
                     searchResults = hits
                     searchLoading = false
                 }
             }
         }
+    }
+
+    private fun refreshSearchIfActive() {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) return
+        cancelSearchDebounce()
+        runSearchNow(trimmed)
+    }
+
+    private fun updateSearchQuery(query: String) {
+        searchQuery = query
+        cancelSearchDebounce()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            ++searchGeneration
+            searchResults = emptyList()
+            searchLoading = false
+            return
+        }
+        searchLoading = true
+        val task = Runnable {
+            searchDebounce = null
+            runSearchNow(trimmed)
+        }
+        searchDebounce = task
+        main.postDelayed(task, 250L)
     }
 
     private fun continueConversationInChat(conversation: HistoryConversation) {
@@ -257,6 +288,7 @@ class HistoryActivity : ComponentActivity() {
                     if (mediaClean) null
                     else "Conversation deleted, but some temporary media could not be removed.",
                 )
+                refreshSearchIfActive()
             }
         }
     }
@@ -264,6 +296,7 @@ class HistoryActivity : ComponentActivity() {
     private fun deleteAllConversations() {
         worker.execute {
             dao.deleteAllConversations()
+            repository.optimizeMessagesFts()
             val durableClean = HistoryMediaStore.deleteAll(this)
             val mediaClean = HistoryMediaCleanup.deleteTemporaryAttachments(this) && durableClean
             main.post {
@@ -272,6 +305,7 @@ class HistoryActivity : ComponentActivity() {
                     if (mediaClean) null
                     else "History deleted, but some temporary media could not be removed.",
                 )
+                refreshSearchIfActive()
             }
         }
     }
@@ -286,8 +320,9 @@ class HistoryActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        cancelSearchDebounce()
         worker.shutdown()
-        main.removeCallbacksAndMessages(null)
+        searchWorker.shutdown()
         super.onDestroy()
     }
 }

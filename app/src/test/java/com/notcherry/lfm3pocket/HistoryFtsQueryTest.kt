@@ -17,12 +17,14 @@ class HistoryFtsQueryTest {
         assertEquals("\"foo\"* \"bar\"*", HistoryFtsQuery.toMatchExpression("foo   bar"))
     }
 
-    @Test fun internalQuotesAreEscaped() {
+    @Test fun punctuationSplitsIntoSeparateTerms() {
+        assertEquals("\"e\"* \"mail\"*", HistoryFtsQuery.toMatchExpression("e-mail"))
+        assertEquals("\"can\"* \"t\"*", HistoryFtsQuery.toMatchExpression("can't"))
         assertEquals("\"say\"* \"hi\"*", HistoryFtsQuery.toMatchExpression("say \"hi\""))
-        assertEquals("\"nested\"* \"quote\"*", HistoryFtsQuery.toMatchExpression("""nested "quote""""))
     }
 
     @Test fun unicodeTermsArePreserved() {
         assertEquals("\"Zażółć\"*", HistoryFtsQuery.toMatchExpression("Zażółć"))
+        assertEquals("\"zazolc\"*", HistoryFtsQuery.toMatchExpression("zazolc"))
     }
 }

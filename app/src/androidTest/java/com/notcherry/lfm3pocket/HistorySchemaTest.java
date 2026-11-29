@@ -83,6 +83,7 @@ public final class HistorySchemaTest {
         old.execSQL("INSERT INTO conversations VALUES ('conversation','Needle title',10,20,NULL,0)");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('needle','conversation',0,'user','Find this needle',NULL,5,'COMPLETED')");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('speech','conversation',1,'user','Other','blue speech haystack',6,'COMPLETED')");
+        old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('polish','conversation',2,'user','Zażółć 🐈',NULL,7,'COMPLETED')");
         old.close();
         migrations.runMigrationsAndValidate(DB,8,true,HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8).close();
         db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8).build();
@@ -90,6 +91,8 @@ public final class HistorySchemaTest {
         assertEquals("needle",new HistoryRepository(db).searchMessages("needle").get(0).getMessageId());
         assertEquals(1,new HistoryRepository(db).searchMessages("haystack").size());
         assertEquals("speech",new HistoryRepository(db).searchMessages("haystack").get(0).getMessageId());
+        assertEquals("polish",new HistoryRepository(db).searchMessages("zazolc").get(0).getMessageId());
+        assertEquals("polish",new HistoryRepository(db).searchMessages("ZAŻÓŁĆ").get(0).getMessageId());
     }
     @Test public void deleteAllConversationsCascadesMessagesAndToolOutcomes(){
         db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();HistoryDao dao=db.history();

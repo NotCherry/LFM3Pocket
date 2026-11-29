@@ -216,6 +216,15 @@ class HistoryRepository(private val database: HistoryDatabase) {
         }
     }
 
+    /** Compacts FTS segment lists after bulk deletes (e.g. delete all history). */
+    fun optimizeMessagesFts() {
+        try {
+            database.history().optimizeMessagesFts()
+        } catch (_: SQLiteException) {
+            // Best-effort maintenance; search still works without optimize.
+        }
+    }
+
     fun conversationSummary(conversationId: String): ConversationSummary? =
         database.history().conversation(conversationId)?.let {
             ConversationSummary(it.summary.orEmpty(), it.summarizedMessageCount)

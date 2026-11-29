@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "2aa379be40cffd60b6d90435b69fd21b",
+    "identityHash": "8385ccc9cc0167484103e91d18b5cb14",
     "entities": [
       {
         "tableName": "conversations",
@@ -166,7 +166,7 @@
       },
       {
         "tableName": "messages_fts",
-        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`text` TEXT NOT NULL, `speechTranscript` TEXT, content=`messages`)",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`text` TEXT NOT NULL, `speechTranscript` TEXT, tokenize=unicode61 `remove_diacritics=1`, content=`messages`)",
         "fields": [
           {
             "fieldPath": "text",
@@ -186,8 +186,10 @@
         },
         "ftsVersion": "FTS4",
         "ftsOptions": {
-          "tokenizer": "simple",
-          "tokenizerArgs": [],
+          "tokenizer": "unicode61",
+          "tokenizerArgs": [
+            "remove_diacritics=1"
+          ],
           "contentTable": "messages",
           "languageIdColumnName": "",
           "matchInfo": "FTS4",
@@ -304,7 +306,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2aa379be40cffd60b6d90435b69fd21b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8385ccc9cc0167484103e91d18b5cb14')"
     ]
   }
 }
