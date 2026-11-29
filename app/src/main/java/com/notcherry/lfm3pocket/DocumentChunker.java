@@ -17,7 +17,7 @@ final class DocumentChunker {
         int chunkLimit = Math.max(50, maxChunkChars);
         int totalLimit = Math.max(chunkLimit, maxTotalChars);
         if (normalized.length() > totalLimit) {
-            normalized = normalized.substring(0, totalLimit).trim();
+            normalized = normalized.substring(0, safeTruncateIndex(normalized, totalLimit)).trim();
         }
         if (normalized.isEmpty()) return Collections.emptyList();
 
@@ -29,12 +29,32 @@ final class DocumentChunker {
                 int split = lastBreak(normalized, index, end);
                 if (split > index + (chunkLimit / 2)) end = split;
             }
+            end = clampChunkEnd(normalized, index, end, chunkLimit);
             String chunk = normalized.substring(index, end).trim();
             if (!chunk.isEmpty()) chunks.add(chunk);
             index = end;
             while (index < normalized.length() && Character.isWhitespace(normalized.charAt(index))) index++;
         }
         return chunks;
+    }
+
+    private static int safeTruncateIndex(String text, int maxChars) {
+        if (maxChars <= 0) return 0;
+        if (maxChars >= text.length()) return text.length();
+        int cut = maxChars;
+        if (Character.isHighSurrogate(text.charAt(cut - 1))) cut--;
+        return cut;
+    }
+
+    /** Keeps {@code end <= index + chunkLimit} and never splits a UTF-16 surrogate pair. */
+    private static int clampChunkEnd(String text, int index, int end, int chunkLimit) {
+        int maxEnd = Math.min(text.length(), index + chunkLimit);
+        if (end > maxEnd) end = maxEnd;
+        if (end < text.length() && end > index && Character.isLowSurrogate(text.charAt(end))) {
+            end--;
+        }
+        if (end <= index) end = Math.min(text.length(), index + 1);
+        return end;
     }
 
     private static int lastBreak(String text, int start, int end) {

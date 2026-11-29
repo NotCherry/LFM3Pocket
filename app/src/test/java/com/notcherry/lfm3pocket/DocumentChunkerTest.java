@@ -28,6 +28,16 @@ public class DocumentChunkerTest {
         assertTrue(joined.contains("Paragraph 49."));
     }
 
+    @Test public void surrogatePairsAreNotSplitAcrossChunks() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 80; i++) sb.append('a');
+        sb.append('\uD83D').append('\uDE00'); // grinning face emoji
+        for (int i = 0; i < 80; i++) sb.append('b');
+        List<String> chunks = DocumentChunker.chunk(sb.toString(), 40, 5000);
+        String joined = String.join("", chunks);
+        assertTrue(joined.contains("\uD83D\uDE00"));
+    }
+
     @Test public void totalLimitWindowsContentUnderRamBudget() {
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 2000; i++) text.append('a');
