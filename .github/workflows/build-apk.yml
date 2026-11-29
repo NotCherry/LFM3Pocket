@@ -83,7 +83,21 @@ jobs:
           set -euo pipefail
           mkdir -p ci-diag
           : > gradle-jvm-tests.log
-          gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace > gradle-jvm-tests.log 2>&1 &
+          PROP_ITERATIONS=500
+          PROP_SEED=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            PROP_ITERATIONS=2000
+            PROP_SEED="${{ github.run_id }}"
+          fi
+          GRADLE_PROPS=(
+            -Phanami.skipNative=true
+            "-Phanami.propertyTest.iterations=${PROP_ITERATIONS}"
+          )
+          if [ -n "$PROP_SEED" ]; then
+            echo "Property-test global seed (nightly): $PROP_SEED" | tee -a ci-diag/property-test-seed.txt
+            GRADLE_PROPS+=("-Phanami.propertyTest.seed=${PROP_SEED}")
+          fi
+          gradle :app:testSmokeDebugUnitTest "${GRADLE_PROPS[@]}" --no-daemon --stacktrace > gradle-jvm-tests.log 2>&1 &
           GRADLE_PID=$!
           tail -n +1 -F gradle-jvm-tests.log &
           TAIL_PID=$!

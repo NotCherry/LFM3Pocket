@@ -270,6 +270,20 @@ android.sourceSets.main.assets.srcDirs += file("${rootProject.projectDir}/licens
 tasks.withType(Test).configureEach { task ->
     if (task.name.contains('UnitTest')) {
         task.timeout = java.time.Duration.ofMinutes(10)
+        def propIterations = project.findProperty('hanami.propertyTest.iterations')
+        if (propIterations != null) {
+            task.systemProperty 'hanami.propertyTest.iterations', propIterations.toString()
+        }
+        def propSeed = project.findProperty('hanami.propertyTest.seed')
+        if (propSeed != null) {
+            task.systemProperty 'hanami.propertyTest.seed', propSeed.toString()
+        }
+        project.properties.each { k, v ->
+            def key = k.toString()
+            if (key.startsWith('hanami.propertyTest.seed.')) {
+                task.systemProperty key, v.toString()
+            }
+        }
     }
 }
 tasks.matching { it.name ==~ /connected.*AndroidTest/ }.configureEach {
