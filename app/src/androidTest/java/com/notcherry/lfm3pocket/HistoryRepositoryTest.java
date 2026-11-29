@@ -166,6 +166,71 @@ public final class HistoryRepositoryTest {
         assertEquals("Hi there",done.get(1).getText());
     }
 
+    @Test public void searchFindsIndexedTextAndSpeechTranscript() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","Chat",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "message-user","conversation",0,"user","Weather in Warsaw","spoken rain forecast",10));
+        List<HistorySearchHit> textHits=repository.searchMessages("Warsaw");
+        assertEquals(1,textHits.size());
+        assertEquals("message-user",textHits.get(0).getMessageId());
+        assertFalse(textHits.get(0).getSnippet().isBlank());
+        List<HistorySearchHit> speechHits=repository.searchMessages("rain");
+        assertEquals(1,speechHits.size());
+        assertEquals("message-user",speechHits.get(0).getMessageId());
+        assertTrue(repository.searchMessages("():\"*").isEmpty());
+    }
+
+    @Test public void searchMatchesUnicodeCaseAndDiacritics() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","Chat",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "pl-msg","conversation",0,"user","Zażółć gęślą jaźń",null,10));
+        assertEquals(1,repository.searchMessages("zazolc").size());
+        assertEquals(1,repository.searchMessages("ZAŻÓŁĆ").size());
+        db.history().insertMessage(new HistoryMessage(
+                "pl-msg-2","conversation",1,"user","Płyń przez Łódź",null,11));
+        assertEquals(1,repository.searchMessages("lodz").size());
+        assertEquals(1,repository.searchMessages("łódź").size());
+    }
+
+    @Test public void hyphenatedAndApostropheQueriesMatchStoredText() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","Punct",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "punct","conversation",0,"user","Send e-mail; I can't wait.",null,10));
+        assertEquals(1,repository.searchMessages("e-mail").size());
+        assertEquals(1,repository.searchMessages("can't").size());
+    }
+
+    @Test public void searchReflectsMessageUpdateAndDelete() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","Mutable",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "assistant-row","conversation",0,"assistant","before",null,10,"turn-1","COMPLETED"));
+        assertEquals(1,repository.searchMessages("before").size());
+        assertTrue(db.history().updateTurnText("turn-1","after",null)>0);
+        assertTrue(repository.searchMessages("before").isEmpty());
+        assertEquals(1,repository.searchMessages("after").size());
+        assertEquals(1,db.history().deleteConversation("conversation"));
+        assertTrue(repository.searchMessages("after").isEmpty());
+    }
+
+    @Test public void optimizeAfterDeleteAllLeavesSearchEmpty() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conversation","All",1,2));
+        db.history().insertMessage(new HistoryMessage("m","conversation",0,"user","retained token",null,10));
+        assertEquals(1,repository.searchMessages("retained").size());
+        assertEquals(1,db.history().deleteAllConversations());
+        repository.optimizeMessagesFts();
+        assertTrue(repository.searchMessages("retained").isEmpty());
+    }
+
     @Test public void conversationSummaryPersistsWithoutDroppingMessages() {
         db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
         HistoryRepository repository=new HistoryRepository(db);

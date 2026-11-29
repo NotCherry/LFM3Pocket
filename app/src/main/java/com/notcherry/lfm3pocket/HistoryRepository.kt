@@ -1,5 +1,6 @@
 package com.notcherry.lfm3pocket
 
+import android.database.sqlite.SQLiteException
 import java.util.UUID
 import java.util.concurrent.Callable
 
@@ -202,6 +203,25 @@ class HistoryRepository(private val database: HistoryDatabase) {
                 msg.role, msg.text, msg.turnId, msg.turnStatus, msg.mediaRef,
                 msg.speechTranscript, msg.speechTranscriptStatus, msg.reasoning, outcomes,
             )
+        }
+    }
+
+    /** Offline full-text search across saved message text and speech transcripts. */
+    fun searchMessages(query: String): List<HistorySearchHit> {
+        val match = HistoryFtsQuery.toMatchExpression(query) ?: return emptyList()
+        return try {
+            database.history().searchMessages(match)
+        } catch (_: SQLiteException) {
+            emptyList()
+        }
+    }
+
+    /** Compacts FTS segment lists after bulk deletes (e.g. delete all history). */
+    fun optimizeMessagesFts() {
+        try {
+            database.history().optimizeMessagesFts()
+        } catch (_: SQLiteException) {
+            // Best-effort maintenance; search still works without optimize.
         }
     }
 

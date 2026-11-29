@@ -40,6 +40,25 @@ data class HistoryMessage @JvmOverloads constructor(
     }
 }
 
+@Fts4(
+    contentEntity = HistoryMessage::class,
+    tokenizer = FtsOptions.TOKENIZER_UNICODE61,
+    tokenizerArgs = ["remove_diacritics=1"],
+)
+@Entity(tableName = "messages_fts")
+data class HistoryMessageFts(
+    val text: String,
+    val speechTranscript: String?,
+)
+
+data class HistorySearchHit(
+    val conversationId: String,
+    val messageId: String,
+    val conversationTitle: String,
+    val conversationUpdatedAt: Long,
+    val snippet: String,
+)
+
 @Entity(tableName="tool_outcomes",foreignKeys=[ForeignKey(entity=HistoryMessage::class,
     parentColumns=["id"],childColumns=["messageId"],onDelete=ForeignKey.CASCADE)],
     indices=[Index("messageId"),Index(value=["requestId"],unique=true)])
@@ -86,9 +105,31 @@ interface HistoryDao {
     @Query("DELETE FROM conversations") fun deleteAllConversations():Int
     @Query("SELECT tool_outcomes.* FROM tool_outcomes INNER JOIN messages ON messages.id=tool_outcomes.messageId WHERE messages.conversationId=:id ORDER BY completedAt ASC,tool_outcomes.id ASC")
     fun toolOutcomes(id:String):List<HistoryToolOutcome>
+    @Query(
+        """
+        SELECT m.conversationId AS conversationId,
+               m.id AS messageId,
+               c.title AS conversationTitle,
+               c.updatedAt AS conversationUpdatedAt,
+               snippet(messages_fts, -1, char(57344), char(57345), '…', 24) AS snippet
+        FROM messages_fts
+        JOIN messages AS m ON m.rowid = messages_fts.rowid
+        JOIN conversations AS c ON c.id = m.conversationId
+        WHERE messages_fts MATCH :match
+        ORDER BY c.updatedAt DESC, m.sequence ASC
+        LIMIT 100
+        """,
+    )
+    fun searchMessages(match: String): List<HistorySearchHit>
+    @Query("INSERT INTO messages_fts(messages_fts) VALUES('optimize')")
+    fun optimizeMessagesFts()
 }
 
-@Database(entities=[HistoryConversation::class,HistoryMessage::class,HistoryToolOutcome::class],version=7,exportSchema=true)
+@Database(
+    entities=[HistoryConversation::class,HistoryMessage::class,HistoryMessageFts::class,HistoryToolOutcome::class],
+    version=8,
+    exportSchema=true,
+)
 abstract class HistoryDatabase:RoomDatabase() {
     abstract fun history():HistoryDao
     companion object {
@@ -129,9 +170,40 @@ abstract class HistoryDatabase:RoomDatabase() {
                 db.execSQL("ALTER TABLE `messages` ADD COLUMN `reasoning` TEXT")
             }
         }
+        @JvmField val MIGRATION_7_8:Migration=object:Migration(7,8){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS `messages_fts` USING FTS4(" +
+                        "`text` TEXT NOT NULL, `speechTranscript` TEXT, " +
+                        "tokenize=unicode61 `remove_diacritics=1`, content=`messages`" +
+                        ")",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_messages_fts_BEFORE_UPDATE` " +
+                        "BEFORE UPDATE ON `messages` BEGIN DELETE FROM `messages_fts` WHERE `docid`=OLD.`rowid`; END",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_messages_fts_BEFORE_DELETE` " +
+                        "BEFORE DELETE ON `messages` BEGIN DELETE FROM `messages_fts` WHERE `docid`=OLD.`rowid`; END",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_messages_fts_AFTER_UPDATE` " +
+                        "AFTER UPDATE ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `text`, `speechTranscript`) " +
+                        "VALUES (NEW.`rowid`, NEW.`text`, NEW.`speechTranscript`); END",
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS `room_fts_content_sync_messages_fts_AFTER_INSERT` " +
+                        "AFTER INSERT ON `messages` BEGIN INSERT INTO `messages_fts`(`docid`, `text`, `speechTranscript`) " +
+                        "VALUES (NEW.`rowid`, NEW.`text`, NEW.`speechTranscript`); END",
+                )
+                db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
+            }
+        }
         @JvmStatic fun get(context:Context):HistoryDatabase=instance ?: synchronized(this){
             instance ?: Room.databaseBuilder(context.applicationContext,HistoryDatabase::class.java,NAME)
-                .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7).build().also { instance=it }
+                .addMigrations(
+                    MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,
+                ).build().also { instance=it }
         }
     }
 }

@@ -194,6 +194,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 ### 6.8 History list + reader (U12)
 
 - List: charcoal rows, `ink` title, `inkMuted` preview/time — not Material outlined cards stack.
+- **Search** (`history_search_input`): offline full-text over saved messages; results use highlighted snippets and open the reader scrolled to the hit ([ADR 0031](adr/0031-history-fts-offline-search.md)).
 - **New chat** (`history_new_chat`) starts a new conversation (see 6.11).
 - Reader: **same** turn / markdown / reasoning components as live chat for parity (UT-06).
 
