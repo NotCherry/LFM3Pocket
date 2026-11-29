@@ -53,6 +53,7 @@ public class NotificationAccessTest {
         NotificationListActionExecutor executor = new NotificationListActionExecutor(
                 () -> prefs,
                 () -> null,
+                () -> true,
                 () -> true);
         AndroidActionExecutor.ActionResult result = executor.execute("list_notifications",
                 mapOf("limit", "20", "package", ""));
@@ -61,10 +62,26 @@ public class NotificationAccessTest {
         assertTrue(result.message.contains("not available"));
     }
 
+    @Test public void missingListenerComponentReturnsNotInBuild() {
+        // Stale prefs from ≤ v0.23.1 must not surface a misleading "open system settings" error
+        // when the default GitHub APK omits NotificationListenerService (ADR 0029).
+        NotificationListActionExecutor executor = new NotificationListActionExecutor(
+                () -> new RuntimePreferences(new FakeContext(new FakePreferences(true, setOf("com.allowed.app")))),
+                Collections::emptyList,
+                () -> true,
+                () -> false);
+        AndroidActionExecutor.ActionResult result = executor.execute("list_notifications",
+                mapOf("limit", "20", "package", ""));
+        assertFalse(result.succeeded);
+        assertEquals("NOTIFICATION_LISTENER_NOT_IN_BUILD", result.status);
+        assertTrue(result.message.contains("not available in this build"));
+    }
+
     @Test public void disabledAndEmptyAllowlistReturnClearErrors() {
         NotificationListActionExecutor disabled = new NotificationListActionExecutor(
                 () -> new RuntimePreferences(new FakeContext(new FakePreferences(false, Collections.emptySet()))),
                 Collections::emptyList,
+                () -> true,
                 () -> true);
         AndroidActionExecutor.ActionResult disabledResult = disabled.execute("list_notifications",
                 mapOf("limit", "20", "package", ""));
@@ -74,6 +91,7 @@ public class NotificationAccessTest {
         NotificationListActionExecutor empty = new NotificationListActionExecutor(
                 () -> new RuntimePreferences(new FakeContext(new FakePreferences(true, Collections.emptySet()))),
                 Collections::emptyList,
+                () -> true,
                 () -> true);
         AndroidActionExecutor.ActionResult emptyResult = empty.execute("list_notifications",
                 mapOf("limit", "20", "package", ""));

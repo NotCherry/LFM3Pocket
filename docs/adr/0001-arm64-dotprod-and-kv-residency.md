@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-16
 - PR: #172
+- Amended: 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347) decoupled `n_threads_batch` for prompt prefill while keeping single-token decode and `ngram-mod` draft verification on decode threads)
 
 ## Context
 

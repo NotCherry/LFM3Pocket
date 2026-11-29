@@ -393,7 +393,8 @@ public class Lfm3PocketApplication extends Application {
         AndroidActionExecutor notifications = new NotificationListActionExecutor(
                 () -> new RuntimePreferences(this),
                 HanamiNotificationListenerService::snapshotOrNull,
-                () -> HanamiNotificationListenerService.isSystemEnabled(this));
+                () -> HanamiNotificationListenerService.isSystemEnabled(this),
+                () -> AndroidPermissionGate.isNotificationListenerComponentDeclared(this));
         MessageActionController mc = new MessageActionController(messageDraftStore(), new AndroidMessageActions(this));
         MessageActionExecutor message = new MessageActionExecutor(mc);
         AndroidActionExecutor calendar = new CalendarActionExecutor(createCalendarGateway());

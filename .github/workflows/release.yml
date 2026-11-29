@@ -376,7 +376,7 @@ jobs:
           if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
-            compat_args=(--require-aapt2)
+            compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
             if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
               compat_args+=(--require-v2-v3)
             fi

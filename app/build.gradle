@@ -49,7 +49,6 @@ def deviceCheckAbisProp = (project.findProperty('hanami.deviceCheckAbis')
 def deviceCheckAbisList = deviceCheckAbisProp.split(',')
         .collect { it.trim() }
         .findAll { !it.isEmpty() }
-
 android {
     // Source package stays put so the Java/Kotlin tree does not move.
     // Install id is applicationId below.
@@ -158,6 +157,7 @@ android {
                 storePassword hanamiStorePassword
                 keyAlias hanamiKeyAlias
                 keyPassword hanamiKeyPassword
+                enableV1Signing false
                 enableV2Signing true
                 enableV3Signing true
             }

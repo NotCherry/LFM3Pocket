@@ -149,15 +149,14 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
-        <service
-            android:name=".HanamiNotificationListenerService"
-            android:exported="true"
-            android:label="@string/notification_listener_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
+        <!-- HanamiNotificationListenerService is NOT declared in the default manifest.
+             Declaring BIND_NOTIFICATION_LISTENER_SERVICE makes aapt report
+             provides-component:notification-listener, which Google Play Protect's
+             enhanced fraud protection hard-blocks for internet-sideloaded APKs
+             (browser / file manager / messaging). To re-enable for a store /
+             verified-developer build, paste the <service> from
+             app/src/notificationListener/AndroidManifest.xml into this
+             <application> block. ADR 0029 / docs/ANDROID_COMPATIBILITY.md. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

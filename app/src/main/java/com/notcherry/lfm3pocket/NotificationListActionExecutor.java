@@ -14,21 +14,41 @@ final class NotificationListActionExecutor implements AndroidActionExecutor {
     private final java.util.function.Supplier<RuntimePreferences> preferences;
     private final SnapshotProvider snapshotProvider;
     private final java.util.function.BooleanSupplier systemAccessEnabled;
+    private final java.util.function.BooleanSupplier componentDeclared;
 
     NotificationListActionExecutor(java.util.function.Supplier<RuntimePreferences> preferences,
                                    SnapshotProvider snapshotProvider,
                                    java.util.function.BooleanSupplier systemAccessEnabled) {
-        if (preferences == null || snapshotProvider == null || systemAccessEnabled == null) {
+        this(preferences, snapshotProvider, systemAccessEnabled, () -> true);
+    }
+
+    NotificationListActionExecutor(java.util.function.Supplier<RuntimePreferences> preferences,
+                                   SnapshotProvider snapshotProvider,
+                                   java.util.function.BooleanSupplier systemAccessEnabled,
+                                   java.util.function.BooleanSupplier componentDeclared) {
+        if (preferences == null || snapshotProvider == null || systemAccessEnabled == null
+                || componentDeclared == null) {
             throw new IllegalArgumentException("Missing notification access dependencies");
         }
         this.preferences = preferences;
         this.snapshotProvider = snapshotProvider;
         this.systemAccessEnabled = systemAccessEnabled;
+        this.componentDeclared = componentDeclared;
     }
 
     @Override public ActionResult execute(String approvedToolName, Map<String, String> arguments) {
         if (!"list_notifications".equals(approvedToolName)) {
             return new ActionResult(false, "UNKNOWN_TOOL", "This Android action is not enabled.");
+        }
+        boolean declared;
+        try {
+            declared = componentDeclared.getAsBoolean();
+        } catch (RuntimeException e) {
+            declared = false;
+        }
+        if (!declared) {
+            return new ActionResult(false, "NOTIFICATION_LISTENER_NOT_IN_BUILD",
+                    "Notification summaries are not available in this build.");
         }
         RuntimePreferences prefs;
         try {

@@ -67,7 +67,7 @@ Used by **Bug report (device info only)**, **Device compatibility**, and **Uploa
 - RAM: 4120 MB free / 12288 MB total (app RSS 840 MB, lowMemory=false)
 - Thermal: none
 - Model: LFM3-2B-Q4_K_M.gguf (projector=none)
-- Inference limits: ctx=4096, threads=4, maxTokens=512, promptLookup=true
+- Inference limits: ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=true, reasoning=auto
 ```
 
 ### 3.2 URL Mapping Table (`GitHubIssueUrlBuilder.kt`)

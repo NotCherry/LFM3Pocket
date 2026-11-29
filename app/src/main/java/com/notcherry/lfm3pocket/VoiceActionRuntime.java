@@ -271,7 +271,8 @@ public final class VoiceActionRuntime implements VoiceSpokenOutput.Host, AutoClo
                     && app.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR)
                             == android.content.pm.PackageManager.PERMISSION_GRANTED
                     && pickedId != null && !pickedId.trim().isEmpty();
-            boolean notifReady = prefs.notificationAccessEnabled()
+            boolean notifReady = AndroidPermissionGate.isNotificationListenerComponentDeclared(app)
+                    && prefs.notificationAccessEnabled()
                     && !prefs.notificationAllowlist().isEmpty();
             return new LfmToolCatalog.Capabilities(
                     webReady, weatherReady, calRead, calWrite, prefs.calendarWriteLabel(), notifReady);

@@ -29,6 +29,8 @@ class AndroidPermissionGateTest {
         assertFalse(AndroidPermissionGate.prefersUserInitiatedDownloadJob(33))
         assertTrue(AndroidPermissionGate.usesLegacySystemBarColorApis(33))
 
+        assertFalse(AndroidPermissionGate.isNotificationListenerComponentDeclared(null))
+
         // Android 14 (API 34)
         assertTrue(AndroidPermissionGate.requiresExplicitForegroundServiceType(34))
         assertTrue(AndroidPermissionGate.prefersUserInitiatedDownloadJob(34))
@@ -104,5 +106,6 @@ class AndroidPermissionGateTest {
     fun unattachedApplicationFailsClosedWithoutThrowing() {
         assertFalse(AndroidPermissionGate.hasContactsPermission(null))
         assertFalse(AndroidPermissionGate.hasContactsPermission(Lfm3PocketApplication()))
+        assertFalse(AndroidPermissionGate.isNotificationListenerComponentDeclared(Lfm3PocketApplication()))
     }
 }

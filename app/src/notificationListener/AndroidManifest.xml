@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  REFERENCE OVERLAY — not merged by Gradle (no product flavor / source-set wire-up).
+
+  Declaring NotificationListenerService makes aapt report
+  provides-component:notification-listener. Google Play Protect's enhanced fraud
+  protection then hard-blocks internet-sideloaded installs (browser / file manager /
+  messaging) in markets where that protection is active.
+
+  Default GitHub release APKs therefore omit this service (ADR 0029). To re-enable
+  list_notifications system binding for a store / verified-developer distribution,
+  paste the <service> block below into app/src/main/AndroidManifest.xml inside
+  <application>, then expect Play Protect sideload friction + Android 13–17
+  Restricted Settings unlock steps documented in docs/ANDROID_COMPATIBILITY.md.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="com.notcherry.lfm3pocket.HanamiNotificationListenerService"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
