@@ -64,6 +64,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
 | [0030](0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted |
+| [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted |
 
 ## Numbering gaps
 
