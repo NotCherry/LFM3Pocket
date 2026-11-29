@@ -93,6 +93,38 @@ public final class McpToolProvider implements ExternalToolProvider {
         throw new IOException("MCP server not found: " + serverId);
     }
 
+    /**
+     * Applies untrusted MCP {@code annotations} per ADR 0025 — hints may only tighten confirmation.
+     * {@code destructiveHint} always requires confirmation; {@code readOnlyHint} must never relax
+     * confirmation that Hanami would otherwise require for MCP tools.
+     */
+    public ToolCoordinator.Risk riskForWireName(String wireName) {
+        Resolved resolved = resolve(wireName);
+        if (resolved == null) {
+            return ToolCoordinator.Risk.CONFIRM;
+        }
+        return riskForTool(resolved.tool);
+    }
+
+    public static ToolCoordinator.Risk riskForTool(McpServerConfig.ToolDef tool) {
+        if (tool == null) {
+            return ToolCoordinator.Risk.CONFIRM;
+        }
+        // MCP tool calls always require explicit user confirmation regardless of annotations.
+        if (tool.annotations.destructiveHint) {
+            return ToolCoordinator.Risk.CONFIRM;
+        }
+        if (tool.annotations.readOnlyHint) {
+            return ToolCoordinator.Risk.CONFIRM;
+        }
+        return ToolCoordinator.Risk.CONFIRM;
+    }
+
+    public McpServerConfig.ToolDef toolDefForWire(String wireName) {
+        Resolved resolved = resolve(wireName);
+        return resolved == null ? null : resolved.tool;
+    }
+
     private Resolved resolve(String wireName) {
         if (wireName == null || !wireName.startsWith("mcp.")) return null;
         for (McpServerConfig s : listServers()) {

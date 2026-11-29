@@ -30,7 +30,7 @@ Decisions: [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) (one picke
 
 ## 3. Open MCP Client (Streamable HTTP JSON-RPC 2.0)
 
-Hanami implements a lightweight, pure-Java **Model Context Protocol (MCP) Streamable HTTP** client (`initialize`, `tools/list`, `tools/call`, SSE & JSON responses) with no third-party SDK bloat. All synced MCP tools are cached locally and advertised as `defer_loading: true` so LFM3 discovers them via `search_tools` without bloating the system prompt.
+Hanami implements a lightweight, pure-Java **Model Context Protocol (MCP) Streamable HTTP** client targeting protocol **`2025-11-25`** (`initialize`, `tools/list`, `tools/call`, SSE & JSON responses) with no third-party SDK bloat. The client negotiates the server’s `protocolVersion` when it is one of Hanami’s supported releases (`2025-11-25`, `2025-06-18`, `2025-03-26`), then sends `MCP-Protocol-Version` and `Mcp-Session-Id` on every subsequent HTTP request. SSE responses are parsed incrementally (interleaved notifications, multi-line `data:`, resumable streams via `Last-Event-ID` polling). All synced MCP tools are cached locally—including untrusted `annotations` hints stored for confirmation policy—and advertised as `defer_loading: true` so LFM3 discovers them via `search_tools` without bloating the system prompt.
 
 ### A. 100% Offline Local MCP Server (Termux on the Same Phone)
 1. Run any MCP Streamable HTTP server inside Termux bound to `127.0.0.1` (e.g. `http://127.0.0.1:3000/mcp` for local Git, Python, SQLite, or shell tooling).
@@ -48,6 +48,7 @@ Hanami implements a lightweight, pure-Java **Model Context Protocol (MCP) Stream
   - Example: **Composio MCP** URL (`https://mcp.composio.dev/...`) with your API key/Bearer token, or GitHub/Notion/Linear hosted MCP servers.
 - Public `http://` URLs are strictly rejected by both `McpEndpointPolicy` and Android `network_security_config.xml`.
 - Every MCP tool call defaults to **user confirmation required**, showing the exact server name, endpoint, tool name, and arguments, and wraps responses with `UNTRUSTED_MCP` prompt boundaries.
+- Server tool `annotations` (`destructiveHint`, `readOnlyHint`, etc.) are treated as **untrusted** and may only **tighten** confirmation per [ADR 0025](adr/0025-taint-aware-tool-confirmation.md); `destructiveHint` always forces confirmation and `readOnlyHint` never skips confirmation Hanami would otherwise require.
 
 ---
 

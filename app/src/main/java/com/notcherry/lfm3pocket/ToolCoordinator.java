@@ -40,7 +40,27 @@ public final class ToolCoordinator {
     }
     public ToolCoordinator(Handler handler,PermissionPolicy permission,LongSupplier clock){this.handler=handler;this.permission=permission;this.clock=clock;}
     public static Risk risk(ToolRegistry.Request request){
+        return risk(request, null);
+    }
+
+    /**
+     * Classifies tool risk. When {@code mcpTools} is provided, untrusted MCP {@code annotations}
+     * may only tighten confirmation (ADR 0025), never relax it.
+     */
+    public static Risk risk(ToolRegistry.Request request, McpToolProvider mcpTools){
         if(request==null)return Risk.CONFIRM;
+        if (request instanceof ToolRegistry.ExternalToolRequest) {
+            ToolRegistry.ExternalToolRequest ext = (ToolRegistry.ExternalToolRequest) request;
+            if (ext.externalWireName != null && ext.externalWireName.startsWith("mcp.")) {
+                if (mcpTools != null) {
+                    return mcpTools.riskForWireName(ext.externalWireName);
+                }
+                McpServerConfig.ToolAnnotations ann = new McpServerConfig.ToolAnnotations(
+                        ext.mcpDestructiveHint, ext.mcpReadOnlyHint, false, false);
+                return McpToolProvider.riskForTool(new McpServerConfig.ToolDef("", "", null, "", ann));
+            }
+            return Risk.CONFIRM;
+        }
         switch(request.tool){
             case FLASHLIGHT:case TIMER:case SHOW_ALARMS:case APPLICATION:case SETTINGS:
             case CURRENT_TIME:case CALCULATOR:case UNIT_CONVERT:case WEATHER:

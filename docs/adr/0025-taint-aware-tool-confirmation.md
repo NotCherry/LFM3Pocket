@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-25
+- **Amended:** 2026-11-29 ([#350](https://github.com/NotCherry/LFM3Pocket/pull/350)) — MCP tool `annotations` from synced servers are untrusted hints that may only tighten user confirmation (`destructiveHint` escalates to the taint-warning confirmation card; `readOnlyHint` never relaxes required confirmation).
 - **Amends:** [ADR 0020](0020-untrusted-local-documents.md) (blanket tool block on document turns)
 
 ## Context
