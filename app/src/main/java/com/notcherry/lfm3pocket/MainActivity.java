@@ -751,6 +751,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         String modelLabel = model.isEmpty() ? "" : pocketPreferences().getString("model_name", new File(model).getName());
 
         if (searchSettingsSection != null) searchSettingsSection.paintWebSearchControl(busyNow);
+        if (inferenceSettingsSection != null) inferenceSettingsSection.paintControls(busyNow);
         if (chatShellSection != null) chatShellSection.paintModePill(searchEnabled);
         if (modelImportSection != null) modelImportSection.paintImportButtons(busyNow);
         photoButton.setEnabled(!busyNow);

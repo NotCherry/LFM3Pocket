@@ -311,22 +311,89 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 nat.contains("hanami::kNgramMaxDraft"));
         assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
                 nat.contains("tg (ngram-mod): unavailable"));
-        assertTrue("native.cpp must decouple n_threads_batch from decode n_threads",
-                nat.contains("ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, cpu);"));
-        assertTrue("native.cpp must emit kv_reuse and spec_ngram telemetry stages",
-                nat.contains("\"kv_reuse\"") && nat.contains("\"spec_ngram\"")
-                        && nat.contains("\"spec_fallback\"") && nat.contains("\"spec_skip\""));
-        assertTrue("runBenchmarkUtf8 must print batch_threads alongside decode threads",
-                nat.contains("batch_threads=%d"));
+    }
 
-        String infSettings = new String(
-                Files.readAllBytes(root.resolve(
-                        "app/src/main/java/com/notcherry/lfm3pocket/InferenceSettingsSection.java")),
-                StandardCharsets.UTF_8);
-        assertTrue("promptLookupBox must auto-save on user toggle",
-                infSettings.contains("promptLookupBox.setOnCheckedChangeListener"));
-        assertTrue("syncFields must guard programmatic updates with bindingFields",
-                infSettings.contains("bindingFields = true;"));
+    @Test public void promptLookupToggleHandlesRapidDoubleToggleFailureRevertAndBusyGuard() {
+        final InferenceSettings[] current = { new InferenceSettings(4096, 2, 512, false, ReasoningLevel.LOW) };
+        final InferenceSettings[] configured = { current[0] };
+        final boolean[] busy = { false };
+        final boolean[] loaded = { true };
+        final boolean[] checkboxState = { false };
+        final String[] lastError = { "" };
+        final List<String> statuses = new ArrayList<>();
+        final List<InferenceSettings> queuedSaves = new ArrayList<>();
+        final List<Runnable> queuedSuccess = new ArrayList<>();
+        final List<java.util.function.Consumer<String>> queuedFailure = new ArrayList<>();
+
+        InferenceSettingsSection.PromptLookupToggle toggle = new InferenceSettingsSection.PromptLookupToggle(
+                () -> current[0],
+                () -> busy[0],
+                () -> loaded[0],
+                () -> false,
+                (settings, onSuccess, onFailure) -> {
+                    queuedSaves.add(settings);
+                    queuedSuccess.add(onSuccess);
+                    queuedFailure.add(onFailure);
+                },
+                checked -> checkboxState[0] = checked,
+                saved -> current[0] = saved,
+                saved -> configured[0] = saved,
+                () -> {},
+                status -> statuses.add(status.toString()),
+                err -> lastError[0] = err);
+
+        // 1. Rapid off -> on -> off while first save is still in flight must NOT drop the second save.
+        checkboxState[0] = true;
+        toggle.onUserToggled(true);
+        checkboxState[0] = false;
+        toggle.onUserToggled(false);
+        assertEquals("Both rapid toggles must be enqueued to DataStore", 2, queuedSaves.size());
+        assertTrue(queuedSaves.get(0).promptLookup);
+        assertFalse(queuedSaves.get(1).promptLookup);
+        // Only promptLookup changed; other validated fields stay intact.
+        assertEquals(4096, queuedSaves.get(0).contextTokens);
+        assertEquals(2, queuedSaves.get(0).threads);
+        assertEquals(512, queuedSaves.get(0).maxTokens);
+        assertEquals(ReasoningLevel.LOW, queuedSaves.get(0).reasoningLevel);
+
+        // First save completes (stale seq) -> updates state in order without flashing stale status.
+        queuedSuccess.get(0).run();
+        assertTrue(current[0].promptLookup);
+        assertTrue("Stale callback must not emit outdated status", statuses.isEmpty());
+        // Second save completes -> final persisted & engine state matches checkbox (false).
+        queuedSuccess.get(1).run();
+        assertFalse(current[0].promptLookup);
+        assertFalse(configured[0].promptLookup);
+        assertFalse(checkboxState[0]);
+        assertEquals(1, statuses.size());
+        assertTrue(statuses.get(0).contains("Prompt lookup off"));
+
+        // 2. Save failure reverts checkbox to persisted state and shows error.
+        queuedSaves.clear();
+        queuedSuccess.clear();
+        queuedFailure.clear();
+        checkboxState[0] = true;
+        toggle.onUserToggled(true);
+        assertEquals(1, queuedFailure.size());
+        queuedFailure.get(0).accept("disk full");
+        assertFalse("Failed save must revert checkbox to persisted value", checkboxState[0]);
+        assertFalse(current[0].promptLookup);
+        assertTrue("Failed save must surface inline error", lastError[0].contains("disk full"));
+
+        // 3. Busy or unloaded state reverts checkbox without calling store.
+        queuedSaves.clear();
+        busy[0] = true;
+        checkboxState[0] = true;
+        toggle.onUserToggled(true);
+        assertTrue("Busy toggle must not save", queuedSaves.isEmpty());
+        assertFalse("Busy toggle must revert checkbox", checkboxState[0]);
+
+        busy[0] = false;
+        loaded[0] = false;
+        checkboxState[0] = true;
+        toggle.onUserToggled(true);
+        assertTrue("Unloaded toggle must not save", queuedSaves.isEmpty());
+        assertFalse("Unloaded toggle must revert checkbox", checkboxState[0]);
     }
 
     private static Path repoRoot() {

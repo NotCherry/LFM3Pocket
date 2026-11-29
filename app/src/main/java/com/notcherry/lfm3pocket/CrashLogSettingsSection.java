@@ -98,7 +98,7 @@ final class CrashLogSettingsSection {
         int batchThreads = CpuTopology.recommendedBatchThreads(limits.threads, logicalProcessors);
         return "ctx=" + limits.contextTokens
                 + ", threads=" + limits.threads
-                + ", batchThreads=" + batchThreads
+                + ", batchThreads(recommended)=" + batchThreads
                 + ", maxTokens=" + limits.maxTokens
                 + ", promptLookup=" + limits.promptLookup
                 + ", reasoning=" + limits.reasoningLevel.wireName();

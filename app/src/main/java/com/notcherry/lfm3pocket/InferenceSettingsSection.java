@@ -208,41 +208,117 @@ final class InferenceSettingsSection {
         }
     }
 
+    /** Pure-Java state controller for the Prompt lookup auto-save checkbox (JVM-testable). */
+    static final class PromptLookupToggle {
+        interface StoreSave {
+            void save(InferenceSettings settings, Runnable onSuccess, Consumer<String> onFailure);
+        }
+
+        private final Supplier<InferenceSettings> currentSettings;
+        private final BooleanSupplier activityBusy;
+        private final BooleanSupplier settingsLoaded;
+        private final BooleanSupplier hostFinishing;
+        private final StoreSave saveStore;
+        private final Consumer<Boolean> setCheckedQuietly;
+        private final Consumer<InferenceSettings> onSettingsSaved;
+        private final Consumer<InferenceSettings> configureEngine;
+        private final Runnable updateControls;
+        private final Consumer<CharSequence> chatStatus;
+        private final Consumer<String> inlineError;
+        private long saveSeq;
+
+        PromptLookupToggle(Supplier<InferenceSettings> currentSettings,
+                BooleanSupplier activityBusy, BooleanSupplier settingsLoaded,
+                BooleanSupplier hostFinishing, StoreSave saveStore,
+                Consumer<Boolean> setCheckedQuietly,
+                Consumer<InferenceSettings> onSettingsSaved,
+                Consumer<InferenceSettings> configureEngine,
+                Runnable updateControls,
+                Consumer<CharSequence> chatStatus,
+                Consumer<String> inlineError) {
+            this.currentSettings = currentSettings;
+            this.activityBusy = activityBusy;
+            this.settingsLoaded = settingsLoaded;
+            this.hostFinishing = hostFinishing;
+            this.saveStore = saveStore;
+            this.setCheckedQuietly = setCheckedQuietly;
+            this.onSettingsSaved = onSettingsSaved;
+            this.configureEngine = configureEngine;
+            this.updateControls = updateControls;
+            this.chatStatus = chatStatus;
+            this.inlineError = inlineError;
+        }
+
+        void onUserToggled(boolean checked) {
+            if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) {
+                setCheckedQuietly.accept(currentSettings.get().promptLookup);
+                return;
+            }
+            inlineError.accept("");
+            // Build from currentSettings only so toggling Prompt lookup never silently commits
+            // unconfirmed edits in the ctx/threads/tokens inputs. Do not early-return when
+            // current.promptLookup == checked because an earlier async save may still be in
+            // flight (rapid off->on->off); DataStore serializes edits so the last save wins.
+            InferenceSettings current = currentSettings.get();
+            final InferenceSettings toSave = new InferenceSettings(
+                    current.contextTokens, current.threads, current.maxTokens,
+                    checked, current.reasoningLevel);
+            final long seq = ++saveSeq;
+            saveStore.save(toSave, () -> {
+                if (hostFinishing.getAsBoolean()) return;
+                onSettingsSaved.accept(toSave);
+                configureEngine.accept(toSave);
+                updateControls.run();
+                if (seq == saveSeq) {
+                    chatStatus.accept(toSave.summary());
+                }
+            }, failure -> {
+                if (hostFinishing.getAsBoolean()) return;
+                if (seq == saveSeq) {
+                    setCheckedQuietly.accept(currentSettings.get().promptLookup);
+                    inlineError.accept("Settings were not saved: " + failure);
+                }
+            });
+        }
+    }
+
+    private PromptLookupToggle promptLookupToggle;
+
+    void paintControls(boolean busy) {
+        if (promptLookupBox != null) {
+            promptLookupBox.setEnabled(!busy && settingsLoaded.getAsBoolean());
+        }
+    }
+
+    private void setPromptLookupCheckedQuietly(boolean checked) {
+        if (promptLookupBox == null) return;
+        bindingFields = true;
+        try {
+            promptLookupBox.setChecked(checked);
+        } finally {
+            bindingFields = false;
+        }
+    }
+
     private void savePromptLookupToggle(boolean checked) {
         if (bindingFields) return;
-        if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) {
-            if (promptLookupBox != null) {
-                bindingFields = true;
-                try {
-                    promptLookupBox.setChecked(currentSettings.get().promptLookup);
-                } finally {
-                    bindingFields = false;
-                }
-            }
-            return;
+        if (promptLookupToggle == null) {
+            promptLookupToggle = new PromptLookupToggle(
+                    currentSettings,
+                    activityBusy,
+                    settingsLoaded,
+                    host::isHostFinishing,
+                    store::save,
+                    this::setPromptLookupCheckedQuietly,
+                    onSettingsSaved,
+                    configureEngine,
+                    updateControls,
+                    chatStatus,
+                    message -> {
+                        if (settingsInlineError != null) settingsInlineError.setText(message);
+                    });
         }
-        if (settingsInlineError != null) settingsInlineError.setText("");
-        InferenceSettings current = currentSettings.get();
-        if (current.promptLookup == checked) return;
-        InferenceSettings next;
-        try {
-            next = readFieldsFromUi();
-        } catch (RuntimeException ignored) {
-            next = new InferenceSettings(current.contextTokens, current.threads,
-                    current.maxTokens, checked, current.reasoningLevel);
-        }
-        final InferenceSettings toSave = next;
-        store.save(toSave, () -> {
-            if (host.isHostFinishing()) return;
-            onSettingsSaved.accept(toSave);
-            configureEngine.accept(toSave);
-            updateControls.run();
-            chatStatus.accept(toSave.summary());
-        }, failure -> {
-            if (host.isHostFinishing()) return;
-            if (settingsInlineError != null)
-                settingsInlineError.setText("Settings were not saved: " + failure);
-        });
+        promptLookupToggle.onUserToggled(checked);
     }
 
     private Button reasoningChoice(ReasoningLevel level, int labelRes, int viewId) {

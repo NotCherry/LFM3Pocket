@@ -224,17 +224,40 @@ public final class DiagnosticsAndTelemetryTest {
     @Test
     public void diagnosticsLimitsIncludeBatchThreadsAndReasoningLevel() {
         InferenceSettings settings = new InferenceSettings(8192, 2, 512, true, ReasoningLevel.LOW);
-        assertEquals("ctx=8192, threads=2, batchThreads=6, maxTokens=512, promptLookup=true, reasoning=low",
+        assertEquals("ctx=8192, threads=2, batchThreads(recommended)=6, maxTokens=512, promptLookup=true, reasoning=low",
                 CrashLogSettingsSection.formatInferenceLimits(settings, 8));
-        assertEquals("ctx=4096, threads=4, batchThreads=6, maxTokens=512, promptLookup=false, reasoning=auto",
+        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto",
                 CrashLogSettingsSection.formatInferenceLimits(null, 8));
     }
 
     @Test
-    public void chatSessionTelemetryLogsKvReuseAndSpeculativeDecodeStats() {
+    public void chatSessionTelemetryLogsKvReuseThreadsAndSpeculativeDecodeWithoutExtraSampling() {
+        int baselineSamples = runThreeTurnTelemetryScenario(false, new ProcessingTelemetry());
         ProcessingTelemetry telemetry = new ProcessingTelemetry();
-        AtomicInteger sampleCalls = new AtomicInteger();
+        int withMetadataSamples = runThreeTurnTelemetryScenario(true, telemetry);
 
+        assertEquals("Metadata stages (kv_reuse/threads/spec_*) must not add resource sampling",
+                baselineSamples, withMetadataSamples);
+
+        List<String> lines = telemetry.recentLines(30);
+        assertTrue("Expected cold KV and native thread counts in " + lines,
+                lines.stream().anyMatch(l -> l.contains("[PREFILL_DONE]")
+                        && l.contains("kv=0/1024 (cold)")
+                        && l.contains("thr=2/6")));
+        assertTrue("Expected reused KV percentage in " + lines,
+                lines.stream().anyMatch(l -> l.contains("[PREFILL_DONE]")
+                        && l.contains("kv=1000/1024 (97% reused)")
+                        && l.contains("thr=2/6")));
+        assertTrue("Expected ngram-mod accept stats in " + lines,
+                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod 38/64 (59% accept)")));
+        assertTrue("Expected reasoning-budget skip reason in " + lines,
+                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod skipped(reasoning-budget)")));
+        assertTrue("Expected hybrid fallback marker in " + lines,
+                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod fallback(hybrid)")));
+    }
+
+    private static int runThreeTurnTelemetryScenario(boolean emitMetadata, ProcessingTelemetry telemetry) {
+        AtomicInteger sampleCalls = new AtomicInteger();
         InferenceEngine fakeEngine = new InferenceEngine() {
             private int turn;
             @Override public long loadModel(String modelPath, String projectorPath) { return 1L; }
@@ -243,22 +266,31 @@ public final class DiagnosticsAndTelemetryTest {
                 turn++;
                 sink.onProgress("tokenize", 1024, 4096);
                 if (turn == 1) {
-                    sink.onProgress("kv_reuse", 0, 1024);
+                    if (emitMetadata) {
+                        sink.onProgress("threads", 2, 6);
+                        sink.onProgress("kv_reuse", 0, 1024);
+                    }
                     sink.onProgress("prefill", 1024, 1024);
                     sink.onProgress("decode", 0, maxTokens);
                     sink.onToken("First");
-                    sink.onProgress("spec_ngram", 38, 64);
+                    if (emitMetadata) sink.onProgress("spec_ngram", 38, 64);
                 } else if (turn == 2) {
-                    sink.onProgress("kv_reuse", 1000, 1024);
+                    if (emitMetadata) {
+                        sink.onProgress("threads", 2, 6);
+                        sink.onProgress("kv_reuse", 1000, 1024);
+                    }
                     sink.onProgress("prefill", 1024, 1024);
-                    sink.onProgress("spec_skip", 3, 0);
+                    if (emitMetadata) sink.onProgress("spec_skip", 3, 0);
                     sink.onProgress("decode", 0, maxTokens);
                     sink.onToken("Second");
                 } else {
-                    sink.onProgress("kv_reuse", 512, 1024);
+                    if (emitMetadata) {
+                        sink.onProgress("threads", 2, 6);
+                        sink.onProgress("kv_reuse", 512, 1024);
+                    }
                     sink.onProgress("prefill", 1024, 1024);
                     sink.onProgress("decode", 0, maxTokens);
-                    sink.onProgress("spec_fallback", 0, 0);
+                    if (emitMetadata) sink.onProgress("spec_fallback", 0, 0);
                     sink.onToken("Third");
                 }
                 return null;
@@ -285,20 +317,7 @@ public final class DiagnosticsAndTelemetryTest {
         assertTrue(session.submit("Turn 1", "", "", false, "", 128));
         assertTrue(session.submit("Turn 2", "", "", false, "", 128));
         assertTrue(session.submit("Turn 3", "", "", false, "", 128));
-
-        List<String> lines = telemetry.recentLines(30);
-        assertTrue("Expected cold KV marker in " + lines,
-                lines.stream().anyMatch(l -> l.contains("[PREFILL_DONE]") && l.contains("kv=0/1024 (cold)")));
-        assertTrue("Expected reused KV percentage in " + lines,
-                lines.stream().anyMatch(l -> l.contains("[PREFILL_DONE]") && l.contains("kv=1000/1024 (97% reused)")));
-        assertTrue("Expected ngram-mod accept stats in " + lines,
-                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod 38/64 (59% accept)")));
-        assertTrue("Expected reasoning-budget skip reason in " + lines,
-                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod skipped(reasoning-budget)")));
-        assertTrue("Expected hybrid fallback marker in " + lines,
-                lines.stream().anyMatch(l -> l.contains("[DECODE]") && l.contains("ngram-mod fallback(hybrid)")));
-        assertTrue("Metadata stages must not trigger extra resource sampling, got " + sampleCalls.get(),
-                sampleCalls.get() <= 15);
+        return sampleCalls.get();
     }
 
     private static String readAll(HttpURLConnection conn) throws IOException {

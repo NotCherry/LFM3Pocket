@@ -617,6 +617,8 @@ static jstring run_generate_utf8(
                 state->ctx_tokens = context_tokens;
                 state->threads = threads;
                 state->media_dirty = true;
+                report_progress(env, sink, progress_cb, "threads",
+                        llama_n_threads(state->ctx), llama_n_threads_batch(state->ctx));
             }
         }
         if (error.empty()) {
@@ -692,6 +694,8 @@ static jstring run_generate_utf8(
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
             // error set
         } else {
+            report_progress(env, sink, progress_cb, "threads",
+                    llama_n_threads(state->ctx), llama_n_threads_batch(state->ctx));
             const bool track_checkpoints =
                     (llama_model_is_hybrid(model) || llama_model_is_recurrent(model))
                     && llama_model_n_swa(model) == 0;

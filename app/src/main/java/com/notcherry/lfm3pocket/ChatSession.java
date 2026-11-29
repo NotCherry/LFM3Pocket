@@ -1272,6 +1272,8 @@ public final class ChatSession {
         private boolean sawNativeProgress;
         private int kvReusedTokens = -1;
         private int kvPromptTokens = -1;
+        private int nativeDecodeThreads = -1;
+        private int nativeBatchThreads = -1;
         private String specDecodeSummary = "";
 
         ProgressSink(Turn turn, boolean useSearch) {
@@ -1305,6 +1307,11 @@ public final class ChatSession {
             return " · kv=" + kvReusedTokens + "/" + kvPromptTokens + " (" + pct + "% reused)";
         }
 
+        private String formatThreadsSuffix() {
+            if (nativeDecodeThreads <= 0 || nativeBatchThreads <= 0) return "";
+            return " · thr=" + nativeDecodeThreads + "/" + nativeBatchThreads;
+        }
+
         private void record(String stage, long durationMs, String detail) {
             ProcessingTelemetry sink = telemetry;
             if (sink != null) sink.record(stage, durationMs, detail);
@@ -1329,6 +1336,11 @@ public final class ChatSession {
             if ("kv_reuse".equals(stage)) {
                 kvReusedTokens = Math.max(0, done);
                 kvPromptTokens = Math.max(0, total);
+                return;
+            }
+            if ("threads".equals(stage)) {
+                nativeDecodeThreads = Math.max(0, done);
+                nativeBatchThreads = Math.max(0, total);
                 return;
             }
             if ("spec_ngram".equals(stage)) {
@@ -1388,7 +1400,8 @@ public final class ChatSession {
                 case "decode": {
                     if ((prefillStartMs > 0L || kvPromptTokens > 0) && decodeStartMs == 0L) {
                         long prefillElapsed = prefillStartMs > 0L ? Math.max(0L, now - prefillStartMs) : 0L;
-                        record("PREFILL_DONE", prefillElapsed, "ready" + formatKvReuseSuffix() + res);
+                        record("PREFILL_DONE", prefillElapsed,
+                                "ready" + formatKvReuseSuffix() + formatThreadsSuffix() + res);
                     }
                     decodeStartMs = now;
                     lastDecodeStatusMs = now;
