@@ -50,7 +50,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0015](0015-loopback-api-local-only.md) | Loopback API is local, bounded, and cannot approve | Accepted (reconstructed retrospectively) |
 | [0016](0016-runtime-policy-owner-thread.md) | Runtime policy mutations stay on the owner thread | Accepted (reconstructed retrospectively) |
 | [0017](0017-message-tools-open-composer.md) | Message tools open a composer; Hanami does not send | Accepted (reconstructed retrospectively) |
-| [0018](0018-notification-list-opt-in.md) | Notification listing is opt-in, allowlisted, and untrusted | Accepted (reconstructed retrospectively); amended by [ADR 0029](0029-play-protect-sideload-notification-listener.md) |
+| [0018](0018-notification-list-opt-in.md) | Notification listing is opt-in, allowlisted, and untrusted | Accepted (reconstructed retrospectively) |
 | [0019](0019-explicit-conversation-compact.md) | Conversation compact is explicit; the transcript stays | Accepted (reconstructed retrospectively) |
 | [0020](0020-untrusted-local-documents.md) | Attached documents are untrusted and cannot propose tools | Accepted (reconstructed retrospectively) |
 | [0021](0021-optional-cactus-whistle-stt.md) | Optional Cactus Whistle STT | Accepted |

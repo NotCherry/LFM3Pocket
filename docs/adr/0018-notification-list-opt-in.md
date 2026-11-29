@@ -1,8 +1,9 @@
 # ADR 0018 — Notification listing is opt-in, allowlisted, and untrusted
 
-- Status: Accepted (reconstructed retrospectively); amended by [ADR 0029](0029-play-protect-sideload-notification-listener.md)
+- Status: Accepted (reconstructed retrospectively)
 - Date: 2026-11-19
 - Related: [#220](https://github.com/NotCherry/LFM3Pocket/pull/220), [#162](https://github.com/NotCherry/LFM3Pocket/issues/162), [ADR 0029](0029-play-protect-sideload-notification-listener.md), [`ANDROID_TOOLS.md`](../ANDROID_TOOLS.md)
+- Amended: 2026-11-29 ([#348](https://github.com/NotCherry/LFM3Pocket/pull/348)) — default GitHub/CI release builds omit the notification listener component ([ADR 0029](0029-play-protect-sideload-notification-listener.md)); listing fails closed there.
 
 ## Context
 
@@ -22,7 +23,7 @@ Bounds and the result marker are in [`ANDROID_TOOLS.md`](../ANDROID_TOOLS.md).
 - Installing Hanami does not expose the notification shade to the model.
 - A notification that contains tool-shaped text is still data.
 - There is no “act on this notification” tool in this decision.
-- Default GitHub release builds do not declare the listener component, so listing fails closed there. The opt-in, allowlist, and untrusted rules still apply to any build that re-enables it.
+- Default GitHub release builds do not declare the listener component, so listing fails closed there. The opt-in, allowlist, and untrusted rules still apply to any build that re-enables it by merging the reference overlay at `app/src/notificationListener/AndroidManifest.xml`.
 
 ## Alternatives considered
 
