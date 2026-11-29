@@ -30,7 +30,7 @@ References:
 - [Developer Guidance for Google Play Protect Warnings](https://developers.google.com/android/play-protect/warning-dev-guidance) — “App blocked to protect your device”
 - [Google Online Security Blog — enhanced fraud protection pilot](https://security.googleblog.com/2024/02/piloting-new-ways-to-protect-Android-users-from%20financial-fraud.html)
 
-Separately, Android 13–15 **Restricted Settings** greys out Notification Access for sideloaded APKs until the user enables “Allow restricted settings” — so even when install succeeds, the listener is hard to enable for GitHub sideload users.
+Separately, Android 13–17 **Restricted Settings** greys out Notification Access for sideloaded APKs until the user enables “Allow restricted settings” — so even when install succeeds, the listener is hard to enable for GitHub sideload users.
 
 ADR 0026 previously rejected “remove sensitive permissions to appease OEM scanners” for voice/calendar/contacts as a blanket rule. Notification listener is different: it is the **only** declared component that matches Play Protect’s automatic internet-sideload hard-block list, and ADR 0018 already treats it as a non-default, opt-in capability.
 

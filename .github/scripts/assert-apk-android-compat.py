@@ -139,6 +139,28 @@ SIDELOAD_FRAUD_PERMISSIONS = (
 )
 
 
+def collect_sideload_fraud_trigger_errors(badging_out: str) -> list[str]:
+    """Pure parser for aapt2 dump badging output (ADR 0029 Play Protect fraud triggers).
+
+    Prefers precise ``provides-component`` / ``uses-permission`` lines from badging over
+    substring searches in xmltree, which can false-positive on class/meta-data names.
+    """
+    errors: list[str] = []
+    for line in badging_out.splitlines():
+        stripped = line.strip()
+        if stripped in SIDELOAD_FRAUD_COMPONENTS:
+            errors.append(
+                f"Play Protect sideload fraud trigger present: {stripped} "
+                "(omit NotificationListener/Accessibility from GitHub sideload APKs; ADR 0029)"
+            )
+        if any(stripped.startswith(prefix) for prefix in SIDELOAD_FRAUD_PERMISSIONS):
+            errors.append(
+                f"Play Protect sideload fraud trigger present: {stripped} "
+                "(SMS permissions hard-block internet-sideloaded installs; ADR 0029)"
+            )
+    return errors
+
+
 def verify_manifest_with_aapt2(
     apk_path: Path,
     aapt2_bin: str,
@@ -166,30 +188,8 @@ def verify_manifest_with_aapt2(
             "uses-feature: name='android.hardware.camera'",
         ):
             errors.append(f"Manifest implies required hardware feature: {stripped} (declare android:required=\"false\")")
-        if forbid_sideload_fraud_triggers:
-            if stripped in SIDELOAD_FRAUD_COMPONENTS:
-                errors.append(
-                    f"Play Protect sideload fraud trigger present: {stripped} "
-                    "(omit NotificationListener/Accessibility from GitHub sideload APKs; ADR 0029)"
-                )
-            if stripped in SIDELOAD_FRAUD_PERMISSIONS or stripped.startswith(
-                "uses-permission: name='android.permission.READ_SMS'"
-            ) or stripped.startswith("uses-permission: name='android.permission.RECEIVE_SMS'"):
-                errors.append(
-                    f"Play Protect sideload fraud trigger present: {stripped} "
-                    "(SMS permissions hard-block internet-sideloaded installs; ADR 0029)"
-                )
     if forbid_sideload_fraud_triggers:
-        if "NotificationListenerService" in xml_out:
-            errors.append(
-                "AndroidManifest.xml declares NotificationListenerService "
-                "(Play Protect enhanced fraud protection hard-blocks internet sideloads; ADR 0029)"
-            )
-        if "AccessibilityService" in xml_out:
-            errors.append(
-                "AndroidManifest.xml declares AccessibilityService "
-                "(Play Protect enhanced fraud protection hard-blocks internet sideloads; ADR 0029)"
-            )
+        errors.extend(collect_sideload_fraud_trigger_errors(badging_out))
     return errors
 
 
@@ -373,11 +373,31 @@ def run_self_test() -> None:
         )
         assert any("aapt2" in e for e in errs), f"Expected aapt2 requirement for fraud-trigger gate, got: {errs}"
 
-        # 7. Constant table covers Play Protect fraud components / SMS permissions
-        assert "provides-component:'notification-listener'" in SIDELOAD_FRAUD_COMPONENTS
-        assert "provides-component:'accessibility'" in SIDELOAD_FRAUD_COMPONENTS
-        assert "uses-permission: name='android.permission.READ_SMS'" in SIDELOAD_FRAUD_PERMISSIONS
-        assert "uses-permission: name='android.permission.RECEIVE_SMS'" in SIDELOAD_FRAUD_PERMISSIONS
+        # 7. Pure badging parser: notification-listener / accessibility / SMS -> REJECT
+        nls_badging = (
+            "package: name='dev.notcherry.hanami'\n"
+            "targetSdkVersion:'35'\n"
+            "provides-component:'notification-listener'\n"
+            "native-code: 'arm64-v8a'\n"
+        )
+        nls_errs = collect_sideload_fraud_trigger_errors(nls_badging)
+        assert any("notification-listener" in e for e in nls_errs), f"Expected NLS rejection, got: {nls_errs}"
+
+        clean_badging = (
+            "package: name='dev.notcherry.hanami'\n"
+            "targetSdkVersion:'35'\n"
+            "native-code: 'arm64-v8a'\n"
+        )
+        assert collect_sideload_fraud_trigger_errors(clean_badging) == [], "Clean badging must pass"
+
+        sms_errs = collect_sideload_fraud_trigger_errors(
+            "uses-permission: name='android.permission.READ_SMS'\n"
+            "uses-permission: name='android.permission.RECEIVE_SMS' maxSdkVersion='32'\n"
+        )
+        assert len(sms_errs) == 2, f"Expected both SMS permissions rejected, got: {sms_errs}"
+        assert collect_sideload_fraud_trigger_errors(
+            "uses-permission: name='android.permission.RECORD_AUDIO'\n"
+        ) == [], "RECORD_AUDIO must not be treated as a fraud trigger"
 
     print("assert-apk-android-compat.py self-test passed (1 positive, 6 negative controls).")
 

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  REFERENCE OVERLAY — not merged into default builds.
+  REFERENCE OVERLAY — not merged by Gradle (no product flavor / source-set wire-up).
 
   Declaring NotificationListenerService makes aapt report
   provides-component:notification-listener. Google Play Protect's enhanced fraud
@@ -10,8 +10,8 @@
   Default GitHub release APKs therefore omit this service (ADR 0029). To re-enable
   list_notifications system binding for a store / verified-developer distribution,
   paste the <service> block below into app/src/main/AndroidManifest.xml inside
-  <application>, then expect Play Protect sideload friction + Android 13+ Restricted
-  Settings unlock steps documented in docs/ANDROID_COMPATIBILITY.md.
+  <application>, then expect Play Protect sideload friction + Android 13–17
+  Restricted Settings unlock steps documented in docs/ANDROID_COMPATIBILITY.md.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>

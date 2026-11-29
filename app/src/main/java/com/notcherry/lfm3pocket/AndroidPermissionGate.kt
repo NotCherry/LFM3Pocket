@@ -47,23 +47,8 @@ object AndroidPermissionGate {
         sdkInt >= API_NOTIFICATIONS_RUNTIME
 
     /**
-     * Play Protect enhanced fraud protection hard-blocks internet-sideloaded APKs that declare
-     * NotificationListener / Accessibility / SMS (select markets). Default Hanami builds omit the
-     * listener component so GitHub release APKs stay installable (ADR 0029).
-     */
-    @JvmStatic
-    fun isPlayProtectSideloadFraudTriggerComponent(componentKind: String?): Boolean {
-        if (componentKind.isNullOrBlank()) return false
-        return when (componentKind.trim().lowercase(Locale.ROOT)) {
-            "notification-listener", "notification_listener", "accessibility",
-            "receive_sms", "read_sms", "sms" -> true
-            else -> false
-        }
-    }
-
-    /**
      * Returns true when this installed package still declares {@code HanamiNotificationListenerService}
-     * (reference overlay / non-default builds). Default release APKs return false.
+     * (reference overlay / non-default builds). Default release APKs return false (ADR 0029).
      */
     @JvmStatic
     fun isNotificationListenerComponentDeclared(context: Context?): Boolean {

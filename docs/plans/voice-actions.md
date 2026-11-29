@@ -429,7 +429,7 @@ Order is dependency order within a phase. Do not block **V1** on new tools — e
 | **Accept** | Default off; allowlist filter; injection regression green |
 | **Tests** | JVM allowlist + injection; unbound service error |
 
-**Implementation status (landed on `main`):** opt-in `HanamiNotificationListenerService` (system-bound, requires user grant in Android notification access settings) + app-level master toggle and package allowlist in Settings (default off, empty deny-all). `list_notifications` tool added with bounded `limit`/`package` args, CONFIRM risk, and `UNTRUSTED_NOTIFICATION_DATA` results. System enable flow exposed from Settings. On-device validation remains required for bound listener behavior/redaction/runtime UX.
+**Implementation status (landed on `main`):** opt-in `HanamiNotificationListenerService` + app-level master toggle and package allowlist (default off, empty deny-all). `list_notifications` tool added with bounded `limit`/`package` args, CONFIRM risk, and `UNTRUSTED_NOTIFICATION_DATA` results. **Default GitHub / CI APKs omit the listener from the manifest** so Play Protect enhanced fraud protection does not hard-block internet-sideloaded installs ([ADR 0029](../adr/0029-play-protect-sideload-notification-listener.md)); Settings shows unavailable, `notifReady` stays false, and the executor returns `NOTIFICATION_LISTENER_NOT_IN_BUILD`. Re-enable by pasting the `<service>` from `app/src/notificationListener/AndroidManifest.xml` into the main manifest for store / verified-developer builds.
 
 ### Milestone Voice V6 — Default assistant — **OPEN**
 
