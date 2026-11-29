@@ -2,7 +2,7 @@
 
 - Status: Accepted — implemented in [#351](https://github.com/NotCherry/LFM3Pocket/pull/351)
 - Date: 2026-11-29
-- Related: [#351](https://github.com/NotCherry/LFM3Pocket/pull/351), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0023](0023-layered-test-timeouts.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [`TESTING.md`](../TESTING.md), [`DESIGN.md`](../DESIGN.md) §8
+- Related: [#351](https://github.com/NotCherry/LFM3Pocket/pull/351), [#350](https://github.com/NotCherry/LFM3Pocket/pull/350), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0023](0023-layered-test-timeouts.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [`TESTING.md`](../TESTING.md), [`DESIGN.md`](../DESIGN.md)
 
 ## Context
 
@@ -12,7 +12,7 @@ A crash, an escaped path, an unbounded parse, or a chunk that splits a character
 
 Those parsers also sit under policies that assume they fail closed. [ADR 0025](0025-taint-aware-tool-confirmation.md) requires confirmation when a turn is tainted by a document or by external tool data. Confirmation only sees what the parser already accepted, so a throw or an accept past the parser's bounds breaks the boundary first. [ADR 0023](0023-layered-test-timeouts.md) already bounds every suite, so a generative test has to live inside that policy. [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md) says new tests are Kotlin. It does not call for a new test framework.
 
-The screen recipe for Markdown already requires a parse that shows plain text and does not crash the turn list ([`DESIGN.md`](../DESIGN.md) §8). This record is how that requirement, and the matching requirements on the other trust-boundary parsers, are held.
+The screen recipe for Markdown requires a parse that shows plain text and does not crash the turn list ([`DESIGN.md`](../DESIGN.md) §8). The same document states, in its own paragraph, the property-based invariants for every trust-boundary parser. This record is how those invariants are held.
 
 ## Decision
 
@@ -24,13 +24,13 @@ Each parser is held to invariants:
 
 1. **No crash on hostile input.** An unexpected exception is a failure. A documented rejection — a path or a JSON value the parser refuses — is expected.
 2. **Path jail.** A path the jail accepts stays inside the workspace: no absolute path, no parent segment, and no path over the length bound. Input the jail classifies as hostile is rejected.
-3. **Bounded parsing.** Tool JSON is either rejected or accepted inside its length, depth, and breadth bounds. A value that is accepted round-trips through the compact form. An MCP event payload is the payload its framing defines.
+3. **Bounded parsing.** Tool JSON is either rejected or accepted inside its length, depth, and breadth bounds. A value that is accepted round-trips through the compact form. MCP event extraction does not throw. On the framing this decision shipped with, the payload is the last well-formed single-line `data:` field, and a later field replaces an earlier one. Multi-line `data:` fields, which the event-stream specification concatenates, are outside this property.
 4. **Code-point-safe chunking.** No chunk exceeds its limit. Chunking never splits a code point. Non-whitespace content that remains after normalization is preserved across the chunks.
 5. **Plain Markdown rendering.** Text that is not markup is preserved in the plain rendering.
 
 Pull-request runs use a moderate iteration count. Scheduled runs use a larger count and a varying global seed, and that seed is logged. The counts, the seed controls, and how to replay a failure stay in [`TESTING.md`](../TESTING.md).
 
-Property tests fall under the layered timeout policy ([ADR 0023](0023-layered-test-timeouts.md)). Each property case has a per-test ceiling inside the suite timeout.
+Property tests fall under the layered timeout policy ([ADR 0023](0023-layered-test-timeouts.md)). Each property case has a per-test ceiling shorter than the suite timeout. That ceiling bounds one case. The cases share one suite, so their combined runtime — at the scheduled iteration budget, which is the larger of the two — must finish inside the suite timeout with margin. A ceiling that is legal for a single case can still, summed across every property case, outlast the suite and let the outer kill win. Growing the set of cases or raising the scheduled budget means lowering the per-test ceiling or the iteration budget together. The ceilings and the budgets stay in [`TESTING.md`](../TESTING.md).
 
 [#351](https://github.com/NotCherry/LFM3Pocket/pull/351) implemented this decision. The chunking invariant was already broken for UTF-16 surrogate pairs: a boundary could split a code point or step past the chunk limit. That bug was fixed in the same change. The property tests lock the invariant.
 
@@ -41,7 +41,8 @@ Property tests fall under the layered timeout policy ([ADR 0023](0023-layered-te
 - The harness sits beside example-based tests. A known bug still gets a direct test. Properties cover the combinations a fixed list does not enumerate.
 - The harness itself is covered by the same suite, so a broken seed or iteration control fails there.
 - A new trust-boundary parser grows the same kind of seeded properties, on this harness.
-- Generative tests add JVM time. The pull-request budget stays moderate so the cases remain inside the suite timeout from [ADR 0023](0023-layered-test-timeouts.md). Raising that budget means keeping the layers aligned, as that record already requires.
+- Generative tests add JVM time. The pull-request budget stays moderate. The scheduled budget is larger, and the sum of every property case at that budget stays inside the suite timeout with margin ([ADR 0023](0023-layered-test-timeouts.md)). Raising the budget or adding cases means realigning the per-test ceiling with that suite timeout.
+- The MCP properties describe single-line `data:` fields only. [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) changes how event streams are read, including multi-line fields. That change updates these properties with the parser.
 - When a parser's contract changes, its properties change with it. The tests describe the current boundary.
 
 ## Alternatives considered
