@@ -2,6 +2,8 @@
 
 Hanami is **offline-first**: local inference, calendar, contacts, local workspace/vault notes, and custom local app shortcuts all work with zero internet access, zero telemetry, and zero proprietary cloud SDK lock-in.
 
+Decisions: [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) (one picked folder, deferred tools, on-device PDF text) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md) (contacts, URI shortcuts, MCP client). Writes and MCP calls still follow [ADR 0025](adr/0025-taint-aware-tool-confirmation.md).
+
 ---
 
 ## 1. Offline Local Workspace & Markdown Vault (Obsidian / Syncthing / Notes)

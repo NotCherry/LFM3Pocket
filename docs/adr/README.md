@@ -33,7 +33,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 
 | ADR | Title | Status |
 | --- | --- | --- |
-| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted |
+| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted (prefill threads amended, [#347](https://github.com/NotCherry/LFM3Pocket/pull/347)) |
 | [0002](0002-interface-size-density.md) | Interface size via density wrap | Accepted |
 | [0003](0003-turn-write-ahead.md) | Write the chat turn before inference | Accepted (reconstructed retrospectively) |
 | [0004](0004-local-crash-log.md) | On-device crash log | Accepted (reconstructed retrospectively) |
@@ -52,7 +52,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0017](0017-message-tools-open-composer.md) | Message tools open a composer; Hanami does not send | Accepted (reconstructed retrospectively) |
 | [0018](0018-notification-list-opt-in.md) | Notification listing is opt-in, allowlisted, and untrusted | Accepted (reconstructed retrospectively) |
 | [0019](0019-explicit-conversation-compact.md) | Conversation compact is explicit; the transcript stays | Accepted (reconstructed retrospectively) |
-| [0020](0020-untrusted-local-documents.md) | Attached documents are untrusted and cannot propose tools | Accepted (reconstructed retrospectively) |
+| [0020](0020-untrusted-local-documents.md) | Attached documents are untrusted and cannot propose tools | Accepted (reconstructed retrospectively; amended by [0025](0025-taint-aware-tool-confirmation.md) and [0035](0035-local-workspace-deferred-tools-pdf.md)) |
 | [0021](0021-optional-cactus-whistle-stt.md) | Optional Cactus Whistle STT | Accepted |
 | [0022](0022-background-model-downloads.md) | Background model downloads (UIDT / WorkManager) | Accepted |
 | [0023](0023-layered-test-timeouts.md) | Layered test timeouts | Accepted |
@@ -64,6 +64,12 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
 | [0030](0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted |
+| 0032 | — | Reserved. See below. |
+| [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
+| [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
+| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively) |
+| [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively) |
+| [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
 
 ## Numbering gaps
 
@@ -76,6 +82,7 @@ Parallel work in November 2026 claimed numbers on branches that did not all land
 | 0007 | Drafted on `cursor/voice-v2-reminder-e0c8` (`1f71946`, never merged). A later commit on that branch preferred exact alarms. `main` has the earlier decision: inexact WorkManager, merged in [#219](https://github.com/NotCherry/LFM3Pocket/pull/219). [0007](0007-voice-reminders-workmanager.md) follows `main`, not the unmerged exact-alarm revision. |
 | 0008 | Drafted as ADR 0001 (`e7f573f`) and renumbered to 0008 on `cursor/self-hosted-runner-fallback-328e` (`aba364c`) for a cherry-tree self-hosted CI fallback. That branch never merged. Workflows on `main` run on `ubuntu-latest` only. The number stays unused so a future self-hosted decision can take a new number instead of reviving an unmerged draft. |
 | 0009 | Never written. No commit adds a file or mentions an ADR 0009. [0010](0010-tiny-voca-english-tts.md) and [0011](0011-ngram-mod-prompt-lookup.md) merged while 0003–0008 were still claimed off `main`, so the sequence jumped. |
+| 0032 | Claimed by open [#354](https://github.com/NotCherry/LFM3Pocket/pull/354) for property-based tests of trust-boundary parsers. That pull request is not on `main`. This index does not copy it. The next records start at [0033](0033-opt-in-multi-provider-web-search.md). |
 
 One decision from the same period already has its own topic doc, and this index does not copy it into a new number:
 

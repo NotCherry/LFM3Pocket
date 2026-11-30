@@ -4,7 +4,7 @@ Hanami is the app name. It runs Liquid AI LFM3 models. The GitHub repository is 
 
 ## Version from the tag
 
-Every non-docs push to `main` creates the next `vMAJOR.MINOR.PATCH` tag and publishes a GitHub Release. Manual tags still work. `ReleaseVersion` sets:
+Every non-docs push to `main` creates the next `vMAJOR.MINOR.PATCH` tag and publishes a GitHub Release ([ADR 0037](adr/0037-release-on-merge-keep-five.md)). Manual tags still work. `ReleaseVersion` sets:
 
 - `versionName` = `MAJOR.MINOR.PATCH` (the leading `v` is dropped)
 - `versionCode` = `MAJOR * 1000000 + MINOR * 1000 + PATCH`

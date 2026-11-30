@@ -149,8 +149,9 @@ Atlas prefers **borders over shadows**.
 ### 6.3 Reasoning rail (U08)
 
 - **Placement:** start (left in LTR) of the assistant turn.
-- **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron.
+- **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron. While a trace is still streaming, the collapsed control may read as in progress.
 - **Expanded:** mono or `bodySmall` text of cleaned reasoning; `surfaceRaised` + `border`; no purple glow.
+- **Level:** Settings → Inference chooses Auto (the model decides; the default), Off, or Low / Medium / High. The higher levels cap native thinking and still leave room for the answer. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
 - Expanding must not steal focus from stream cursor in the answer body.
 - Reasoning content is **never** concatenated into the answer body or into the flat E2E answer lines as raw tags (see sanitizer U06).
 
@@ -178,6 +179,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - Small preview thumbnail + remove control (`image_preview`, `image_remove`, etc.).
 - Border `border`; no floating sticker overlay on the transcript hero.
 - A photo sent with a turn is copied completely into private storage before inference, so Retry after process death can use it. An incomplete copy is discarded and does not replace a previous file ([ADR 0003](adr/0003-turn-write-ahead.md)).
+- An attached document uses the same bordered chip family under the user turn: the file name while text is being read, then the name with the excerpt size. Follow-up turns may keep a one-line note of which documents are still in context. The excerpt stays untrusted ([ADR 0020](adr/0020-untrusted-local-documents.md), [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
 ### 6.7 Settings row (U13)
 
@@ -190,6 +192,10 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Images:** Preparation is on by default (longest-side cap, optional square crop, JPEG quality). The user’s source file is never rewritten ([ADR 0005](adr/0005-prepare-vision-images.md)).
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
+- **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
+- **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
+- **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)).
 
 ### 6.8 History list + reader (U12)
 
@@ -206,7 +212,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 ### 6.10 Status pills
 
 - Offline / search opt-in: compact label + optional accent outline; not a cluster of marketing chips.
-- Live generation status (`chat_live_*`): readable chalk on charcoal; do not obscure the transcript.
+- Live generation status (`chat_live_*`): readable chalk on charcoal; do not obscure the transcript. The line names the current stage (load, prefill, or decode) while a reply is running.
 
 ### 6.11 Conversation lifecycle
 
@@ -330,3 +336,7 @@ existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 | [`adr/0005-prepare-vision-images.md`](adr/0005-prepare-vision-images.md) | Prepare vision images before the projector |
 | [`adr/0022-background-model-downloads.md`](adr/0022-background-model-downloads.md) | Background downloads for optional pinned models |
 | [`adr/0024-settings-section-controllers.md`](adr/0024-settings-section-controllers.md) | Settings sections behind a settings section host |
+| [`adr/0033-opt-in-multi-provider-web-search.md`](adr/0033-opt-in-multi-provider-web-search.md) | Opt-in web search providers |
+| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces |
+| [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text |
+| [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts |

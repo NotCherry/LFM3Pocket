@@ -42,7 +42,7 @@ Pinned smoke fixture SHA-256 and host provisioning are documented in `docs/TEST_
 
 ## GitHub Releases (downloadable APK)
 
-Workflow **Publish GitHub Release** (`.github/workflows/release.yml`) triggers directly on every non-doc merge/push to `main` (as well as manual `v*` tag pushes and `workflow_dispatch`) without waiting on the `deep` emulator E2E suite in **Android Stage 1 CI**. Before creating a version tag or publishing any asset, the release workflow runs JVM unit tests (`:app:testSmokeDebugUnitTest`), builds the ARM64 release APK, and verifies dizione JNI, Cactus Whistle runtime, and `apksigner` signature integrity so a failed build never consumes a version number. After publishing, `.github/scripts/prune-old-releases.py` automatically prunes older GitHub Releases so only the newest 5 published releases remain (git tags are kept intact so semantic version numbering stays monotonic). Tag releases are signed when repository signing secrets are configured and are described in [`RELEASING.md`](RELEASING.md).
+Workflow **Publish GitHub Release** (`.github/workflows/release.yml`) triggers directly on every non-doc merge/push to `main` (as well as manual `v*` tag pushes and `workflow_dispatch`) without waiting on the `deep` emulator E2E suite in **Android Stage 1 CI** ([ADR 0037](adr/0037-release-on-merge-keep-five.md)). Before creating a version tag or publishing any asset, the release workflow runs JVM unit tests (`:app:testSmokeDebugUnitTest`), builds the ARM64 release APK, and verifies dizione JNI, Cactus Whistle runtime, and `apksigner` signature integrity so a failed build never consumes a version number. After publishing, `.github/scripts/prune-old-releases.py` automatically prunes older GitHub Releases so only the newest 5 published releases remain (git tags are kept intact so semantic version numbering stays monotonic). Tag releases are signed when repository signing secrets are configured and are described in [`RELEASING.md`](RELEASING.md).
 
 | Trigger | Release behavior | Asset |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Notes:
 - Physical ARM64 Omni quality (text / ASR / vision / speech generation / tools) is **not** closed by emulator CI. See `docs/ARM64_OMNI_TEST_PROTOCOL.md` and `docs/OMNI_EMULATOR_RESULTS.md`.
 - Emulator CameraX / fake-mic journeys prove app wiring, not model visual or speech quality.
 - Spoken response playback (V05) and the full voice journey E2E (V06) may still be PARTIAL/MISSING in the acceptance matrix when this document ships.
-- Optional SearXNG web search is user-configured HTTPS only; core chat must work offline with search disabled.
+- Web search is off until the user enables a provider (SearXNG, Wikipedia, Brave Search, or Tavily). Public endpoints are HTTPS; a SearXNG server on the same phone may use loopback HTTP. Core chat must work offline with search disabled ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - No telemetry; diagnostics stay on-device (`docs/DIAGNOSTICS.md`, `files/diagnostics.ndjson`, crash log in [ADR 0004](adr/0004-local-crash-log.md)).
 - Local notification reminders are inexact and on-device ([ADR 0007](adr/0007-voice-reminders-workmanager.md)). Conversation history is local transcripts, with an explicit user-visible compact summary. There is no automatic long-term memory and no cloud memory.
 
