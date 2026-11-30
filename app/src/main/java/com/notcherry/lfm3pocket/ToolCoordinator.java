@@ -41,6 +41,9 @@ public final class ToolCoordinator {
     public ToolCoordinator(Handler handler,PermissionPolicy permission,LongSupplier clock){this.handler=handler;this.permission=permission;this.clock=clock;}
     public static Risk risk(ToolRegistry.Request request){
         if(request==null)return Risk.CONFIRM;
+        if (request instanceof ToolRegistry.ExternalToolRequest) {
+            return Risk.CONFIRM;
+        }
         switch(request.tool){
             case FLASHLIGHT:case TIMER:case SHOW_ALARMS:case APPLICATION:case SETTINGS:
             case CURRENT_TIME:case CALCULATOR:case UNIT_CONVERT:case WEATHER:

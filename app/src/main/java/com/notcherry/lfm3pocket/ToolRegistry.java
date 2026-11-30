@@ -230,10 +230,18 @@ public final class ToolRegistry {
     public static final class ExternalToolRequest extends Request {
         public final String externalWireName;
         public final String displaySummary;
-        private ExternalToolRequest(String externalWireName,String displaySummary,Map<String,Object> a){
-            super(Tool.EXTERNAL,a);
-            this.externalWireName=externalWireName;
-            this.displaySummary=displaySummary==null?"":displaySummary;
+        /** Untrusted MCP annotation: may only tighten confirmation (ADR 0025). */
+        public final boolean mcpDestructiveHint;
+        public final boolean mcpReadOnlyHint;
+
+        private ExternalToolRequest(
+                String externalWireName, String displaySummary, Map<String, Object> a,
+                boolean mcpDestructiveHint, boolean mcpReadOnlyHint) {
+            super(Tool.EXTERNAL, a);
+            this.externalWireName = externalWireName;
+            this.displaySummary = displaySummary == null ? "" : displaySummary;
+            this.mcpDestructiveHint = mcpDestructiveHint;
+            this.mcpReadOnlyHint = mcpReadOnlyHint;
         }
     }
     private static Request request(Tool tool,Map<String,Object> args){
@@ -318,9 +326,20 @@ public final class ToolRegistry {
                             return reject("INVALID_ARGUMENTS","Invalid argument value for "+k);
                         clean.put(k,v);
                     }
-                    String summary=provider.formatForDisplay(toolName,clean);
-                    return new Parsed(new ExternalToolRequest(toolName,summary,clean),
-                            "VALIDATED","External tool validated; authorization still required");
+                    String summary = provider.formatForDisplay(toolName, clean);
+                    boolean destructiveHint = false;
+                    boolean readOnlyHint = false;
+                    if (provider instanceof McpToolProvider) {
+                        McpServerConfig.ToolDef def = ((McpToolProvider) provider).toolDefForWire(toolName);
+                        if (def != null) {
+                            destructiveHint = def.annotations.destructiveHint;
+                            readOnlyHint = def.annotations.readOnlyHint;
+                        }
+                    }
+                    return new Parsed(
+                            new ExternalToolRequest(
+                                    toolName, summary, clean, destructiveHint, readOnlyHint),
+                            "VALIDATED", "External tool validated; authorization still required");
                 }
             }
             return reject("UNKNOWN_TOOL","Tool is not allowlisted");

@@ -1343,6 +1343,13 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             }
 
             @Override public void proposeTool(ToolRegistry.Request request, boolean tainted) {
+                if (!tainted && request instanceof ToolRegistry.ExternalToolRequest) {
+                    ToolRegistry.ExternalToolRequest ext = (ToolRegistry.ExternalToolRequest) request;
+                    if (ext.mcpDestructiveHint
+                            || app.mcpToolProvider().destructiveHintRequiresTaintWarning(ext.externalWireName)) {
+                        tainted = true;
+                    }
+                }
                 ToolCoordinator.Outcome outcome = tainted
                         ? app.toolCoordinator().proposeTainted(request, ToolCoordinator.Source.MODEL_PROPOSAL)
                         : app.toolCoordinator().propose(request, ToolCoordinator.Source.MODEL_PROPOSAL);

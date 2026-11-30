@@ -93,6 +93,20 @@ public final class McpToolProvider implements ExternalToolProvider {
         throw new IOException("MCP server not found: " + serverId);
     }
 
+    /**
+     * Untrusted {@code destructiveHint} escalates to the taint-aware confirmation card (ADR 0025).
+     * {@code readOnlyHint} never relaxes Hanami's required MCP confirmation.
+     */
+    public boolean destructiveHintRequiresTaintWarning(String wireName) {
+        Resolved resolved = resolve(wireName);
+        return resolved != null && resolved.tool.annotations.destructiveHint;
+    }
+
+    public McpServerConfig.ToolDef toolDefForWire(String wireName) {
+        Resolved resolved = resolve(wireName);
+        return resolved == null ? null : resolved.tool;
+    }
+
     private Resolved resolve(String wireName) {
         if (wireName == null || !wireName.startsWith("mcp.")) return null;
         for (McpServerConfig s : listServers()) {

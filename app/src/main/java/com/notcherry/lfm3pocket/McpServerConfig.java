@@ -8,13 +8,38 @@ import java.util.Map;
 
 /** Configuration and cached tool definitions for one MCP Streamable HTTP server. */
 public final class McpServerConfig {
+    /** Untrusted MCP tool hints (ADR 0025): may only tighten confirmation, never relax it. */
+    public static final class ToolAnnotations {
+        public static final ToolAnnotations EMPTY = new ToolAnnotations(false, false, false, false);
+
+        public final boolean destructiveHint;
+        public final boolean readOnlyHint;
+        public final boolean idempotentHint;
+        public final boolean openWorldHint;
+
+        public ToolAnnotations(
+                boolean destructiveHint, boolean readOnlyHint, boolean idempotentHint, boolean openWorldHint) {
+            this.destructiveHint = destructiveHint;
+            this.readOnlyHint = readOnlyHint;
+            this.idempotentHint = idempotentHint;
+            this.openWorldHint = openWorldHint;
+        }
+    }
+
     public static final class ToolDef {
         public final String name;
         public final String description;
         public final List<String> parameterKeys;
         public final String inputSchemaJson;
+        public final ToolAnnotations annotations;
 
         public ToolDef(String name, String description, List<String> parameterKeys, String inputSchemaJson) {
+            this(name, description, parameterKeys, inputSchemaJson, ToolAnnotations.EMPTY);
+        }
+
+        public ToolDef(
+                String name, String description, List<String> parameterKeys, String inputSchemaJson,
+                ToolAnnotations annotations) {
             this.name = name == null ? "" : name.trim();
             this.description = description == null ? "" : description.trim();
             this.parameterKeys = parameterKeys == null
@@ -23,6 +48,7 @@ public final class McpServerConfig {
             this.inputSchemaJson = (inputSchemaJson == null || inputSchemaJson.trim().isEmpty())
                     ? "{\"type\":\"object\",\"properties\":{}}"
                     : inputSchemaJson.trim();
+            this.annotations = annotations == null ? ToolAnnotations.EMPTY : annotations;
         }
     }
 
@@ -93,7 +119,11 @@ public final class McpServerConfig {
                 sb.append("{\"name\":\"").append(CustomShortcut.escapeJson(d.name))
                         .append("\",\"description\":\"").append(CustomShortcut.escapeJson(d.description))
                         .append("\",\"schema\":\"").append(CustomShortcut.escapeJson(d.inputSchemaJson))
-                        .append("\",\"keys\":[");
+                        .append("\",\"destructiveHint\":").append(d.annotations.destructiveHint)
+                        .append(",\"readOnlyHint\":").append(d.annotations.readOnlyHint)
+                        .append(",\"idempotentHint\":").append(d.annotations.idempotentHint)
+                        .append(",\"openWorldHint\":").append(d.annotations.openWorldHint)
+                        .append(",\"keys\":[");
                 for (int k = 0; k < d.parameterKeys.size(); k++) {
                     if (k > 0) sb.append(',');
                     sb.append('"').append(CustomShortcut.escapeJson(d.parameterKeys.get(k))).append('"');
@@ -138,7 +168,12 @@ public final class McpServerConfig {
                                 if (k instanceof String && !((String) k).isEmpty()) keys.add((String) k);
                             }
                         }
-                        tools.add(new ToolDef(tName, tDesc, keys, tSchema));
+                        ToolAnnotations ann = new ToolAnnotations(
+                                Boolean.TRUE.equals(tm.get("destructiveHint")),
+                                Boolean.TRUE.equals(tm.get("readOnlyHint")),
+                                Boolean.TRUE.equals(tm.get("idempotentHint")),
+                                Boolean.TRUE.equals(tm.get("openWorldHint")));
+                        tools.add(new ToolDef(tName, tDesc, keys, tSchema, ann));
                     }
                 }
                 try {

@@ -13,6 +13,8 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Unit tests for Sprint 3 Open MCP Streamable HTTP Client, Endpoint Policy, and Tool Provider. */
@@ -32,16 +34,141 @@ public final class McpClientTest {
                 McpEndpointPolicy.isAllowed("https://mcp.composio.dev/mcp", false));
     }
 
+    @Test public void negotiateProtocolVersion_acceptsSupportedVersions() throws Exception {
+        assertEquals("2025-11-25", McpClient.negotiateProtocolVersion("2025-11-25"));
+        assertEquals("2025-06-18", McpClient.negotiateProtocolVersion("2025-06-18"));
+        assertEquals("2025-03-26", McpClient.negotiateProtocolVersion("2025-03-26"));
+    }
+
+    @Test public void negotiateProtocolVersion_rejectsUnknown() {
+        try {
+            McpClient.negotiateProtocolVersion("2099-01-01");
+            fail("expected IOException");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("Unsupported MCP protocol version"));
+        }
+    }
+
+    @Test public void jsonRpcIdMatching_rejectsStringIdForNumericClientRequest() {
+        assertTrue(McpClient.jsonRpcIdMatchesClientRequest(2L, 2L));
+        assertTrue(McpClient.jsonRpcIdMatchesClientRequest(2.0d, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest("2", 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(2.5d, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(4294967298L, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(Double.NaN, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(Double.POSITIVE_INFINITY, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(null, 2L));
+    }
+
+    @Test public void sseParser_ignoresNotificationsAndMatchesById() throws Exception {
+        String sse = ""
+                + "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/ping\"}\n"
+                + "\n"
+                + "event: message\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[]}}\n"
+                + "\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
+        assertNotNull(parsed.responseJson);
+        assertTrue(parsed.responseJson.containsKey("result"));
+    }
+
+    @Test public void sseParser_rejectsServerRequestWithSameNumericId() throws Exception {
+        String sse = ""
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n"
+                + "\n"
+                + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"ok\":true}}\n"
+                + "\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
+        assertNotNull(parsed.responseJson);
+        assertTrue(parsed.responseJson.containsKey("result"));
+        assertFalse(parsed.responseJson.containsKey("method"));
+    }
+
+    @Test public void sseParser_handlesMultilineData() throws Exception {
+        String sse = ""
+                + "data: {\n"
+                + "data:   \"jsonrpc\": \"2.0\",\n"
+                + "data:   \"id\": 5,\n"
+                + "data:   \"result\": {\"ok\": true}\n"
+                + "data: }\n"
+                + "\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 5);
+        assertNotNull(parsed.responseJson);
+        assertTrue(parsed.responseJson.containsKey("result"));
+    }
+
+    @Test public void sseParser_trailingNonJsonDataAtEofDoesNotThrow() throws Exception {
+        String sse = "id: evt-1\ndata: not-json-at-eof";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
+        assertNull(parsed.responseJson);
+        assertEquals("evt-1", parsed.lastEventId);
+    }
+
+    @Test public void sseParser_handlesCrlfAndIgnoresControlCharEventId() throws Exception {
+        String sse = ""
+                + "id: evt-good\r\n"
+                + "id: bad\0id\r\n"
+                + "data:   {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"ok\":true}}\r\n"
+                + "\r\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 7);
+        assertNotNull(parsed.responseJson);
+        assertEquals("evt-good", parsed.lastEventId);
+    }
+
+    @Test public void sseParser_rejectsOversizedLine() throws Exception {
+        StringBuilder huge = new StringBuilder("data: ");
+        for (int i = 0; i < 70 * 1024; i++) huge.append('x');
+        huge.append("\n\n");
+        try {
+            parseSseFixture(huge.toString(), 1);
+            fail("expected IOException");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("SSE line exceeded"));
+        }
+    }
+
+    @Test public void mcpServerConfig_roundTripsAnnotationsAndReadsLegacyJson() {
+        McpServerConfig.ToolDef annotated = new McpServerConfig.ToolDef(
+                "rm_file", "Delete file", Collections.singletonList("path"), "{}",
+                new McpServerConfig.ToolAnnotations(true, false, true, false));
+        McpServerConfig cfg = new McpServerConfig(
+                "s1", "Srv", "https://example.com/mcp", "", true, false,
+                Collections.singletonList(annotated));
+        String serialized = McpServerConfig.serializeList(Collections.singletonList(cfg));
+        List<McpServerConfig> roundTrip = McpServerConfig.deserializeList(serialized);
+        assertEquals(1, roundTrip.size());
+        McpServerConfig.ToolAnnotations ann = roundTrip.get(0).cachedTools.get(0).annotations;
+        assertTrue(ann.destructiveHint);
+        assertFalse(ann.readOnlyHint);
+        assertTrue(ann.idempotentHint);
+        assertFalse(ann.openWorldHint);
+
+        // Legacy JSON without annotation fields defaults safely to all-false.
+        String legacy = "[{\"id\":\"s1\",\"label\":\"Srv\",\"url\":\"https://example.com/mcp\","
+                + "\"token\":\"\",\"enabled\":true,\"allowLanHttp\":false,"
+                + "\"tools\":[{\"name\":\"status\",\"description\":\"Status\",\"schema\":\"{}\",\"keys\":[]}]}]";
+        List<McpServerConfig> fromLegacy = McpServerConfig.deserializeList(legacy);
+        assertEquals(1, fromLegacy.size());
+        McpServerConfig.ToolAnnotations legacyAnn = fromLegacy.get(0).cachedTools.get(0).annotations;
+        assertFalse(legacyAnn.destructiveHint);
+        assertFalse(legacyAnn.readOnlyHint);
+        assertFalse(legacyAnn.idempotentHint);
+        assertFalse(legacyAnn.openWorldHint);
+    }
+
     @Test public void mcpClientEndToEndInitializeListAndCallOverLoopbackHttpAndSse() throws Exception {
         AtomicReference<String> seenAuth = new AtomicReference<>("");
         AtomicReference<String> seenSessionOnCall = new AtomicReference<>("");
+        ConcurrentLinkedQueue<String> protocolHeaders = new ConcurrentLinkedQueue<>();
 
         try (ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
             int port = server.getLocalPort();
             Thread thread = new Thread(() -> {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
-                        handleMockMcpRequest(socket, seenAuth, seenSessionOnCall);
+                        handleMockMcpRequest(socket, seenAuth, seenSessionOnCall, protocolHeaders,
+                                null, new AtomicReference<>(), null, null, MockMode.STANDARD);
                     } catch (IOException ignored) {
                         break;
                     }
@@ -59,14 +186,19 @@ public final class McpClientTest {
                     "http://127.0.0.1:" + port + "/mcp",
                     "secret-token-123", true, false, null));
 
-            // 1. Sync tools via initialize + tools/list (SSE response)
             List<McpServerConfig.ToolDef> tools = provider.syncServer("termux");
             assertEquals(1, tools.size());
             assertEquals("git_status", tools.get(0).name);
             assertEquals(Collections.singletonList("repo"), tools.get(0).parameterKeys);
             assertEquals("Bearer secret-token-123", seenAuth.get());
 
-            // 2. Verify deferred discovery + grammar generation
+            assertFalse("Expected at least one post-init MCP-Protocol-Version header",
+                    protocolHeaders.isEmpty());
+            for (String h : protocolHeaders) {
+                assertTrue("Expected MCP-Protocol-Version on post-init request: " + h,
+                        h.contains("MCP-Protocol-Version: 2025-11-25"));
+            }
+
             LfmToolCatalog.Capabilities caps = new LfmToolCatalog.Capabilities(
                     false, false, false, false, "", false, false, "", provider.discoverTools());
             LfmToolCatalog.SearchResult sr = LfmToolCatalog.searchTools("git", caps, 5);
@@ -74,7 +206,6 @@ public final class McpClientTest {
             assertTrue(LfmToolGrammar.build(sr.matched).contains("<function=mcp.termux.git_status>"));
             assertTrue(LfmToolGrammar.build(sr.matched).contains("<parameter=repo>"));
 
-            // 3. Validate via ToolRegistry + confirm via ToolCoordinator + execute tools/call
             ToolRegistry registry = new ToolRegistry(() -> 1000L, Collections.singletonList(provider));
             ToolRegistry.Parsed parsed = registry.parse(
                     "{\"tool\":\"mcp.termux.git_status\",\"arguments\":{\"repo\":\"notes\"}}");
@@ -100,13 +231,126 @@ public final class McpClientTest {
         }
     }
 
-    private static void handleMockMcpRequest(Socket socket, AtomicReference<String> seenAuth,
-                                             AtomicReference<String> seenSessionOnCall) throws IOException {
-        BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+    @Test public void mcpAnnotations_destructiveHintForcesTaintWarningPath() throws Exception {
+        McpServerConfig.ToolDef destructive = new McpServerConfig.ToolDef(
+                "wipe", "wipe", Collections.emptyList(), "{}",
+                new McpServerConfig.ToolAnnotations(true, false, false, false));
+        McpServerConfig.ToolDef readOnly = new McpServerConfig.ToolDef(
+                "read", "read", Collections.emptyList(), "{}",
+                new McpServerConfig.ToolAnnotations(false, true, false, false));
+
+        String[] storedJson = { "[]" };
+        McpToolProvider provider = new McpToolProvider(() -> storedJson[0], json -> storedJson[0] = json);
+        provider.addOrReplace(new McpServerConfig(
+                "lab", "Lab", "https://example.com/mcp", "", true, false,
+                Arrays.asList(destructive, readOnly)));
+        assertTrue(provider.destructiveHintRequiresTaintWarning("mcp.lab.wipe"));
+        assertFalse(provider.destructiveHintRequiresTaintWarning("mcp.lab.read"));
+
+        ToolRegistry registry = new ToolRegistry(() -> 1000L, Collections.singletonList(provider));
+        ToolRegistry.Parsed wipe = registry.parse("{\"tool\":\"mcp.lab.wipe\",\"arguments\":{}}");
+        assertTrue(wipe.isValid());
+        ToolRegistry.ExternalToolRequest wipeExt = (ToolRegistry.ExternalToolRequest) wipe.request;
+        assertTrue(wipeExt.mcpDestructiveHint);
+
+        ToolRegistry.Parsed read = registry.parse("{\"tool\":\"mcp.lab.read\",\"arguments\":{}}");
+        assertTrue(read.isValid());
+        assertTrue(((ToolRegistry.ExternalToolRequest) read.request).mcpReadOnlyHint);
+        assertEquals(ToolCoordinator.Risk.CONFIRM, ToolCoordinator.risk(read.request));
+    }
+
+    @Test public void mcpClient_sseDisconnectResumesWithLastEventId() throws Exception {
+        AtomicInteger resumeGets = new AtomicInteger(0);
+        AtomicReference<String> resumeLastEventId = new AtomicReference<>("");
+        AtomicReference<String> resumeProtocol = new AtomicReference<>("");
+        AtomicReference<String> resumeSession = new AtomicReference<>("");
+        ConcurrentLinkedQueue<String> resumeHeaders = new ConcurrentLinkedQueue<>();
+        try (ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
+            int port = server.getLocalPort();
+            Thread thread = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket socket = server.accept()) {
+                        handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
+                                resumeHeaders, resumeGets, resumeLastEventId, resumeProtocol, resumeSession,
+                                MockMode.RESUME_LIST);
+                    } catch (IOException ignored) {
+                        break;
+                    }
+                }
+            }, "mock-mcp-resume");
+            thread.setDaemon(true);
+            thread.start();
+
+            McpServerConfig serverCfg = new McpServerConfig(
+                    "resume", "Resume", "http://127.0.0.1:" + port + "/mcp", "", true, false, null);
+            List<McpServerConfig.ToolDef> tools = McpClient.listTools(serverCfg);
+            assertEquals(1, tools.size());
+            assertEquals("ping", tools.get(0).name);
+            assertEquals("expected exactly one GET resume", 1, resumeGets.get());
+            assertEquals("evt-prime", resumeLastEventId.get());
+            assertEquals("2025-11-25", resumeProtocol.get());
+            assertEquals("sess-42", resumeSession.get());
+        }
+    }
+
+    @Test public void mcpClient_rejectsUnsupportedNegotiatedVersion() throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))) {
+            int port = server.getLocalPort();
+            Thread thread = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try (Socket socket = server.accept()) {
+                        handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
+                                new ConcurrentLinkedQueue<>(), null, new AtomicReference<>(),
+                                null, null, MockMode.UNSUPPORTED_VERSION);
+                    } catch (IOException ignored) {
+                        break;
+                    }
+                }
+            }, "mock-mcp-bad-version");
+            thread.setDaemon(true);
+            thread.start();
+
+            McpServerConfig serverCfg = new McpServerConfig(
+                    "bad", "Bad", "http://127.0.0.1:" + port + "/mcp", "", true, false, null);
+            try {
+                McpClient.listTools(serverCfg);
+                fail("expected unsupported version failure");
+            } catch (IOException e) {
+                assertTrue(e.getMessage().contains("Unsupported MCP protocol version"));
+            }
+        }
+    }
+
+    private static McpClient.SseParseResult parseSseFixture(String sse, long expectedId) throws IOException {
+        return McpClient.readSseUntilResponse(
+                new java.io.ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)),
+                expectedId,
+                512 * 1024,
+                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20),
+                null);
+    }
+
+    private enum MockMode { STANDARD, RESUME_LIST, UNSUPPORTED_VERSION }
+
+    private static void handleMockMcpRequest(
+            Socket socket,
+            AtomicReference<String> seenAuth,
+            AtomicReference<String> seenSessionOnCall,
+            ConcurrentLinkedQueue<String> protocolHeaders,
+            AtomicInteger resumeGets,
+            AtomicReference<String> resumeLastEventId,
+            AtomicReference<String> resumeProtocol,
+            AtomicReference<String> resumeSession,
+            MockMode mode) throws IOException {
+        BufferedReader reader = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
         String requestLine = reader.readLine();
         if (requestLine == null) return;
+        boolean isGet = requestLine.startsWith("GET");
         int contentLength = 0;
         String sessionHeader = "";
+        String lastEventId = "";
+        String protocolVersionHeader = "";
         String line;
         while ((line = reader.readLine()) != null && !line.isEmpty()) {
             int colon = line.indexOf(':');
@@ -116,29 +360,64 @@ public final class McpClientTest {
                 if ("content-length".equals(k)) contentLength = Integer.parseInt(v);
                 else if ("authorization".equals(k)) seenAuth.set(v);
                 else if ("mcp-session-id".equals(k)) sessionHeader = v;
+                else if ("mcp-protocol-version".equals(k)) {
+                    protocolVersionHeader = v;
+                    if (!isGet) protocolHeaders.add("MCP-Protocol-Version: " + v);
+                } else if ("last-event-id".equals(k)) lastEventId = v;
             }
         }
-        char[] bodyChars = new char[contentLength];
-        int read = 0;
-        while (read < contentLength) {
-            int n = reader.read(bodyChars, read, contentLength - read);
-            if (n < 0) break;
-            read += n;
+        if (isGet) {
+            if (resumeGets != null) resumeGets.incrementAndGet();
+            if (resumeLastEventId != null) resumeLastEventId.set(lastEventId);
+            if (resumeProtocol != null) resumeProtocol.set(protocolVersionHeader);
+            if (resumeSession != null) resumeSession.set(sessionHeader);
         }
-        String body = new String(bodyChars, 0, read);
+        String body = "";
+        if (!isGet && contentLength > 0) {
+            char[] bodyChars = new char[contentLength];
+            int read = 0;
+            while (read < contentLength) {
+                int n = reader.read(bodyChars, read, contentLength - read);
+                if (n < 0) break;
+                read += n;
+            }
+            body = new String(bodyChars, 0, read);
+        }
 
         String contentType = "application/json";
         String responseBody;
-        if (body.contains("\"method\":\"initialize\"")) {
-            responseBody = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock\"}}}";
+        if (isGet) {
+            contentType = "text/event-stream";
+            responseBody = "id: evt-resume\n"
+                    + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":["
+                    + "{\"name\":\"ping\",\"description\":\"pong\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}}"
+                    + "]}}\n\n";
+        } else if (body.contains("\"method\":\"initialize\"")) {
+            String negotiated = mode == MockMode.UNSUPPORTED_VERSION ? "2099-01-01" : "2025-11-25";
+            responseBody = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"" + negotiated
+                    + "\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock\"}}}";
         } else if (body.contains("\"method\":\"notifications/initialized\"")) {
             responseBody = "";
+        } else if (body.contains("\"method\":\"ping\"") || body.contains("\"result\":{}") && body.contains("\"id\"")) {
+            responseBody = "";
         } else if (body.contains("\"method\":\"tools/list\"")) {
-            contentType = "text/event-stream";
-            responseBody = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":["
-                    + "{\"name\":\"git_status\",\"description\":\"Check local git repository status\","
-                    + "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"repo\":{\"type\":\"string\"}},\"required\":[\"repo\"]}}"
-                    + "]}}\n\n";
+            if (mode == MockMode.RESUME_LIST && lastEventId.isEmpty()) {
+                contentType = "text/event-stream";
+                responseBody = "id: evt-prime\n"
+                        + "retry: 10\n"
+                        + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/ping\"}\n"
+                        + "\n";
+            } else {
+                contentType = "text/event-stream";
+                responseBody = "event: message\n"
+                        + "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n"
+                        + "\n"
+                        + "event: message\n"
+                        + "data: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":["
+                        + "{\"name\":\"git_status\",\"description\":\"Check local git repository status\","
+                        + "\"inputSchema\":{\"type\":\"object\",\"properties\":{\"repo\":{\"type\":\"string\"}},\"required\":[\"repo\"]}}"
+                        + "]}}\n\n";
+            }
         } else if (body.contains("\"method\":\"tools/call\"")) {
             seenSessionOnCall.set(sessionHeader);
             responseBody = "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"On branch main (repo=notes)\"}],\"isError\":false}}";
