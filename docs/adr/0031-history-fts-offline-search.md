@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Related: [#352](https://github.com/NotCherry/LFM3Pocket/pull/352), [#356](https://github.com/NotCherry/LFM3Pocket/pull/356), [ADR 0003](0003-turn-write-ahead.md), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md), [`DESIGN.md`](../DESIGN.md) §6.8
+- Related: [#352](https://github.com/NotCherry/LFM3Pocket/pull/352), [#356](https://github.com/NotCherry/LFM3Pocket/pull/356), [ADR 0003](0003-turn-write-ahead.md), [ADR 0043](0043-release-parity-static-gates.md), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md), [`DESIGN.md`](../DESIGN.md) §6.8
 - Amended: 2026-11-30 ([#356](https://github.com/NotCherry/LFM3Pocket/pull/356) — bounded `l`→`ł` query fallback; `unicode61` `remove_diacritics` does not fold the Polish stroke letter)
 
 ## Context
@@ -22,7 +22,7 @@ Saved conversations already live in the private Room database ([ADR 0003](0003-t
 
 - History search works fully offline with bounded latency on a worker separate from list open/delete I/O.
 - Index size is modest because the FTS table stores no duplicate full text (external content).
-- Tokenizer and diacritic rules are fixed at schema v8; changing them later requires a new migration and FTS `rebuild`.
+- Tokenizer and diacritic rules are fixed at schema v8; changing them later requires a new migration and FTS `rebuild`. That migration joins the full export, registration, and migration-test chain ([ADR 0043](0043-release-parity-static-gates.md)).
 - The stroke-letter fallback is query-time only. Schema v8 and the FTS tokenizer stay as they are; covering `ł` does not require a rebuild.
 - The fallback is skipped only when no term has one or two `l` / `L` letters. The eight-combination cap drops the extra combinations. It does not turn the fallback off. Primary hits are all kept. Fallback hits stop once the combined set reaches 100.
 
