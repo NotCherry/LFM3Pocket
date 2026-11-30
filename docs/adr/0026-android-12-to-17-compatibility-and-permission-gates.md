@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-11-26
-- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0004](0004-local-crash-log.md), [ADR 0006](0006-voice-actions-loop.md), [ADR 0014](0014-calendar-tools-picked-calendar.md), [ADR 0018](0018-notification-list-opt-in.md), [ADR 0022](0022-background-model-downloads.md), [`ANDROID_COMPATIBILITY.md`](../ANDROID_COMPATIBILITY.md), [`android-12-to-17-compatibility-plan.md`](../plans/android-12-to-17-compatibility-plan.md)
+- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0004](0004-local-crash-log.md), [ADR 0006](0006-voice-actions-loop.md), [ADR 0014](0014-calendar-tools-picked-calendar.md), [ADR 0018](0018-notification-list-opt-in.md), [ADR 0022](0022-background-model-downloads.md), [ADR 0040](0040-full-inventory-emulator-gate-before-merge.md), [ADR 0041](0041-nightly-api-35-smoke-and-ci-blocker.md), [`ANDROID_COMPATIBILITY.md`](../ANDROID_COMPATIBILITY.md), [`android-12-to-17-compatibility-plan.md`](../plans/android-12-to-17-compatibility-plan.md)
+- Amended: 2026-11-30 ([#358](https://github.com/NotCherry/LFM3Pocket/pull/358) nightly API 35 smoke is [ADR 0041](0041-nightly-api-35-smoke-and-ci-blocker.md); the 16 KB system-image lane below is still open)
 
 ## Context
 
@@ -86,7 +87,7 @@ Hanami adopts a structured **Android 12–17 compatibility architecture** built 
   - Missing v2 or v3 signature on signed release builds,
   - Missing explicit `android:exported` on any component with an intent-filter,
   - Implied required `android.hardware.microphone` or `android.hardware.camera` feature.
-- Expand CI emulator testing beyond API 30: keep API 30 for backward-compatibility smoke, and add an **API 35+ (16 KB page-size system image)** emulator lane to verify install, native library load, runtime permission gates, and edge-to-edge layout on modern Android.
+- Expand CI emulator testing beyond API 30: keep API 30 for backward-compatibility smoke, and add an **API 35+ (16 KB page-size system image)** emulator lane to verify install, native library load, runtime permission gates, and edge-to-edge layout on modern Android. The API 30 lane now runs the full pre-merge inventory ([ADR 0040](0040-full-inventory-emulator-gate-before-merge.md)). Nightly also runs the narrow smoke contract on API 35 ([ADR 0041](0041-nightly-api-35-smoke-and-ci-blocker.md)). The 16 KB page-size system image in this bullet is still open.
 
 ### 5. Documented OEM sideloading diagnostics (Xiaomi HyperOS & Android 15–17)
 - Maintain [`docs/ANDROID_COMPATIBILITY.md`](../ANDROID_COMPATIBILITY.md) with concrete troubleshooting steps for Xiaomi HyperOS (Play Protect / Security scan, USB install toggles, Restricted Settings, Android 17 Unverified Developer flow, signature conflict resolution) and a one-line `adb install` / `getconf PAGESIZE` diagnostic recipe so install failures on tester phones always yield an actionable error code (`INSTALL_FAILED_*` or `INSTALL_PARSE_FAILED_*`).

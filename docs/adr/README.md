@@ -44,7 +44,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | 0009 | — | Unused. See below. |
 | [0010](0010-tiny-voca-english-tts.md) | Optional English tiny-voca TTS | Accepted |
 | [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted |
-| [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0030](0030-retire-deep-tier-flake-triage-stress-gate.md)) |
+| [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0030](0030-retire-deep-tier-flake-triage-stress-gate.md); pull-request smoke superseded by [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
 | [0013](0013-atlas-color-tokens-ci-hex-guard.md) | Atlas color tokens and the CI hex guard | Accepted |
 | [0014](0014-calendar-tools-picked-calendar.md) | Calendar tools and the picked calendar | Accepted (reconstructed retrospectively) |
 | [0015](0015-loopback-api-local-only.md) | Loopback API is local, bounded, and cannot approve | Accepted (reconstructed retrospectively) |
@@ -58,7 +58,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0023](0023-layered-test-timeouts.md) | Layered test timeouts | Accepted |
 | [0024](0024-settings-section-controllers.md) | Settings UI as section controllers behind a settings host | Accepted |
 | [0025](0025-taint-aware-tool-confirmation.md) | Taint-aware tool confirmation | Accepted |
-| [0026](0026-android-12-to-17-compatibility-and-permission-gates.md) | Android 12–17 compatibility, 16 KB page-size packaging, and versioned permission gates | Accepted |
+| [0026](0026-android-12-to-17-compatibility-and-permission-gates.md) | Android 12–17 compatibility, 16 KB page-size packaging, and versioned permission gates | Accepted (nightly API 35 smoke recorded in [0041](0041-nightly-api-35-smoke-and-ci-blocker.md)) |
 | [0027](0027-kotlin-first-adoption-and-incremental-migration.md) | Kotlin-first adoption for new modules and incremental Java migration | Accepted |
 | [0028](0028-separate-diagnostics-export-from-github-issues.md) | Separate diagnostics export from lightweight multi-purpose GitHub issue flows | Accepted (settings heading amended, [#355](https://github.com/NotCherry/LFM3Pocket/pull/355)) |
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
@@ -72,6 +72,9 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
 | [0038](0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally instead of stacking | Accepted |
 | [0039](0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets consumed once; media dock yields to the keyboard | Accepted |
+| [0040](0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate before merge | Accepted |
+| [0041](0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue | Accepted |
+| [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted |
 
 ## Numbering gaps
 
