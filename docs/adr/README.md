@@ -64,7 +64,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
 | [0030](0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted (stroke-letter query fallback, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
-| [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted |
+| [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
 | [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
 | [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively) |

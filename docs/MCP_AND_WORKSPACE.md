@@ -2,7 +2,7 @@
 
 Hanami is **offline-first**: local inference, calendar, contacts, local workspace/vault notes, and custom local app shortcuts all work with zero internet access, zero telemetry, and zero proprietary cloud SDK lock-in.
 
-Decisions: [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) (one picked folder, deferred tools, on-device PDF text) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md) (contacts, URI shortcuts, MCP client). Writes and MCP calls still follow [ADR 0025](adr/0025-taint-aware-tool-confirmation.md).
+Decisions: [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) (one picked folder, deferred tools, on-device PDF text), [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md) (contacts, URI shortcuts, MCP client), and [ADR 0044](adr/0044-mcp-protocol-version-negotiation.md) (protocol negotiation, Streamable HTTP only). Writes and MCP calls still follow [ADR 0025](adr/0025-taint-aware-tool-confirmation.md).
 
 ---
 
@@ -32,7 +32,7 @@ Decisions: [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) (one picke
 
 Hanami implements a lightweight, pure-Java **Model Context Protocol (MCP) Streamable HTTP** client targeting protocol **`2025-11-25`** (`initialize`, `tools/list`, `tools/call`, SSE & JSON responses) with no third-party SDK bloat. The client negotiates the server’s `protocolVersion` when it is one of Hanami’s supported releases (`2025-11-25`, `2025-06-18`, `2025-03-26`), then sends `MCP-Protocol-Version` and `Mcp-Session-Id` on every subsequent HTTP request. SSE responses are parsed incrementally (interleaved notifications, multi-line `data:`, resumable streams via `Last-Event-ID` polling). All synced MCP tools are cached locally—including untrusted `annotations` hints stored for confirmation policy—and advertised as `defer_loading: true` so LFM3 discovers them via `search_tools` without bloating the system prompt.
 
-**Compatibility note:** legacy MCP **`2024-11-05`** servers (deprecated HTTP+SSE-only transport) are **not** supported by this client; use Streamable HTTP on `2025-03-26` or newer, or run a compatibility gateway.
+**Compatibility note:** legacy MCP **`2024-11-05`** servers (deprecated HTTP+SSE-only transport) are **not** supported by this client; use Streamable HTTP on `2025-03-26` or newer, or run a compatibility gateway ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
 
 ### A. 100% Offline Local MCP Server (Termux on the Same Phone)
 1. Run any MCP Streamable HTTP server inside Termux bound to `127.0.0.1` (e.g. `http://127.0.0.1:3000/mcp` for local Git, Python, SQLite, or shell tooling).
