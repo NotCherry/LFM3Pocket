@@ -51,8 +51,13 @@ public final class McpClientTest {
 
     @Test public void jsonRpcIdMatching_rejectsStringIdForNumericClientRequest() {
         assertTrue(McpClient.jsonRpcIdMatchesClientRequest(2L, 2L));
+        assertTrue(McpClient.jsonRpcIdMatchesClientRequest(2.0d, 2L));
         assertFalse(McpClient.jsonRpcIdMatchesClientRequest("2", 2L));
         assertFalse(McpClient.jsonRpcIdMatchesClientRequest(2.5d, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(4294967298L, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(Double.NaN, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(Double.POSITIVE_INFINITY, 2L));
+        assertFalse(McpClient.jsonRpcIdMatchesClientRequest(null, 2L));
     }
 
     @Test public void sseParser_ignoresNotificationsAndMatchesById() throws Exception {
@@ -93,6 +98,24 @@ public final class McpClientTest {
         assertTrue(parsed.responseJson.containsKey("result"));
     }
 
+    @Test public void sseParser_trailingNonJsonDataAtEofDoesNotThrow() throws Exception {
+        String sse = "id: evt-1\ndata: not-json-at-eof";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 2);
+        assertNull(parsed.responseJson);
+        assertEquals("evt-1", parsed.lastEventId);
+    }
+
+    @Test public void sseParser_handlesCrlfAndIgnoresControlCharEventId() throws Exception {
+        String sse = ""
+                + "id: evt-good\r\n"
+                + "id: bad\0id\r\n"
+                + "data:   {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"ok\":true}}\r\n"
+                + "\r\n";
+        McpClient.SseParseResult parsed = parseSseFixture(sse, 7);
+        assertNotNull(parsed.responseJson);
+        assertEquals("evt-good", parsed.lastEventId);
+    }
+
     @Test public void sseParser_rejectsOversizedLine() throws Exception {
         StringBuilder huge = new StringBuilder("data: ");
         for (int i = 0; i < 70 * 1024; i++) huge.append('x');
@@ -103,6 +126,35 @@ public final class McpClientTest {
         } catch (IOException e) {
             assertTrue(e.getMessage().contains("SSE line exceeded"));
         }
+    }
+
+    @Test public void mcpServerConfig_roundTripsAnnotationsAndReadsLegacyJson() {
+        McpServerConfig.ToolDef annotated = new McpServerConfig.ToolDef(
+                "rm_file", "Delete file", Collections.singletonList("path"), "{}",
+                new McpServerConfig.ToolAnnotations(true, false, true, false));
+        McpServerConfig cfg = new McpServerConfig(
+                "s1", "Srv", "https://example.com/mcp", "", true, false,
+                Collections.singletonList(annotated));
+        String serialized = McpServerConfig.serializeList(Collections.singletonList(cfg));
+        List<McpServerConfig> roundTrip = McpServerConfig.deserializeList(serialized);
+        assertEquals(1, roundTrip.size());
+        McpServerConfig.ToolAnnotations ann = roundTrip.get(0).cachedTools.get(0).annotations;
+        assertTrue(ann.destructiveHint);
+        assertFalse(ann.readOnlyHint);
+        assertTrue(ann.idempotentHint);
+        assertFalse(ann.openWorldHint);
+
+        // Legacy JSON without annotation fields defaults safely to all-false.
+        String legacy = "[{\"id\":\"s1\",\"label\":\"Srv\",\"url\":\"https://example.com/mcp\","
+                + "\"token\":\"\",\"enabled\":true,\"allowLanHttp\":false,"
+                + "\"tools\":[{\"name\":\"status\",\"description\":\"Status\",\"schema\":\"{}\",\"keys\":[]}]}]";
+        List<McpServerConfig> fromLegacy = McpServerConfig.deserializeList(legacy);
+        assertEquals(1, fromLegacy.size());
+        McpServerConfig.ToolAnnotations legacyAnn = fromLegacy.get(0).cachedTools.get(0).annotations;
+        assertFalse(legacyAnn.destructiveHint);
+        assertFalse(legacyAnn.readOnlyHint);
+        assertFalse(legacyAnn.idempotentHint);
+        assertFalse(legacyAnn.openWorldHint);
     }
 
     @Test public void mcpClientEndToEndInitializeListAndCallOverLoopbackHttpAndSse() throws Exception {
@@ -116,7 +168,7 @@ public final class McpClientTest {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
                         handleMockMcpRequest(socket, seenAuth, seenSessionOnCall, protocolHeaders,
-                                new AtomicReference<>(), null, null, MockMode.STANDARD);
+                                null, new AtomicReference<>(), null, null, MockMode.STANDARD);
                     } catch (IOException ignored) {
                         break;
                     }
@@ -140,6 +192,8 @@ public final class McpClientTest {
             assertEquals(Collections.singletonList("repo"), tools.get(0).parameterKeys);
             assertEquals("Bearer secret-token-123", seenAuth.get());
 
+            assertFalse("Expected at least one post-init MCP-Protocol-Version header",
+                    protocolHeaders.isEmpty());
             for (String h : protocolHeaders) {
                 assertTrue("Expected MCP-Protocol-Version on post-init request: " + h,
                         h.contains("MCP-Protocol-Version: 2025-11-25"));
@@ -217,9 +271,8 @@ public final class McpClientTest {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
                         handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
-                                resumeHeaders, resumeLastEventId, resumeProtocol, resumeSession,
+                                resumeHeaders, resumeGets, resumeLastEventId, resumeProtocol, resumeSession,
                                 MockMode.RESUME_LIST);
-                        resumeGets.incrementAndGet();
                     } catch (IOException ignored) {
                         break;
                     }
@@ -233,7 +286,7 @@ public final class McpClientTest {
             List<McpServerConfig.ToolDef> tools = McpClient.listTools(serverCfg);
             assertEquals(1, tools.size());
             assertEquals("ping", tools.get(0).name);
-            assertTrue("expected GET resume", resumeGets.get() >= 2);
+            assertEquals("expected exactly one GET resume", 1, resumeGets.get());
             assertEquals("evt-prime", resumeLastEventId.get());
             assertEquals("2025-11-25", resumeProtocol.get());
             assertEquals("sess-42", resumeSession.get());
@@ -247,7 +300,7 @@ public final class McpClientTest {
                 while (!server.isClosed()) {
                     try (Socket socket = server.accept()) {
                         handleMockMcpRequest(socket, new AtomicReference<>(), new AtomicReference<>(),
-                                new ConcurrentLinkedQueue<>(), new AtomicReference<>(),
+                                new ConcurrentLinkedQueue<>(), null, new AtomicReference<>(),
                                 null, null, MockMode.UNSUPPORTED_VERSION);
                     } catch (IOException ignored) {
                         break;
@@ -273,7 +326,7 @@ public final class McpClientTest {
                 new java.io.ByteArrayInputStream(sse.getBytes(StandardCharsets.UTF_8)),
                 expectedId,
                 512 * 1024,
-                System.currentTimeMillis() + 20_000L,
+                System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(20),
                 null);
     }
 
@@ -284,6 +337,7 @@ public final class McpClientTest {
             AtomicReference<String> seenAuth,
             AtomicReference<String> seenSessionOnCall,
             ConcurrentLinkedQueue<String> protocolHeaders,
+            AtomicInteger resumeGets,
             AtomicReference<String> resumeLastEventId,
             AtomicReference<String> resumeProtocol,
             AtomicReference<String> resumeSession,
@@ -313,6 +367,7 @@ public final class McpClientTest {
             }
         }
         if (isGet) {
+            if (resumeGets != null) resumeGets.incrementAndGet();
             if (resumeLastEventId != null) resumeLastEventId.set(lastEventId);
             if (resumeProtocol != null) resumeProtocol.set(protocolVersionHeader);
             if (resumeSession != null) resumeSession.set(sessionHeader);

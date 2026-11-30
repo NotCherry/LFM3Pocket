@@ -1,10 +1,11 @@
 package com.notcherry.lfm3pocket;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Lightweight pure-Java MCP Streamable HTTP (JSON-RPC 2.0) client — zero external SDK bloat,
@@ -28,6 +30,7 @@ public final class McpClient {
     private static final int MAX_TOOL_OUTPUT_CHARS = 12_000;
     private static final int SSE_RESUME_MAX_ATTEMPTS = 3;
     private static final int MAX_SSE_LINE_BYTES = 64 * 1024;
+    private static final int MAX_SSE_PING_REPLIES = 4;
     private static final long SSE_DEFAULT_RETRY_MS = 1_000L;
     private static final long SSE_MAX_RETRY_MS = 8_000L;
 
@@ -203,7 +206,7 @@ public final class McpClient {
     @SuppressWarnings("unchecked")
     private static RpcResponse postJsonRpc(
             McpServerConfig server, McpSession session, String payload, long expectedId) throws IOException {
-        long deadlineMs = System.currentTimeMillis() + READ_TIMEOUT_MS;
+        long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(READ_TIMEOUT_MS);
         HttpURLConnection conn = openConnection(server, "POST", session);
         try {
             byte[] bytes = payload.getBytes(StandardCharsets.UTF_8);
@@ -230,10 +233,11 @@ public final class McpClient {
             Map<String, Object> json;
             if (contentType.contains("text/event-stream")) {
                 SseSideChannel side = new SseSideChannel(server, activeSession);
-                SseParseResult parsed = readSseUntilResponse(stream, expectedId, MAX_RESPONSE_BYTES, deadlineMs, side);
+                SseParseResult parsed = readSseUntilResponse(
+                        stream, expectedId, MAX_RESPONSE_BYTES, deadlineNanos, side);
                 if (parsed.responseJson == null && parsed.lastEventId != null && !parsed.lastEventId.isEmpty()) {
                     json = resumeSseForResponse(
-                            server, activeSession, parsed.lastEventId, parsed.retryMs, expectedId, deadlineMs);
+                            server, activeSession, parsed.lastEventId, parsed.retryMs, expectedId, deadlineNanos);
                 } else if (parsed.responseJson == null) {
                     throw new IOException("MCP SSE stream ended before JSON-RPC response id=" + expectedId + ".");
                 } else {
@@ -273,13 +277,19 @@ public final class McpClient {
             String lastEventId,
             long retryMs,
             long expectedId,
-            long deadlineMs) throws IOException {
+            long deadlineNanos) throws IOException {
         String resumeFrom = lastEventId;
         long waitMs = retryMs > 0 ? retryMs : SSE_DEFAULT_RETRY_MS;
         for (int attempt = 0; attempt < SSE_RESUME_MAX_ATTEMPTS; attempt++) {
-            enforceDeadline(deadlineMs, "MCP SSE resume");
-            sleepBeforeSseRetry(waitMs, deadlineMs);
+            enforceDeadline(deadlineNanos, "MCP SSE resume");
+            sleepBeforeSseRetry(waitMs, deadlineNanos);
+            long remainingMs = remainingDeadlineMs(deadlineNanos);
+            if (remainingMs <= 0L) {
+                throw new IOException("MCP SSE resume timed out after " + READ_TIMEOUT_MS + " ms.");
+            }
             HttpURLConnection conn = openConnection(server, "GET", session);
+            conn.setConnectTimeout((int) Math.max(1L, Math.min(CONNECT_TIMEOUT_MS, remainingMs)));
+            conn.setReadTimeout((int) Math.max(1L, Math.min(READ_TIMEOUT_MS, remainingMs)));
             conn.setRequestProperty("Last-Event-ID", resumeFrom);
             conn.setRequestProperty("Accept", "text/event-stream");
             try {
@@ -296,7 +306,7 @@ public final class McpClient {
                 }
                 SseSideChannel side = new SseSideChannel(server, session);
                 SseParseResult parsed = readSseUntilResponse(
-                        stream, expectedId, MAX_RESPONSE_BYTES, deadlineMs, side);
+                        stream, expectedId, MAX_RESPONSE_BYTES, deadlineNanos, side);
                 if (parsed.responseJson != null) {
                     return parsed.responseJson;
                 }
@@ -331,6 +341,7 @@ public final class McpClient {
     private static final class SseSideChannel {
         final McpServerConfig server;
         final McpSession session;
+        int pingRepliesSent = 0;
 
         SseSideChannel(McpServerConfig server, McpSession session) {
             this.server = server;
@@ -343,19 +354,20 @@ public final class McpClient {
             InputStream in,
             long expectedId,
             int maxBytes,
-            long deadlineMs,
+            long deadlineNanos,
             SseSideChannel side) throws IOException {
         if (in == null) {
             return new SseParseResult(null, null, 0L);
         }
+        PushbackInputStream pushback = new PushbackInputStream(new BufferedInputStream(in, 4096), 1);
         StringBuilder dataBuffer = new StringBuilder();
         String lastEventId = null;
         long lastRetryMs = 0L;
         int totalBytes = 0;
 
         while (true) {
-            enforceDeadline(deadlineMs, "MCP SSE read");
-            String line = readBoundedSseLine(in, MAX_SSE_LINE_BYTES, maxBytes, totalBytes);
+            enforceDeadline(deadlineNanos, "MCP SSE read");
+            String line = readBoundedSseLine(pushback, MAX_SSE_LINE_BYTES, maxBytes, totalBytes, deadlineNanos);
             if (line == null) {
                 break;
             }
@@ -388,7 +400,7 @@ public final class McpClient {
             if ("data".equals(field)) {
                 if (dataBuffer.length() > 0) dataBuffer.append('\n');
                 dataBuffer.append(value);
-            } else if ("id".equals(field) && !value.isEmpty()) {
+            } else if ("id".equals(field) && isValidEventId(value)) {
                 lastEventId = value;
             } else if ("retry".equals(field)) {
                 lastRetryMs = parseSseRetryField(value);
@@ -396,36 +408,44 @@ public final class McpClient {
         }
         if (dataBuffer.length() > 0) {
             Map<String, Object> rpc = tryParseJsonRpc(dataBuffer.toString());
-            if (rpc != null
-                    && isClientJsonRpcResponse(rpc)
-                    && jsonRpcIdMatchesClientRequest(rpc.get("id"), expectedId)) {
-                return new SseParseResult(rpc, lastEventId, lastRetryMs);
+            if (rpc != null) {
+                if (isClientJsonRpcResponse(rpc)
+                        && jsonRpcIdMatchesClientRequest(rpc.get("id"), expectedId)) {
+                    return new SseParseResult(rpc, lastEventId, lastRetryMs);
+                }
+                maybeHandleServerJsonRpc(side, rpc);
             }
-            maybeHandleServerJsonRpc(side, rpc);
         }
         return new SseParseResult(null, lastEventId, lastRetryMs);
     }
 
-    /** Reads one SSE line without buffering an unbounded line in memory. */
+    /** Reads one SSE line (LF, CRLF, or CR) without buffering an unbounded line in memory. */
     private static String readBoundedSseLine(
-            InputStream in, int maxLineBytes, int maxTotalBytes, int totalBytesSoFar) throws IOException {
+            PushbackInputStream in,
+            int maxLineBytes,
+            int maxTotalBytes,
+            int totalBytesSoFar,
+            long deadlineNanos) throws IOException {
         ByteArrayOutputStream line = new ByteArrayOutputStream();
-        boolean seenCr = false;
+        int readCount = 0;
         while (true) {
+            if ((readCount++ & 0xFF) == 0) {
+                enforceDeadline(deadlineNanos, "MCP SSE read");
+            }
             int b = in.read();
             if (b == -1) {
                 if (line.size() == 0) return null;
                 return new String(line.toByteArray(), StandardCharsets.UTF_8);
             }
-            if (b == '\r') {
-                seenCr = true;
-                continue;
-            }
             if (b == '\n') {
                 return new String(line.toByteArray(), StandardCharsets.UTF_8);
             }
-            if (seenCr) {
-                throw new IOException("MCP SSE stream used bare CR without LF.");
+            if (b == '\r') {
+                int next = in.read();
+                if (next != -1 && next != '\n') {
+                    in.unread(next);
+                }
+                return new String(line.toByteArray(), StandardCharsets.UTF_8);
             }
             if (line.size() >= maxLineBytes) {
                 throw new IOException("MCP SSE line exceeded " + (maxLineBytes / 1024) + " KB limit.");
@@ -435,6 +455,15 @@ public final class McpClient {
             }
             line.write(b);
         }
+    }
+
+    private static boolean isValidEventId(String value) {
+        if (value == null || value.isEmpty() || value.length() > 1024) return false;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c == 0x7f) return false;
+        }
+        return true;
     }
 
     private static long parseSseRetryField(String value) {
@@ -447,15 +476,21 @@ public final class McpClient {
         }
     }
 
-    private static void enforceDeadline(long deadlineMs, String phase) throws IOException {
-        if (System.currentTimeMillis() > deadlineMs) {
+    private static long remainingDeadlineMs(long deadlineNanos) {
+        long remainingNanos = deadlineNanos - System.nanoTime();
+        if (remainingNanos <= 0L) return 0L;
+        return TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+    }
+
+    private static void enforceDeadline(long deadlineNanos, String phase) throws IOException {
+        if (System.nanoTime() - deadlineNanos > 0L) {
             throw new IOException(phase + " timed out after " + READ_TIMEOUT_MS + " ms.");
         }
     }
 
-    private static void sleepBeforeSseRetry(long retryMs, long deadlineMs) throws IOException {
+    private static void sleepBeforeSseRetry(long retryMs, long deadlineNanos) throws IOException {
         if (retryMs <= 0) return;
-        long remaining = deadlineMs - System.currentTimeMillis();
+        long remaining = remainingDeadlineMs(deadlineNanos);
         if (remaining <= 0) {
             throw new IOException("MCP SSE resume timed out before retry backoff.");
         }
@@ -469,17 +504,22 @@ public final class McpClient {
     }
 
     @SuppressWarnings("unchecked")
-    private static void maybeHandleServerJsonRpc(SseSideChannel side, Map<String, Object> rpc) throws IOException {
-        if (side == null || side.server == null || side.session == null) return;
+    private static void maybeHandleServerJsonRpc(SseSideChannel side, Map<String, Object> rpc) {
+        if (side == null || side.server == null || side.session == null || rpc == null) return;
+        if (side.pingRepliesSent >= MAX_SSE_PING_REPLIES) return;
         if (!rpc.containsKey("method") || !rpc.containsKey("id")) return;
+        Object reqId = rpc.get("id");
+        if (reqId == null) return;
         Object method = rpc.get("method");
-        if (!(method instanceof String)) return;
-        if (!"ping".equals(method)) return;
+        if (!(method instanceof String) || !"ping".equals(method)) return;
+        side.pingRepliesSent++;
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("jsonrpc", "2.0");
-        resp.put("id", rpc.get("id"));
+        resp.put("id", reqId);
         resp.put("result", new LinkedHashMap<>());
-        postServerJsonRpcResponseBestEffort(side.server, side.session, toCompactJson(resp));
+        try {
+            postServerJsonRpcResponseBestEffort(side.server, side.session, toCompactJson(resp));
+        } catch (IOException ignored) {}
     }
 
     private static void postServerJsonRpcResponseBestEffort(
@@ -507,7 +547,7 @@ public final class McpClient {
         Number number = (Number) id;
         if (number instanceof Double || number instanceof Float) {
             double d = number.doubleValue();
-            if (d != Math.rint(d)) return false;
+            if (!Double.isFinite(d) || d != Math.rint(d)) return false;
             if (d < Long.MIN_VALUE || d > Long.MAX_VALUE) return false;
             return (long) d == expectedId;
         }
@@ -522,9 +562,11 @@ public final class McpClient {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> tryParseJsonRpc(String data) {
-        if (data == null || data.isEmpty() || data.charAt(0) != '{') return null;
+        if (data == null) return null;
+        String trimmed = data.trim();
+        if (trimmed.isEmpty() || trimmed.charAt(0) != '{') return null;
         try {
-            Object parsed = StrictToolJson.parseBounded(data, MAX_RESPONSE_BYTES, 12, 256);
+            Object parsed = StrictToolJson.parseBounded(trimmed, MAX_RESPONSE_BYTES, 12, 256);
             if (parsed instanceof Map) {
                 return (Map<String, Object>) parsed;
             }
