@@ -211,7 +211,20 @@ class HistoryRepository(private val database: HistoryDatabase) {
     fun searchMessages(query: String): List<HistorySearchHit> {
         val match = HistoryFtsQuery.toMatchExpression(query) ?: return emptyList()
         return try {
-            database.history().searchMessages(match)
+            val dao = database.history()
+            val primary = dao.searchMessages(match)
+            val fallbacks = HistoryFtsQuery.toStrokeFallbackExpressions(query)
+            if (fallbacks.isEmpty()) return primary
+            val seen = LinkedHashMap<String, HistorySearchHit>()
+            for (hit in primary) seen.putIfAbsent(hit.messageId, hit)
+            for (expr in fallbacks) {
+                if (seen.size >= 100) break
+                for (hit in dao.searchMessages(expr)) {
+                    if (seen.size >= 100) break
+                    seen.putIfAbsent(hit.messageId, hit)
+                }
+            }
+            seen.values.sortedByDescending { it.conversationUpdatedAt }
         } catch (_: SQLiteException) {
             emptyList()
         }

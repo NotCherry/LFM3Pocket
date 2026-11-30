@@ -721,8 +721,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         if (searchSettingsSection != null) {
             Button saveSearch = searchSettingsSection.createSaveButton();
             StillwaterReadable.setTextSizeSp(saveSearch, 15f);
-            StillwaterReadable.addFlexibleButtonRow(settingsActions, this, 50,
-                    new float[] { 1.15f, 1f }, saveInference, saveSearch);
+            if (StillwaterReadable.shouldStack(this)) {
+                StillwaterReadable.addScrollableButtonRail(settingsActions, this, 50, true, saveInference, saveSearch);
+            } else {
+                StillwaterReadable.addFlexibleButtonRow(settingsActions, this, 50,
+                        new float[] { 1.15f, 1f }, saveInference, saveSearch);
+            }
         } else {
             StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50);
         }

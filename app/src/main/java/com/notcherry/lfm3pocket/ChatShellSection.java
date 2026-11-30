@@ -206,26 +206,9 @@ final class ChatShellSection {
         speakButton = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak);
         speakButton.setId(R.id.voice_speak);
         if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
-            // At large fontScale (>= 1.3) or narrow screens, stacking 5 full-width buttons vertically
-            // overflows compact screens and crushes chat + button heights. A single horizontal rail
-            // keeps every button at full unclipped height while preserving the chat viewport.
-            android.widget.HorizontalScrollView railScroll = new android.widget.HorizontalScrollView(ui.settingsActivity());
-            railScroll.setHorizontalScrollBarEnabled(false);
-            railScroll.setFillViewport(false);
-            LinearLayout rail = new LinearLayout(ui.settingsActivity());
-            rail.setOrientation(LinearLayout.HORIZONTAL);
-            Button[] allButtons = { photoButton, cameraButton, documentButton, recordButton, speakButton };
-            for (int i = 0; i < allButtons.length; i++) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = ui.dp(8);
-                rail.addView(allButtons[i], lp);
-            }
-            railScroll.addView(rail, new android.widget.FrameLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-            mediaHost.addView(railScroll, new LinearLayout.LayoutParams(-1, -2));
+            // Single horizontal rail keeps all 5 buttons unclipped while preserving the chat viewport.
+            StillwaterReadable.addScrollableButtonRail(mediaHost, ui.settingsActivity(), 48, false,
+                    photoButton, cameraButton, documentButton, recordButton, speakButton);
         } else {
             // Structured 3 + 2 tactile dock: generous thumb targets, aligned 22dp icons, zero squishing.
             StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
