@@ -339,8 +339,9 @@ existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 | [`adr/0012-two-tier-emulator-e2e-gating.md`](adr/0012-two-tier-emulator-e2e-gating.md) | Emulator class contracts, inventory check, and enrollment. Pull-request smoke is superseded by [ADR 0040](adr/0040-full-inventory-emulator-gate-before-merge.md) |
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
+| [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |
-| [`adr/README.md`](adr/README.md) | ADR index, including unused numbers 0008 and 0009 |
+| [`adr/README.md`](adr/README.md) | ADR index (including unused numbers 0008 and 0009) |
 | [`adr/0003-turn-write-ahead.md`](adr/0003-turn-write-ahead.md) | Write the turn before inference; durable photo copy |
 | [`adr/0005-prepare-vision-images.md`](adr/0005-prepare-vision-images.md) | Prepare vision images before the projector |
 | [`adr/0022-background-model-downloads.md`](adr/0022-background-model-downloads.md) | Background downloads for optional pinned models |

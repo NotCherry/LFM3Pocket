@@ -6,7 +6,7 @@
 
 ## Context
 
-[ADR 0012](0012-two-tier-emulator-e2e-gating.md) split emulator end-to-end coverage into two contracts in one gate script. Pull requests that were not documentation-only ran a narrow smoke tier: a native inference proof, app boot and the core chat UI, and a settings-restart persistence proof. The full `androidTest` inventory, plus history survival across restart and the history journey, ran on the nightly schedule and on a manual full-inventory dispatch.
+[ADR 0012](0012-two-tier-emulator-e2e-gating.md) split emulator end-to-end coverage into two contracts in one gate script. Pull requests that were not documentation-only ran a narrow smoke tier: a native inference proof, app boot and the core chat UI, and a settings-restart persistence proof. The full `androidTest` inventory, plus history survival across restart and the history journey, ran on the nightly schedule and on a manual full-inventory dispatch. That record’s decision text also sent the full inventory on a non-documentation push to `main`, after the commit had landed.
 
 That split was a speed choice. [ADR 0012](0012-two-tier-emulator-e2e-gating.md) rejected running the full inventory on every pull request, and it rejected sharding that inventory across emulator jobs. A pull request could be green while a regression outside the smoke proofs was untested, and that regression could merge. [#239](https://github.com/NotCherry/LFM3Pocket/issues/239) had already found a single serial run of the whole inventory too slow for review.
 
@@ -29,6 +29,7 @@ This record supersedes the pull-request smoke gate in [ADR 0012](0012-two-tier-e
 ## Consequences
 
 - A regression in the full inventory or in the durability proofs fails the pull request and the merge-queue check. The [ADR 0012](0012-two-tier-emulator-e2e-gating.md) consequence that a regression outside the smoke proofs can merge on a green pull request no longer holds.
+- A push to `main` does not re-run this emulator workflow. The pre-merge runs are the pull-request check and, when the queue runs this workflow, the merge-queue check. This workflow does not require the queue. When the queue is not required, a pull request whose checks ran against an older base can merge, the release workflow publishes that commit ([ADR 0037](0037-release-on-merge-keep-five.md)), and the next emulator pass of the merged result is the nightly run ([ADR 0041](0041-nightly-api-35-smoke-and-ci-blocker.md)).
 - The pre-merge path uses more emulator runners than the narrow smoke tier. The wait is the one-time build plus the slowest shard.
 - A failure that shows up only on the newer-API smoke lane can still merge. That lane is [ADR 0041](0041-nightly-api-35-smoke-and-ci-blocker.md).
 - Documentation-only pull requests stay on the fast path and do not prove the inventory. Their merge-queue check does run the inventory.
