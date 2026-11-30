@@ -135,8 +135,9 @@ public final class ChatNewChatE2eTest {
             assertEquals(0, app.scriptedEngine().callCount());
             UiObject2 status = device.wait(Until.findObject(By.res(pkg, "chat_status")), TIMEOUT);
             assertNotNull(status);
+            String statusText = status.getText();
             assertFalse("Home new chat must not use the system-assistant welcome",
-                    status.getText().contains(context.getString(R.string.fresh_chat_from_assist)));
+                    statusText != null && statusText.contains(context.getString(R.string.fresh_chat_from_assist)));
         }
     }
 

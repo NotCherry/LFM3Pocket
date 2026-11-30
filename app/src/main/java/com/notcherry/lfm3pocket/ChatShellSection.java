@@ -71,6 +71,7 @@ final class ChatShellSection {
     private TextView modePill;
     private TextView status;
     private View chatShell;
+    private View mediaHostView;
     private ChatPanel chatPanel;
     private Button photoButton;
     private Button cameraButton;
@@ -204,14 +205,38 @@ final class ChatShellSection {
         recordButton.setId(R.id.voice_record);
         speakButton = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak);
         speakButton.setId(R.id.voice_speak);
-        // Structured 3 + 2 tactile dock: generous thumb targets, aligned 22dp icons, zero squishing.
-        StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
-                new float[]{1f, 1f, 1.15f}, photoButton, cameraButton, documentButton);
-        LinearLayout voiceRow = StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
-                new float[]{1f, 1f}, recordButton, speakButton);
-        LinearLayout.LayoutParams voiceParams = (LinearLayout.LayoutParams) voiceRow.getLayoutParams();
-        voiceParams.topMargin = ui.dp(8);
-        voiceRow.setLayoutParams(voiceParams);
+        if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
+            // At large fontScale (>= 1.3) or narrow screens, stacking 5 full-width buttons vertically
+            // overflows compact screens and crushes chat + button heights. A single horizontal rail
+            // keeps every button at full unclipped height while preserving the chat viewport.
+            android.widget.HorizontalScrollView railScroll = new android.widget.HorizontalScrollView(ui.settingsActivity());
+            railScroll.setHorizontalScrollBarEnabled(false);
+            railScroll.setFillViewport(false);
+            LinearLayout rail = new LinearLayout(ui.settingsActivity());
+            rail.setOrientation(LinearLayout.HORIZONTAL);
+            Button[] allButtons = { photoButton, cameraButton, documentButton, recordButton, speakButton };
+            for (int i = 0; i < allButtons.length; i++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (i > 0) lp.leftMargin = ui.dp(8);
+                rail.addView(allButtons[i], lp);
+            }
+            railScroll.addView(rail, new android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            mediaHost.addView(railScroll, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            // Structured 3 + 2 tactile dock: generous thumb targets, aligned 22dp icons, zero squishing.
+            StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
+                    new float[]{1f, 1f, 1.15f}, photoButton, cameraButton, documentButton);
+            LinearLayout voiceRow = StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
+                    new float[]{1f, 1f}, recordButton, speakButton);
+            LinearLayout.LayoutParams voiceParams = (LinearLayout.LayoutParams) voiceRow.getLayoutParams();
+            voiceParams.topMargin = ui.dp(8);
+            voiceRow.setLayoutParams(voiceParams);
+        }
+        mediaHostView = mediaHost;
         chatRoot.addView(mediaHost);
         chatShell = chatRoot;
         root.addView(chatShell, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -272,6 +297,12 @@ final class ChatShellSection {
         if (topBarView != null) topBarView.setVisibility(settingsOpen ? View.GONE : View.VISIBLE);
         if (topDividerView != null) topDividerView.setVisibility(settingsOpen ? View.GONE : View.VISIBLE);
         if (chatShell != null) chatShell.setVisibility(settingsOpen ? View.GONE : View.VISIBLE);
+    }
+
+    void setImeVisible(boolean imeVisible) {
+        if (mediaHostView != null) {
+            mediaHostView.setVisibility(imeVisible ? View.GONE : View.VISIBLE);
+        }
     }
 
     ChatPanel chatPanel() {

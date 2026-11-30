@@ -72,8 +72,15 @@ final class StillwaterUi {
      */
     static void applySystemAndImeInsets(Activity activity, View root,
                                         int baseLeftPx, int baseTopPx, int baseRightPx, int baseBottomPx) {
+        applySystemAndImeInsets(activity, root, baseLeftPx, baseTopPx, baseRightPx, baseBottomPx, null);
+    }
+
+    static void applySystemAndImeInsets(Activity activity, View root,
+                                        int baseLeftPx, int baseTopPx, int baseRightPx, int baseBottomPx,
+                                        java.util.function.Consumer<Boolean> onImeVisibilityChanged) {
         Window window = activity.getWindow();
         if (window != null) {
+            WindowCompat.setDecorFitsSystemWindows(window, false);
             if (AndroidPermissionGate.usesLegacySystemBarColorApis(android.os.Build.VERSION.SDK_INT)) {
                 window.setStatusBarColor(SURFACE);
                 window.setNavigationBarColor(SURFACE);
@@ -92,7 +99,10 @@ final class StillwaterUi {
                     baseTopPx + insets.top,
                     baseRightPx + insets.right,
                     baseBottomPx + insets.bottom);
-            return windowInsets;
+            if (onImeVisibilityChanged != null) {
+                onImeVisibilityChanged.accept(windowInsets.isVisible(WindowInsetsCompat.Type.ime()));
+            }
+            return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(root);
     }

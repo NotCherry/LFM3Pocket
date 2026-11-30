@@ -534,7 +534,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(surface);
-        StillwaterUi.applySystemAndImeInsets(this, root, dp(16), dp(6), dp(16), dp(8));
+        StillwaterUi.applySystemAndImeInsets(this, root, dp(16), dp(6), dp(16), dp(8), imeVisible -> {
+            if (chatShellSection != null) chatShellSection.setImeVisible(imeVisible);
+        });
 
         chatShellSection = new ChatShellSection(this, new ChatShellSection.Deps(
                 () -> historyTitle, () -> searchEnabled, () -> requestNewChat(false),

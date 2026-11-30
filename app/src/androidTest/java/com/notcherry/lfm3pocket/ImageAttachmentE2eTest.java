@@ -120,6 +120,7 @@ public final class ImageAttachmentE2eTest {
                     Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
 
             chooseDocument(device, packageName, "sample-graphics.pdf");
+            confirmPdfTextOnlyMode(device, context);
             assertNotNull("PDF attachment chip must render without endless loading", device.wait(
                     Until.findObject(By.res(packageName, "document_attachment_0")), WAIT));
             assertNotNull("Send must re-enable after PDF attachment completes", device.wait(
@@ -142,6 +143,17 @@ public final class ImageAttachmentE2eTest {
             assertNotNull("Send must recover after response completes", device.wait(
                     Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
         }
+    }
+
+    static void confirmPdfTextOnlyMode(UiDevice device, Context context) {
+        String textOnlyLabel = context.getString(R.string.pdf_mode_text_only);
+        String asImagesLabel = context.getString(R.string.pdf_mode_as_images);
+        UiObject2 textOnly = device.wait(Until.findObject(By.text(textOnlyLabel)), WAIT);
+        assertNotNull("PDF mode selector dialog should offer Text only option", textOnly);
+        assertNotNull("PDF mode selector dialog should offer As images option",
+                device.findObject(By.text(asImagesLabel)));
+        textOnly.click();
+        device.waitForIdle();
     }
 
     private static String currentPendingPath(ActivityScenario<MainActivity> scenario) {
@@ -176,14 +188,35 @@ public final class ImageAttachmentE2eTest {
                     .childSelector(new UiSelector().text("LFM test files")));
             assertTrue("SAF fixture root", root.waitForExists(WAIT));
             root.click();
-            device.wait(Until.hasObject(By.res(java.util.regex.Pattern.compile(".*:id/dir_list"))), WAIT);
-            UiScrollable list = new UiScrollable(new UiSelector().resourceIdMatches(".*:id/dir_list"));
-            try {
-                list.scrollIntoView(new UiSelector().text(name));
-            } catch (Exception ignored) {
-                list.scrollIntoView(new UiSelector().descriptionMatches(documentDescription.pattern()));
+            java.util.regex.Pattern dirListPattern = java.util.regex.Pattern.compile(".*:id/dir_list");
+            device.wait(Until.hasObject(By.res(dirListPattern)), WAIT);
+            file = findDocumentItem(device, name, documentDescription, 1500);
+            if (file == null) {
+                UiScrollable list = new UiScrollable(new UiSelector().resourceIdMatches(".*:id/dir_list"));
+                try {
+                    list.scrollIntoView(new UiSelector().text(name));
+                } catch (Exception ignored) {
+                    try {
+                        list.scrollIntoView(new UiSelector().descriptionMatches(documentDescription.pattern()));
+                    } catch (Exception ignoredAgain) {
+                    }
+                }
+                file = findDocumentItem(device, name, documentDescription, 1500);
             }
-            file = findDocumentItem(device, name, documentDescription, WAIT);
+            // DocumentsUI grid inside CollapsingToolbarLayout can stop early in UiScrollable;
+            // fall back to bounded swipes across dir_list until the fixture scrolls into view.
+            for (int swipe = 0; file == null && swipe < 8; swipe++) {
+                UiObject2 dirList = device.findObject(By.res(dirListPattern));
+                if (dirList == null) break;
+                android.graphics.Rect listBounds = dirList.getVisibleBounds();
+                if (listBounds.height() <= 0) break;
+                int x = listBounds.centerX();
+                int startY = listBounds.top + (listBounds.height() * 4 / 5);
+                int endY = listBounds.top + (listBounds.height() / 5);
+                device.swipe(x, startY, x, endY, 18);
+                device.waitForIdle();
+                file = findDocumentItem(device, name, documentDescription, 1000);
+            }
         }
         if (file == null) {
             java.io.ByteArrayOutputStream hierarchy = new java.io.ByteArrayOutputStream();
@@ -206,6 +239,8 @@ public final class ImageAttachmentE2eTest {
                                               java.util.regex.Pattern documentDescription, long timeoutMs) {
         UiObject2 byDesc = device.wait(Until.findObject(By.desc(documentDescription)), timeoutMs);
         if (byDesc != null) return byDesc;
-        return device.wait(Until.findObject(By.res("android:id/title").text(name)), Math.min(timeoutMs, 2000L));
+        UiObject2 byTitle = device.wait(Until.findObject(By.res("android:id/title").text(name)), Math.min(timeoutMs, 1200L));
+        if (byTitle != null) return byTitle;
+        return device.wait(Until.findObject(By.text(name)), Math.min(timeoutMs, 800L));
     }
 }

@@ -187,6 +187,12 @@ final class InferenceSettingsSection {
             ImageSettings nextImages = bundledImages.readForBundledSave();
             store.save(next, () -> {
                 if (host.isHostFinishing()) return;
+                android.view.inputmethod.InputMethodManager imm =
+                        (android.view.inputmethod.InputMethodManager) host.settingsActivity()
+                                .getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+                if (imm != null && settingsContextField != null) {
+                    imm.hideSoftInputFromWindow(settingsContextField.getWindowToken(), 0);
+                }
                 onSettingsSaved.accept(next);
                 configureEngine.accept(next);
                 // Quiet image persist so it cannot race and overwrite the inference summary
