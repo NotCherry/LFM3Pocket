@@ -94,7 +94,8 @@ public final class ModelRuntimeService extends Service {
 
     private boolean promote(Notification notification, RuntimeNotice notice) {
         final boolean ok;
-        if (AndroidPermissionGate.requiresExplicitForegroundServiceType(Build.VERSION.SDK_INT)) {
+        if (Build.VERSION.SDK_INT >= 34
+                && AndroidPermissionGate.requiresExplicitForegroundServiceType(Build.VERSION.SDK_INT)) {
             boolean mediaPlayback = notice != null && notice.mediaPlayback;
             boolean micCapture = notice != null && notice.microphoneCapture;
             int requestedType = AndroidPermissionGate.computeRuntimeFgsTypeMask(

@@ -68,6 +68,7 @@ jobs:
           python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-apk-android-compat.py --self-test
+          python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
 
       - name: Resolve release metadata
         id: meta
@@ -381,6 +382,9 @@ jobs:
               compat_args+=(--require-v2-v3)
             fi
             python3 .github/scripts/assert-apk-android-compat.py "${compat_args[@]}" "release-out/$ASSET"
+            if [ "$MODE" = 'versioned' ]; then
+              python3 .github/scripts/assert-r8-jni-keeps.py --check-rules --apk "release-out/$ASSET"
+            fi
           fi
           sha256sum "release-out/$ASSET" | tee "release-out/$ASSET.sha256"
           digest="$(cut -d' ' -f1 "release-out/$ASSET.sha256")"

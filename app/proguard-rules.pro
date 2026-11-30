@@ -36,6 +36,7 @@
 -keep class com.notcherry.lfm3pocket.HistoryDao { *; }
 -keep class com.notcherry.lfm3pocket.HistoryConversation { *; }
 -keep class com.notcherry.lfm3pocket.HistoryMessage { *; }
+-keep class com.notcherry.lfm3pocket.HistoryMessageFts { *; }
 -keep class com.notcherry.lfm3pocket.HistoryToolOutcome { *; }
 
 # --- WorkManager workers instantiated via reflection ---

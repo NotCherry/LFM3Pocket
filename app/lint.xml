@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Fail CI on runtime crash, permission, reflection, and locale correctness defects -->
+    <issue id="NewApi" severity="error" />
+    <issue id="MissingPermission" severity="error" />
+    <issue id="Instantiatable" severity="error" />
+    <issue id="WrongConstant" severity="error" />
+    <issue id="DefaultLocale" severity="error" />
+    <!-- Keep InlinedApi visible as warning (guarded via AndroidPermissionGate) -->
+    <issue id="InlinedApi" severity="warning" />
+</lint>
