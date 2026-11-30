@@ -71,6 +71,7 @@ DEEP_REQUIRED_CLASSES = (
     "NativeSettingsTest",
     "OfflinePrivacyE2eTest",
     "OfflineTrafficE2eTest",
+    "ProductionWiringContractTest",
     "PromptEncodingNativeTest",
     "RecordingE2eTest",
     "TextReadableAtScaleE2eTest",
