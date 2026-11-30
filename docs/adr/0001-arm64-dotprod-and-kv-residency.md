@@ -63,9 +63,26 @@ Idle residency:
 - Background-mode docs are updated to match: idle may hold weights; KV is not a
   guaranteed idle resident.
 
+### 4. Prefill threads are wider than decode threads
+
+Amended 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347)).
+
+Single-token decode, and `ngram-mod` draft verification, stay on the decode thread
+count: the big-core cluster on a two-cluster phone, big+mid when there are three
+or more clusters, otherwise about 80% of cores. Batched prompt prefill may use a
+wider pool when decode is already using at least two threads. On four or fewer
+logical cores that pool is every core. On more cores it is about 80% of logical
+cores, capped at 6. The prefill count never drops below the decode count. An
+explicit one-thread setting stays one thread for both phases. Verification of
+drafted tokens pins the batch pool back to the decode count so little cores do
+not stall that check.
+
 ## Consequences
 
 - Phone APKs are faster on supported SoCs; unsupported SoCs get a readable error.
 - Multi-turn chat can skip shared-prefix prefill when hybrid memory allows.
 - Peak RAM while chatting is higher than “weights only” until trim/unload; trim
   must release the session (implemented alongside this ADR).
+- Prompt prefill can use more cores than decode. Decode and draft verification
+  stay off the little cores on the phones this rule targets. The measured tok/s
+  table stays in [`PERF_ARM64.md`](../PERF_ARM64.md).

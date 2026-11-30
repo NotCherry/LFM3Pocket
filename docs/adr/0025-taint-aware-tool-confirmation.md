@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-25
-- **Amends:** `docs/adr/0020-document-attachments-v1.md` (blanket tool block on document turns)
+- **Amends:** [ADR 0020](0020-untrusted-local-documents.md) (blanket tool block on document turns)
 
 ## Context
 ADR 0020 introduced document attachments and originally disabled all tool calls whenever an attached document was present in the conversation. While this prevented silent prompt-injection side effects, it also blocked core real-world workflows users expect from an on-device assistant:

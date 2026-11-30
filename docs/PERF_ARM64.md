@@ -12,7 +12,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 | `-O3` | Always (`-O3 -DNDEBUG` on kernels) | Same | Debug APKs used NDK Debug/`-O0`/`-O2` | Append `-O3` for Debug/Release/RelWithDebInfo (no `CACHE FORCE`, no Debug `-DNDEBUG`) |
 | OpenMP | Off for Android | Off | Off | Off (unchanged; llama.cpp android.md) |
 | KleidiAI | Not required for CPU ladder | Not required | Off | Off (FetchContent breaks offline/F-Droid) |
-| Threads default | 80% of cores if &gt;4 | `availableProcessors()` | Fixed 4 | Decode (`n_threads`): highest cluster only when 2 clusters (e.g. RMX2170 2+6→2); big+mid when ≥3 clusters; else PocketPal 80%. Batched prefill (`n_threads_batch`): up to 80% of cores (capped at 6 by default) when `n_threads >= 2`, while `ngram-mod` draft verification temporarily pins batch threads back to `n_threads` to avoid little-core barrier stalls |
+| Threads default | 80% of cores if &gt;4 | `availableProcessors()` | Fixed 4 | Decode (`n_threads`): highest cluster only when 2 clusters (e.g. RMX2170 2+6→2); big+mid when ≥3 clusters; else PocketPal 80%. Batched prefill (`n_threads_batch`), when `n_threads >= 2`: every logical core if there are 4 or fewer, otherwise about 80% capped at 6, and never below the decode count. `ngram-mod` draft verification temporarily pins batch threads back to `n_threads` to avoid little-core barrier stalls |
 | `n_batch` | 512 | 512 | 512 | ≤1024 when context allows |
 | Flash attn | Off on Android CPU | Default / unset | llama.cpp AUTO | Explicit AUTO |
 | mmap / mlock | mmap often false on Android; mlock false | mmap+mlock true | mmap AUTO, no mlock | Unchanged (no mlock; LMK policy) |
@@ -25,7 +25,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 | `armv8.2-a+dotprod` | Primary decode win for Q4_K_M (DOTPROD GEMM). Reasoned: ~1.5–2.5× tg vs baseline NEON on modern phones — closes most of 4→10+ tok/s. |
 | Debug `-O3` (append, no `-DNDEBUG`) | CI/Obtainium Debug APKs stop shipping under-optimized kernels; asserts stay on. ~10–30% if previously `-O0`/`-O2`. |
 | KV / prefix reuse | Multi-turn chat stops re-prefilling the shared history each send. Large pp saving after turn 1; tg unchanged. |
-| Topology decode threads + decoupled `n_threads_batch` | Avoid little-core oversubscription during single-token decode and `ngram-mod` draft verification on 2-cluster SoCs while allowing compute-bound prompt prefill to scale across up to 80% of cores (capped at 6 by default; explicit 1-thread mode stays single-threaded). |
+| Topology decode threads + decoupled `n_threads_batch` | Avoid little-core oversubscription during single-token decode and `ngram-mod` draft verification on 2-cluster SoCs. Prompt prefill uses every core on a phone with 4 or fewer logical cores, otherwise about 80% capped at 6, and never fewer threads than decode. Explicit 1-thread mode stays single-threaded. |
 | `n_batch` ≤1024 | Faster prompt processing; little effect on single-token decode. |
 | Infer thread priority | Avoids occasional background nice; small/situational. |
 | `ngram-mod` prompt lookup (ADR 0011) | Batches verified draft tokens (pinned to decode threads so little cores stay idle during verification); gain when chat repeats prompt/history n-grams. No second GGUF. Phone params: `n_match=16`, `n_max=12`. If hybrid memory cannot trim the prompt tail, that turn decodes sequentially. Settings speed test prints **sequential** and **ngram-mod** tg tok/s. |
