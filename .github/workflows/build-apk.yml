@@ -4,20 +4,24 @@ on:
   workflow_dispatch:
     inputs:
       e2e_tier:
-        description: 'Emulator E2E tier to run (smoke=fast PR gate, deep=full/nightly)'
+        description: 'Emulator E2E tier to run (deep=full 44-class sharded suite, smoke=fast 2-class subset)'
         required: false
         default: deep
         type: choice
         options:
-          - smoke
           - deep
+          - smoke
+      include_api35:
+        description: 'Also run Android 15 (API 35) emulator smoke check'
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: '17 3 * * *'
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,15 +31,51 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code_changed: ${{ steps.filter.outputs.code_changed }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changes (skip heavy build/emulator only for docs-only PRs)
+        id: filter
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "Non-PR event (${{ github.event_name }}): running full Stage 1 CI."
+            exit 0
+          fi
+          git fetch origin "${{ github.base_ref }}" --depth=1 || true
+          CHANGED="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)"
+          echo "Changed files:"
+          echo "$CHANGED"
+          NON_DOC="$(printf '%s\n' "$CHANGED" | grep -Ev '^(docs/|.*\.md$|$)' || true)"
+          if [ -n "$NON_DOC" ]; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "Code/config changes detected — running full Stage 1 CI."
+          else
+            echo "code_changed=false" >> "$GITHUB_OUTPUT"
+            echo "Docs-only PR — skipping heavy Android build and emulator jobs."
+          fi
+
   unit:
     name: JVM unit contracts
+    needs: changes
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -57,6 +97,7 @@ jobs:
           python3 .github/scripts/assert-android-test-results.py --self-test
           python3 .github/scripts/assert-android-test-results.py --check-inventory
           python3 .github/scripts/assert-instrumentation-result.py --self-test
+          python3 .github/scripts/run-instrument-to-junit.py --self-test
           python3 .github/scripts/next-hanami-version.py --self-test
           python3 .github/scripts/prune-old-releases.py --self-test
           python3 .github/scripts/assert-release-ci-gate.py --self-test
@@ -66,6 +107,8 @@ jobs:
           python3 .github/scripts/antigravity-pr-review.py --self-test
           bash -n scripts/fetch-cactus.sh
           bash -n scripts/build-dizione-jni.sh
+          bash -n scripts/verify-fast.sh
+          bash -n .github/scripts/run-jni-smoke.sh
       - name: Verify Stage 1 acceptance matrix completeness
         run: python3 .github/scripts/check-acceptance-matrix.py
       - name: Verify UI color tokens (no ad-hoc hex in UI packages)
@@ -131,7 +174,7 @@ jobs:
           fi
           wait "$GRADLE_PID" || status=$?
           kill "$TAIL_PID" 2>/dev/null || true
-          wait "$TAIL_PID" 2>/dev/null || true
+          wait "$TAIL_PID" || true
           exit "$status"
       - name: Verify Room v4 and v5 schemas were exported
         run: |
@@ -151,20 +194,13 @@ jobs:
           if-no-files-found: warn
           retention-days: 3
 
-  emulator-e2e:
-    name: Android emulator JNI + UI E2E (${{ github.event_name == 'pull_request' && 'smoke' || (github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep') }})
-    needs: unit
+  assemble-smoke:
+    name: Assemble emulator APKs (x86_64)
+    needs: [changes, unit]
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      E2E_TIER: ${{ github.event_name == 'pull_request' && 'smoke' || (github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep') }}
-      # Bounded readiness (ADR 0023): 2×(boot 420s + 120s) + deep connected 45m must fit in job timeout-minutes: 90.
-      EMULATOR_READY_TIMEOUT_S: 120
+    timeout-minutes: 40
     steps:
-      - name: Select E2E tier
-        run: |
-          echo "E2E_TIER=${E2E_TIER}"
-          echo "e2e_tier=${E2E_TIER}" >> "$GITHUB_OUTPUT"
       - name: Checkout application
         uses: actions/checkout@v4
       - name: Cache llama.cpp sources
@@ -184,7 +220,7 @@ jobs:
       - name: Fetch voca phonemizer (tiny-voca)
         run: bash scripts/fetch-voca.sh
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -265,13 +301,71 @@ jobs:
         run: python3 .github/scripts/assert-dizione-jni-in-apk.py app/build/outputs/apk/smoke/debug/app-smoke-debug.apk --abis x86_64
       - name: Assert smoke APK Android 15-17 compatibility (16 KB ELF + ZIP + manifest)
         run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
+      - name: Upload prebuilt smoke and androidTest APKs for parallel shards
+        uses: actions/upload-artifact@v4
+        with:
+          name: LFM3Pocket-smoke-apks
+          path: |
+            app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
+            app/build/outputs/apk/androidTest/smoke/debug/app-smoke-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  emulator-e2e:
+    name: Android emulator JNI + UI E2E (${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }} shard ${{ matrix.label }})
+    needs: [changes, assemble-smoke]
+    if: needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 0
+            label: '1/3'
+          - shard: 1
+            label: '2/3'
+          - shard: 2
+            label: '3/3'
+    env:
+      E2E_TIER: ${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }}
+      E2E_SHARD_INDEX: ${{ matrix.shard }}
+      E2E_NUM_SHARDS: ${{ (github.event_name == 'workflow_dispatch' && inputs.e2e_tier == 'smoke') && 2 || 3 }}
+      # Bounded readiness (ADR 0023): 2x(boot 420s + 120s) + sharded suite (~4-6m) fits easily in 45m.
+      EMULATOR_READY_TIMEOUT_S: 120
+    steps:
+      - name: Skip surplus shard for 2-class smoke mode
+        id: shard-guard
+        run: |
+          if [ "$E2E_TIER" = "smoke" ] && [ "$E2E_SHARD_INDEX" -ge 2 ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Smoke tier has 2 classes; skipping shard index ${E2E_SHARD_INDEX}."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout scripts
+        if: steps.shard-guard.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - name: Download prebuilt smoke and instrumentation APKs
+        if: steps.shard-guard.outputs.run == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: LFM3Pocket-smoke-apks
+          path: app/build/outputs/apk
+      - name: Verify prebuilt APKs present
+        if: steps.shard-guard.outputs.run == 'true'
+        run: |
+          test -s app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
+          test -s app/build/outputs/apk/androidTest/smoke/debug/app-smoke-debug-androidTest.apk
       - name: Enable KVM access for Android emulator
+        if: steps.shard-guard.outputs.run == 'true'
         run: |
           test -e /dev/kvm
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Execute connected JNI smoke and real UI E2E tests (attempt 1/2)
+      - name: Execute sharded JNI + UI E2E tests (attempt 1/2)
+        if: steps.shard-guard.outputs.run == 'true'
         id: emulator-e2e-1
         continue-on-error: true
         env:
@@ -291,11 +385,11 @@ jobs:
           script: bash .github/scripts/run-jni-smoke.sh "$E2E_TIER"
       - name: Decide emulator infrastructure retry (never retry real test failures)
         id: emulator-e2e-retry
-        if: always() && steps.emulator-e2e-1.outcome == 'failure'
+        if: always() && steps.shard-guard.outputs.run == 'true' && steps.emulator-e2e-1.outcome == 'failure'
         run: bash .github/scripts/emulator-e2e-retry-gate.sh
-      - name: Execute connected JNI smoke and real UI E2E tests (attempt 2/2)
+      - name: Execute sharded JNI + UI E2E tests (attempt 2/2)
         id: emulator-e2e-2
-        if: steps.emulator-e2e-retry.outputs.retry == 'true'
+        if: steps.shard-guard.outputs.run == 'true' && steps.emulator-e2e-retry.outputs.retry == 'true'
         env:
           EMULATOR_INFRA_ATTEMPT: 2
         uses: reactivecircus/android-emulator-runner@v2
@@ -311,32 +405,113 @@ jobs:
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           pre-emulator-launch-script: bash .github/scripts/emulator-pre-launch.sh 2
           script: bash .github/scripts/run-jni-smoke.sh "$E2E_TIER"
-      - name: Assert emulator E2E outcome (infra retry bounded to 2 starts)
-        if: always()
+      - name: Assert shard E2E outcome (infra retry bounded to 2 starts)
+        if: always() && steps.shard-guard.outputs.run == 'true'
         env:
           E2E_ATTEMPT_1_OUTCOME: ${{ steps.emulator-e2e-1.outcome }}
           E2E_INFRA_RETRY: ${{ steps.emulator-e2e-retry.outputs.retry }}
           E2E_ATTEMPT_2_OUTCOME: ${{ steps.emulator-e2e-2.outcome }}
         run: bash .github/scripts/emulator-e2e-finalize.sh
-      - name: Assert required tests actually executed and summarize JUnit
-        if: always()
-        run: python3 .github/scripts/assert-android-test-results.py app/build/outputs/androidTest-results/connected/ --mode "$E2E_TIER"
-      - name: Upload emulator JUnit XML, screenshots and logcat
-        if: failure() || github.event_name == 'workflow_dispatch'
+      - name: Upload shard JUnit XML for aggregate verification
+        if: always() && steps.shard-guard.outputs.run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: LFM3Pocket-android-emulator-e2e-results
+          name: e2e-junit-shard-${{ matrix.shard }}
+          path: app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 1
+      - name: Upload shard diagnostics, screenshots and logcat on failure
+        if: (failure() || github.event_name == 'workflow_dispatch') && steps.shard-guard.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LFM3Pocket-e2e-diag-shard-${{ matrix.shard }}
           path: |
             app/build/outputs/androidTest-results/connected/
-            app/build/reports/androidTests/connected/
             app/build/ci-artifacts/
-            app/build/ci-artifacts/attempt-1/
+          if-no-files-found: warn
+          retention-days: 3
+
+  e2e-aggregate:
+    name: Assert full E2E shard inventory (${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }})
+    needs: [changes, emulator-e2e]
+    if: always() && needs.changes.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      E2E_TIER: ${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }}
+    steps:
+      - name: Checkout gate script
+        uses: actions/checkout@v4
+      - name: Download all shard JUnit XML artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-junit-shard-*
+          path: merged-e2e-xml
+          merge-multiple: true
+      - name: Assert every required test class executed with zero failures or skips
+        run: python3 .github/scripts/assert-android-test-results.py merged-e2e-xml --mode "$E2E_TIER"
+      - name: Assert all emulator shard jobs (including durability scripts) passed
+        run: |
+          if [ "${{ needs.emulator-e2e.result }}" != "success" ]; then
+            echo "ERROR: emulator-e2e matrix did not succeed (result=${{ needs.emulator-e2e.result }})" >&2
+            exit 1
+          fi
+
+  emulator-api35-nightly:
+    name: Android 15 (API 35) emulator smoke check
+    needs: [changes, assemble-smoke]
+    if: needs.changes.outputs.code_changed == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.include_api35))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      E2E_TIER: smoke
+      EMULATOR_READY_TIMEOUT_S: 120
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+      - name: Download prebuilt smoke and instrumentation APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: LFM3Pocket-smoke-apks
+          path: app/build/outputs/apk
+      - name: Enable KVM access for Android emulator
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Execute API 35 smoke and persistence proof
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          force-avd-creation: false
+          emulator-boot-timeout: 420
+          disable-animations: true
+          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          pre-emulator-launch-script: bash .github/scripts/emulator-pre-launch.sh 1
+          script: bash .github/scripts/run-jni-smoke.sh smoke
+      - name: Assert API 35 smoke results
+        if: always()
+        run: python3 .github/scripts/assert-android-test-results.py app/build/outputs/androidTest-results/connected/ --mode smoke
+      - name: Upload API 35 diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LFM3Pocket-api35-e2e-diag
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/ci-artifacts/
           if-no-files-found: warn
           retention-days: 3
 
   apk:
     name: Build ARM64 debug APK
-    needs: unit
+    needs: [changes, unit]
+    if: needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -366,7 +541,7 @@ jobs:
       - name: Fetch Cactus Whistle runtime (arm64-v8a)
         run: bash scripts/fetch-cactus.sh
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -464,3 +639,110 @@ jobs:
             app/build/outputs/apk/androidTest/deviceCheck/debug/app-deviceCheck-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 3
+
+  ci-gate:
+    name: Stage 1 CI Gate
+    needs: [changes, unit, assemble-smoke, emulator-e2e, e2e-aggregate, apk]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify required Stage 1 jobs succeeded
+        run: |
+          set -euo pipefail
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "ERROR: changes job failed (${{ needs.changes.result }})" >&2
+            exit 1
+          fi
+          if [ "${{ needs.changes.outputs.code_changed }}" != "true" ]; then
+            echo "Docs-only PR: Stage 1 CI Gate passed (heavy build/E2E jobs skipped)."
+            exit 0
+          fi
+          failed=0
+          for pair in \
+            "unit:${{ needs.unit.result }}" \
+            "assemble-smoke:${{ needs.assemble-smoke.result }}" \
+            "emulator-e2e:${{ needs.emulator-e2e.result }}" \
+            "e2e-aggregate:${{ needs.e2e-aggregate.result }}" \
+            "apk:${{ needs.apk.result }}"; do
+            job="${pair%%:*}"
+            res="${pair#*:}"
+            echo "  ${job}: ${res}"
+            if [ "$res" != "success" ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "ERROR: One or more required Stage 1 CI jobs did not succeed." >&2
+            exit 1
+          fi
+          echo "Stage 1 CI Gate: ALL REQUIRED CHECKS PASSED."
+
+  nightly-alert:
+    name: Nightly CI blocker alert
+    needs: [ci-gate, emulator-api35-nightly]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update, or auto-close nightly CI blocker issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const gateOk = '${{ needs.ci-gate.result }}' === 'success';
+            const api35Result = '${{ needs.emulator-api35-nightly.result }}';
+            const api35Ok = api35Result === 'success' || api35Result === 'skipped';
+            const allOk = gateOk && api35Ok;
+            const title = 'CI Blocker: Nightly Android Stage 1 CI failed';
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const sha = context.sha.slice(0, 7);
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+            });
+            const existing = issues.find(i => !i.pull_request && i.title === title);
+
+            if (!allOk) {
+              const body = [
+                `Nightly Android Stage 1 CI failed on \`main\` (\`${sha}\`).`,
+                '',
+                `- **Run:** ${runUrl}`,
+                `- **Stage 1 CI Gate:** \`${{ needs.ci-gate.result }}\``,
+                `- **Android 15 (API 35) Smoke:** \`${api35Result}\``,
+                '',
+                'Mainline is red. Fix forward or revert the offending PR before shipping further changes.',
+              ].join('\n');
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: existing.number,
+                  body,
+                });
+              } else {
+                await github.rest.issues.create({
+                  owner,
+                  repo,
+                  title,
+                  body,
+                });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: existing.number,
+                body: `Nightly Android Stage 1 CI is green again on \`${sha}\` (${runUrl}). Auto-closing.`,
+              });
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: existing.number,
+                state: 'closed',
+              });
+            }

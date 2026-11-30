@@ -222,12 +222,63 @@ def check_inventory(
         )
 
 
-def required_class_args(mode: str) -> str:
-    """Return fully-qualified instrumentation class filter for mode."""
+# Measured seconds on API 30 emulator used for greedy LPT shard balancing so parallel
+# shards finish near the same wall-clock time. Unlisted classes default to 5s.
+CLASS_WEIGHT_SECONDS: dict[str, int] = {
+    "ModelImportE2eTest": 108,
+    "InferenceSettingsE2eTest": 58,
+    "ImageAttachmentE2eTest": 51,
+    "TextReadableAtScaleE2eTest": 45,
+    "ToolChatE2eTest": 42,
+    "ChatNewChatE2eTest": 37,
+    "ChatUiE2eTest": 27,
+    "DiagnosticsStressE2eTest": 26,
+    "CactusWhistleSttSmokeTest": 26,
+    "OfflinePrivacyE2eTest": 17,
+    "MultimodalConversationE2eTest": 14,
+    "RecordingE2eTest": 14,
+    "ModelManagerE2eTest": 12,
+    "HistoryJourneyE2eTest": 11,
+    "AdversarialAndroidActionE2eTest": 11,
+    "BackgroundNotificationE2eTest": 9,
+    "HistoryDeletionE2eTest": 8,
+    "ComposeHostE2eTest": 7,
+    "VoiceOutputE2eTest": 6,
+    "HistoryNavigationE2eTest": 5,
+}
+
+
+def shard_classes(classes: tuple[str, ...], shard_index: int, num_shards: int) -> tuple[str, ...]:
+    """Deterministically partition test classes across shards using LPT balancing.
+
+    Each shard is returned sorted alphabetically so ordering conventions like
+    ZCameraCaptureE2eTest running after permission-denial checks are preserved.
+    """
+    if num_shards < 1:
+        raise ValueError(f"num_shards must be >= 1, got {num_shards}")
+    if shard_index < 0 or shard_index >= num_shards:
+        raise ValueError(f"shard_index {shard_index} out of range for num_shards={num_shards}")
+    if num_shards == 1:
+        return tuple(sorted(classes))
+
+    bins: list[list[str]] = [[] for _ in range(num_shards)]
+    loads: list[int] = [0] * num_shards
+    # Sort heaviest first (tie-break deterministically by class name).
+    ordered = sorted(classes, key=lambda name: (-CLASS_WEIGHT_SECONDS.get(name, 5), name))
+    for name in ordered:
+        target = min(range(num_shards), key=lambda idx: (loads[idx], len(bins[idx]), idx))
+        bins[target].append(name)
+        loads[target] += CLASS_WEIGHT_SECONDS.get(name, 5)
+    return tuple(sorted(bins[shard_index]))
+
+
+def required_class_args(mode: str, shard_index: int = 0, num_shards: int = 1) -> str:
+    """Return fully-qualified instrumentation class filter for mode (and optional shard)."""
     if mode not in MODES:
         raise ValueError(f"Unknown Android E2E gate mode: {mode}")
     required_classes, _ = MODES[mode]
-    return ",".join(f"{PACKAGE}.{name}" for name in required_classes)
+    selected = shard_classes(required_classes, shard_index, num_shards)
+    return ",".join(f"{PACKAGE}.{name}" for name in selected)
 
 
 def verify(directory: Path, mode: str = "deep") -> tuple[int, int, int]:
@@ -475,9 +526,25 @@ def self_test() -> None:
             smoke_classes=("OverlapTest",),
         )
 
+    # Sharding contracts: union == DEEP_REQUIRED_CLASSES, pairwise disjoint, balanced, sorted.
+    for n in (1, 2, 3, 4):
+        shards = [shard_classes(DEEP_REQUIRED_CLASSES, i, n) for i in range(n)]
+        assert all(len(s) > 0 for s in shards), f"Empty shard for n={n}: {shards}"
+        combined: list[str] = []
+        for s in shards:
+            assert list(s) == sorted(s), f"Shard must stay alphabetically sorted: {s}"
+            if "ZCameraCaptureE2eTest" in s:
+                assert s[-1] == "ZCameraCaptureE2eTest", f"ZCameraCaptureE2eTest must run last in shard: {s}"
+            combined.extend(s)
+        assert len(combined) == len(set(combined)) == len(DEEP_REQUIRED_CLASSES), (
+            f"Shards for n={n} do not form exact partition"
+        )
+        assert set(combined) == set(DEEP_REQUIRED_CLASSES)
+
     print(
         "Negative controls passed: failing, missing-required, and zero-test XML were rejected; "
-        "inventory check rejects stale, unlisted, and invalid exclusion entries."
+        "inventory check rejects stale, unlisted, and invalid exclusion entries; "
+        "sharding forms exact sorted partitions."
     )
 
 
@@ -490,6 +557,10 @@ def main() -> None:
     parser.add_argument("--self-test", action="store_true", help="Run negative controls")
     parser.add_argument("--list-classes", action="store_true",
                         help="Print comma-separated fully-qualified test classes for --mode")
+    parser.add_argument("--shard-index", type=int, default=0,
+                        help="0-based shard index when using --list-classes")
+    parser.add_argument("--num-shards", type=int, default=1,
+                        help="Total number of shards when using --list-classes")
     parser.add_argument(
         "--check-inventory",
         action="store_true",
@@ -513,7 +584,7 @@ def main() -> None:
         return
     if args.list_classes:
         try:
-            print(required_class_args(args.mode))
+            print(required_class_args(args.mode, shard_index=args.shard_index, num_shards=args.num_shards))
         except ValueError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             sys.exit(1)

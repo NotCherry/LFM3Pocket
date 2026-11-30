@@ -124,6 +124,9 @@ public final class TestLfm3PocketApplication extends Lfm3PocketApplication {
         };
     }
     @Override protected java.util.function.Predicate<ToolRegistry.Request> createToolPermissionCheck() { return request -> !denyToolPermission; }
+    @Override protected ToolCoordinator.PermissionPolicy createToolPermissionPolicy() {
+        return ToolCoordinator.PermissionPolicy.fromPredicate(createToolPermissionCheck());
+    }
     @Override protected java.util.function.LongSupplier createToolClock() { return toolTime::get; }
 
     public ScriptedInferenceEngine scriptedEngine() {

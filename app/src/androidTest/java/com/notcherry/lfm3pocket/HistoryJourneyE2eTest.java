@@ -29,7 +29,7 @@ public final class HistoryJourneyE2eTest {
 
     private static void prepare(Context context) {
         HistoryDatabase db=HistoryDatabase.get(context);HistoryDao dao=db.history();
-        dao.deleteConversation(PRIMARY);dao.deleteConversation(SECONDARY);
+        dao.deleteAllConversations();
         HistoryRepository repository=new HistoryRepository(db);
         long now=System.currentTimeMillis();
         assertTrue(repository.completeTurn(new HistoryRepository.Turn("turn-"+SECONDARY,SECONDARY,
@@ -84,6 +84,7 @@ public final class HistoryJourneyE2eTest {
 
             device.pressBack();
             click(device,pkg,"history_open");
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_retention_notice")),TIMEOUT));
             click(device,pkg,"history_delete_"+PRIMARY);
             click(device,pkg,"history_confirm_delete");
             waitForDeleted(dao,PRIMARY);

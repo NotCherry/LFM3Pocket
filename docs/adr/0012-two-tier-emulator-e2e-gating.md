@@ -6,6 +6,7 @@
 - Amended: 2026-11-23 ([#278](https://github.com/NotCherry/LFM3Pocket/pull/278) inventory check + EXCLUDED_CLASSES)
 - Amended: 2026-11-23 — Exception to “no blanket retry” on emulator E2E: Stage 1 may re-start the emulator once (two starts total) only when attempt 1 fails before connected tests begin (pre-test infrastructure flake). Real tier test failures still fail the job; see [ADR 0023](0023-layered-test-timeouts.md) ([#283](https://github.com/NotCherry/LFM3Pocket/pull/283)).
 - Amended: 2026-11-29 ([#346](https://github.com/NotCherry/LFM3Pocket/pull/346) flake-triage stress gate retired after [#345](https://github.com/NotCherry/LFM3Pocket/pull/345); see [ADR 0030](0030-retire-deep-tier-flake-triage-stress-gate.md))
+- Amended: 2026-11-30 — Upgraded PR and `merge_group` gating from 2-class `smoke` to build-once + 3-shard parallel `deep` E2E (`assert-android-test-results.py --shard-index/--num-shards` + `run-instrument-to-junit.py`), executing all 44 `androidTest` classes and all 3 cross-process durability proofs pre-merge in ~8 minutes wall time, while adding nightly API 35 smoke and automatic `ci-blocker` issue alerts on nightly failures.
 
 ## Context
 

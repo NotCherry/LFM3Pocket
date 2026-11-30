@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Fast (<90s) local pre-PR verification gate for developers and AI agents.
+# Mirrors the deterministic checks in `JVM unit contracts` and `Antigravity PR Auto-Review`.
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+GRADLE_CMD="${GRADLE_BIN:-}"
+if [ -z "$GRADLE_CMD" ]; then
+  if [ -x "$HOME/.local/gradle/gradle-8.13/bin/gradle" ]; then
+    GRADLE_CMD="$HOME/.local/gradle/gradle-8.13/bin/gradle"
+  elif command -v gradle >/dev/null 2>&1; then
+    GRADLE_CMD="$(command -v gradle)"
+  else
+    echo "ERROR: gradle not found on PATH (set GRADLE_BIN=/path/to/gradle-8.13/bin/gradle)" >&2
+    exit 1
+  fi
+fi
+
+echo "==> 1/5 CI script negative-control self-tests & inventory"
+python3 .github/scripts/assert-android-test-results.py --self-test
+python3 .github/scripts/assert-android-test-results.py --check-inventory
+python3 .github/scripts/assert-instrumentation-result.py --self-test
+python3 .github/scripts/run-instrument-to-junit.py --self-test
+python3 .github/scripts/next-hanami-version.py --self-test
+python3 .github/scripts/prune-old-releases.py --self-test
+python3 .github/scripts/assert-release-ci-gate.py --self-test
+python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
+python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+python3 .github/scripts/assert-apk-android-compat.py --self-test
+python3 .github/scripts/antigravity-pr-review.py --self-test
+
+echo "==> 2/5 Shell syntax checks"
+bash -n scripts/fetch-cactus.sh
+bash -n scripts/build-dizione-jni.sh
+bash -n .github/scripts/run-jni-smoke.sh
+bash -n .github/scripts/collect-arm64-omni-evidence.sh
+bash .github/scripts/collect-arm64-omni-evidence.sh --self-test
+
+echo "==> 3/5 Acceptance matrix & UI color tokens"
+python3 .github/scripts/check-acceptance-matrix.py
+python3 .github/scripts/check-ui-tokens.py
+
+echo "==> 4/5 Antigravity deterministic PR invariant audit"
+if git rev-parse --verify origin/main >/dev/null 2>&1; then
+  python3 .github/scripts/antigravity-pr-review.py --base origin/main --head HEAD --fail-on-error
+else
+  python3 .github/scripts/antigravity-pr-review.py --fail-on-error
+fi
+
+echo "==> 5/5 JVM unit + property tests (:app:testSmokeDebugUnitTest)"
+"$GRADLE_CMD" :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace
+
+echo "verify-fast.sh: ALL CHECKS PASSED"

@@ -1,0 +1,18 @@
+---
+description: Hanami (LFM3Pocket) mandatory architecture invariants, R8/JNI rules, and PR verification discipline
+globs:
+alwaysApply: true
+---
+
+# Hanami (LFM3Pocket) Agent Rules
+
+Always read and follow `AGENTS.md` at the repository root before planning or modifying files.
+
+Key hard constraints:
+- Keep PRs focused and single-concern (target <= 400 net LOC unless an approved refactor).
+- Respect `MainActivity.java`'s 1,200-line ceiling (`MainActivityCoordinatorsContractTest`); extract helpers/sections rather than adding logic to `MainActivity`.
+- Never wire `AttachmentImportCoordinator`, `SearchSettingsSection`, or `ExternalToolsSettingsSection` to `runtime.worker()` (`hanami-infer`); use `ioWorker`.
+- Any new JNI callback/method, Room entity/DAO, or WorkManager worker MUST be added to `app/proguard-rules.pro`.
+- Any new `app/src/androidTest/` class MUST be enrolled in `.github/scripts/assert-android-test-results.py` (`DEEP_REQUIRED_CLASSES`).
+- Never introduce ad-hoc hex colors in UI code (`python3 .github/scripts/check-ui-tokens.py`).
+- Before opening or updating a PR, run `./scripts/verify-fast.sh` locally and verify zero failures.
