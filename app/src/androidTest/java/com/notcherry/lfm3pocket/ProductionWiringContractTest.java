@@ -121,7 +121,7 @@ public final class ProductionWiringContractTest {
         String[] policyGatedPayloads = {
                 "{\"tool\":\"web_search\",\"arguments\":{\"query\":\"hanami\"}}",
                 "{\"tool\":\"fs_list\",\"arguments\":{}}",
-                "{\"tool\":\"create_event\",\"arguments\":{\"title\":\"Check\",\"start_iso\":\"2026-12-01T10:00:00Z\",\"end_iso\":\"2026-12-01T11:00:00Z\"}}",
+                "{\"tool\":\"create_event\",\"arguments\":{\"title\":\"Check\",\"start\":\"2026-12-01T10:00:00Z\",\"end\":\"2026-12-01T11:00:00Z\"}}",
         };
         for (String payload : policyGatedPayloads) {
             ToolRegistry.Parsed parsed = registry.parse(payload);
