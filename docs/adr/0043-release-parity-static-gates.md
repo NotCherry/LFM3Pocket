@@ -34,14 +34,14 @@ Every discovered class and member has an explicit keep rule. The minified releas
 
 ### 2. Lint is a blocking API and permission gate, with no baseline
 
-Android Lint fails the pull request. Five checks are errors: `NewApi`, `MissingPermission`, `Instantiatable`, `WrongConstant`, and `DefaultLocale`. The gate covers production sources. It keeps no baseline of accepted violations: a new finding is fixed in the change that introduces it. `InlinedApi` stays a warning, because versioned permission and API policy already lives in one place ([ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md)). Widening the error set is a separate decision.
+Android Lint fails the pull request. Five checks are errors: `NewApi`, `MissingPermission`, `Instantiatable`, `WrongConstant`, and `DefaultLocale`. The gate lints main sources of the phone debug variant. Test sources are excluded, and code that exists only in another flavor is outside this run. It keeps no baseline of accepted violations: a new finding is fixed in the change that introduces it. `InlinedApi` stays a warning, because versioned permission and API policy already lives in one place ([ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md)). Widening the error set is a separate decision.
 
 ### 3. The Room schema and migration chain is complete
 
-The current database version N is read from the database declaration. The gate requires:
+The current database version N is read from the database declaration, and schema export stays enabled. The gate requires:
 
-- an exported schema for every version from 1 through N, each file declaring that version
-- every consecutive migration from 1→2 through (N−1)→N declared and registered on the database
+- an exported schema for every version from 1 through N, each file declaring that version and carrying a non-empty identity hash
+- every consecutive migration from 1→2 through (N−1)→N declared, registered on the database, and named in the migration test
 - the migration test validating through version N
 - no exported schema newer than N
 
