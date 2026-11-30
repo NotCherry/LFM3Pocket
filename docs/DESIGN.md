@@ -108,7 +108,7 @@ Base unit **4dp**. Prefer this compact scale (`AtlasSpacing`):
 - Composer inner padding: ~8dp; smaller top bar / chrome icons (~36dp visual) with a **48dp** touch floor.
 - Reasoning rail width (expanded): ~36–42% of chat width on phone landscape / large; on narrow portrait, rail becomes a top-of-turn collapsible strip still **leading** (start side) aligned.
 - Corner radius: **0–2dp** for inputs, buttons, and tool panels. Avoid pill chrome except tiny status dots.
-- View screens that pad for system bars draw **edge-to-edge**. The window leaves content under the status bar, navigation bar, and keyboard. Those insets are applied once on the screen root and then consumed, so a descendant does not add the same padding again ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
+- View screens that pad for system bars draw **edge-to-edge** on every supported API (platform-enforced on API 35; opted in on API 26–34). The window leaves content under the status bar, navigation bar, and keyboard. Those insets are applied once on the screen root and then consumed, so a descendant does not add the same padding again ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 4.1 Interface size (Appearance)
 
@@ -174,7 +174,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - Multiline field: chalk caret, `ink` text, placeholder `inkDisabled`.
 - Send uses accent; Stop remains obvious during generation (`chat_send` / `chat_stop`).
 - Voice, camera, photo, and document actions sit in a dock under the composer and must not reclaim a third of the viewport. At default font on a typical phone the dock is two rows. At large font or on a narrow screen it is one horizontally scrollable row (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)).
-- While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving settings dismisses the keyboard so send is not covered after the screen is recreated ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
+- While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving inference settings dismisses the keyboard so send is not covered after the screen is recreated. Saving search settings leaves the keyboard as it is ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 6.6 Media chip
 
@@ -202,7 +202,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 ### 6.8 History list + reader (U12)
 
 - List: charcoal rows, `ink` title, `inkMuted` preview/time — not Material outlined cards stack.
-- **Search** (`history_search_input`): offline full-text over saved messages; results use highlighted snippets and open the reader scrolled to the hit. Combining diacritics fold in the index. Polish `ł` does not, so an ASCII query such as `lodz` or `zazolc` also tries a small, capped set of `ł` variants ([ADR 0031](adr/0031-history-fts-offline-search.md)).
+- **Search** (`history_search_input`): offline full-text over saved messages; results use highlighted snippets and open the reader scrolled to the hit. Combining diacritics fold in the index. Polish `ł` does not. A query that contains `l` or `L` also tries a bounded set of `ł` / `Ł` substitutions, including mixed text such as `Łódź lot` ([ADR 0031](adr/0031-history-fts-offline-search.md)).
 - **New chat** (`history_new_chat`) starts a new conversation (see 6.11).
 - Reader: **same** turn / markdown / reasoning components as live chat for parity (UT-06).
 
@@ -297,7 +297,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | Text size unit | Use **sp** for readable copy (View `setTextSize` / Compose `.sp`). Never size body or labels in **dp**. |
 | Control height | Prefer `WRAP_CONTENT` with a **`minHeight`** floor. Do not hard-code fixed `dp` heights on buttons that can wrap. |
 | Side-by-side rows | Keep import / open / idle and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
-| Docks and footers | At that same threshold, multi-button docks and sticky footers stay **one horizontally scrollable row**. Chat media actions (photo, camera, document, record, speak) and a footer outside the scrolling page that holds more than one action use this row, so they stay fully reachable and the transcript keeps its height. At default font on a typical phone the media dock stays two rows ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)). |
+| Docks and footers | At that same threshold, multi-button docks and sticky footers stay **one horizontally scrollable row**. Chat media actions (photo, camera, document, record, speak) and a footer outside the scrolling page that holds more than one action use this row, so the transcript keeps its height. A label on that row stays one line and is not ellipsized; the row does not draw a scrollbar. At default font on a typical phone the media dock stays two rows ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
 | Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
 | Interface size | Compact / Default / Large (or 80–130% slider) must not reintroduce clipping. Keep wrapping + `minHeight` (`StillwaterReadable`). |

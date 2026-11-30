@@ -16,7 +16,7 @@ A column is the right trade for a short pair inside a scrolling settings page. I
 
 At `fontScale ≥ 1.3` or width under 320dp, multi-button docks and sticky footers stay a single horizontally scrollable row.
 
-- The chat media actions — photo, camera, document, voice record, and speak — use that row. The user scrolls sideways to reach a control that starts off-screen. Each control keeps a wrapping label and the 48dp touch floor.
+- The chat media actions — photo, camera, document, voice record, and speak — use that row. The user scrolls sideways to reach a control that starts off-screen. Each control sizes to its label, so the label stays on one line and is not ellipsized, and the touch target stays at the 48dp floor. The row does not draw a scrollbar.
 - A sticky footer outside the scrolling page uses the same row when it holds more than one action. A footer with a single action stays full width.
 - In-page pairs such as import, open, and idle still stack into a column at the same threshold. They live on a scrolling page, so the extra height does not cover the transcript.
 - At default font on a typical phone (~360–411dp) the media dock remains two rows.
@@ -25,11 +25,11 @@ At `fontScale ≥ 1.3` or width under 320dp, multi-button docks and sticky foote
 
 - Large-font and narrow-width chat keeps a usable transcript. Media actions stay reachable by a horizontal scroll.
 - A new dock, or a new sticky footer on a compact viewport, follows this row. A new short pair inside a scrolling settings page may still stack.
-- Labels on the row still wrap. They are not ellipsized, and the text is not shrunk to fit.
+- On this row a label stays on one line and is not ellipsized. A control that starts off-screen has no scrollbar to mark it. In-page rows that stack still wrap their labels.
 - [ADR 0002](0002-interface-size-density.md) remains the interface-size mechanism. This record covers only the layout of docks and footers once the readable-row threshold is met.
 
 ## Alternatives considered
 
 - **Stack the media dock into a column.** This was the previous rule. Rejected. At large font the column overflows a compact screen and hides part of the dock or the transcript.
-- **Shrink the controls or ellipsize their labels.** Rejected. Readable chrome wraps, and touch targets stay at 48dp ([ADR 0002](0002-interface-size-density.md)).
+- **Shrink the controls or ellipsize their labels.** Rejected. Touch targets stay at 48dp, and labels are not ellipsized ([ADR 0002](0002-interface-size-density.md)). On the scrollable row the label stays one line. Stacked in-page rows still wrap.
 - **Hide media actions at large font.** Rejected. Photo, camera, document, and voice stay part of the composer.

@@ -13,7 +13,7 @@ Saved conversations already live in the private Room database ([ADR 0003](0003-t
 
 - Add an external-content **FTS4** shadow table (`messages_fts`) over `messages.text` and `messages.speechTranscript`, synced by Room triggers on the content table’s hidden `rowid`.
 - Use the **`unicode61` tokenizer with `remove_diacritics=1`** (available at minSdk 26). It folds case and combining diacritics (`ą`, `ć`, `ę`, `ń`, `ó`, `ś`, `ź`, `ż`). Polish **ł / Ł** is a stroke letter and has no Unicode decomposition, so the tokenizer leaves it in the index. An ASCII query such as `zazolc` or `lodz` does not match `Zażółć` or `Łódź` through the tokenizer alone.
-- Those ASCII queries also run a **bounded** set of extra match expressions that substitute `ł` / `Ł` for `l` / `L`. Each term contributes only a small set of substitutions, and the query as a whole is capped, so a long ASCII string cannot fan out. Fallback hits are merged with the primary hits and duplicates are dropped. Order stays by how recently the conversation changed. Search stays on-device ([#356](https://github.com/NotCherry/LFM3Pocket/pull/356)).
+- A query term with one or two ASCII `l` / `L` letters is expanded into the substitutions of `ł` / `Ł` at those positions: at most four spellings, including the term unchanged. A term with three or more such letters stays unchanged, and the other terms in the same query still expand. The query keeps at most eight of those combinations; further combinations are dropped, and the fallback still runs on the ones that remain. The primary match expression is not repeated. The fallback is not limited to a pure ASCII query: `Łódź lot` expands the `l` in `lot`. Fallback hits are merged with the primary hits and duplicates are dropped. Primary hits are all kept; fallback hits are added until the combined set reaches 100. Order stays by how recently the conversation changed. Search stays on-device ([#356](https://github.com/NotCherry/LFM3Pocket/pull/356)).
 - Queries are built in-process: user input is split on punctuation/whitespace into quoted prefix terms; there is **no network**, no remote index, and no Cloud backup path.
 - **Deletion:** deleting a conversation cascades messages; FTS rows are removed via sync triggers. After **delete all history**, run FTS **`optimize`** to compact orphaned term lists (see [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md) for the `VACUUM` / `rebuild` caution).
 - UI lives in `HistoryActivity` only ([`DESIGN.md`](../DESIGN.md) §6.8); `MainActivity` is unchanged ([ADR 0024](0024-settings-section-controllers.md)).
@@ -24,7 +24,7 @@ Saved conversations already live in the private Room database ([ADR 0003](0003-t
 - Index size is modest because the FTS table stores no duplicate full text (external content).
 - Tokenizer and diacritic rules are fixed at schema v8; changing them later requires a new migration and FTS `rebuild`.
 - The stroke-letter fallback is query-time only. Schema v8 and the FTS tokenizer stay as they are; covering `ł` does not require a rebuild.
-- A query with no ASCII `l`, or one that cannot be expanded inside the cap, uses only the primary match expression.
+- The fallback is skipped only when no term has one or two `l` / `L` letters. The eight-combination cap drops the extra combinations. It does not turn the fallback off. Primary hits are all kept. Fallback hits stop once the combined set reaches 100.
 
 ## Alternatives considered
 

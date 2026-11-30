@@ -37,7 +37,11 @@ Photos still go through the single preparation step ([ADR 0005](0005-prepare-vis
 
 ### 5. A conflicting tool outcome rolls the whole completion back
 
-Finishing a turn writes its messages and tool outcomes in one transaction. Tool executions that share a request id inside that turn are stored once. A request id that already belongs to another turn hits the unique index on tool outcomes ([`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)). That failure aborts the transaction: the new messages are not kept, and the conversation is left as it was. A later completion that does not reuse the conflicting request id commits, with nothing left to undo from the failed attempt.
+Finishing a turn writes its messages and tool outcomes in one transaction. When the same request id is listed more than once on that turn, the first execution is the one stored.
+
+A request id that already belongs to another turn hits the unique index on tool outcomes ([`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)). That failure aborts the completion transaction.
+
+If the turn was already written ahead, that earlier write stays. The user message and the assistant row still marked generating remain, including any partial text already stored. Recovery later marks that generating row interrupted, the same as any other generating row left behind ([section 3](#3-recover-interrupted-turns-once-before-new-work)). If the completion itself was inserting the whole turn, the rollback leaves none of that turn. A later completion that does not reuse the conflicting request id can commit.
 
 [#356](https://github.com/NotCherry/LFM3Pocket/pull/356) keeps the unique index as that cross-turn check. The completion inserts the outcome, and a collision aborts the transaction.
 
@@ -47,7 +51,7 @@ Finishing a turn writes its messages and tool outcomes in one transaction. Tool 
 - Retry can duplicate the question in the thread. It does not rewrite the interrupted answer in place.
 - Peak storage grows by the private photo copies until the conversation is deleted.
 - A failed image check still consumes a stored turn (user message plus a failed assistant outcome).
-- A tool-outcome request id borrowed from another turn does not leave half a completion behind. The same turn can be completed again once its request ids are new.
+- A conflicting tool outcome does not leave a half-written completion. A turn already written ahead stays generating and is recovered as interrupted. A completion that was the turn's only write disappears entirely. Either way, a later completion with new request ids can commit.
 - Why the process died is a separate local log ([ADR 0004](0004-local-crash-log.md)). This record does not explain the crash.
 
 ## Alternatives considered
