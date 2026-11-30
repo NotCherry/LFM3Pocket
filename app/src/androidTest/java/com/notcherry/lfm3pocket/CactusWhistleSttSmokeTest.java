@@ -210,6 +210,7 @@ public class CactusWhistleSttSmokeTest {
             assertNotNull(docButton);
             docButton.click();
             ImageAttachmentE2eTest.selectFixtureDocument(device, "sample-graphics.pdf");
+            ImageAttachmentE2eTest.confirmPdfTextOnlyMode(device, context);
             assertNotNull("PDF chip must appear without endless loading",
                     device.wait(Until.findObject(By.res(pkg, "document_attachment_0")), UI_TIMEOUT_MS));
 

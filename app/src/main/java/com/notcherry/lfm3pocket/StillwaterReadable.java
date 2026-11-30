@@ -100,6 +100,32 @@ final class StillwaterReadable {
         return row;
     }
 
+    /**
+     * Single-row horizontally scrollable button rail used at large fontScale / narrow screens so
+     * multi-button docks or sticky footers never overflow compact viewports vertically.
+     */
+    static android.widget.HorizontalScrollView addScrollableButtonRail(
+            LinearLayout parent, Context context, int minHeightDp, boolean fillViewport, Button... buttons) {
+        int minHeightPx = Math.max(dp(context, minHeightDp), InterfaceSize.minTouchPx(context));
+        android.widget.HorizontalScrollView railScroll = new android.widget.HorizontalScrollView(context);
+        railScroll.setHorizontalScrollBarEnabled(false);
+        railScroll.setFillViewport(fillViewport);
+        LinearLayout rail = new LinearLayout(context);
+        rail.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < buttons.length; i++) {
+            prepareWrappingControl(buttons[i], minHeightPx);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(context, 8);
+            rail.addView(buttons[i], lp);
+        }
+        railScroll.addView(rail, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parent.addView(railScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return railScroll;
+    }
+
     /** Full-width control with WRAP_CONTENT height and a minHeight floor. */
     static void addFlexibleFullWidth(LinearLayout parent, View child, int minHeightDp) {
         int minHeightPx = Math.max(dp(parent.getContext(), minHeightDp),

@@ -534,7 +534,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(surface);
-        StillwaterUi.applySystemAndImeInsets(this, root, dp(16), dp(6), dp(16), dp(8));
+        StillwaterUi.applySystemAndImeInsets(this, root, dp(16), dp(6), dp(16), dp(8), imeVisible -> {
+            if (chatShellSection != null) chatShellSection.setImeVisible(imeVisible);
+        });
 
         chatShellSection = new ChatShellSection(this, new ChatShellSection.Deps(
                 () -> historyTitle, () -> searchEnabled, () -> requestNewChat(false),
@@ -719,8 +721,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         if (searchSettingsSection != null) {
             Button saveSearch = searchSettingsSection.createSaveButton();
             StillwaterReadable.setTextSizeSp(saveSearch, 15f);
-            StillwaterReadable.addFlexibleButtonRow(settingsActions, this, 50,
-                    new float[] { 1.15f, 1f }, saveInference, saveSearch);
+            if (StillwaterReadable.shouldStack(this)) {
+                StillwaterReadable.addScrollableButtonRail(settingsActions, this, 50, true, saveInference, saveSearch);
+            } else {
+                StillwaterReadable.addFlexibleButtonRow(settingsActions, this, 50,
+                        new float[] { 1.15f, 1f }, saveInference, saveSearch);
+            }
         } else {
             StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50);
         }

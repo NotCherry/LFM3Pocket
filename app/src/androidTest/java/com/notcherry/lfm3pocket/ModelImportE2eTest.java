@@ -74,29 +74,6 @@ public final class ModelImportE2eTest {
         SettingsScrollHelper.scrollToViewId(scenario, device, controlId);
         UiObject2 button = device.wait(Until.findObject(By.res(pkg, control).enabled(true)), WAIT);
         assertNotNull(button); button.click();
-        UiObject2 file = device.wait(Until.findObject(By.text(name)), 1500);
-        if (file == null) {
-            UiObject2 drawer = device.wait(Until.findObject(By.descContains("Show roots")), WAIT);
-            assertNotNull("SAF storage drawer", drawer);
-            device.waitForIdle();
-            device.findObject(new UiSelector().descriptionContains("Show roots")).click();
-            UiObject root = device.findObject(new UiSelector()
-                    .resourceIdMatches(".*:id/roots_list")
-                    .childSelector(new UiSelector().text("LFM test files")));
-            assertTrue("SAF fixture root in storage drawer", root.waitForExists(WAIT));
-            root.click();
-            device.wait(Until.hasObject(By.res(java.util.regex.Pattern.compile(".*:id/dir_list"))), WAIT);
-            // DocumentsUI uses a grid: the requested fixture may be below the fold on a small phone.
-            new UiScrollable(new UiSelector().resourceIdMatches(".*:id/dir_list"))
-                    .scrollIntoView(new UiSelector().text(name));
-            file = device.wait(Until.findObject(By.text(name)), WAIT);
-        }
-        if (file == null) {
-            java.io.ByteArrayOutputStream hierarchy = new java.io.ByteArrayOutputStream();
-            device.dumpWindowHierarchy(hierarchy);
-            fail("SAF document " + name + " not found. " + hierarchy.toString("UTF-8"));
-        }
-        device.waitForIdle();
-        device.findObject(new UiSelector().text(name)).click();
+        ImageAttachmentE2eTest.selectFixtureDocument(device, name);
     }
 }

@@ -96,7 +96,8 @@ public final class TextReadableAtScaleE2eTest {
                     new Intent(context, MainActivity.class)
                             .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true))) {
                 assertNotNull("settings @" + scale,
-                        device.wait(Until.findObject(By.res(pkg, "open_model_uri")), WAIT));
+                        device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), WAIT));
+                SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
                 AtomicReference<String> failure = new AtomicReference<>();
                 scenario.onActivity(activity -> {
                     try {
@@ -137,7 +138,7 @@ public final class TextReadableAtScaleE2eTest {
                 try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(
                         new Intent(context, MainActivity.class)
                                 .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true))) {
-                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_model_uri")), WAIT));
+                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), WAIT));
                     scenario.onActivity(activity -> assertEquals(Float.parseFloat(scale),
                             activity.getResources().getConfiguration().fontScale, 0.05f));
                     Thread.sleep(700);
@@ -197,7 +198,8 @@ public final class TextReadableAtScaleE2eTest {
                         new Intent(context, MainActivity.class)
                                 .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true))) {
                     assertNotNull("settings @" + tag,
-                            device.wait(Until.findObject(By.res(pkg, "open_model_uri")), WAIT));
+                            device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), WAIT));
+                    SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
                     AtomicReference<String> failure = new AtomicReference<>();
                     scenario.onActivity(activity -> {
                         try {

@@ -27,4 +27,10 @@ class HistoryFtsQueryTest {
         assertEquals("\"Zażółć\"*", HistoryFtsQuery.toMatchExpression("Zażółć"))
         assertEquals("\"zazolc\"*", HistoryFtsQuery.toMatchExpression("zazolc"))
     }
+
+    @Test fun polishStrokeFallbackCoversAsciiLQueries() {
+        assertEquals(listOf("\"zazołc\"*"), HistoryFtsQuery.toStrokeFallbackExpressions("zazolc"))
+        assertEquals(listOf("\"łodz\"*"), HistoryFtsQuery.toStrokeFallbackExpressions("lodz"))
+        assertEquals(emptyList<String>(), HistoryFtsQuery.toStrokeFallbackExpressions("Warsaw"))
+    }
 }

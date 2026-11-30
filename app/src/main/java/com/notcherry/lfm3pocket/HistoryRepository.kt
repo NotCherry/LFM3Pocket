@@ -124,9 +124,11 @@ class HistoryRepository(private val database: HistoryDatabase) {
     fun completeTurn(turn: Turn): Boolean = database.runInTransaction(Callable {
         val dao = database.history()
         val storedReasoning = turn.reasoning?.takeIf { it.isNotBlank() }
-        val allExecutions = ArrayList<ToolExecution>()
-        turn.toolExecution?.let { allExecutions.add(it) }
-        allExecutions.addAll(turn.toolExecutions)
+        val allExecutions = LinkedHashMap<String, ToolExecution>()
+        turn.toolExecution?.let { allExecutions.putIfAbsent(it.requestId, it) }
+        for (execution in turn.toolExecutions) {
+            allExecutions.putIfAbsent(execution.requestId, execution)
+        }
         val existing = dao.messageForTurn(turn.id)
         if (existing != null) {
             if (existing.turnStatus != Status.GENERATING.storedValue
@@ -139,8 +141,9 @@ class HistoryRepository(private val database: HistoryDatabase) {
             if (user != null && user.role == "user") {
                 dao.updateSpeech(user.id, turn.speechTranscript, turn.speechTranscriptStatus)
             }
-            for (execution in allExecutions) {
-                if (dao.toolOutcome(execution.requestId) == null) {
+            for (execution in allExecutions.values) {
+                val existingOutcome = dao.toolOutcome(execution.requestId)
+                if (existingOutcome == null || existingOutcome.messageId != existing.id) {
                     dao.insertToolOutcome(HistoryToolOutcome(
                         UUID.randomUUID().toString(), existing.id, execution.requestId, execution.tool,
                         execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
@@ -165,14 +168,12 @@ class HistoryRepository(private val database: HistoryDatabase) {
             assistantId, turn.conversationId, firstSequence + 1L, "assistant", turn.assistantText,
             null, turn.completedAt, turn.id, turn.status.storedValue, null, null, storedReasoning,
         ))
-        for (execution in allExecutions) {
-            if (dao.toolOutcome(execution.requestId) == null) {
-                dao.insertToolOutcome(HistoryToolOutcome(
-                    UUID.randomUUID().toString(), assistantId, execution.requestId, execution.tool,
-                    execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
-                    execution.completedAt,
-                ))
-            }
+        for (execution in allExecutions.values) {
+            dao.insertToolOutcome(HistoryToolOutcome(
+                UUID.randomUUID().toString(), assistantId, execution.requestId, execution.tool,
+                execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
+                execution.completedAt,
+            ))
         }
         true
     })
@@ -210,7 +211,20 @@ class HistoryRepository(private val database: HistoryDatabase) {
     fun searchMessages(query: String): List<HistorySearchHit> {
         val match = HistoryFtsQuery.toMatchExpression(query) ?: return emptyList()
         return try {
-            database.history().searchMessages(match)
+            val dao = database.history()
+            val primary = dao.searchMessages(match)
+            val fallbacks = HistoryFtsQuery.toStrokeFallbackExpressions(query)
+            if (fallbacks.isEmpty()) return primary
+            val seen = LinkedHashMap<String, HistorySearchHit>()
+            for (hit in primary) seen.putIfAbsent(hit.messageId, hit)
+            for (expr in fallbacks) {
+                if (seen.size >= 100) break
+                for (hit in dao.searchMessages(expr)) {
+                    if (seen.size >= 100) break
+                    seen.putIfAbsent(hit.messageId, hit)
+                }
+            }
+            seen.values.sortedByDescending { it.conversationUpdatedAt }
         } catch (_: SQLiteException) {
             emptyList()
         }
