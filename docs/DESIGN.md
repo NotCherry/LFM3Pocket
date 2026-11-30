@@ -250,6 +250,10 @@ On parse failure: show plain text; never crash the turn list.
 
 ---
 
+**Trust-boundary parsers.** The Markdown parser, the workspace path jail, strict tool JSON, MCP event payloads, and document chunking must satisfy property-based invariants: no crash on hostile input, a path that stays inside the workspace, bounded parsing, and chunking that never splits a code point or exceeds its limits ([ADR 0032](adr/0032-property-based-tests-for-trust-boundary-parsers.md)).
+
+---
+
 ## 9. Content and sanitization (product copy rules)
 
 - Answer body: **no** raw thinking XML/tag markers, Omni template junk, or special token spill.
