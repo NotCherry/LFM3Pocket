@@ -81,21 +81,42 @@ if [[ -f "$SMOKE_APP_APK" && -f "$SMOKE_TEST_APK" ]]; then
   adb install -r "$SMOKE_TEST_APK"
 fi
 
-TIER_CLASSES="$(python3 .github/scripts/assert-android-test-results.py --mode "$MODE" --list-classes)"
+TIER_ARGS=(--mode "$MODE" --list-classes)
+SHARD_INDEX="${E2E_SHARD_INDEX:-0}"
+NUM_SHARDS="${E2E_NUM_SHARDS:-1}"
+if [ "$NUM_SHARDS" -gt 1 ]; then
+  TIER_ARGS+=(--shard-index "$SHARD_INDEX" --num-shards "$NUM_SHARDS")
+  echo "E2E shard: $((SHARD_INDEX + 1))/${NUM_SHARDS}" | tee -a app/build/ci-artifacts/e2e-tier.txt
+fi
+
+TIER_CLASSES="$(python3 .github/scripts/assert-android-test-results.py "${TIER_ARGS[@]}")"
 if [ -z "$TIER_CLASSES" ]; then
-  echo "ERROR: empty class list for tier '$MODE'" >&2
+  echo "ERROR: empty class list for tier '$MODE' (shard ${SHARD_INDEX}/${NUM_SHARDS})" >&2
   exit 2
 fi
+
+source scripts/lib/app-ids.sh
 
 run_connected() {
   local timeout_s="$1"
   : > app/build/ci-artifacts/e2e-tests-started
   date -u +%Y-%m-%dT%H:%M:%SZ | tee -a app/build/ci-artifacts/e2e-tests-started
   if [ "$SMOKE_APKS_PREBUILT" = "true" ]; then
-    timeout "${timeout_s}" gradle :app:connectedSmokeDebugAndroidTest \
-      -Pandroid.testInstrumentationRunnerArguments.class="$TIER_CLASSES" \
-      -x :app:assembleSmokeDebug -x :app:assembleSmokeDebugAndroidTest \
-      --no-daemon --stacktrace
+    local xml_dir="app/build/outputs/androidTest-results/connected/debug/flavors/smoke"
+    mkdir -p "$xml_dir"
+    local timeout_sec
+    case "$timeout_s" in
+      *m) timeout_sec=$(( ${timeout_s%m} * 60 )) ;;
+      *s) timeout_sec=${timeout_s%s} ;;
+      *) timeout_sec="$timeout_s" ;;
+    esac
+    python3 .github/scripts/run-instrument-to-junit.py \
+      --runner "$HANAMI_TEST_RUNNER" \
+      --classes "$TIER_CLASSES" \
+      --xml-out "${xml_dir}/TEST-shard-${SHARD_INDEX}-of-${NUM_SHARDS}.xml" \
+      --raw-out "app/build/ci-artifacts/instrument-shard-${SHARD_INDEX}.txt" \
+      --suite-name "androidTest-${MODE}-shard-${SHARD_INDEX}" \
+      --timeout-seconds "$timeout_sec"
   else
     timeout "${timeout_s}" gradle :app:connectedSmokeDebugAndroidTest \
       -Pandroid.testInstrumentationRunnerArguments.class="$TIER_CLASSES" \
@@ -121,8 +142,17 @@ else
   adb install -r "$SMOKE_TEST_APK"
   export DURABILITY_SKIP_INSTALL=1
 
-  # Cross-process persistence proofs.
-  bash .github/scripts/verify-settings-restart.sh
-  bash .github/scripts/verify-history-restart.sh
-  bash .github/scripts/verify-history-journey.sh
+  # Cross-process persistence proofs: distribute across shards in parallel CI, or run all locally.
+  if [ "$NUM_SHARDS" -le 1 ]; then
+    bash .github/scripts/verify-settings-restart.sh
+    bash .github/scripts/verify-history-restart.sh
+    bash .github/scripts/verify-history-journey.sh
+  else
+    case "$SHARD_INDEX" in
+      0) bash .github/scripts/verify-settings-restart.sh ;;
+      1) bash .github/scripts/verify-history-restart.sh ;;
+      2) bash .github/scripts/verify-history-journey.sh ;;
+      *) echo "No extra durability script assigned to shard ${SHARD_INDEX}." ;;
+    esac
+  fi
 fi
