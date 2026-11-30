@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (Hanami Settings → Appearance → Interface size)
+Accepted (Hanami Settings → Appearance → Interface size). Amended 2026-11-30 ([#356](https://github.com/NotCherry/LFM3Pocket/pull/356) — multi-button docks and sticky footers scroll horizontally at large font or narrow width; see [ADR 0038](0038-large-font-docks-scroll-horizontally.md)).
 
 ## Context
 
@@ -21,3 +21,4 @@ Touch targets stay at system 48dp: Compose via `LocalMinimumInteractiveComponent
 - **Every new Activity** must call `InterfaceSize.wrap` + `recreateIfChanged` (DESIGN.md §11).
 - Changing scale recreates the Settings Activity; other live Activities recreate on next resume.
 - Application / Service contexts are not wrapped; do not assume scaled density outside Activities.
+- At `fontScale ≥ 1.3` or width under 320dp, multi-button docks and sticky footers scroll horizontally. Short in-page pairs still stack ([ADR 0038](0038-large-font-docks-scroll-horizontally.md)). The 48dp touch floor is unchanged.
