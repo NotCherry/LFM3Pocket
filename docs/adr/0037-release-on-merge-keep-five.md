@@ -15,14 +15,14 @@ Publishing every merge without a retention cap fills the project’s release lis
 1. **A non-docs push to `main` publishes a versioned GitHub Release.** The workflow runs the JVM unit suite and builds the arm64 release APK first. The `v*` tag is created only after that build and its packaging checks succeed, so a failed run does not consume a version number.
 2. **Docs-only pushes do not publish.** Changes under `docs/` and standalone Markdown files are outside the release workflow.
 3. **The deep emulator suite is not a release gate.** It still runs as its own check. A red deep run must not suppress the APK for a commit whose unit tests and release build passed.
-4. **Keep the newest five GitHub Releases.** Older release records and their assets are deleted. All git tags stay, so the next version number remains monotonic. A manual `v*` tag still publishes that commit. A manual dispatch can still rebuild the rolling debug pre-release; a normal merge does not.
+4. **Keep the newest five published GitHub Releases.** Drafts are never pruned. The rolling `latest` pre-release counts toward those five unless a manual dispatch protects that tag. Older published release records and their assets are deleted. All git tags stay, so the next version number remains monotonic. A manual `v*` tag still publishes that commit. A manual dispatch can still rebuild the rolling debug pre-release; a normal merge does not.
 5. **Signing secrets are optional for the GitHub artifact.** When they are present the APK is signed and verified. When they are absent the same workflow still publishes, the notes say the APK is unsigned, and the job stays green. F-Droid continues to sign its own build ([`RELEASING.md`](../RELEASING.md)).
 
 The version formula, Obtainium asset filter, and keystore handling stay in [`RELEASING.md`](../RELEASING.md). This record is the policy those steps implement.
 
 ## Consequences
 
-- Every product merge has a downloadable APK without a separate tag step. Docs audits like this one do not bump the version.
+- Every product merge has a downloadable APK without a separate tag step. Docs-only changes do not bump the version.
 - Obtainium users who ignore pre-releases see at most five versioned APKs. Older tags still exist for changelog and support, but their release assets do not.
 - A broken deep end-to-end run no longer hides a good unit-tested build. It also means a release can ship with an emulator failure still open.
 - An unsigned APK will not upgrade over a signed install. The release notes are the signal; the workflow does not invent a key.

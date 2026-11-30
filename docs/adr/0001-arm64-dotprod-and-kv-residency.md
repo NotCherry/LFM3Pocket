@@ -70,10 +70,12 @@ Amended 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347)).
 Single-token decode, and `ngram-mod` draft verification, stay on the decode thread
 count: the big-core cluster on a two-cluster phone, big+mid when there are three
 or more clusters, otherwise about 80% of cores. Batched prompt prefill may use a
-wider pool, up to about 80% of logical cores and capped at 6 by default, when
-decode is already using at least two threads. An explicit one-thread setting
-stays one thread for both phases. Verification of drafted tokens pins the batch
-pool back to the decode count so little cores do not stall that check.
+wider pool when decode is already using at least two threads. On four or fewer
+logical cores that pool is every core. On more cores it is about 80% of logical
+cores, capped at 6. The prefill count never drops below the decode count. An
+explicit one-thread setting stays one thread for both phases. Verification of
+drafted tokens pins the batch pool back to the decode count so little cores do
+not stall that check.
 
 ## Consequences
 

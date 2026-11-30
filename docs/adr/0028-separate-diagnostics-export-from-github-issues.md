@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-26
 - Related: [ADR 0004](0004-local-crash-log.md), [ADR 0024](0024-settings-section-controllers.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [`DIAGNOSTICS.md`](../DIAGNOSTICS.md), [`diagnostics-and-github-issues-plan.md`](../plans/diagnostics-and-github-issues-plan.md)
+- Amended: 2026-11-30 ([#355](https://github.com/NotCherry/LFM3Pocket/pull/355)) — the settings heading on `main` is **Crash log**. The local-network permission applies on Android 17 only when the build also targets API 37 or newer.
 
 ## Context
 
@@ -27,12 +28,12 @@ This creates three user-facing pain points:
 
 Split **on-device diagnostics/log management** from **GitHub issue creation**, give every button one distinct job, and support multiple issue intents (ideas/features, lightweight bug reports, device compatibility reports, and paste-backed full diagnostic reports).
 
-### 1. Distinct local diagnostics actions (Settings → Diagnostics & Logs)
+### 1. Distinct local diagnostics actions (Settings → Crash log)
 Each local control performs one predictable, offline action (preserving [ADR 0004](0004-local-crash-log.md)'s local-only default):
 - **View log** (`settings_crash_log_view`): display sanitized diagnostics preview in-app.
 - **Copy log** (new explicit action, `settings_diag_copy_log`): copy the full sanitized Markdown diagnostics report to the system clipboard and confirm via status line—**does not open a browser**.
 - **Share / Export log** (`settings_crash_log_export`): open Android's share sheet with the full sanitized Markdown report.
-- **Wi-Fi Log Viewer (No ADB)** (`settings_diag_lan_toggle`): start/stop the token-protected read-only LAN viewer (gated by `ACCESS_LOCAL_NETWORK` on Android 17+ per [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md)).
+- **Wi-Fi Log Viewer (No ADB)** (`settings_diag_lan_toggle`): start/stop the token-protected read-only LAN viewer. On Android 17, a build that targets API 37 or newer must hold `ACCESS_LOCAL_NETWORK` before it opens ([ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md)). Current release builds target an earlier API and do not declare that permission yet.
 - **Clear logs** (`settings_crash_log_clear`): wipe local crash log and session telemetry.
 
 ### 2. Multi-purpose, lightweight "Create GitHub Issue" flow

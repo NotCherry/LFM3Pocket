@@ -63,7 +63,7 @@ On each non-docs push to `main` (and on a manual `v*` tag):
 3. Sets `versionName` / `versionCode` from the tag.
 4. Signs the APK when the four secrets are present and checks the signature with `apksigner`, plus verifies dizione JNI and Cactus runtime packaging. Otherwise attaches an unsigned APK and notes that in the release body.
 5. Pushes the annotated `v*` tag (after build and verification pass), writes a changelog from commit subjects since the previous `vMAJOR.MINOR.PATCH` tag (or the latest 30 subjects if there is no previous tag), and publishes a GitHub Release with `Hanami-v<versionName>-arm64-v8a.apk` plus `.sha256`.
-6. Prunes older GitHub Releases via `.github/scripts/prune-old-releases.py` so only the newest 5 published releases remain (all git tags are kept so version numbering stays monotonic).
+6. Prunes older published GitHub Releases via `.github/scripts/prune-old-releases.py` so only the newest 5 remain. Drafts are never deleted. The rolling `latest` pre-release counts toward those five unless that dispatch protects it. All git tags are kept so version numbering stays monotonic.
 
 `workflow_dispatch` without a tag still rebuilds the rolling `latest` debug APK. That path is manual so a normal `main` merge does not build twice.
 

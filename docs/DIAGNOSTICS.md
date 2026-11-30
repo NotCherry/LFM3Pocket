@@ -17,12 +17,12 @@ File: `files/diagnostics.ndjson` (newline-delimited JSON), in app-private storag
 
 ## Reading logs without ADB
 
-The user path is **Settings → Diagnostics & Logs** ([#330](https://github.com/NotCherry/LFM3Pocket/pull/330), [ADR 0028](adr/0028-separate-diagnostics-export-from-github-issues.md)):
+The user path is **Settings → Crash log** ([#330](https://github.com/NotCherry/LFM3Pocket/pull/330), [ADR 0028](adr/0028-separate-diagnostics-export-from-github-issues.md)):
 
 - **View** the sanitized report in the app.
 - **Copy** it to the clipboard.
 - **Share / export** it through the system share sheet.
-- **Wi-Fi viewer:** an opt-in, read-only server on the local network, gated by a fresh per-session token in the URL. It stops when that screen is left. On Android 17 it also needs the local-network permission ([ADR 0026](adr/0026-android-12-to-17-compatibility-and-permission-gates.md)).
+- **Wi-Fi viewer:** an opt-in, read-only server on the local network, gated by a fresh per-session token in the URL. It stops when that screen is left. On Android 17, a build that targets API 37 or newer also needs the local-network permission ([ADR 0026](adr/0026-android-12-to-17-compatibility-and-permission-gates.md)). Current release builds target an earlier API and do not declare that permission yet.
 - **Clear** the local crash log and session telemetry.
 
 A paste upload is a separate confirmed action. Opening a GitHub issue does not attach this report; see the section below.
@@ -42,7 +42,7 @@ Decision: [ADR 0004](adr/0004-local-crash-log.md). Hanami also keeps `files/cras
 - Last uncaught Java exception (thread name + stack)
 - On Android 11+, recent `ApplicationExitInfo` reasons (including native abort / low memory / ANR, and Android 17 `MemoryLimiter:AnonSwap` annotations per [ADR 0026](adr/0026-android-12-to-17-compatibility-and-permission-gates.md))
 
-Open **Settings → Diagnostics & Logs** to view, copy, export/share as text, start the opt-in token-gated Wi-Fi log viewer, or clear. Nothing is uploaded automatically. Those actions are the same zero-ADB path as the section above.
+Open **Settings → Crash log** to view, copy, export/share as text, start the opt-in token-gated Wi-Fi log viewer, or clear. Nothing is uploaded automatically. Those actions are the same zero-ADB path as the section above.
 
 ## GitHub issues & opt-in paste uploads
 

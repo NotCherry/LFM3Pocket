@@ -28,6 +28,6 @@ Each of those reaches outside the model process. A remote tool result, a contact
 ## Alternatives considered
 
 - **A single vendor MCP SDK or a hosted tool broker.** Rejected. It would make offline and self-hosted servers second-class and add a dependency the app does not need.
-- **Allow any URI scheme the model produces.** Rejected. `file`, `content`, `javascript`, `intent`, and `data` can escape the “open a link” meaning of a shortcut.
+- **Allow any URI scheme the model produces.** Rejected. `file`, `content`, `javascript`, `intent`, `data`, and `blob` can escape the “open a link” meaning of a shortcut.
 - **Auto-run MCP tools the server marks as safe.** Rejected. The server is outside the trust boundary, so a call still waits for confirmation.
 - **Read contacts by default.** Rejected. The permission is opt-in, and the records are untrusted context for drafting, not a directory the model may change.
