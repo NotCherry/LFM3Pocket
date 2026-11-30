@@ -181,10 +181,11 @@ class HistoryRepository(private val database: HistoryDatabase) {
     /** Marks in-flight GENERATING assistant rows created before [cutoffAt] as INTERRUPTED after process death. */
     fun markInterruptedGenerations(cutoffAt: Long): Int = database.runInTransaction(Callable {
         val dao = database.history()
+        val affectedConversations = dao.generatingConversationIds(cutoffAt)
         val changed = dao.markGeneratingInterrupted(INTERRUPTED_PLACEHOLDER, cutoffAt)
         if (changed > 0) {
-            for (conversation in dao.conversations()) {
-                dao.touchConversation(conversation.id, cutoffAt)
+            for (conversationId in affectedConversations) {
+                dao.touchConversation(conversationId, cutoffAt)
             }
         }
         changed

@@ -166,6 +166,22 @@ public final class HistoryRepositoryTest {
         assertEquals("Hi there",done.get(1).getText());
     }
 
+    @Test public void markInterruptedGenerationsOnlyTouchesAffectedConversations(){
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        assertTrue(repository.beginTurn(new HistoryRepository.TurnStart(
+                "turn-stale","conversation-stale","Stale","Interrupted question",100,null)));
+        assertTrue(repository.completeTurn(new HistoryRepository.Turn(
+                "turn-clean","conversation-clean","Clean","Completed question","Completed answer",
+                null,HistoryRepository.Status.COMPLETED,200,null)));
+
+        assertEquals(1,repository.markInterruptedGenerations(500));
+        assertEquals("Affected conversation updatedAt advances to recovery cutoff",
+                500L,db.history().conversation("conversation-stale").getUpdatedAt());
+        assertEquals("Unaffected conversation updatedAt must not be scrambled",
+                200L,db.history().conversation("conversation-clean").getUpdatedAt());
+    }
+
     @Test public void searchFindsIndexedTextAndSpeechTranscript() {
         db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
         HistoryRepository repository=new HistoryRepository(db);

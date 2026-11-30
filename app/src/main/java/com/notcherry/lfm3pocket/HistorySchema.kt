@@ -95,6 +95,8 @@ interface HistoryDao {
     fun updateTurnText(turnId:String,text:String,reasoning:String?):Int
     @Query("UPDATE messages SET speechTranscript=:transcript, speechTranscriptStatus=:speechStatus WHERE id=:id")
     fun updateSpeech(id:String,transcript:String?,speechStatus:String?):Int
+    @Query("SELECT DISTINCT conversationId FROM messages WHERE role='assistant' AND turnStatus='GENERATING' AND createdAt < :cutoffAt")
+    fun generatingConversationIds(cutoffAt:Long):List<String>
     @Query("UPDATE messages SET turnStatus='INTERRUPTED', text=CASE WHEN length(trim(text))=0 THEN :placeholder ELSE text END WHERE role='assistant' AND turnStatus='GENERATING' AND createdAt < :cutoffAt")
     fun markGeneratingInterrupted(placeholder:String, cutoffAt:Long):Int
     @Insert fun insertToolOutcome(value:HistoryToolOutcome)
