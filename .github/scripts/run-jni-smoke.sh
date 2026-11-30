@@ -56,6 +56,16 @@ trap 'collect_diagnostics "$?"' EXIT
 
 bash .github/scripts/wait-for-emulator-ready.sh
 
+# Suppress system ANR/crash dialogs (e.g., cold-boot launcher ANRs on API 35) that can cover instrumentation UI.
+# shellcheck disable=SC2046
+adb $(adb_target) shell settings put global hide_error_dialogs 1 >/dev/null 2>&1 || true
+# shellcheck disable=SC2046
+adb $(adb_target) shell settings put global anr_show_background 0 >/dev/null 2>&1 || true
+# shellcheck disable=SC2046
+adb $(adb_target) shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
+# shellcheck disable=SC2046
+adb $(adb_target) shell wm dismiss-keyguard >/dev/null 2>&1 || true
+
 if [ "${EMULATOR_CI_SIMULATE_INFRA_FAIL:-}" = "1" ] && [ "${EMULATOR_INFRA_ATTEMPT:-}" = "1" ]; then
   echo "ERROR: CI simulated pre-test infrastructure failure (EMULATOR_CI_SIMULATE_INFRA_FAIL=1)" >&2
   exit 10
