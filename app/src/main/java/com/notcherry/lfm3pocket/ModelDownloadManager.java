@@ -145,6 +145,7 @@ public final class ModelDownloadManager {
         return true;
     }
 
+    @android.annotation.TargetApi(34)
     private boolean scheduleUserInitiatedJob(ModelDownloadKind kind, ModelDownloadTask task,
                                              boolean meteredConfirmed) {
         JobScheduler scheduler = appContext.getSystemService(JobScheduler.class);

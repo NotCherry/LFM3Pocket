@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!--
       Stillwater is dark in day and night. Light text is explicit on every
       framework role so a light-theme default or force-dark inversion cannot
       paint black text on the charcoal field.
     -->
     <style name="Theme.Stillwater.Base" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:forceDarkAllowed">false</item>
-        <item name="android:isLightTheme">false</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:isLightTheme" tools:targetApi="29">false</item>
         <item name="android:windowBackground">@color/still_surface</item>
         <item name="android:colorBackground">@color/still_surface</item>
         <item name="android:colorBackgroundFloating">@color/still_overlay</item>
@@ -39,7 +39,7 @@
         <item name="android:statusBarColor">@color/still_surface</item>
         <item name="android:navigationBarColor">@color/still_surface</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
 
         <item name="android:alertDialogTheme">@style/Theme.Stillwater.Dialog</item>
         <item name="android:dialogTheme">@style/Theme.Stillwater.Dialog</item>
@@ -60,8 +60,8 @@
     <style name="Theme.Stillwater" parent="Theme.Stillwater.Base" />
 
     <style name="Theme.Stillwater.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:forceDarkAllowed">false</item>
-        <item name="android:isLightTheme">false</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <item name="android:isLightTheme" tools:targetApi="29">false</item>
         <item name="android:windowBackground">@color/still_overlay</item>
         <item name="android:colorBackground">@color/still_overlay</item>
         <item name="android:colorBackgroundFloating">@color/still_overlay</item>

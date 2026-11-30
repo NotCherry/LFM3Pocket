@@ -6,8 +6,9 @@ import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.FileReader;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /** On-disk layout for optional tiny-voca assets (not shipped in APK). */
@@ -52,7 +53,8 @@ public final class TinyVocaPackStore {
     public String storedRevision() {
         File revision = new File(root, ".revision");
         if (!revision.isFile()) return "";
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new FileReader(revision, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(revision), StandardCharsets.UTF_8))) {
             String line = reader.readLine();
             return line == null ? "" : line.trim();
         } catch (Exception failed) {
@@ -62,7 +64,8 @@ public final class TinyVocaPackStore {
 
     public JSONObject readConfig() {
         if (!configFile().isFile()) return new JSONObject();
-        try (BufferedReader reader = new BufferedReader(new FileReader(configFile(), StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(configFile()), StandardCharsets.UTF_8))) {
             StringBuilder json = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) json.append(line).append('\n');

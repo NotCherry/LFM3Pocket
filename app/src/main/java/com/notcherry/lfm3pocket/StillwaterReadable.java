@@ -44,6 +44,7 @@ final class StillwaterReadable {
     }
 
     /** Allow multi-line labels; never ellipsize chrome buttons. */
+    @android.annotation.SuppressLint("WrongConstant")
     static void prepareWrappingControl(TextView view, int minHeightPx) {
         view.setSingleLine(false);
         view.setMaxLines(6);

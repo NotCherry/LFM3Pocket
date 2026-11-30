@@ -18,7 +18,7 @@ if [ -z "$GRADLE_CMD" ]; then
   fi
 fi
 
-echo "==> 1/5 CI script negative-control self-tests & inventory"
+echo "==> 1/6 CI script negative-control self-tests & inventory"
 python3 .github/scripts/assert-android-test-results.py --self-test
 python3 .github/scripts/assert-android-test-results.py --check-inventory
 python3 .github/scripts/assert-instrumentation-result.py --self-test
@@ -29,27 +29,33 @@ python3 .github/scripts/assert-release-ci-gate.py --self-test
 python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
 python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
 python3 .github/scripts/assert-apk-android-compat.py --self-test
+python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
+python3 .github/scripts/assert-room-schemas.py --self-test
 python3 .github/scripts/antigravity-pr-review.py --self-test
 
-echo "==> 2/5 Shell syntax checks"
+echo "==> 2/6 Shell syntax checks"
 bash -n scripts/fetch-cactus.sh
 bash -n scripts/build-dizione-jni.sh
 bash -n .github/scripts/run-jni-smoke.sh
 bash -n .github/scripts/collect-arm64-omni-evidence.sh
 bash .github/scripts/collect-arm64-omni-evidence.sh --self-test
 
-echo "==> 3/5 Acceptance matrix & UI color tokens"
+echo "==> 3/6 Acceptance matrix, Room schemas & UI color tokens"
 python3 .github/scripts/check-acceptance-matrix.py
 python3 .github/scripts/check-ui-tokens.py
+python3 .github/scripts/assert-room-schemas.py
 
-echo "==> 4/5 Antigravity deterministic PR invariant audit"
+echo "==> 4/6 Antigravity deterministic PR invariant audit"
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
   python3 .github/scripts/antigravity-pr-review.py --base origin/main --head HEAD --fail-on-error
 else
   python3 .github/scripts/antigravity-pr-review.py --fail-on-error
 fi
 
-echo "==> 5/5 JVM unit + property tests (:app:testSmokeDebugUnitTest)"
+echo "==> 5/6 Android Lint (:app:lintPhoneDebug)"
+"$GRADLE_CMD" :app:lintPhoneDebug -Phanami.skipNative=true --no-daemon --stacktrace
+
+echo "==> 6/6 JVM unit + property tests (:app:testSmokeDebugUnitTest)"
 "$GRADLE_CMD" :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace
 
 echo "verify-fast.sh: ALL CHECKS PASSED"

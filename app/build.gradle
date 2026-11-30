@@ -185,6 +185,11 @@ android {
             ]
         }
     }
+    lint {
+        lintConfig = file('lint.xml')
+        abortOnError = true
+        checkTestSources = false
+    }
     sourceSets {
         main {
             jniLibs.srcDirs += file("$buildDir/rust-jni")

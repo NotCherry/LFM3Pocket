@@ -164,11 +164,84 @@ def check_repo_invariants(repo_root: Path = ROOT) -> list[Finding]:
     return findings
 
 
+HIGH_GRAVITY_HUBS = (
+    "app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java",
+    "app/src/main/java/com/notcherry/lfm3pocket/ChatSession.java",
+    "app/src/main/java/com/notcherry/lfm3pocket/ModelRuntime.java",
+    "app/src/main/cpp/native.cpp",
+)
+
+SUBSYSTEM_TEST_MAP: list[tuple[str, tuple[str, ...], str]] = [
+    (
+        "History & Room DB",
+        ("History", "schemas/com.notcherry.lfm3pocket.HistoryDatabase"),
+        "`HistorySchemaTest`, `HistoryRepositoryTest`, `HistoryActivityE2eTest`, `HistoryJourneyE2eTest`",
+    ),
+    (
+        "Voice / STT / TTS",
+        ("Voice", "Cactus", "TinyVoca", "Recording", "Playback", "Microphone", "Speech", "hanami_dizione"),
+        "`VoiceInputE2eTest`, `VoiceOutputE2eTest`, `CactusWhistleSttSmokeTest`, `AudioLoopbackSmokeTest`",
+    ),
+    (
+        "Android Tools & Permissions",
+        ("Tool", "AndroidAction", "PermissionGate", "Calendar", "Workspace", "Contact", "Reminder", "Flashlight", "Notification"),
+        "`ToolChatE2eTest`, `AdversarialAndroidActionE2eTest`, `CalendarActionE2eTest`, `FlashlightCameraManagerTest`",
+    ),
+    (
+        "Settings & Accessibility Scale",
+        ("Settings", "Stillwater", "InterfaceSize", "themes.xml", "strings.xml", "ComposeHost"),
+        "`TextReadableAtScaleE2eTest`, `SettingsPersistenceE2eTest`, `ComposeHostE2eTest`",
+    ),
+    (
+        "Attachments & PDF",
+        ("Attachment", "Pdf", "Image", "Camera"),
+        "`ImageAttachmentE2eTest`, `ZCameraCaptureE2eTest`, `PdfTextExtractorTest`",
+    ),
+    (
+        "Native JNI & Inference",
+        ("app/src/main/cpp/", "NativeBridge", "ChatSession", "ModelRuntime", "LfmToolGrammar"),
+        "`GenerationSmokeTest`, `NativeLifetimeTest`, `PromptEncodingNativeTest`, `assert-r8-jni-keeps.py`",
+    ),
+]
+
+
+def detect_subsystem_impacts(changed_files: list[str]) -> list[tuple[str, str]]:
+    """Map changed production files to owning verification suites."""
+    impacts: list[tuple[str, str]] = []
+    prod_files = [
+        f for f in changed_files
+        if f.startswith("app/src/main/") or f.startswith("app/schemas/") or f == "app/proguard-rules.pro"
+    ]
+    if not prod_files:
+        return impacts
+    for label, needles, suites in SUBSYSTEM_TEST_MAP:
+        if any(any(n in f for n in needles) for f in prod_files):
+            impacts.append((label, suites))
+    return impacts
+
+
 def check_diff_advisories(changed_files: list[str]) -> list[Finding]:
-    """Produce advisory warnings when high-risk areas change without matching tests."""
+    """Produce advisory warnings when high-risk areas change without matching tests or R8 review."""
     findings: list[Finding] = []
     if not changed_files:
         return findings
+
+    if len(changed_files) > 15:
+        findings.append(Finding(
+            "WARN",
+            "pr-blast-radius",
+            f"{len(changed_files)} files",
+            "Large PR (>15 files). Per AGENTS.md, keep PRs small and single-concern to minimize unexpected regressions.",
+        ))
+
+    touched_hubs = [f for f in changed_files if f in HIGH_GRAVITY_HUBS]
+    if len(touched_hubs) >= 2:
+        findings.append(Finding(
+            "WARN",
+            "high-gravity-hub-edit",
+            ", ".join(Path(f).name for f in touched_hubs),
+            "Multiple high-gravity hub files modified in one PR; verify cross-subsystem interactions and consider extracting cohesive helpers.",
+        ))
 
     high_risk = [
         f for f in changed_files
@@ -202,6 +275,20 @@ def check_diff_advisories(changed_files: list[str]) -> list[Finding]:
             "native-change-needs-emulator-e2e",
             "app/src/main/cpp/",
             "Native C++ changes detected without an `androidTest` update. Remember that JVM tests mock JNI; ensure real emulator JNI coverage exercises the new C++ code path.",
+        ))
+
+    r8_sensitive = [
+        f for f in changed_files
+        if f.startswith("app/src/main/cpp/")
+        or f.startswith("app/src/main/rust/")
+        or f.endswith(("Bridge.java", "HistorySchema.kt", "Worker.java", "Worker.kt"))
+    ]
+    if r8_sensitive and "app/proguard-rules.pro" not in changed_files:
+        findings.append(Finding(
+            "WARN",
+            "r8-keep-review-needed",
+            ", ".join(r8_sensitive[:4]) + ("…" if len(r8_sensitive) > 4 else ""),
+            "JNI, Room schema, or WorkManager worker files changed without updating `app/proguard-rules.pro`. Confirm `assert-r8-jni-keeps.py` passes on minified release DEX.",
         ))
 
     return findings
@@ -299,6 +386,13 @@ def format_markdown(findings: list[Finding], changed_files: list[str], ai_review
         lines.append("- ✅ No thread-isolation, lazy-grammar regex, JNI exception, busy-state, or parser-loop regressions detected.")
         lines.append("")
 
+    impacts = detect_subsystem_impacts(changed_files)
+    if impacts:
+        lines.append("### Subsystem Impact & Owning Verification Suites")
+        for label, suites in impacts:
+            lines.append(f"- **{label}**: {suites}")
+        lines.append("")
+
     if ai_review:
         lines.append("### Antigravity AI Diff Review")
         lines.append(ai_review)
@@ -366,10 +460,27 @@ def run_self_test() -> None:
         missing = expected - rules
         assert not missing, f"Self-test missed expected rules: {missing} (got {rules})"
 
-    # 3. Diff advisory check catches untested C++ / parser changes.
+    # 3. Diff advisory checks catch untested C++, R8-sensitive edits, large PRs, and multi-hub edits.
     advisories = check_diff_advisories(["app/src/main/cpp/native.cpp"])
     adv_rules = {f.rule for f in advisories}
-    assert "missing-regression-tests" in adv_rules and "native-change-needs-emulator-e2e" in adv_rules, adv_rules
+    assert {
+        "missing-regression-tests",
+        "native-change-needs-emulator-e2e",
+        "r8-keep-review-needed",
+    }.issubset(adv_rules), adv_rules
+
+    hub_and_large = [f"file_{i}.txt" for i in range(16)] + [
+        HIGH_GRAVITY_HUBS[0],
+        HIGH_GRAVITY_HUBS[1],
+    ]
+    hub_rules = {f.rule for f in check_diff_advisories(hub_and_large)}
+    assert {"pr-blast-radius", "high-gravity-hub-edit"}.issubset(hub_rules), hub_rules
+
+    impacts = dict(detect_subsystem_impacts([
+        "app/src/main/java/com/notcherry/lfm3pocket/HistoryRepository.kt",
+        "app/src/main/cpp/native.cpp",
+    ]))
+    assert "History & Room DB" in impacts and "Native JNI & Inference" in impacts, impacts
 
     print("antigravity-pr-review self-test: OK")
 

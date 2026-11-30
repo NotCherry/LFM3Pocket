@@ -6,7 +6,7 @@ public enum ModelDownloadKind {
     TINY_VOCA;
 
     public String workUniqueName() {
-        return "model_download_" + name().toLowerCase();
+        return "model_download_" + name().toLowerCase(java.util.Locale.ROOT);
     }
 
     public int notificationId() {

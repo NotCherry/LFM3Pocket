@@ -5,9 +5,10 @@ import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /** On-disk location for the optional in-app downloaded Cactus Whistle model (not shipped in APK). */
@@ -69,7 +70,8 @@ public final class CactusWhistleModelStore {
 
     public String storedRevision() {
         if (!revisionFile.isFile()) return "";
-        try (BufferedReader reader = new BufferedReader(new FileReader(revisionFile, StandardCharsets.UTF_8))) {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(revisionFile), StandardCharsets.UTF_8))) {
             String line = reader.readLine();
             return line == null ? "" : line.trim();
         } catch (Exception failed) {

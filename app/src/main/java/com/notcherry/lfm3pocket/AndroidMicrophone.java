@@ -9,8 +9,12 @@ final class AndroidMicrophone implements RecordingController.Source {
     AndroidMicrophone()throws IOException{
         int minimum=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
         if(minimum<=0)throw new IOException("This device cannot record 16 kHz microphone audio");
-        recorder=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,Math.max(minimum,8192));
+        try {
+            recorder=new AudioRecord(MediaRecorder.AudioSource.MIC,16000,AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,Math.max(minimum,8192));
+        } catch (SecurityException denied) {
+            throw new IOException("Microphone permission required", denied);
+        }
         if(recorder.getState()!=AudioRecord.STATE_INITIALIZED){recorder.release();throw new IOException("Microphone initialization failed");}
     }
     public void start()throws IOException{
