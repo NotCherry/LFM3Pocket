@@ -2,7 +2,8 @@
 
 - Status: Accepted (reconstructed retrospectively)
 - Date: 2026-11-16
-- Related: [#170](https://github.com/NotCherry/LFM3Pocket/pull/170), [#204](https://github.com/NotCherry/LFM3Pocket/pull/204), [#250](https://github.com/NotCherry/LFM3Pocket/pull/250), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md), [ADR 0004](0004-local-crash-log.md), [ADR 0005](0005-prepare-vision-images.md)
+- Related: [#170](https://github.com/NotCherry/LFM3Pocket/pull/170), [#204](https://github.com/NotCherry/LFM3Pocket/pull/204), [#250](https://github.com/NotCherry/LFM3Pocket/pull/250), [#356](https://github.com/NotCherry/LFM3Pocket/pull/356), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md), [ADR 0004](0004-local-crash-log.md), [ADR 0005](0005-prepare-vision-images.md)
+- Amended: 2026-11-30 ([#356](https://github.com/NotCherry/LFM3Pocket/pull/356) — a tool-outcome request id that already belongs to another turn rolls the whole completion back; a completion that does not reuse that id can commit)
 
 ## Context
 
@@ -34,12 +35,23 @@ Backgrounding the app is not an interrupt. Only a generating row left behind by 
 
 Photos still go through the single preparation step ([ADR 0005](0005-prepare-vision-images.md)) before they are attached. Before native vision runs, the attached file is checked with a bounded decode that discards the bitmap it allocates and does not write a second downscaled copy. An image that fails that check, or a native vision error, becomes a failed reply. The process stays up and the user message already written remains.
 
+### 5. A conflicting tool outcome rolls the whole completion back
+
+Finishing a turn writes its messages and tool outcomes in one transaction. When the same request id is listed more than once on that turn, the first execution is the one stored.
+
+A request id that already belongs to another turn hits the unique index on tool outcomes ([`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)). That failure aborts the completion transaction.
+
+If the turn was already written ahead, that earlier write stays. The user message and the assistant row still marked generating remain, including any partial text already stored. Recovery later marks that generating row interrupted, the same as any other generating row left behind ([section 3](#3-recover-interrupted-turns-once-before-new-work)). If the completion itself was inserting the whole turn, the rollback leaves none of that turn. A later completion that does not reuse the conflicting request id can commit.
+
+[#356](https://github.com/NotCherry/LFM3Pocket/pull/356) keeps the unique index as that cross-turn check. The completion inserts the outcome, and a collision aborts the transaction.
+
 ## Consequences
 
 - A kill during inference leaves a restorable turn instead of a missing one.
 - Retry can duplicate the question in the thread. It does not rewrite the interrupted answer in place.
 - Peak storage grows by the private photo copies until the conversation is deleted.
 - A failed image check still consumes a stored turn (user message plus a failed assistant outcome).
+- A conflicting tool outcome does not leave a half-written completion. A turn already written ahead stays generating and is recovered as interrupted. A completion that was the turn's only write disappears entirely. Either way, a later completion with new request ids can commit.
 - Why the process died is a separate local log ([ADR 0004](0004-local-crash-log.md)). This record does not explain the crash.
 
 ## Alternatives considered
