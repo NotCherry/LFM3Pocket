@@ -116,6 +116,14 @@ public final class MainActivityCoordinatorsContractTest {
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("DECLINED"));
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("EXECUTED"));
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings(null));
+
+        assertTrue(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Grant Camera permission in Android app settings to control the flashlight."));
+        assertTrue(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Grant Calendar permission in Android app settings to read events."));
+        assertFalse(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Pick a calendar in Settings before changing events."));
+        assertFalse(ToolOutcomePresenter.requiresSystemAppSettings(null));
     }
 
     @Test
@@ -126,7 +134,8 @@ public final class MainActivityCoordinatorsContractTest {
         assertTrue("ChatPanel tool card must use localized R.string.open_settings_action label",
                 chatPanel.contains("R.string.open_settings_action"));
         assertTrue("ChatPanel.renderToolCard must retain @JvmOverloads for Java callers",
-                chatPanel.contains("@JvmOverloads\n    fun renderToolCard("));
+                java.util.regex.Pattern.compile("@JvmOverloads\\s+(?:@\\w+\\s+)*fun\\s+renderToolCard\\(")
+                        .matcher(chatPanel).find());
     }
 
     private static String read(Path path) throws IOException {

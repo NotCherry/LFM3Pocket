@@ -72,6 +72,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private final AndroidPlaybackFocus playbackFocus;
     private HistoryRepository history;
     private ChatSession session;
+    private final List<ToolCoordinator.Outcome> chatSessionRecordedOutcomes = new ArrayList<>();
     private Ui ui;
     private ModelRuntimeService service;
     private PowerManager.WakeLock wakeLock;
@@ -880,6 +881,16 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     public void recordToolOutcomeInSession(ToolCoordinator.Proposal proposal, ToolRegistry.Request request,
                                            ToolCoordinator.Outcome outcome) {
         if (session == null || request == null || outcome == null || outcome.result == null) return;
+        if (proposal == null) {
+            synchronized (chatSessionRecordedOutcomes) {
+                for (int i = chatSessionRecordedOutcomes.size() - 1; i >= 0; i--) {
+                    if (chatSessionRecordedOutcomes.get(i) == outcome) {
+                        chatSessionRecordedOutcomes.remove(i);
+                        return;
+                    }
+                }
+            }
+        }
         String id = proposal == null ? java.util.UUID.randomUUID().toString() : proposal.id;
         String wire = ToolCoordinator.wireName(request);
         String argsJson = McpClient.toCompactJson(request.arguments);
@@ -1358,6 +1369,12 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         ? app.toolCoordinator().proposeTainted(request, ToolCoordinator.Source.MODEL_PROPOSAL)
                         : app.toolCoordinator().propose(request, ToolCoordinator.Source.MODEL_PROPOSAL);
                 if (outcome == null) return null;
+                if (!"PENDING_CONFIRMATION".equals(outcome.status) && outcome.proposal == null) {
+                    synchronized (chatSessionRecordedOutcomes) {
+                        chatSessionRecordedOutcomes.add(outcome);
+                        if (chatSessionRecordedOutcomes.size() > 16) chatSessionRecordedOutcomes.remove(0);
+                    }
+                }
                 String pickedLabel = preferences.calendarWriteLabel();
                 main.post(() -> {
                     if ("PENDING_CONFIRMATION".equals(outcome.status) && outcome.proposal != null) {

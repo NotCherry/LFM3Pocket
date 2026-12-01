@@ -234,10 +234,13 @@ public final class LfmAgentHarnessTest {
         assertTrue(visible.contains("Create calendar event"));
     }
 
-    @Test public void immediatePermissionDeniedOutcomeUpdatesTranscriptAndToolRowWithoutDuplicate() {
+    @Test public void immediatePermissionDeniedOutcomeHandlesInFlightRaceAndAppendsToProse() {
         Queue worker = new Queue(), ui = new Queue();
         ScriptedEngine engine = new ScriptedEngine();
-        engine.replies.add("<tool_call><function=create_event><parameter=title>Meeting</parameter><parameter=start>2026-12-01T15:00</parameter></function></tool_call>");
+        // Turn 1: regular assistant turn (must NOT be polluted by Turn 2's tool outcome race).
+        engine.replies.add("Hello! How can I help?");
+        // Turn 2: prose followed by a create_event tool call that is immediately PERMISSION_DENIED.
+        engine.replies.add("Sure, creating the event now.<tool_call><function=create_event><parameter=title>Meeting</parameter><parameter=start>2026-12-01T15:00</parameter></function></tool_call>");
         ToolCoordinator coordinator = new ToolCoordinator(
                 req -> new AndroidActionExecutor.ActionResult(true, "EXECUTED", "ok"),
                 new ToolCoordinator.PermissionPolicy() {
@@ -249,7 +252,6 @@ public final class LfmAgentHarnessTest {
                 () -> 1_000L);
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
                 (endpoint, q) -> Collections.emptyList(), (text, s, running) -> {});
-        List<ToolRegistry.Request> requests = new ArrayList<>();
         List<ToolCoordinator.Outcome> outcomes = new ArrayList<>();
         session.setToolHost(new ChatSession.ToolHost() {
             @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
@@ -263,46 +265,77 @@ public final class LfmAgentHarnessTest {
             }
             @Override public void proposeTool(ToolRegistry.Request req) {}
             @Override public ToolCoordinator.Outcome proposeToolWithOutcome(ToolRegistry.Request req, boolean tainted) {
-                requests.add(req);
                 ToolCoordinator.Outcome out = coordinator.propose(req, ToolCoordinator.Source.MODEL_PROPOSAL);
                 outcomes.add(out);
+                // Simulate real ModelRuntime race: main-thread ToolOutcomePresenter runs
+                // recordCompletedToolCall BEFORE proposeToolWithOutcome even returns to worker.
+                session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                        UUID.randomUUID().toString(),
+                        ToolCoordinator.wireName(req),
+                        ToolCoordinator.title(req),
+                        ToolCoordinator.compactSummary(req),
+                        McpClient.toCompactJson(req.arguments),
+                        out.result.status,
+                        ToolCoordinator.stripUntrustedPrefix(out.result.message),
+                        false, false, false, 0L));
                 return out;
             }
         });
 
+        assertTrue(session.submit("Hi", "", "", false, "", 128));
+        worker.drain();
+        ui.drain();
         assertTrue(session.submit("Create a meeting at 15:00", "", "", false, "", 128));
         worker.drain();
         ui.drain();
 
         assertEquals(1, outcomes.size());
         assertEquals("PERMISSION_DENIED", outcomes.get(0).status);
-        ChatSnapshot.Turn reply = session.snapshot().turns.get(1);
+        ChatSnapshot.Turn turn1Assistant = session.snapshot().turns.get(1);
+        assertTrue("In-flight replay race must NOT append tool calls onto previous assistant turn",
+                turn1Assistant.toolCalls.isEmpty());
+
+        ChatSnapshot.Turn reply = session.snapshot().turns.get(3);
         assertFalse("Permission-denied turn must not tell user to approve above",
                 reply.text.contains("Review and approve above"));
-        assertTrue("Assistant reply should explain the permission block",
-                reply.text.contains("Pick a calendar in Settings"));
-        assertEquals(1, reply.toolCalls.size());
+        assertTrue("Prose must be preserved alongside denial detail",
+                reply.text.contains("Sure, creating the event now."));
+        assertTrue("Assistant reply must append the permission block even when model emitted prose",
+                reply.text.contains("Create calendar event: Pick a calendar in Settings"));
+        assertEquals("In-flight replay + worker update must produce exactly 1 tool call",
+                1, reply.toolCalls.size());
         ChatSnapshot.ToolCall call = reply.toolCalls.get(0);
         assertFalse("Permission-denied tool call must not remain pending", call.pending);
         assertFalse(call.succeeded);
         assertEquals("PERMISSION_DENIED", call.status);
         assertTrue(call.resultText.contains("Pick a calendar in Settings"));
         assertFalse(call.resultText.contains("Awaiting user approval"));
+    }
 
-        // Simulate ToolOutcomePresenter asynchronously replaying the same immediate outcome
-        // with a newly generated UUID (proposal == null): must update in place, not duplicate.
-        ToolRegistry.Request req = requests.get(0);
+    @Test public void distinctNonEmptyToolCallIdsAreNeverMergedOnSameAssistantTurn() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("Ready.");
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (endpoint, q) -> Collections.emptyList(), (text, s, running) -> {});
+        assertTrue(session.submit("Hello", "", "", false, "", 64));
+        worker.drain();
+        ui.drain();
+
+        // Two independent USER_ACTION calls with identical toolName, status, and argumentsJson
+        // but distinct non-empty IDs must remain two distinct rows.
         session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
-                UUID.randomUUID().toString(),
-                ToolCoordinator.wireName(req),
-                ToolCoordinator.title(req),
-                ToolCoordinator.compactSummary(req),
-                McpClient.toCompactJson(req.arguments),
-                "PERMISSION_DENIED",
-                "Pick a calendar in Settings before changing events.",
-                false, false, false, 0L));
-        assertEquals("Async replay of immediate PERMISSION_DENIED must not duplicate tool call",
-                1, session.snapshot().turns.get(1).toolCalls.size());
+                "action-1", "flashlight", "Flashlight", "on", "{\"enabled\":true}",
+                "EXECUTED", "Flashlight turned on", false, false, true, 5L));
+        session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                "action-2", "flashlight", "Flashlight", "on", "{\"enabled\":true}",
+                "EXECUTED", "Flashlight turned on", false, false, true, 6L));
+
+        ChatSnapshot.Turn reply = session.snapshot().turns.get(1);
+        assertEquals("Distinct non-empty IDs must not be collapsed into one row",
+                2, reply.toolCalls.size());
+        assertEquals("action-1", reply.toolCalls.get(0).id);
+        assertEquals("action-2", reply.toolCalls.get(1).id);
     }
 
     @Test public void recordCompletedToolCallBeforeFinishUpdatesActiveTurnInPlace() {

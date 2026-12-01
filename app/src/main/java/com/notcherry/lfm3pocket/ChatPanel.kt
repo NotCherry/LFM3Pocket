@@ -104,6 +104,7 @@ class ChatPanel @JvmOverloads constructor(
         val approve: Runnable?,
         val reject: Runnable?,
         val showOpenSettings: Boolean = false,
+        val openSettingsOverride: Runnable? = null,
     )
     private data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
 
@@ -187,12 +188,15 @@ class ChatPanel @JvmOverloads constructor(
         approve: Runnable?,
         reject: Runnable?,
         showOpenSettings: Boolean = false,
+        openSettingsOverride: Runnable? = null,
     ) {
         if (details.isBlank() && status.isBlank() && result.isBlank() && !pending) {
             toolCard = null
             return
         }
-        toolCard = ToolCardState(details, risk, status, result, pending, approve, reject, showOpenSettings)
+        toolCard = ToolCardState(
+            details, risk, status, result, pending, approve, reject, showOpenSettings, openSettingsOverride,
+        )
     }
 
     fun updateControls(canSend: Boolean, canStop: Boolean, canClear: Boolean) {
@@ -409,7 +413,7 @@ class ChatPanel @JvmOverloads constructor(
                                 horizontalArrangement = Arrangement.spacedBy(space.space2),
                             ) {
                                 Button(
-                                    onClick = { openSettings.run() },
+                                    onClick = { (card.openSettingsOverride ?: openSettings).run() },
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .heightIn(min = 42.dp)

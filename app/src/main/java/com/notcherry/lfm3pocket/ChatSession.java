@@ -403,8 +403,22 @@ public final class ChatSession {
      */
     public synchronized void recordCompletedToolCall(ChatSnapshot.ToolCall call) {
         if(closed || call==null) return;
-        if(active!=null && mergeToolCall(active.toolCalls,call,false)) {
-            emit();
+        if(active!=null) {
+            if(mergeToolCall(active.toolCalls,call,false)) {
+                emit();
+                return;
+            }
+            // Active turn did not own this call (e.g. user resolved a pending card from an
+            // earlier turn while a new reply is streaming): update an existing matching row
+            // only, never append an unmatched active-turn replay onto an older message.
+            for(int i=messages.size()-1;i>=0;i--) {
+                Message msg=messages.get(i);
+                if(!"assistant".equals(msg.role)) continue;
+                if(mergeToolCall(msg.toolCalls,call,false)) {
+                    emit();
+                    return;
+                }
+            }
             return;
         }
         for(int i=messages.size()-1;i>=0;i--) {
@@ -422,10 +436,7 @@ public final class ChatSession {
         for(int j=list.size()-1;j>=0;j--) {
             ChatSnapshot.ToolCall existing=list.get(j);
             if((!call.id.isEmpty() && call.id.equals(existing.id))
-                    || (existing.pending && existing.toolName.equals(call.toolName))
-                    || (!existing.pending && existing.toolName.equals(call.toolName)
-                            && existing.status.equals(call.status)
-                            && existing.argumentsJson.equals(call.argumentsJson))) {
+                    || (existing.pending && existing.toolName.equals(call.toolName))) {
                 list.set(j,call);
                 return true;
             }
@@ -721,8 +732,7 @@ public final class ChatSession {
             final String failure=safeFailureMessage(unexpected);
             if(!finishPosted) {
                 finishPosted=true;
-                final List<ChatSnapshot.ToolCall> calls=snapshotTurnToolCalls(turn);
-                ui.post(() -> finish(turn,Collections.emptyList(),calls,failure,useSearch,null,null,null,false),0);
+                ui.post(() -> finish(turn,Collections.emptyList(),failure,useSearch,null,null,null,false),0);
             }
         } finally {
             for(Attachment attachment:turn.media) {
@@ -732,8 +742,7 @@ public final class ChatSession {
             turn.workerFinished=true;
             cleanupDiscardedImage(turn);
             if(!finishPosted) {
-                final List<ChatSnapshot.ToolCall> calls=snapshotTurnToolCalls(turn);
-                ui.post(() -> finish(turn,Collections.emptyList(),calls,null,useSearch,null,null,null,false),0);
+                ui.post(() -> finish(turn,Collections.emptyList(),null,useSearch,null,null,null,false),0);
             }
         }
     }
@@ -1004,21 +1013,29 @@ public final class ChatSession {
                         }
                         // Confirmable / side-effect tool (or tainted outbound call): hand off to ToolCoordinator + approval UI.
                         toolHandledInLoop=true;
+                        String placeholderId=UUID.randomUUID().toString();
                         String wire=ToolCoordinator.wireName(req);
                         String title=ToolCoordinator.title(req);
                         String summary=ToolCoordinator.compactSummary(req);
                         String argsJson=McpClient.toCompactJson(req.arguments);
+                        // Record pending row BEFORE proposing so an async main-thread outcome
+                        // callback can never miss active.toolCalls and spill into an earlier turn.
+                        upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                                placeholderId,wire,title,summary,argsJson,
+                                "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L));
                         ToolCoordinator.Outcome outcome=host.proposeToolWithOutcome(req,turnTainted);
                         String callId=(outcome!=null && outcome.proposal!=null
                                 && outcome.proposal.id!=null && !outcome.proposal.id.isEmpty())
-                                ? outcome.proposal.id : UUID.randomUUID().toString();
+                                ? outcome.proposal.id : placeholderId;
                         boolean awaitingApproval=outcome==null
                                 || "PENDING_CONFIRMATION".equals(outcome.status);
                         String prose=ModelToolBridge.stripToolCallMarkup(rawStep);
                         if(awaitingApproval) {
-                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
-                                    callId,wire,title,summary,argsJson,
-                                    "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L));
+                            if(!callId.equals(placeholderId)) {
+                                replaceTurnToolCall(turn,placeholderId,new ChatSnapshot.ToolCall(
+                                        callId,wire,title,summary,argsJson,
+                                        "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L),true);
+                            }
                             overrideVisibleAnswer=prose.isEmpty()
                                     ? "Action ready: "+title+". Review and approve above."
                                     : prose;
@@ -1030,18 +1047,15 @@ public final class ChatSession {
                             String outcomeMsg=outcome.result!=null && outcome.result.message!=null
                                     ? ToolCoordinator.stripUntrustedPrefix(outcome.result.message) : "";
                             boolean outcomeOk=outcome.result!=null && outcome.result.succeeded;
-                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                            replaceTurnToolCall(turn,placeholderId,new ChatSnapshot.ToolCall(
                                     callId,wire,title,summary,argsJson,
-                                    outcomeStatus,outcomeMsg,false,false,outcomeOk,0L));
-                            if(!prose.isEmpty()) {
-                                overrideVisibleAnswer=prose;
-                            } else if(outcomeOk) {
-                                overrideVisibleAnswer="Action complete: "+title+".";
-                            } else if(!outcomeMsg.isEmpty()) {
-                                overrideVisibleAnswer=title+": "+outcomeMsg;
-                            } else {
-                                overrideVisibleAnswer="Action blocked: "+title+".";
-                            }
+                                    outcomeStatus,outcomeMsg,false,false,outcomeOk,0L),false);
+                            String outcomeDetail=outcomeOk
+                                    ? "Action complete: "+title+"."
+                                    : (!outcomeMsg.isEmpty() ? title+": "+outcomeMsg : "Action blocked: "+title+".");
+                            overrideVisibleAnswer=prose.isEmpty()
+                                    ? outcomeDetail
+                                    : prose+"\n\n"+outcomeDetail;
                         }
                         break;
                     }
@@ -1063,8 +1077,35 @@ public final class ChatSession {
         final String historyFailure=saveFailure;
         final String finalOverride=overrideVisibleAnswer;
         final boolean stripMarkup=useToolLoop;
-        ui.post(() -> finish(turn,resultSources,resultToolCalls,failure,useSearch,searchFailure,historyFailure,finalOverride,stripMarkup),0);
+        ui.post(() -> finish(turn,resultSources,failure,useSearch,searchFailure,historyFailure,finalOverride,stripMarkup),0);
         return true;
+    }
+    private void replaceTurnToolCall(Turn turn, String placeholderId, ChatSnapshot.ToolCall call, boolean preserveResolved) {
+        synchronized(this) {
+            if(!current(turn)) return;
+            boolean replaced=false;
+            for(int i=turn.toolCalls.size()-1;i>=0;i--) {
+                ChatSnapshot.ToolCall existing=turn.toolCalls.get(i);
+                if(existing.id.equals(placeholderId) || existing.id.equals(call.id)) {
+                    if(preserveResolved && !existing.pending) return;
+                    turn.toolCalls.set(i,call);
+                    replaced=true;
+                    break;
+                }
+                if(!preserveResolved && !call.pending && existing.toolName.equals(call.toolName)
+                        && existing.status.equals(call.status)) {
+                    turn.toolCalls.set(i,call);
+                    replaced=true;
+                    break;
+                }
+            }
+            if(!replaced && !preserveResolved) turn.toolCalls.add(call);
+        }
+        ui.post(() -> {
+            synchronized(ChatSession.this) {
+                if(current(turn) && !turn.cancelled) emit();
+            }
+        },0);
     }
     private void upsertTurnToolCall(Turn turn, ChatSnapshot.ToolCall call) {
         synchronized(this) {
@@ -1253,15 +1294,14 @@ public final class ChatSession {
         }
         return sb.toString();
     }
-    private synchronized void finish(Turn turn,List<WebSearch.Source> sources,List<ChatSnapshot.ToolCall> toolCalls,
+    private synchronized void finish(Turn turn,List<WebSearch.Source> sources,
                                      String failure,boolean searched,String searchFailure,String historyFailure,
                                      String overrideVisibleAnswer,boolean stripToolMarkup) {
         if(!current(turn)) return;
         drain();
-        List<ChatSnapshot.ToolCall> liveCalls=snapshotTurnToolCalls(turn);
-        List<ChatSnapshot.ToolCall> calls=!liveCalls.isEmpty()
-                ? liveCalls
-                : (toolCalls==null ? Collections.emptyList() : toolCalls);
+        // Read live turn.toolCalls so any pre-finish recordCompletedToolCall update is preserved
+        // in memory (post-turn persistence of approvals/rejections is handled separately by ToolOutcomePresenter).
+        List<ChatSnapshot.ToolCall> calls=snapshotTurnToolCalls(turn);
         if(partial.length()>0 || failure!=null || overrideVisibleAnswer!=null || !calls.isEmpty()) {
             String raw=partial.toString();
             ThinkingSanitizer.Cleaned cleaned=ThinkingSanitizer.clean(raw,turn.prefillsOpenThink());
