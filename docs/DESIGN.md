@@ -326,11 +326,10 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
-After a model reports ready, Hanami may prefill the static system-prompt prefix into the KV cache in the
+After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
-That warm-up leaves the UI ready: it runs only when no conversation is active, uses the same prefix a real
-turn would, and is dropped if the user sends a prompt, inference settings change, the session is trimmed,
-or the model unloads.
+That warm-up leaves the UI ready. It speeds a first tool-mode turn that still uses that prefix, and it is
+dropped if the user sends a prompt, inference settings change, the session is trimmed, or the model unloads.
 
 ## 14. References
 
