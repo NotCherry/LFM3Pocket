@@ -247,6 +247,8 @@ public final class ChatSession {
     private static final int COMPACT_KEEP_RECENT = 4;
     private static final int MAX_TOOL_STEPS = 6;
     private static final int MAX_WEB_SEARCH_CALLS_PER_TURN = 2;
+    static final int MAX_RAW_TRACE_STEP_CHARS = 1200;
+    static final int MAX_RAW_TRACE_TOTAL_CHARS = 3600;
     private static final String SUMMARY_PROMPT_PREFIX = "<|startoftext|><|im_start|>system\n"
             + "You summarize conversations for a local assistant. Write a concise, factual rolling summary of the conversation so far. "
             + "Preserve user goals, key facts, decisions, names, numbers, tasks, and important assistant answers. "
@@ -809,10 +811,10 @@ public final class ChatSession {
         LfmToolCatalog.Capabilities caps=host!=null ? host.capabilities(useSearch,endpoint) : null;
         String intentText=speechTranscript!=null && DEFAULT_VOICE_QUESTION.equals(question)
                 ? speechTranscript : question;
-        boolean casualGreeting=!docContext && (turn.media==null || turn.media.isEmpty())
-                && LfmToolCatalog.isCasualGreetingOrAck(intentText);
+        boolean hasAttachments=docContext || (turn.media!=null && !turn.media.isEmpty());
+        boolean casualGreeting=!hasAttachments && LfmToolCatalog.isCasualGreetingOrAck(intentText);
         boolean useToolLoop=host!=null && (toolModeEngaged
-                || (!casualGreeting && LfmToolCatalog.shouldEngageToolMode(intentText,useSearch,caps)));
+                || LfmToolCatalog.shouldEngageToolMode(intentText,useSearch,caps,hasAttachments));
         if(useToolLoop) toolModeEngaged=true;
         if(useSearch && !useToolLoop && !casualGreeting && !turn.cancelled) {
             String searchQuestion=speechTranscript!=null && DEFAULT_VOICE_QUESTION.equals(question)
@@ -833,7 +835,8 @@ public final class ChatSession {
             if(mediaGate!=null) {
                 error=mediaGate;
             } else {
-                final String progress=(useSearch && !casualGreeting)
+                boolean searchActiveForTurn=useSearch && (useToolLoop || !casualGreeting);
+                final String progress=searchActiveForTurn
                         ? (useToolLoop?"Generating locally · web search ready…"
                                 :searchError==null?"Generating locally · using web results…":"Generating locally · web search unavailable…")
                         : "Generating locally · offline…";
@@ -854,7 +857,7 @@ public final class ChatSession {
                 if(!useToolLoop) {
                     engine.resetStop();
                     if(turn.cancelled) engine.stop();
-                    ProgressSink progressSink=createProgressSink(turn,useSearch && !casualGreeting);
+                    ProgressSink progressSink=createProgressSink(turn,searchActiveForTurn);
                     try { error=engine.generateWithMedia(turn.handle,
                             prompt(replyHistory,sources,turn.documents,mediaPaths.length,turn.reasoningLevel),
                             mediaPaths,maxTokens,progressSink); }
@@ -883,6 +886,7 @@ public final class ChatSession {
                     StringBuilder toolTrace=new StringBuilder();
                     int errorRetries=0;
                     int webSearchCalls=0;
+                    int rawTraceChars=0;
                     Set<String> seenAutoToolCalls=new HashSet<>();
                     boolean forceFinalSynthesis=false;
                     for(int step=0;step<MAX_TOOL_STEPS && current(turn) && !turn.cancelled;step++) {
@@ -895,7 +899,7 @@ public final class ChatSession {
                         boolean finalSynthesisStep=forceFinalSynthesis || (step==MAX_TOOL_STEPS-1);
                         String grammar=finalSynthesisStep ? null : LfmToolGrammar.build(activeTools.values());
                         String trigger=finalSynthesisStep ? null : LfmToolGrammar.LAZY_TRIGGER_PATTERN;
-                        ProgressSink progressSink=createProgressSink(turn,useSearch);
+                        ProgressSink progressSink=createProgressSink(turn,searchActiveForTurn);
                         try { error=engine.generateWithMediaAndGrammar(turn.handle,stepPrompt,stepMedia,maxTokens,
                                 grammar,trigger,progressSink); }
                         catch(Throwable e) { error=safeFailureMessage(e); }
@@ -903,12 +907,13 @@ public final class ChatSession {
                         if(error!=null || turn.cancelled || !current(turn)) break;
                         String rawGenerated=partialFor(turn);
                         String rawStep=ThinkingSanitizer.clean(rawGenerated,turn.prefillsOpenThink()).answer;
-                        String traceStep=rawStepForKvTrace(rawGenerated,rawStep,turn.reasoningLevel);
+                        String traceStep=rawStepForKvTrace(rawGenerated,rawStep,turn.reasoningLevel,rawTraceChars);
                         if(forceFinalSynthesis) break;
                         ToolRegistry.Parsed parsed=ModelToolBridge.parseFromAssistant(host.registry(),rawStep);
                         if(parsed==null) {
                             if(ModelToolBridge.containsToolMarkup(rawStep) && errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
+                                rawTraceChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.");
                                 continue;
@@ -918,6 +923,7 @@ public final class ChatSession {
                         if(!parsed.isValid()) {
                             if(errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
+                                rawTraceChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Error: "+escapePromptContent(parsed.message)+". Fix the arguments and call the tool again.");
                                 continue;
@@ -929,6 +935,7 @@ public final class ChatSession {
                         if(req instanceof ToolRegistry.SearchToolsRequest) {
                             if(step+1>=MAX_TOOL_STEPS) break;
                             if(!seenAutoToolCalls.add(canonicalToolCallKey(req))) {
+                                rawTraceChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Duplicate tool call skipped. Answer the user directly in plain text without calling more tools.");
                                 forceFinalSynthesis=true;
@@ -952,23 +959,25 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,"search_tools",title,summary,argsJson,
                                     "SEARCH_TOOLS_OK",displayResult,false,false,true,elapsed));
+                            rawTraceChars+=traceStep.length();
                             appendToolTurn(toolTrace,traceStep,foundTools.formattedToolResponse);
                             continue;
                         }
                         // Prevent silent exfiltration: never auto-execute outbound network tools when tainted by private documents.
+                        boolean isWebSearch=req.tool==ToolRegistry.Tool.WEB_SEARCH;
                         boolean blockOutboundAutoExec=docContext
-                                && (req.tool==ToolRegistry.Tool.WEB_SEARCH || req.tool==ToolRegistry.Tool.WEATHER);
+                                && (isWebSearch || req.tool==ToolRegistry.Tool.WEATHER);
                         if(!blockOutboundAutoExec && host.canAutoExecute(req) && step+1<MAX_TOOL_STEPS) {
                             boolean duplicateCall=!seenAutoToolCalls.add(canonicalToolCallKey(req));
-                            boolean webCapExceeded=(req instanceof ToolRegistry.WebSearchRequest)
-                                    && webSearchCalls>=MAX_WEB_SEARCH_CALLS_PER_TURN;
+                            boolean webCapExceeded=isWebSearch && webSearchCalls>=MAX_WEB_SEARCH_CALLS_PER_TURN;
                             if(duplicateCall || webCapExceeded) {
+                                rawTraceChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Tool call skipped: do not repeat searches or call more tools. Answer the user directly in plain text now.");
                                 forceFinalSynthesis=true;
                                 continue;
                             }
-                            if(req instanceof ToolRegistry.WebSearchRequest) webSearchCalls++;
+                            if(isWebSearch) webSearchCalls++;
                             final String stepStatus="Running "+ToolCoordinator.title(req)+"…";
                             String callId=UUID.randomUUID().toString();
                             String wire=ToolCoordinator.wireName(req);
@@ -1033,6 +1042,7 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,wire,title,summary,argsJson,
                                     toolStatus,uiResult,false,false,toolOk,elapsed));
+                            rawTraceChars+=traceStep.length();
                             appendToolTurn(toolTrace,traceStep,toolOutput);
                             continue;
                         }
@@ -1300,20 +1310,29 @@ public final class ChatSession {
     }
     /**
      * Preserves the exact raw assistant tokens emitted during an in-flight tool step (including
-     * any {@code <think>...</think>} prefix and leading/trailing whitespace) so the next tool
-     * step strictly extends {@code native.cpp}'s cached token prefix instead of rolling hybrid
-     * LFM3 KV all the way back to the system prompt checkpoint.
+     * any {@code <think>...</think>} prefix and leading/trailing whitespace) while within the
+     * per-step and per-turn trace budget, so the next tool step strictly extends
+     * {@code native.cpp}'s cached token prefix instead of rolling hybrid LFM3 KV back to the
+     * system prompt checkpoint. Falls back to {@code cleanedStep} once the raw trace budget is
+     * exceeded so long reasoning chains cannot overflow context or bloat prefill.
      */
-    private static String rawStepForKvTrace(String rawGenerated, String cleanedStep, ReasoningLevel reasoningLevel) {
+    private static String rawStepForKvTrace(String rawGenerated, String cleanedStep,
+                                            ReasoningLevel reasoningLevel, int existingRawTraceChars) {
+        String safeClean = cleanedStep == null ? "" : cleanedStep;
         if (rawGenerated == null || rawGenerated.isEmpty()) {
-            return cleanedStep == null ? "" : cleanedStep;
+            return safeClean;
         }
         if (rawGenerated.contains("<|") || rawGenerated.contains("<__media__>")
                 || rawGenerated.contains("<tool_response>") || rawGenerated.contains("</tool_response>")) {
-            return cleanedStep == null ? "" : cleanedStep;
+            return safeClean;
         }
         ReasoningLevel level = reasoningLevel == null ? ReasoningLevel.AUTO : reasoningLevel;
-        return level.promptPrefix() + rawGenerated;
+        String candidate = level.promptPrefix() + rawGenerated;
+        if (candidate.length() > MAX_RAW_TRACE_STEP_CHARS
+                || existingRawTraceChars + candidate.length() > MAX_RAW_TRACE_TOTAL_CHARS) {
+            return safeClean;
+        }
+        return candidate;
     }
     private static String canonicalToolCallKey(ToolRegistry.Request req) {
         String wire = ToolCoordinator.wireName(req);

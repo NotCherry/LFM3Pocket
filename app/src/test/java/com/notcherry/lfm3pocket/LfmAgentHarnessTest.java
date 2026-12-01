@@ -74,10 +74,10 @@ public final class LfmAgentHarnessTest {
                 onPrompt.contains("\"description\":\"Concise search query\""));
         assertTrue("System prompt must explicitly forbid tool/search calls on greetings",
                 onPrompt.contains("greetings"));
-        assertTrue("Offline tool system prompt should stay bounded (< 2600 chars, got " + offPrompt.length() + ")",
-                offPrompt.length() < 2600);
-        assertTrue("Full workspace+web system prompt should stay bounded (< 4000 chars, got " + onPrompt.length() + ")",
-                onPrompt.length() < 4000);
+        assertTrue("Offline tool system prompt should stay tightly bounded (< 2200 chars, got " + offPrompt.length() + ")",
+                offPrompt.length() < 2200);
+        assertTrue("Full workspace+web system prompt should stay tightly bounded (< 4150 chars, got " + onPrompt.length() + ")",
+                onPrompt.length() < 4150);
         String staticPrefix = LfmToolCatalog.staticSystemPromptPrefix(online, new Locale("pl"));
         assertTrue(staticPrefix.startsWith("<|startoftext|><|im_start|>system\n"));
         assertTrue(staticPrefix.endsWith("\n<|im_end|>\n"));
@@ -414,8 +414,15 @@ public final class LfmAgentHarnessTest {
         assertFalse(LfmToolCatalog.shouldEngageToolMode("Cześć!", true, webOn));
         assertFalse(LfmToolCatalog.shouldEngageToolMode("hej", true, webOn));
         assertFalse(LfmToolCatalog.shouldEngageToolMode("thanks!", true, webOn));
+        // Affirmative/negative replies to assistant questions must NOT bypass web search/tools.
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("tak", true, webOn));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("yes", true, webOn));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("ok", true, webOn));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("sure", true, webOn));
         assertTrue(LfmToolCatalog.shouldEngageToolMode("hi, what's the latest news today?", true, webOn));
         assertTrue(LfmToolCatalog.shouldEngageToolMode("Tell me about LFM3", true, webOn));
+        // Attachments must keep tool-mode routing even on "hi".
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("hi", true, webOn, true));
 
         Queue worker = new Queue(), ui = new Queue();
         ScriptedEngine engine = new ScriptedEngine();
@@ -447,6 +454,80 @@ public final class LfmAgentHarnessTest {
         assertFalse("Greeting must use fast chat prompt without <tools>", engine.prompts.get(0).contains("<tools>"));
         assertFalse("Greeting must not inject [Context: local time=...]", engine.prompts.get(0).contains("[Context:"));
         assertEquals("Hello! How can I help?", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void greetingWithDocumentAttachmentEntersToolLoopWithoutBlindPrefetchSearch() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("Here is what your attached document contains.");
+        List<String> searched = new ArrayList<>();
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> { searched.add(q); return Collections.emptyList(); },
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) {
+                return req.tool == ToolRegistry.Tool.WEB_SEARCH;
+            }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        ChatSession.Attachment doc = ChatSession.Attachment.document("notes.txt", "Private project notes");
+        assertTrue(session.submit("hi", Collections.singletonList(doc),
+                true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertTrue("hi + attachment must never run blind prefetch web search", searched.isEmpty());
+        assertEquals(1, engine.prompts.size());
+        assertTrue("hi + attachment with search ON must enter taint-aware tool loop",
+                engine.prompts.get(0).contains("<tools>"));
+        assertTrue(engine.prompts.get(0).contains("Private project notes"));
+    }
+
+    @Test public void greetingAfterToolModeEngagedKeepsConsistentWebSearchProgressLabel() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("First reply.");
+        engine.replies.add("Hi again!");
+        List<String> statuses = new ArrayList<>();
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> Collections.emptyList(),
+                (text, s, running) -> statuses.add(s));
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return true; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        assertTrue(session.submit("Latest news today", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+        statuses.clear();
+
+        // toolModeEngaged is now sticky; "hi" stays in tool loop and must report web search ready (not offline).
+        assertTrue(session.submit("hi", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        boolean sawWebReady = false;
+        for (String s : statuses) {
+            if (s.contains("web search ready")) sawWebReady = true;
+            assertFalse("Sticky tool-mode turn with search ON must not report offline status: " + s,
+                    s.contains("Generating locally · offline"));
+        }
+        assertTrue("Expected web search ready status during sticky tool-mode turn", sawWebReady);
     }
 
     @Test public void duplicateAndRunawayWebSearchCallsAreHaltedAndForcedToPlainText() {
@@ -544,5 +625,50 @@ public final class LfmAgentHarnessTest {
         assertTrue("Step 2 prompt must strictly extend Step 1 prompt + exact raw assistant output for 100% KV reuse",
                 engine.prompts.get(1).startsWith(engine.prompts.get(0) + step1Raw + "<|im_end|>\n"));
         assertEquals("Hanami is an offline-first Android assistant [1].", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void toolLoopFallsBackToCleanedStepWhenLongThinkExceedsRawTraceBudget() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        StringBuilder hugeThink = new StringBuilder();
+        for (int i = 0; i < 200; i++) hugeThink.append("reasoning step detail ");
+        String longThoughtMarker = "reasoning step detail ";
+        String step1Long = "<think>\n" + hugeThink + "\n</think>\n"
+                + "<tool_call><function=web_search><parameter=query>query one</parameter></function></tool_call>";
+        String step2Long = "<think>\n" + hugeThink + "\n</think>\n"
+                + "<tool_call><function=web_search><parameter=query>query two</parameter></function></tool_call>";
+        engine.replies.add(step1Long);
+        engine.replies.add(step2Long);
+        engine.replies.add("Bounded final answer [1].");
+
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> Collections.singletonList(new WebSearch.Source("S", "Snippet", "https://example.com/" + q.hashCode())),
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) {
+                return req.tool == ToolRegistry.Tool.WEB_SEARCH;
+            }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        assertTrue(session.submit("Compare query one and query two", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertEquals(3, engine.prompts.size());
+        assertFalse("Over-budget <think> block in Step 1 must fall back to cleanedStep in Step 2 prompt",
+                engine.prompts.get(1).contains(longThoughtMarker));
+        assertTrue("Cleaned tool call must still be retained in Step 2 prompt",
+                engine.prompts.get(1).contains("<function=web_search><parameter=query>query one</parameter>"));
+        assertFalse("Over-budget <think> block in Step 2 must fall back to cleanedStep in Step 3 prompt",
+                engine.prompts.get(2).contains(longThoughtMarker));
+        assertEquals("Bounded final answer [1].", session.snapshot().turns.get(1).text);
     }
 }
