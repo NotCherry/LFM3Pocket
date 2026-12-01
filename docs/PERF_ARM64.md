@@ -34,9 +34,15 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 ## Before / after tok/s
 
 - **Before (owner, physical RMX2170, v0.23.11 diagnostics):** 1137-token cold prefill `36.4 s` (`31.2 tok/s`, `thr=2/6`, `n_ubatch=1024`, `+240 MB` prefill RSS jump with `trim=5/10`), decode `6.9 tok/s` (`ngram-mod skipped(tool-grammar)`).
-- **Peer apps (owner):** 10+ tok/s decode, same weights.
-- **After (host synthetic LFM3 hybrid-ISWA Q4_K verification):** `n_ubatch=512` reduced prefill ΔRSS by ~39% vs `1024`; SWA `PARTIAL_ONLY` system-prompt checkpoint saved in `1.50 ms` (`1.53 MB`) and restored in `0.93 ms`; deferred `<tool_call>` `ngram-mod` handoff verified for single-token, multi-token split, context-boundary, and hybrid re-prefill recovery paths.
-- **Physical RMX2170 measured after-numbers:** pending owner on-device run via Settings → **Run speed test** (including 2-thread vs 6-thread prefill comparison and peak RSS). Emulator x86_64 is not representative of arm64 FP16+DOTPROD.
+- **Peer apps (owner, same RMX2170 + GGUF):** ~10+ tok/s decode.
+- **After (owner, physical RMX2170, v0.23.12 `Settings → Run speed test` after #365):**
+  - `pp 512 tokens`: **`34.64 tok/s`** (`14,781 ms`, `threads=2`, `batch_threads=2`, `n_batch=512`, `context=8192`, `arm64-v8a +fp16+dotprod`) — **+11%** over 6 mixed threads (`31.2 tok/s`).
+  - `tg 128 tokens (sequential)`: **`9.77 tok/s`** (`13,103 ms`) — **+41.6%** over v0.23.11 (`6.9 tok/s`), closing the gap to PocketPal/ChatterUI (~10 tok/s).
+  - `tg 128 tokens (ngram-mod)`: **`8.44 tok/s`** (`15,166 ms`, `0.0%` accept on synthetic BOS prompt; real chat/edits with n-gram reuse accept higher).
+- **TTFT & tool-loop follow-up (stability over cold tool TTFT):**
+  - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on `[Context: local time=...]` metadata for `"hi"`). Standalone EN/PL greetings without attachments bypass tool/search mode to use the short chat prompt (estimated ~1–2 s TTFT on RMX2170; pending on-device measurement).
+  - Abortable background system-prompt pre-warm runs only when RAM headroom is comfortable, no recent memory trim occurred, and web search or workspace tools are active ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)). On tight-RAM 6–8 GB devices like RMX2170 (~1.9 GB free post-load), this deliberately prioritizes stability (avoiding `TRIM_MEMORY_RUNNING_CRITICAL`) over cold Turn-1 tool-mode TTFT (which remains ~18–30 s without pre-warm).
+  - In-flight multi-step tool traces preserve exact raw assistant tokens within a conservative budget so hybrid LFM3 KV extends cleanly across tool steps when reasoning is off or concise; long `AUTO`/`HIGH` reasoning steps deliberately fall back to cleaned tool markup to protect the mobile context ceiling ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
 ## Reproducibility
 

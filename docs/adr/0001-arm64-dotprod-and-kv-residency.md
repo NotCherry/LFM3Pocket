@@ -5,6 +5,7 @@
 - PR: #172
 - Amended: 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347) decoupled `n_threads_batch` for prompt prefill while keeping single-token decode and `ngram-mod` draft verification on decode threads)
 - Amended: 2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365) raised phone `arm64-v8a` ISA to `armv8.2-a+fp16+dotprod` with `asimdhp` runtime gate; attached persistent big-core `ggml_threadpool`s; capped `n_batch`/`n_ubatch` at `512`; added single bounded SWA system-prompt KV checkpoint; refined 2-cluster prefill cap to `fast_cores <= 2`)
+- Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372): gated speculative background KV pre-warming behind memory headroom, trim cooldown, and active tool-mode likelihood; prioritized memory stability over cold Turn-1 TTFT on tight-RAM devices)
 
 ## Context
 
@@ -69,13 +70,24 @@ a `sys_ckpt_skip` diagnostic event if exceeded) preserves the system+tool-catalo
 prefix across turns even after `<think>` or tool calls. Cancel / trim / unload
 always drop the session.
 
-Idle residency:
+Idle residency and speculative pre-warming:
 
 - Weights stay mapped while “keep loaded” is on (unchanged).
 - The text session (`llama_context` + KV/hybrid state) is released on
   `onTrimMemory` critical/complete **before** policy unload, on explicit unload,
   after media/speech turns, and before the Settings benchmark allocates a fresh
   context.
+- **Speculative background KV pre-warming** of the static tool system prompt
+  after model load is strictly best-effort and abortable: it runs only after a
+  brief post-load settle window when the device has comfortable free-RAM
+  headroom, no recent memory trim has occurred, and a tool-heavy capability
+  (web search or mounted workspace) is active. On tight-RAM devices (such as
+  6–8 GB phones after loading a multimodal model), stability takes precedence
+  over cold Turn-1 tool TTFT so eager context allocation does not provoke
+  `TRIM_MEMORY_RUNNING_CRITICAL`. Note also that if Turn 1 is routed to the
+  short fast-chat system prompt (for example, a standalone greeting), the
+  diverging prefix clears any pre-warmed tool checkpoint rather than retaining
+  it across prompts.
 - Background-mode docs are updated to match: idle may hold weights; KV is not a
   guaranteed idle resident.
 

@@ -90,7 +90,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private boolean serviceStartRequested;
     private volatile boolean loading;
     private volatile boolean unloading;
-    private long lastKvTrimReleaseMs;
+    private volatile long lastKvTrimReleaseMs;
     private String lastPolicyUnloadReason = "";
     private int sessionEpoch;
     private final AtomicInteger conversationEpoch = new AtomicInteger();
@@ -103,6 +103,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private final AtomicInteger pendingTokens = new AtomicInteger();
     private final AtomicBoolean tokenFlushPosted = new AtomicBoolean();
     private final AtomicBoolean historyRecoveryScheduled = new AtomicBoolean();
+    private volatile boolean prewarming;
+    private final AtomicBoolean prewarmAborted = new AtomicBoolean();
+    private final AtomicInteger prewarmGeneration = new AtomicInteger();
     private final LoopbackAgentApi loopback;
     private final VoiceActionRuntime voiceActions;
     private final SpeechReplyRouter speechRouter;
@@ -265,8 +268,86 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     public void noteSubmission(String text, int maxTokens) {
+        cancelPrewarmIfRunning();
         pendingQuestion = text == null ? "" : text;
         pendingMax = maxTokens;
+    }
+
+    /**
+     * Cancels any queued or running background system-prompt pre-warm so user submissions,
+     * settings changes, trim, or unload never wait behind idle warm-up.
+     */
+    void cancelPrewarmIfRunning() {
+        prewarmGeneration.incrementAndGet();
+        if (prewarming) {
+            prewarmAborted.set(true);
+            engine.stop();
+        }
+    }
+
+    /**
+     * Decides whether idle background KV pre-warming of the tool system prompt is safe.
+     * Skips pre-warm on tight-RAM devices (&lt; 2560 MB free after load), under lowMemory,
+     * within 60 s of a memory trim, or when neither web search nor workspace tools are active
+     * (so casual offline chat is not penalized with wasted KV allocation).
+     */
+    static boolean shouldPrewarmSystemPrompt(boolean lowMemory, long availRamMb,
+                                             boolean toolModeLikely, long nowMs,
+                                             long lastKvReleaseMs) {
+        if (!toolModeLikely || lowMemory || availRamMb < 2560L) return false;
+        if (lastKvReleaseMs > 0L) {
+            long sinceTrim = nowMs - lastKvReleaseMs;
+            if (sinceTrim >= 0L && sinceTrim < 60_000L) return false;
+        }
+        return true;
+    }
+
+    private void scheduleSystemPromptPrewarm(long targetHandle) {
+        if (targetHandle == 0L) return;
+        final int gen = prewarmGeneration.get();
+        main.postDelayed(() -> {
+            if (gen != prewarmGeneration.get() || handle != targetHandle
+                    || unloading || loading || isGenerating() || hasTranscript()) {
+                return;
+            }
+            try {
+                worker.execute(() -> {
+                    if (gen != prewarmGeneration.get() || handle != targetHandle
+                            || unloading || loading || isGenerating() || hasTranscript()) {
+                        return;
+                    }
+                    boolean searchEnabled = preferences.raw().getBoolean("search_enabled", false);
+                    String searchEndpoint = preferences.raw().getString("search_endpoint", "");
+                    LfmToolCatalog.Capabilities caps = buildCapabilities(searchEnabled, searchEndpoint);
+                    boolean toolModeLikely = caps.webSearchEnabled || caps.workspaceReady;
+                    DeviceResourceMonitor.Snapshot mem = DeviceResourceMonitor.sample(app);
+                    if (!shouldPrewarmSystemPrompt(mem.lowMemory, mem.availRamMb, toolModeLikely,
+                            SystemClock.elapsedRealtime(), lastKvTrimReleaseMs)) {
+                        return;
+                    }
+                    String prefix = LfmToolCatalog.staticSystemPromptPrefix(caps, userLocale());
+                    prewarming = true;
+                    try {
+                        if (gen != prewarmGeneration.get() || handle != targetHandle || unloading) return;
+                        long t0 = SystemClock.elapsedRealtime();
+                        boolean warmed = engine.prewarmPrefix(targetHandle, prefix);
+                        long elapsed = SystemClock.elapsedRealtime() - t0;
+                        if (warmed) {
+                            app.diagnostics().record(LocalDiagnostics.Kind.MODEL_LOAD, elapsed,
+                                    "prewarm=ok chars=" + prefix.length());
+                        }
+                    } catch (Throwable ignored) {
+                        // Best-effort TTFT optimization; never break model readiness or lock UI.
+                    } finally {
+                        prewarming = false;
+                        if (prewarmAborted.getAndSet(false)) {
+                            engine.resetStop();
+                        }
+                    }
+                });
+            } catch (RuntimeException ignored) {
+            }
+        }, 1500L);
     }
 
     public void attach(Ui next) {
@@ -431,6 +512,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             if (target != null && target.isUsable()) {
                 target.onModelStateChanged(loaded != 0L, callback == null ? status : null);
             }
+            if (loaded != 0L) {
+                scheduleSystemPromptPrewarm(loaded);
+            }
         });
         return loaded != 0L;
     }
@@ -447,6 +531,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             return;
         }
         unloading = true;
+        cancelPrewarmIfRunning();
         speechCancel = true;
         // Voice capture/confirmation owns a separate recorder and can outlive a chat turn.
         // Stop it before retiring the model handle so no late WAV callback can infer on it.
@@ -819,6 +904,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             // without wiping KV on routine UI_HIDDEN / BACKGROUND app switches.
             long current = handle;
             if (current != 0L && releaseKv) {
+                cancelPrewarmIfRunning();
                 lastKvTrimReleaseMs = now;
                 worker.execute(() -> {
                     if (handle == current) engine.releaseSession(current);
@@ -1278,36 +1364,40 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         session.setReasoningSupplier(() -> activeSettings.reasoningLevel);
     }
 
+    private LfmToolCatalog.Capabilities buildCapabilities(boolean useSearch, String searchEndpoint) {
+        SearchConfig searchCfg = SearchConfig.fromPreferences(preferences.raw());
+        boolean webReady = useSearch && (searchCfg.provider == SearchProvider.SEARXNG
+                ? SearchEndpointPolicy.enabled(true, SearchProvider.SEARXNG,
+                        searchEndpoint != null && !searchEndpoint.trim().isEmpty()
+                                ? searchEndpoint : searchCfg.endpoint,
+                        searchCfg.apiKey)
+                : searchCfg.isConfigured());
+        boolean weatherReady = preferences.networkToolsEnabled();
+        boolean calRead = app.checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        String pickedId = preferences.calendarWriteId();
+        boolean calWrite = calRead
+                && app.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                && pickedId != null && !pickedId.trim().isEmpty();
+        boolean notifReady = AndroidPermissionGate.isNotificationListenerComponentDeclared(app)
+                && preferences.notificationAccessEnabled()
+                && !preferences.notificationAllowlist().isEmpty();
+        String wsUri = preferences.workspaceTreeUri();
+        boolean wsReady = wsUri != null && !wsUri.trim().isEmpty();
+        java.util.List<LfmToolCatalog.ToolSpec> extraTools = new java.util.ArrayList<>();
+        for (ExternalToolProvider provider : app.externalToolProviders()) {
+            extraTools.addAll(provider.discoverTools());
+        }
+        return new LfmToolCatalog.Capabilities(
+                webReady, weatherReady, calRead, calWrite, preferences.calendarWriteLabel(), notifReady,
+                wsReady, preferences.workspaceLabel(), extraTools);
+    }
+
     private ChatSession.ToolHost createChatToolHost() {
         return new ChatSession.ToolHost() {
             @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String searchEndpoint) {
-                SearchConfig searchCfg = SearchConfig.fromPreferences(preferences.raw());
-                boolean webReady = useSearch && (searchCfg.provider == SearchProvider.SEARXNG
-                        ? SearchEndpointPolicy.enabled(true, SearchProvider.SEARXNG,
-                                searchEndpoint != null && !searchEndpoint.trim().isEmpty()
-                                        ? searchEndpoint : searchCfg.endpoint,
-                                searchCfg.apiKey)
-                        : searchCfg.isConfigured());
-                boolean weatherReady = preferences.networkToolsEnabled();
-                boolean calRead = app.checkSelfPermission(android.Manifest.permission.READ_CALENDAR)
-                        == android.content.pm.PackageManager.PERMISSION_GRANTED;
-                String pickedId = preferences.calendarWriteId();
-                boolean calWrite = calRead
-                        && app.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR)
-                                == android.content.pm.PackageManager.PERMISSION_GRANTED
-                        && pickedId != null && !pickedId.trim().isEmpty();
-                boolean notifReady = AndroidPermissionGate.isNotificationListenerComponentDeclared(app)
-                        && preferences.notificationAccessEnabled()
-                        && !preferences.notificationAllowlist().isEmpty();
-                String wsUri = preferences.workspaceTreeUri();
-                boolean wsReady = wsUri != null && !wsUri.trim().isEmpty();
-                java.util.List<LfmToolCatalog.ToolSpec> extraTools = new java.util.ArrayList<>();
-                for (ExternalToolProvider provider : app.externalToolProviders()) {
-                    extraTools.addAll(provider.discoverTools());
-                }
-                return new LfmToolCatalog.Capabilities(
-                        webReady, weatherReady, calRead, calWrite, preferences.calendarWriteLabel(), notifReady,
-                        wsReady, preferences.workspaceLabel(), extraTools);
+                return buildCapabilities(useSearch, searchEndpoint);
             }
 
             @Override public java.util.Locale locale() {
@@ -1624,6 +1714,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         private final InferenceEngine delegate;
         CountingEngine(InferenceEngine delegate) { this.delegate = delegate; }
         @Override public void configure(InferenceSettings settings) {
+            cancelPrewarmIfRunning();
             activeSettings = settings == null ? InferenceSettings.DEFAULT : settings;
             delegate.configure(activeSettings);
         }
@@ -1632,6 +1723,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         }
         @Override public void unloadModel(long model) { delegate.unloadModel(model); }
         @Override public void releaseSession(long model) { delegate.releaseSession(model); }
+        @Override public boolean prewarmPrefix(long model, String prefix) {
+            return delegate.prewarmPrefix(model, prefix);
+        }
         @Override public String generate(long model, String prompt, String mediaPath, int maxTokens, TokenSink sink) {
             return generateWithMedia(model, prompt, mediaPath == null ? new String[0] : new String[] { mediaPath },
                     maxTokens, sink);
