@@ -291,7 +291,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         try {
             worker.execute(() -> {
                 if (gen != prewarmGeneration.get() || handle != targetHandle
-                        || unloading || loading || isGenerating() || hasActiveConversation()) {
+                        || unloading || loading || isGenerating() || hasTranscript()) {
                     return;
                 }
                 boolean searchEnabled = preferences.raw().getBoolean("search_enabled", false);
