@@ -60,6 +60,9 @@ llama_sampler * make_chat_sampler_with_lazy_grammar(
 
 // Target-model ngram-mod speculative decode (no draft GGUF, no llama-common dependency).
 // KV must contain prompt minus last token.
+// When stop_trigger is non-empty and appears in emitted text (e.g. "<tool_call>"),
+// stops right after decoding that token into KV and sets *hit_stop_trigger = true so the
+// caller can seamlessly continue generation under a constrained GBNF grammar sampler.
 bool generate_ngram_mod(
         llama_context * ctx,
         const llama_vocab * vocab,
@@ -72,7 +75,9 @@ bool generate_ngram_mod(
         std::vector<llama_token> & generated,
         std::vector<llama_token> * session_tokens,
         SpecDecodeStats * stats,
-        std::string & error);
+        std::string & error,
+        const std::string & stop_trigger = {},
+        bool * hit_stop_trigger = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

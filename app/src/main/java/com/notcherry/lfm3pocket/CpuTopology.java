@@ -88,14 +88,39 @@ public final class CpuTopology {
 
     /** Recommended batched prefill threads matching native {@code choose_batch_threads}. */
     public static int recommendedBatchThreads(int decodeThreads) {
-        return recommendedBatchThreads(decodeThreads, logicalProcessors());
+        return recommendedBatchThreads(readMaxFrequencies(), decodeThreads, logicalProcessors());
     }
 
-    /** Pure policy for unit tests matching native {@code choose_batch_threads}. */
+    /** Pure policy for unit tests matching native {@code choose_batch_threads} without sysfs topology. */
     public static int recommendedBatchThreads(int decodeThreads, int logicalProcessors) {
+        return recommendedBatchThreads(null, decodeThreads, logicalProcessors);
+    }
+
+    /**
+     * Topology-aware batch thread policy matching native {@code choose_batch_threads}.
+     * On 2-cluster big.LITTLE SoCs (e.g. RMX2170 2×A76 + 6×A55), keeping prefill on the big
+     * cluster avoids busy-spin {@code ggml_barrier} stalls waiting on slow little cores while
+     * still honoring higher user-configured thread counts.
+     */
+    public static int recommendedBatchThreads(List<Integer> freqs, int decodeThreads, int logicalProcessors) {
         int hw = Math.max(1, logicalProcessors);
         int clampedDecode = Math.max(MIN_THREADS, Math.min(decodeThreads, hw));
         if (clampedDecode <= 1) return 1;
+        if (freqs != null && freqs.size() >= 2) {
+            Map<Integer, Integer> counts = new LinkedHashMap<>();
+            List<Integer> sortedUnique = new ArrayList<>();
+            for (int f : freqs) {
+                if (!counts.containsKey(f)) sortedUnique.add(f);
+                counts.put(f, counts.getOrDefault(f, 0) + 1);
+            }
+            if (sortedUnique.size() == 2) {
+                Collections.sort(sortedUnique);
+                int fastCores = counts.get(sortedUnique.get(1));
+                if (fastCores >= 1 && fastCores < hw) {
+                    return Math.max(MIN_THREADS, Math.min(Math.max(clampedDecode, fastCores), hw));
+                }
+            }
+        }
         int recommended = hw <= 4 ? hw : Math.min(6, Math.max(1, (hw * 4) / 5));
         return Math.max(MIN_THREADS, Math.min(Math.max(clampedDecode, recommended), hw));
     }
@@ -121,6 +146,11 @@ public final class CpuTopology {
     public static boolean hasDotProd() {
         String f = cpuFeatures().toLowerCase(Locale.ROOT);
         return f.contains("dotprod") || f.contains("asimddp");
+    }
+
+    public static boolean hasFp16() {
+        String f = cpuFeatures().toLowerCase(Locale.ROOT);
+        return f.contains("asimdhp") || f.contains("fphp");
     }
 
     static List<Integer> readMaxFrequencies() {

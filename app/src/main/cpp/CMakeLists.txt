@@ -52,10 +52,10 @@ set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
-# Cross-compile must not use -march=native. Phone arm64 uses DOTPROD (ADR 0001);
-# Java refuses load on CPUs without it so the app stays usable without SIGILL.
+# Cross-compile must not use -march=native. Phone arm64 uses FP16 + DOTPROD (ADR 0001);
+# Java refuses load on CPUs without them so the app stays usable without SIGILL.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod" CACHE STRING "" FORCE)
+    set(GGML_CPU_ARM_ARCH "armv8.2-a+fp16+dotprod" CACHE STRING "" FORCE)
     message(STATUS "Hanami: GGML_CPU_ARM_ARCH=${GGML_CPU_ARM_ARCH} (see docs/adr/0001)")
 endif()
 
@@ -78,8 +78,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_link_options(lfm3pocket PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 endif()
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    target_compile_options(lfm3pocket PRIVATE -march=armv8.2-a+dotprod)
-    target_compile_definitions(lfm3pocket PRIVATE HANAMI_ARM_DOTPROD=1)
+    target_compile_options(lfm3pocket PRIVATE -march=armv8.2-a+fp16+dotprod)
+    target_compile_definitions(lfm3pocket PRIVATE HANAMI_ARM_DOTPROD=1 HANAMI_ARM_FP16=1)
 endif()
 if(GGML_VULKAN)
     target_compile_definitions(lfm3pocket PRIVATE HANAMI_ENABLE_VULKAN_OFFLOAD=1)

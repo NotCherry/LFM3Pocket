@@ -301,16 +301,27 @@ public final class KvCachePerformanceAndTrimRegressionTest {
 
         assertTrue("native.cpp must keep full physical ubatch size for fast prefill",
                 nat.contains("ctx_params.n_ubatch = batch;"));
+        assertTrue("native.cpp must cap ubatch at <=512 to avoid mobile prefill RAM spikes",
+                nat.contains("if (context_tokens >= 512) return 512;"));
+        assertTrue("native.cpp must attach persistent ggml threadpools with big-core cpumask",
+                nat.contains("llama_attach_threadpool") && nat.contains("tpp.cpumask") && nat.contains("tpp.strict_cpu"));
         assertTrue("native.cpp must guard partial checkpoints against SWA models like LFM3",
-                nat.contains("llama_model_n_swa"));
+                nat.contains("llama_model_n_swa") && nat.contains("kMaxSwaSystemCheckpointBytes"));
         assertTrue("native.cpp must snapshot hybrid partial checkpoints",
                 nat.contains("LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY"));
         assertTrue("native.cpp must defer literal lazy grammar until trigger appears",
                 nat.contains("extract_literal_trigger"));
+        assertTrue("native.cpp must run ngram-mod with deferred literal tool trigger handoff",
+                nat.contains("ngram_hit_tool_trigger") && spec.contains("hit_stop_trigger"));
         assertTrue("runBenchmarkUtf8 must enable recurrent rollback snapshots for ngram-mod",
                 nat.contains("hanami::kNgramMaxDraft"));
         assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
                 nat.contains("tg (ngram-mod): unavailable"));
+
+        String cmake = new String(Files.readAllBytes(root.resolve("app/src/main/cpp/CMakeLists.txt")),
+                StandardCharsets.UTF_8);
+        assertTrue("CMakeLists.txt must enable ARMv8.2 FP16 + DOTPROD on arm64-v8a",
+                cmake.contains("armv8.2-a+fp16+dotprod"));
     }
 
     @Test public void promptLookupToggleHandlesRapidDoubleToggleFailureRevertAndBusyGuard() {
