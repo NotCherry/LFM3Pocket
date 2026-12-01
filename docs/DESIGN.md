@@ -328,8 +328,10 @@ existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
-That warm-up leaves the UI ready. It speeds a first tool-mode turn that still uses that prefix, and it is
-dropped if the user sends a prompt, inference settings change, the session is trimmed, or the model unloads.
+The warm-up waits briefly and runs only when the device has memory headroom, is not reporting low memory,
+has not just trimmed the session, and web search or a workspace is on. It leaves the UI ready, speeds a
+first tool-mode turn that still uses that prefix, and is dropped if the user sends a prompt, inference
+settings change, the session is trimmed, or the model unloads.
 
 ## 14. References
 

@@ -76,7 +76,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0041](0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue | Accepted |
 | [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted |
 | [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted |
-| [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted |
+| [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370)) |
 
 ## Numbering gaps
 
