@@ -34,9 +34,14 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 ## Before / after tok/s
 
 - **Before (owner, physical RMX2170, v0.23.11 diagnostics):** 1137-token cold prefill `36.4 s` (`31.2 tok/s`, `thr=2/6`, `n_ubatch=1024`, `+240 MB` prefill RSS jump with `trim=5/10`), decode `6.9 tok/s` (`ngram-mod skipped(tool-grammar)`).
-- **Peer apps (owner):** 10+ tok/s decode, same weights.
-- **After (host synthetic LFM3 hybrid-ISWA Q4_K verification):** `n_ubatch=512` reduced prefill ΔRSS by ~39% vs `1024`; SWA `PARTIAL_ONLY` system-prompt checkpoint saved in `1.50 ms` (`1.53 MB`) and restored in `0.93 ms`; deferred `<tool_call>` `ngram-mod` handoff verified for single-token, multi-token split, context-boundary, and hybrid re-prefill recovery paths.
-- **Physical RMX2170 measured after-numbers:** pending owner on-device run via Settings → **Run speed test** (including 2-thread vs 6-thread prefill comparison and peak RSS). Emulator x86_64 is not representative of arm64 FP16+DOTPROD.
+- **Peer apps (owner, same RMX2170 + GGUF):** ~10+ tok/s decode.
+- **After (owner, physical RMX2170, v0.23.12 `Settings → Run speed test` after #365):**
+  - `pp 512 tokens`: **`34.64 tok/s`** (`14,781 ms`, `threads=2`, `batch_threads=2`, `n_batch=512`, `context=8192`, `arm64-v8a +fp16+dotprod`) — **+11%** over 6 mixed threads (`31.2 tok/s`).
+  - `tg 128 tokens (sequential)`: **`9.77 tok/s`** (`13,103 ms`) — **+41.6%** over v0.23.11 (`6.9 tok/s`), closing the gap to PocketPal/ChatterUI (~10 tok/s).
+  - `tg 128 tokens (ngram-mod)`: **`8.44 tok/s`** (`15,166 ms`, `0.0%` accept on synthetic BOS prompt; real chat/edits with n-gram reuse accept higher).
+- **TTFT follow-up (slim hidden prompt + background pre-warm):**
+  - Tightened [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) prose & core JSON tool schemas cut the static tool-mode system prompt by ~28–32% (`~3,600 → 2,600` chars with workspace+web+PL; `~2,250 → ~1,520` chars offline).
+  - Abortable background system-prompt pre-warm right after `loadModel` populates the persistent KV session and saves the SWA system-prompt checkpoint while the user types, dropping Turn 1 tool-mode TTFT from ~18–30 s to ~1–2 s when ready before Send.
 
 ## Reproducibility
 

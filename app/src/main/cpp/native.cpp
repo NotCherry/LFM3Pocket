@@ -667,6 +667,76 @@ Java_com_notcherry_lfm3pocket_NativeBridge_releaseSession(JNIEnv *, jclass, jlon
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
+        JNIEnv * env, jclass, jlong handle, jbyteArray prefix,
+        jint context_tokens, jint threads, jboolean prompt_lookup) {
+    auto state = find_model(handle);
+    if (!state || !state->model || !prefix) return JNI_FALSE;
+    std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
+    if (!decode_lock.owns_lock()) return JNI_FALSE;
+    if (state->cancelled.load()) return JNI_FALSE;
+
+    const jsize input_size = env->GetArrayLength(prefix);
+    if (input_size <= 0) return JNI_FALSE;
+    std::string input(static_cast<size_t>(input_size), '\0');
+    env->GetByteArrayRegion(prefix, 0, input_size, reinterpret_cast<jbyte *>(input.data()));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+
+    const llama_vocab * vocab = llama_model_get_vocab(state->model);
+    if (!vocab) return JNI_FALSE;
+    // Match run_generate_utf8 tokenization flags (add_special=false, parse_special=true) so
+    // Turn 1's common_prefix_len hits 100% of the pre-warmed system prefix.
+    int count = llama_tokenize(vocab, input.data(), static_cast<int32_t>(input.size()),
+                               nullptr, 0, false, true);
+    if (count < 0) count = -count;
+    if (count < 16 || count + 64 >= context_tokens) return JNI_FALSE;
+
+    std::vector<llama_token> tokens(static_cast<size_t>(count));
+    int converted = llama_tokenize(vocab, input.data(), static_cast<int32_t>(input.size()),
+                                   tokens.data(), count, false, true);
+    if (converted < 16 || converted + 64 >= context_tokens) return JNI_FALSE;
+    tokens.resize(static_cast<size_t>(converted));
+
+    const int wanted_rs_seq = (prompt_lookup == JNI_TRUE) ? hanami::kNgramMaxDraft : 0;
+    std::string error;
+    if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
+        return JNI_FALSE;
+    }
+    if (common_prefix_len(state->cached_tokens, tokens) == tokens.size()) {
+        return JNI_TRUE; // Already warm.
+    }
+    if (!state->cached_tokens.empty()) {
+        return JNI_FALSE; // Never overwrite an active conversation's KV cache.
+    }
+
+    llama_memory_t mem = llama_get_memory(state->ctx);
+    if (mem) llama_memory_clear(mem, true);
+    state->checkpoints.clear();
+
+    const bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
+    if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
+                     nullptr, nullptr, nullptr, converted)) {
+        if (state->cancelled.load()) {
+            // Aborted because a real user turn or unload arrived: clear partial KV while
+            // keeping the allocated context & persistent threadpools warm for the turn.
+            if (mem) llama_memory_clear(mem, true);
+            state->cached_tokens.clear();
+            state->checkpoints.clear();
+        } else {
+            state->release_session();
+        }
+        return JNI_FALSE;
+    }
+
+    save_partial_checkpoint(state.get(), tokens.size(), /*is_system_boundary=*/true);
+    state->cached_tokens = std::move(tokens);
+    return JNI_TRUE;
+}
+
 // Legacy process-wide methods retained for the original smoke-test API only.
 // Production adapters exclusively call the model-scoped methods above.
 extern "C" JNIEXPORT void JNICALL
