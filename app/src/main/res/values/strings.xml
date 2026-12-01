@@ -182,6 +182,7 @@ com.whatsapp</string>
     <string name="approve_exact_action">Approve only the exact action and arguments shown below.</string>
     <string name="reject">Reject</string>
     <string name="approve">Approve</string>
+    <string name="open_settings_action">Open Settings</string>
     <string name="notification_reply_ready_title">Reply ready</string>
     <string name="notification_reply_ready_text">Hanami finished a reply.</string>
     <string name="settings_crash_log_heading">CRASH LOG</string>

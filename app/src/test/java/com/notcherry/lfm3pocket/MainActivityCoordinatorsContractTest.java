@@ -110,6 +110,32 @@ public final class MainActivityCoordinatorsContractTest {
                 coordinator.propose(req, ToolCoordinator.Source.IMAGE)));
         assertEquals("Action no longer available", ToolOutcomePresenter.labelFor(
                 coordinator.lookup("missing-id")));
+
+        assertTrue(ToolOutcomePresenter.shouldShowOpenSettings("PERMISSION_DENIED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("PENDING_CONFIRMATION"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("DECLINED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("EXECUTED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings(null));
+
+        assertTrue(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Grant Camera permission in Android app settings to control the flashlight."));
+        assertTrue(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Grant Calendar permission in Android app settings to read events."));
+        assertFalse(ToolOutcomePresenter.requiresSystemAppSettings(
+                "Pick a calendar in Settings before changing events."));
+        assertFalse(ToolOutcomePresenter.requiresSystemAppSettings(null));
+    }
+
+    @Test
+    public void chatPanelRendersOpenSettingsActionForPermissionDeniedToolCards() throws Exception {
+        String chatPanel = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
+        assertTrue("ChatPanel tool card must expose tool_open_settings CTA for permission-denied actions",
+                chatPanel.contains("tool_open_settings"));
+        assertTrue("ChatPanel tool card must use localized R.string.open_settings_action label",
+                chatPanel.contains("R.string.open_settings_action"));
+        assertTrue("ChatPanel.renderToolCard must retain @JvmOverloads for Java callers",
+                java.util.regex.Pattern.compile("@JvmOverloads\\s+(?:@\\w+\\s+)*fun\\s+renderToolCard\\(")
+                        .matcher(chatPanel).find());
     }
 
     private static String read(Path path) throws IOException {

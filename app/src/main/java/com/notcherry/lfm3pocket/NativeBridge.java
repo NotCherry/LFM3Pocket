@@ -98,6 +98,16 @@ public final class NativeBridge {
         return runBenchmarkUtf8(handle, pp, tg, limits.contextTokens, limits.threads);
     }
 
+    public static boolean prewarmPrefix(long handle, String prefix, InferenceSettings settings) {
+        if (handle == 0L || prefix == null || prefix.isEmpty()) return false;
+        InferenceSettings limits = settings == null ? InferenceSettings.DEFAULT : settings;
+        return prewarmPrefixUtf8(handle, PromptEncoding.encode(prefix),
+                limits.contextTokens, limits.threads, limits.promptLookup);
+    }
+
+    private static native boolean prewarmPrefixUtf8(long handle, byte[] prefix,
+                                                    int contextTokens, int threads,
+                                                    boolean promptLookup);
     private static native String generateUtf8(long handle, byte[] prompt, String[] mediaPaths,
                                                int maxTokens, int contextTokens, int threads,
                                                boolean promptLookup, int reasoningBudget,

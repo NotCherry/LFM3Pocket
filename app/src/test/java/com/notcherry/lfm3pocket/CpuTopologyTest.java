@@ -53,7 +53,7 @@ public class CpuTopologyTest {
     }
 
     @Test public void batchThreadsScalePrefillWithoutBreakingSingleThreadMode() {
-        // RMX2170 (8 cores): big-core decode (2) still prefills with 6 compute threads.
+        // Without sysfs topology (homogeneous/unknown fallback): 8 cores scale to 6.
         assertEquals(6, CpuTopology.recommendedBatchThreads(2, 8));
         assertEquals(6, CpuTopology.recommendedBatchThreads(4, 8));
         assertEquals(6, CpuTopology.recommendedBatchThreads(6, 8));
@@ -64,6 +64,41 @@ public class CpuTopologyTest {
         assertEquals(4, CpuTopology.recommendedBatchThreads(2, 4));
         assertEquals(2, CpuTopology.recommendedBatchThreads(2, 2));
         assertEquals(1, CpuTopology.recommendedBatchThreads(4, 1));
+    }
+
+    @Test public void twoClusterBigLittleBatchThreadsAvoidSlowLittleBarrierStalls() {
+        // RMX2170 (2×A76 @ 2.3 GHz + 6×A55 @ 1.8 GHz): keep prefill on big cluster (2) by default,
+        // while honoring higher explicit user thread choices.
+        List<Integer> rmx = freqs(2, 2300000, 6, 1800000);
+        assertEquals(2, CpuTopology.recommendedBatchThreads(rmx, 2, 8));
+        assertEquals(4, CpuTopology.recommendedBatchThreads(rmx, 4, 8));
+        assertEquals(1, CpuTopology.recommendedBatchThreads(rmx, 1, 8));
+
+        // 4+4 two-cluster (fastCores > 2) preserves ADR 0001 §4's wider 80%/max-6 prefill pool.
+        List<Integer> fourPlusFour = freqs(4, 2800000, 4, 1800000);
+        assertEquals(6, CpuTopology.recommendedBatchThreads(fourPlusFour, 4, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(fourPlusFour, 2, 8));
+
+        // 3-cluster (1×prime + 3×mid + 4×little) and homogeneous keep the 80%-of-cores rule (6).
+        List<Integer> threeCluster = new ArrayList<>();
+        threeCluster.add(3000000);
+        threeCluster.addAll(Collections.nCopies(3, 2400000));
+        threeCluster.addAll(Collections.nCopies(4, 1800000));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(threeCluster, 4, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(Collections.nCopies(8, 2000000), 2, 8));
+    }
+
+    @Test public void cpuFeatureChecksRequireExactTokensAndVectorFp16() {
+        String rmx720g = "fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp";
+        assertTrue(CpuTopology.hasDotProd(rmx720g));
+        assertTrue(CpuTopology.hasFp16(rmx720g));
+
+        // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
+        assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
+        // Substring false-positives must not match whole tokens.
+        assertFalse(CpuTopology.hasFp16("fp asimdhp_custom not_asimdhp"));
+        assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
+        assertTrue(CpuTopology.hasDotProd("fp dotprod"));
     }
 
     private static List<Integer> freqs(int nHigh, int high, int nLow, int low) {

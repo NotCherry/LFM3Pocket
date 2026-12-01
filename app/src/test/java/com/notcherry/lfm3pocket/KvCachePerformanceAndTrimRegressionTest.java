@@ -301,16 +301,52 @@ public final class KvCachePerformanceAndTrimRegressionTest {
 
         assertTrue("native.cpp must keep full physical ubatch size for fast prefill",
                 nat.contains("ctx_params.n_ubatch = batch;"));
-        assertTrue("native.cpp must guard partial checkpoints against SWA models like LFM3",
-                nat.contains("llama_model_n_swa"));
+        assertTrue("native.cpp must cap ubatch via kMaxUbatchTokens = 512 to avoid mobile prefill RAM spikes",
+                java.util.regex.Pattern.compile("kMaxUbatchTokens\\s*=\\s*512").matcher(nat).find());
+        assertTrue("native.cpp must attach persistent ggml threadpools with big-core cpumask",
+                nat.contains("llama_attach_threadpool") && nat.contains("tpp.cpumask") && nat.contains("tpp.strict_cpu"));
+        assertTrue("native.cpp must bind pinned decode threadpool during ngram-mod draft verification",
+                nat.contains("ScopedVerifyThreadpool"));
+        assertTrue("native.cpp must guard partial checkpoints against SWA models like LFM3 and log skips",
+                nat.contains("llama_model_n_swa") && nat.contains("kMaxSwaSystemCheckpointBytes")
+                        && nat.contains("sys_ckpt_skip"));
         assertTrue("native.cpp must snapshot hybrid partial checkpoints",
                 nat.contains("LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY"));
         assertTrue("native.cpp must defer literal lazy grammar until trigger appears",
                 nat.contains("extract_literal_trigger"));
+        assertTrue("native.cpp must run ngram-mod with deferred literal tool trigger handoff and recovery diagnostics",
+                nat.contains("ngram_hit_tool_trigger") && spec.contains("hit_stop_trigger")
+                        && spec.contains("handoff_needs_reprefill")
+                        && nat.contains("spec_handoff_reprefill")
+                        && nat.contains("spec_handoff_fail"));
         assertTrue("runBenchmarkUtf8 must enable recurrent rollback snapshots for ngram-mod",
                 nat.contains("hanami::kNgramMaxDraft"));
         assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
                 nat.contains("tg (ngram-mod): unavailable"));
+        assertTrue("native.cpp must expose abortable prewarmPrefixUtf8 matching run_generate_utf8 tokenization",
+                nat.contains("NativeBridge_prewarmPrefixUtf8")
+                        && nat.contains("state->cached_tokens.empty()")
+                        && nat.contains("save_partial_checkpoint(state.get(), tokens.size(), /*is_system_boundary=*/true)"));
+
+        String cmake = new String(Files.readAllBytes(root.resolve("app/src/main/cpp/CMakeLists.txt")),
+                StandardCharsets.UTF_8);
+        assertTrue("CMakeLists.txt must enable ARMv8.2 FP16 + DOTPROD on arm64-v8a",
+                cmake.contains("armv8.2-a+fp16+dotprod"));
+    }
+
+    @Test public void unconstrainedToolCallOutputAfterGrammarHandoffFallbackStillParsesCleanly() {
+        // If grammar sampler replay throws during ngram-mod -> grammar handoff (spec_handoff_fail),
+        // generation continues unconstrained. ModelToolBridge must still extract valid tool calls.
+        String raw = "Checking your calendar.\n"
+                + "<tool_call><function=create_event>"
+                + "<parameter=title>Dentist</parameter>"
+                + "<parameter=start>2026-12-02T14:00</parameter>"
+                + "</function></tool_call>";
+        ToolRegistry registry = new ToolRegistry();
+        ToolRegistry.Parsed parsed = ModelToolBridge.parseFromAssistant(registry, raw);
+        assertNotNull("Expected parsed tool call after unconstrained fallback", parsed);
+        assertNotNull(parsed.request);
+        assertEquals(ToolRegistry.Tool.CREATE_EVENT, parsed.request.tool);
     }
 
     @Test public void promptLookupToggleHandlesRapidDoubleToggleFailureRevertAndBusyGuard() {
@@ -394,6 +430,19 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         toggle.onUserToggled(true);
         assertTrue("Unloaded toggle must not save", queuedSaves.isEmpty());
         assertFalse("Unloaded toggle must revert checkbox", checkboxState[0]);
+    }
+
+    @Test public void backgroundPrewarmRespectsRamHeadroomTrimCooldownAndToolLikelihood() {
+        // RMX2170 post-load (~1936 MB free) must skip speculative background KV prewarm so it does
+        // not trigger TRIM_MEMORY_RUNNING_CRITICAL (trim=15) right after model load.
+        assertFalse(ModelRuntime.shouldPrewarmSystemPrompt(false, 1936L, true, 50_000L, 0L));
+        assertFalse(ModelRuntime.shouldPrewarmSystemPrompt(true, 4096L, true, 50_000L, 0L));
+        assertFalse("Casual offline mode should not prewarm tool system prompt",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 4096L, false, 50_000L, 0L));
+        assertFalse("Recent trim within 60s must suppress prewarm",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 4096L, true, 50_000L, 20_000L));
+        assertTrue("High-RAM device with web/workspace tools and no recent trim may prewarm",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 3200L, true, 90_000L, 20_000L));
     }
 
     private static Path repoRoot() {

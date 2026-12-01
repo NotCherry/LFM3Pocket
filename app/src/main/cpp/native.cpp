@@ -1,5 +1,7 @@
 #include <jni.h>
 #include "llama.h"
+#include "ggml-backend.h"
+#include "ggml-cpu.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
 #include "repetition_guard.h"
@@ -10,6 +12,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <fstream>
+#include <map>
 #include <mutex>
 #include <memory>
 #include <unordered_map>
@@ -19,6 +23,146 @@
 
 namespace {
 std::once_flag backend_once;
+
+struct CpuClusterInfo {
+    std::vector<int> fast_cpus;
+    bool is_two_cluster = false;
+};
+
+// Keep cluster detection heuristic in sync with Java CpuTopology.readMaxFrequencies /
+// recommendedBatchThreads so native diagnostics and Java settings report identical counts.
+CpuClusterInfo detect_cpu_clusters(unsigned hw) {
+    CpuClusterInfo info;
+    const unsigned cap = std::min(hw, static_cast<unsigned>(GGML_MAX_N_THREADS));
+    std::map<long, std::vector<int>> by_freq;
+    for (unsigned i = 0; i < cap; ++i) {
+        std::string path = "/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpufreq/cpuinfo_max_freq";
+        std::ifstream f(path);
+        long freq = 0;
+        if (f >> freq && freq > 0) {
+            by_freq[freq].push_back(static_cast<int>(i));
+        }
+    }
+    if (by_freq.size() < 2) {
+        return info;
+    }
+    info.is_two_cluster = (by_freq.size() == 2);
+    auto it = by_freq.rbegin();
+    info.fast_cpus.insert(info.fast_cpus.end(), it->second.begin(), it->second.end());
+    if (by_freq.size() >= 3) {
+        ++it;
+        info.fast_cpus.insert(info.fast_cpus.end(), it->second.begin(), it->second.end());
+    }
+    std::sort(info.fast_cpus.begin(), info.fast_cpus.end());
+    return info;
+}
+
+const CpuClusterInfo & cached_cpu_clusters() {
+    static const CpuClusterInfo info = detect_cpu_clusters(std::max(1u, std::thread::hardware_concurrency()));
+    return info;
+}
+
+void attach_persistent_threadpools(
+        llama_context * ctx,
+        int32_t n_threads,
+        int32_t n_threads_batch,
+        ggml_threadpool_t & out_tp,
+        ggml_threadpool_t & out_tp_batch) {
+    out_tp = nullptr;
+    out_tp_batch = nullptr;
+    if (!ctx) return;
+    auto * cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    if (!cpu_dev) return;
+    auto * reg = ggml_backend_dev_backend_reg(cpu_dev);
+    if (!reg) return;
+    auto * tp_new = reinterpret_cast<decltype(ggml_threadpool_new) *>(
+            ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_new"));
+    auto * tp_free = reinterpret_cast<decltype(ggml_threadpool_free) *>(
+            ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_free"));
+    if (!tp_new || !tp_free) return;
+
+    const CpuClusterInfo & topo = cached_cpu_clusters();
+    auto configure_pool = [&](int32_t nth) {
+        struct ggml_threadpool_params tpp = ggml_threadpool_params_default(nth);
+        if (!topo.fast_cpus.empty() && nth > 0 && nth <= static_cast<int32_t>(topo.fast_cpus.size())) {
+            for (int cpu_idx : topo.fast_cpus) {
+                if (cpu_idx >= 0 && cpu_idx < GGML_MAX_N_THREADS) {
+                    tpp.cpumask[cpu_idx] = true;
+                }
+            }
+            tpp.strict_cpu = true;
+        }
+        return tpp;
+    };
+
+    struct ggml_threadpool_params tpp = configure_pool(n_threads);
+    struct ggml_threadpool_params tpp_batch = configure_pool(n_threads_batch);
+
+    if (ggml_threadpool_params_match(&tpp, &tpp_batch)) {
+        out_tp = tp_new(&tpp);
+        if (out_tp) {
+            llama_attach_threadpool(ctx, out_tp, out_tp);
+        }
+        return;
+    }
+
+    out_tp_batch = tp_new(&tpp_batch);
+    if (!out_tp_batch) return;
+    tpp.paused = true;
+    out_tp = tp_new(&tpp);
+    if (!out_tp) {
+        tp_free(out_tp_batch);
+        out_tp_batch = nullptr;
+        return;
+    }
+    llama_attach_threadpool(ctx, out_tp, out_tp_batch);
+}
+
+void detach_and_free_threadpools(
+        llama_context * ctx,
+        ggml_threadpool_t & tp,
+        ggml_threadpool_t & tp_batch) {
+    if (ctx) {
+        llama_detach_threadpool(ctx);
+    }
+    if (!tp && !tp_batch) return;
+    auto * cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    auto * reg = cpu_dev ? ggml_backend_dev_backend_reg(cpu_dev) : nullptr;
+    auto * tp_free = reg ? reinterpret_cast<decltype(ggml_threadpool_free) *>(
+            ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_free")) : nullptr;
+    if (tp_free) {
+        if (tp_batch && tp_batch != tp) {
+            tp_free(tp_batch);
+        }
+        if (tp) {
+            tp_free(tp);
+        }
+    }
+    tp = nullptr;
+    tp_batch = nullptr;
+}
+
+// Re-attaches the pinned decode threadpool as the batch pool during ngram-mod draft
+// verification so 3-cluster (e.g. 1+3+4) and 4+4 SoCs with a wider unpinned prefill pool
+// keep draft verification off little cores (ADR 0001 §4).
+struct ScopedVerifyThreadpool {
+    llama_context * ctx;
+    ggml_threadpool_t decode_tp;
+    ggml_threadpool_t batch_tp;
+
+    ScopedVerifyThreadpool(llama_context * c, ggml_threadpool_t d, ggml_threadpool_t b)
+        : ctx(c), decode_tp(d), batch_tp(b) {
+        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+            llama_attach_threadpool(ctx, decode_tp, decode_tp);
+        }
+    }
+
+    ~ScopedVerifyThreadpool() {
+        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+            llama_attach_threadpool(ctx, decode_tp, batch_tp);
+        }
+    }
+};
 
 struct ModelHandle {
     struct PartialCheckpoint {
@@ -31,6 +175,8 @@ struct ModelHandle {
     // Persistent text session (PocketPal / ChatterUI keep a live context for KV reuse).
     llama_context * ctx = nullptr;
     llama_batch_ext * batch = nullptr;
+    ggml_threadpool_t threadpool = nullptr;
+    ggml_threadpool_t threadpool_batch = nullptr;
     std::vector<llama_token> cached_tokens;
     std::vector<PartialCheckpoint> checkpoints;
     int ctx_tokens = 0;
@@ -45,6 +191,7 @@ struct ModelHandle {
             llama_batch_ext_free(batch);
             batch = nullptr;
         }
+        detach_and_free_threadpools(ctx, threadpool, threadpool_batch);
         if (ctx) {
             llama_free(ctx);
             ctx = nullptr;
@@ -88,10 +235,12 @@ jstring make_string(JNIEnv * env, const std::string & value) {
     return env->NewStringUTF(value.c_str());
 }
 
+constexpr int32_t kMaxUbatchTokens = 512;
+
 int32_t choose_batch_size(int context_tokens) {
-    // ChatterUI / PocketPal default n_batch=512. Prefer 1024 when context allows for
-    // faster prompt processing (llama-bench style) without exceeding n_ctx.
-    if (context_tokens >= 1024) return 1024;
+    // Keep physical ubatch <= kMaxUbatchTokens (llama.cpp / PocketPal / ChatterUI default) so
+    // activation scratch stays inside mobile L2/L3 cache and avoids prefill RSS spikes (trim=10).
+    if (context_tokens >= kMaxUbatchTokens) return kMaxUbatchTokens;
     return std::max(64, context_tokens / 2);
 }
 
@@ -99,10 +248,17 @@ int32_t choose_batch_threads(int32_t decode_threads, unsigned cpu) {
     const int32_t hw = static_cast<int32_t>(std::max(1u, cpu));
     const int32_t clamped_decode = std::clamp(decode_threads, 1, hw);
     if (clamped_decode <= 1) return 1;
-    // Batched prompt prefill is compute-bound (unlike single-token decode, which suffers
-    // little-core barrier stalls on 2+6 SoCs such as RMX2170). Scale up to 80% of cores
-    // (capped at 6 by default to leave Android UI headroom) while respecting higher
-    // user-configured thread counts.
+    // Keep in sync with Java CpuTopology.recommendedBatchThreads (ADR 0001 §4).
+    // On 2-cluster big.LITTLE SoCs with <= 2 big cores (e.g. RMX2170 2×A76 + 6×A55), dragging
+    // 6 slow little cores into busy-spin ggml_barrier syncs stalls prefill; 4+4 and 3-cluster
+    // SoCs retain the wider 80%/max-6 prefill pool.
+    const CpuClusterInfo & topo = cached_cpu_clusters();
+    if (topo.is_two_cluster && !topo.fast_cpus.empty()) {
+        const int32_t fast_cores = static_cast<int32_t>(topo.fast_cpus.size());
+        if (fast_cores >= 1 && fast_cores <= 2 && fast_cores < hw) {
+            return std::clamp(std::max(clamped_decode, fast_cores), 1, hw);
+        }
+    }
     const int32_t recommended = hw <= 4 ? hw : std::min(6, std::max(1, (hw * 4) / 5));
     return std::clamp(std::max(clamped_decode, recommended), 1, hw);
 }
@@ -141,6 +297,9 @@ bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, i
         error = "Unable to allocate context; insufficient RAM?";
         return false;
     }
+    attach_persistent_threadpools(
+            state->ctx, ctx_params.n_threads, ctx_params.n_threads_batch,
+            state->threadpool, state->threadpool_batch);
     state->batch = llama_batch_ext_init(state->ctx);
     if (!state->batch) {
         state->release_session();
@@ -206,18 +365,30 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
 }
 
 constexpr size_t kMaxPartialCheckpointBytes = 512 * 1024; // 512 KB cap (pure recurrent state only)
+constexpr size_t kMaxSwaSystemCheckpointBytes = 8 * 1024 * 1024; // 8 MB cap (single static system-prompt snapshot for SWA-hybrid LFM3)
 constexpr size_t kMaxPartialCheckpoints = 4;
 
 // Save a lightweight recurrent partial state snapshot at pos (tokens [0..pos-1] evaluated).
-// Skips SWA-hybrid models (e.g. LFM3 with llama_model_n_swa > 0) because PARTIAL_ONLY on
-// hybrid-ISWA serializes all sliding-window KV layers (multi-MB memcpy per turn).
-void save_partial_checkpoint(ModelHandle * state, size_t pos) {
+// For SWA-hybrid models (e.g. LFM3 with llama_model_n_swa > 0), PARTIAL_ONLY also serializes
+// sliding-window KV layers (~1.5–4 MB for the static system prompt). Skip per-turn checkpoints
+// on SWA models, but allow a single bounded system-prompt checkpoint so follow-up turns after
+// <think> or tool calls do not collapse to kv=0 (cold).
+void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_boundary = false,
+                             JNIEnv * env = nullptr, jobject sink = nullptr,
+                             jmethodID progress_cb = nullptr) {
     if (!state || !state->ctx || !state->model || pos == 0) return;
     if (!llama_model_is_hybrid(state->model) && !llama_model_is_recurrent(state->model)) return;
-    if (llama_model_n_swa(state->model) > 0) return;
+    const bool has_swa = llama_model_n_swa(state->model) > 0;
+    if (has_swa && (!is_system_boundary || !state->checkpoints.empty())) return;
+    const size_t max_bytes = has_swa ? kMaxSwaSystemCheckpointBytes : kMaxPartialCheckpointBytes;
     const size_t sz = llama_state_seq_get_size_ext(
             state->ctx, 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
-    if (sz <= 16 || sz > kMaxPartialCheckpointBytes) return;
+    if (sz > max_bytes) {
+        report_progress(env, sink, progress_cb, "sys_ckpt_skip",
+                        static_cast<int>(sz / 1024), static_cast<int>(max_bytes / 1024));
+        return;
+    }
+    if (sz <= 16) return;
 
     state->checkpoints.erase(
             std::remove_if(state->checkpoints.begin(), state->checkpoints.end(),
@@ -496,6 +667,76 @@ Java_com_notcherry_lfm3pocket_NativeBridge_releaseSession(JNIEnv *, jclass, jlon
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
+        JNIEnv * env, jclass, jlong handle, jbyteArray prefix,
+        jint context_tokens, jint threads, jboolean prompt_lookup) {
+    auto state = find_model(handle);
+    if (!state || !state->model || !prefix) return JNI_FALSE;
+    std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
+    if (!decode_lock.owns_lock()) return JNI_FALSE;
+    if (state->cancelled.load()) return JNI_FALSE;
+
+    const jsize input_size = env->GetArrayLength(prefix);
+    if (input_size <= 0) return JNI_FALSE;
+    std::string input(static_cast<size_t>(input_size), '\0');
+    env->GetByteArrayRegion(prefix, 0, input_size, reinterpret_cast<jbyte *>(input.data()));
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+
+    const llama_vocab * vocab = llama_model_get_vocab(state->model);
+    if (!vocab) return JNI_FALSE;
+    // Match run_generate_utf8 tokenization flags (add_special=false, parse_special=true) so
+    // Turn 1's common_prefix_len hits 100% of the pre-warmed system prefix.
+    int count = llama_tokenize(vocab, input.data(), static_cast<int32_t>(input.size()),
+                               nullptr, 0, false, true);
+    if (count < 0) count = -count;
+    if (count < 16 || count + 64 >= context_tokens) return JNI_FALSE;
+
+    std::vector<llama_token> tokens(static_cast<size_t>(count));
+    int converted = llama_tokenize(vocab, input.data(), static_cast<int32_t>(input.size()),
+                                   tokens.data(), count, false, true);
+    if (converted < 16 || converted + 64 >= context_tokens) return JNI_FALSE;
+    tokens.resize(static_cast<size_t>(converted));
+
+    const int wanted_rs_seq = (prompt_lookup == JNI_TRUE) ? hanami::kNgramMaxDraft : 0;
+    std::string error;
+    if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
+        return JNI_FALSE;
+    }
+    if (common_prefix_len(state->cached_tokens, tokens) == tokens.size()) {
+        return JNI_TRUE; // Already warm.
+    }
+    if (!state->cached_tokens.empty()) {
+        return JNI_FALSE; // Never overwrite an active conversation's KV cache.
+    }
+
+    llama_memory_t mem = llama_get_memory(state->ctx);
+    if (mem) llama_memory_clear(mem, true);
+    state->checkpoints.clear();
+
+    const bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
+    if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
+                     nullptr, nullptr, nullptr, converted)) {
+        if (state->cancelled.load()) {
+            // Aborted because a real user turn or unload arrived: clear partial KV while
+            // keeping the allocated context & persistent threadpools warm for the turn.
+            if (mem) llama_memory_clear(mem, true);
+            state->cached_tokens.clear();
+            state->checkpoints.clear();
+        } else {
+            state->release_session();
+        }
+        return JNI_FALSE;
+    }
+
+    save_partial_checkpoint(state.get(), tokens.size(), /*is_system_boundary=*/true);
+    state->cached_tokens = std::move(tokens);
+    return JNI_TRUE;
+}
+
 // Legacy process-wide methods retained for the original smoke-test API only.
 // Production adapters exclusively call the model-scoped methods above.
 extern "C" JNIEXPORT void JNICALL
@@ -512,10 +753,12 @@ Java_com_notcherry_lfm3pocket_NativeBridge_resetStop(JNIEnv *, jclass) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass) {
-#if defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD)
+#if (defined(HANAMI_ARM_FP16) || defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)) && (defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD))
+    const char * arch = "arm64-v8a march=armv8.2-a+fp16+dotprod";
+#elif defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD)
     const char * arch = "arm64-v8a march=armv8.2-a+dotprod";
 #elif defined(__aarch64__)
-    const char * arch = "arm64-v8a (baseline; DOTPROD expected on phone flavor)";
+    const char * arch = "arm64-v8a (baseline; FP16+DOTPROD expected on phone flavor)";
 #elif defined(__x86_64__)
     const char * arch = "x86_64";
 #else
@@ -526,10 +769,19 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
 #else
     const char * gpu = " | gpu_offload=cpu-only";
 #endif
+    const CpuClusterInfo & topo = cached_cpu_clusters();
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    std::string topo_str;
+    if (!topo.fast_cpus.empty()) {
+        topo_str = std::string(" | topo=") + (topo.is_two_cluster ? "2cl:" : "3cl+:")
+                + std::to_string(topo.fast_cpus.size()) + "/" + std::to_string(hw);
+    } else {
+        topo_str = " | topo=uniform:" + std::to_string(hw);
+    }
     std::string info = std::string("Hanami native | ") + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF | GGML_CPU_KLEIDIAI=OFF"
-            " | flash_attn=auto | n_batch<=1024 | KV reuse=on"
-            " | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
+            " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
+            " | KV reuse=on | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
     return make_string(env, info);
 }
 
@@ -609,6 +861,9 @@ static jstring run_generate_utf8(
         if (!state->ctx) {
             error = "Unable to allocate context; insufficient RAM?";
         } else {
+            attach_persistent_threadpools(
+                    state->ctx, ctx_params.n_threads, ctx_params.n_threads_batch,
+                    state->threadpool, state->threadpool_batch);
             state->batch = llama_batch_ext_init(state->ctx);
             if (!state->batch) {
                 state->release_session();
@@ -688,7 +943,11 @@ static jstring run_generate_utf8(
     }
 
     const bool has_lazy_grammar = !grammar_str.empty() && !grammar_trigger.empty();
-    const int wanted_rs_seq = (prompt_lookup && !has_lazy_grammar) ? hanami::kNgramMaxDraft : 0;
+    const std::string literal_trigger = has_lazy_grammar
+            ? extract_literal_trigger(grammar_trigger) : std::string();
+    const bool deferred_literal_grammar = has_lazy_grammar && !literal_trigger.empty();
+    const bool ngram_grammar_ok = !has_lazy_grammar || deferred_literal_grammar;
+    const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok) ? hanami::kNgramMaxDraft : 0;
 
     if (error.empty() && !has_media) {
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
@@ -696,25 +955,28 @@ static jstring run_generate_utf8(
         } else {
             report_progress(env, sink, progress_cb, "threads",
                     llama_n_threads(state->ctx), llama_n_threads_batch(state->ctx));
-            const bool track_checkpoints =
-                    (llama_model_is_hybrid(model) || llama_model_is_recurrent(model))
-                    && llama_model_n_swa(model) == 0;
+            const bool is_hybrid_or_recr =
+                    llama_model_is_hybrid(model) || llama_model_is_recurrent(model);
+            const bool track_per_turn_checkpoints =
+                    is_hybrid_or_recr && llama_model_n_swa(model) == 0;
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
-                if (start_pos == 0 && track_checkpoints && state->checkpoints.empty()) {
+                if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty()) {
                     const size_t sys_end = find_system_prompt_boundary(vocab, input, tokens);
                     if (sys_end >= 128 && sys_end < static_cast<size_t>(converted)) {
                         if (!eval_tokens(state.get(), tokens.data(), static_cast<int>(sys_end),
                                          0, mrope, error, env, sink, progress_cb, converted)) {
                             return false;
                         }
-                        save_partial_checkpoint(state.get(), sys_end);
+                        save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
                         if (!eval_tokens(state.get(), tokens.data() + sys_end,
                                          converted - static_cast<int>(sys_end),
                                          static_cast<int>(sys_end), mrope, error,
                                          env, sink, progress_cb, converted)) {
                             return false;
                         }
-                        save_partial_checkpoint(state.get(), static_cast<size_t>(converted));
+                        if (track_per_turn_checkpoints) {
+                            save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
+                        }
                         return true;
                     }
                 }
@@ -724,8 +986,8 @@ static jstring run_generate_utf8(
                                  env, sink, progress_cb, converted)) {
                     return false;
                 }
-                if (track_checkpoints) {
-                    save_partial_checkpoint(state.get(), static_cast<size_t>(converted));
+                if (track_per_turn_checkpoints) {
+                    save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
                 }
                 return true;
             };
@@ -785,7 +1047,7 @@ static jstring run_generate_utf8(
 
     std::vector<llama_token> generated;
     const bool enforce_reasoning_budget = reasoning_budget > 0;
-    bool use_ngram = prompt_lookup && !has_lazy_grammar && !enforce_reasoning_budget
+    bool use_ngram = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
             && prompt_ready && state->ctx && !has_media && error.empty();
     if (use_ngram) {
         const size_t target = static_cast<size_t>(converted);
@@ -806,7 +1068,7 @@ static jstring run_generate_utf8(
     }
     if (error.empty() && prompt_ready && state->ctx && !state->cancelled.load()) {
         if (prompt_lookup && !use_ngram) {
-            const int skip_reason = has_media ? 1 : (has_lazy_grammar ? 2 : (enforce_reasoning_budget ? 3 : 0));
+            const int skip_reason = has_media ? 1 : (!ngram_grammar_ok ? 2 : (enforce_reasoning_budget ? 3 : 0));
             if (skip_reason > 0) {
                 report_progress(env, sink, progress_cb, "spec_skip", skip_reason, 0);
             }
@@ -814,7 +1076,10 @@ static jstring run_generate_utf8(
         report_progress(env, sink, progress_cb, "decode", 0, max_tokens);
     }
     bool ngram_fallback_sequential = false;
+    bool ngram_hit_tool_trigger = false;
+    bool ngram_handoff_needs_reprefill = false;
     if (use_ngram) {
+        ScopedVerifyThreadpool verify_tp_guard(state->ctx, state->threadpool, state->threadpool_batch);
         std::vector<llama_token> prompt_in_kv = tokens;
         hanami::TokenDelivery delivery;
         delivery.env = env;
@@ -824,9 +1089,10 @@ static jstring run_generate_utf8(
         delivery.error = &error;
         hanami::SpecDecodeStats stats;
         std::vector<llama_token> session_tokens;
+        const std::string stop_trigger = deferred_literal_grammar ? literal_trigger : std::string();
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
-                error)) {
+                error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill)) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
@@ -847,13 +1113,33 @@ static jstring run_generate_utf8(
             }
         }
     }
-    if ((!use_ngram || ngram_fallback_sequential) && error.empty() && prompt_ready && state->ctx &&
-        !state->cancelled.load()) {
-        const std::string literal_trigger = has_lazy_grammar
-                ? extract_literal_trigger(grammar_trigger) : std::string();
-        const bool deferred_literal_grammar = has_lazy_grammar && !literal_trigger.empty();
-        bool grammar_active = has_lazy_grammar && !deferred_literal_grammar;
-        bool grammar_triggered = false;
+    if (ngram_hit_tool_trigger && ngram_handoff_needs_reprefill && error.empty()
+        && state->ctx && !state->cancelled.load()) {
+        std::vector<llama_token> full = tokens;
+        full.insert(full.end(), generated.begin(), generated.end());
+        report_progress(env, sink, progress_cb, "spec_handoff_reprefill",
+                        static_cast<int>(generated.size()), static_cast<int>(full.size()));
+        llama_memory_t mem = llama_get_memory(state->ctx);
+        if (mem) llama_memory_clear(mem, true);
+        state->cached_tokens.clear();
+        state->checkpoints.clear();
+        if (static_cast<int>(full.size()) <= context_tokens) {
+            if (!eval_tokens(state.get(), full.data(), static_cast<int>(full.size()), 0, mrope,
+                             error, env, sink, progress_cb, static_cast<int>(full.size()))) {
+                state->release_session();
+                prompt_ready = false;
+            } else {
+                state->cached_tokens = std::move(full);
+            }
+        } else {
+            // Reached context cap at trigger boundary; nothing more to decode sequentially.
+            ngram_hit_tool_trigger = false;
+        }
+    }
+    if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger) && error.empty()
+        && prompt_ready && state->ctx && !state->cancelled.load()) {
+        bool grammar_active = (has_lazy_grammar && !deferred_literal_grammar) || ngram_hit_tool_trigger;
+        bool grammar_triggered = ngram_hit_tool_trigger;
         std::string trigger_tail;
         bool in_think = enforce_reasoning_budget && (thinking_prefilled == JNI_TRUE);
         int think_tokens = 0;
@@ -862,6 +1148,21 @@ static jstring run_generate_utf8(
                 ? hanami::make_chat_sampler_with_lazy_grammar(
                         vocab, grammar_str.c_str(), "root", grammar_trigger.c_str())
                 : hanami::make_chat_sampler(vocab);
+        if (ngram_hit_tool_trigger && sampler) {
+            try {
+                const size_t replay_start = generated.size() > 64 ? generated.size() - 64 : 0;
+                for (size_t k = replay_start; k < generated.size(); ++k) {
+                    llama_sampler_accept(sampler, generated[k]);
+                }
+            } catch (...) {
+                report_progress(env, sink, progress_cb, "spec_handoff_fail",
+                                static_cast<int>(generated.size()), 0);
+                llama_sampler_free(sampler);
+                grammar_active = false;
+                grammar_triggered = false;
+                sampler = hanami::make_chat_sampler(vocab);
+            }
+        }
 
         while (sampler && !state->cancelled.load() &&
                static_cast<int>(generated.size()) < max_tokens &&
@@ -1009,7 +1310,8 @@ static jstring run_generate_utf8(
     if (state->cancelled.load() || !error.empty()) {
         // Cancel / error mid-turn leaves memory inconsistent with any cache claim.
         state->release_session();
-    } else if (!has_media && state->ctx && !state->media_dirty && use_ngram && !ngram_fallback_sequential) {
+    } else if (!has_media && state->ctx && !state->media_dirty && use_ngram
+               && !ngram_fallback_sequential && !ngram_hit_tool_trigger) {
         // cached_tokens already set from verified KV session list in the ngram-mod path.
     } else if (!has_media && state->ctx && !state->media_dirty) {
         state->cached_tokens = tokens;
@@ -1059,12 +1361,27 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     // Free the chat session first so peak RAM is one context, not two.
     state->release_session();
 
+    struct ScopedBenchCtx {
+        llama_context * ctx = nullptr;
+        llama_batch_ext * batch = nullptr;
+        ggml_threadpool_t tp = nullptr;
+        ggml_threadpool_t tp_batch = nullptr;
+        void reset() {
+            if (batch) { llama_batch_ext_free(batch); batch = nullptr; }
+            detach_and_free_threadpools(ctx, tp, tp_batch);
+            if (ctx) { llama_free(ctx); ctx = nullptr; }
+        }
+        ~ScopedBenchCtx() { reset(); }
+    };
+
+    ScopedBenchCtx bench;
     llama_context_params ctx_params = make_ctx_params(state.get(), context_tokens, threads, 0);
-    llama_context * ctx = llama_init_from_model(state->model, ctx_params);
-    if (!ctx) return make_string(env, "Unable to allocate benchmark context; insufficient RAM?");
-    llama_batch_ext * batch = llama_batch_ext_init(ctx);
-    if (!batch) {
-        llama_free(ctx);
+    bench.ctx = llama_init_from_model(state->model, ctx_params);
+    if (!bench.ctx) return make_string(env, "Unable to allocate benchmark context; insufficient RAM?");
+    attach_persistent_threadpools(
+            bench.ctx, ctx_params.n_threads, ctx_params.n_threads_batch, bench.tp, bench.tp_batch);
+    bench.batch = llama_batch_ext_init(bench.ctx);
+    if (!bench.batch) {
         return make_string(env, "Cannot allocate benchmark batch");
     }
 
@@ -1079,8 +1396,8 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
         const int chunk = static_cast<int>(choose_batch_size(context_tokens));
         while (remaining > 0 && !state->cancelled.load()) {
             int n = std::min(chunk, remaining);
-            setup_batch(batch, data + (position - start_pos), n, position, false);
-            if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) return false;
+            setup_batch(bench.batch, data + (position - start_pos), n, position, false);
+            if (llama_process(bench.ctx, LLAMA_PROCESS_TYPE_DECODE, bench.batch) != 0) return false;
             position += n;
             remaining -= n;
         }
@@ -1090,8 +1407,6 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     using clock = std::chrono::steady_clock;
     const auto pp_start = clock::now();
     if (!eval_chunked(tokens.data(), pp_tokens, 0)) {
-        llama_batch_ext_free(batch);
-        llama_free(ctx);
         return make_string(env, state->cancelled.load() ? "Benchmark cancelled" : "Prompt processing failed");
     }
     const auto pp_end = clock::now();
@@ -1101,11 +1416,9 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     std::vector<llama_token> generated;
     std::string error;
     const auto tg_start = clock::now();
-    if (!hanami::generate_sequential(ctx, batch, vocab, false, pp_tokens, tg_tokens, context_tokens,
+    if (!hanami::generate_sequential(bench.ctx, bench.batch, vocab, false, pp_tokens, tg_tokens, context_tokens,
                                      &state->cancelled, generated, error)) {
         if (state->cancelled.load()) {
-            llama_batch_ext_free(batch);
-            llama_free(ctx);
             return make_string(env, "Benchmark cancelled");
         }
     }
@@ -1114,29 +1427,27 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const double tg_ms = std::chrono::duration<double, std::milli>(tg_end - tg_start).count();
     const double tg_tps = (tg_ms > 0.0 && decoded > 0) ? (decoded * 1000.0 / tg_ms) : 0.0;
 
-    // Free batch before context, then run ngram-mod on a fresh context with recurrent rollback enabled.
-    llama_batch_ext_free(batch);
-    llama_free(ctx);
+    // Free batch, threadpools, and context before running ngram-mod on a fresh context.
+    bench.reset();
 
     if (!error.empty()) return make_string(env, error);
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
 
     llama_context_params spec_ctx_params =
             make_ctx_params(state.get(), context_tokens, threads, hanami::kNgramMaxDraft);
-    ctx = llama_init_from_model(state->model, spec_ctx_params);
-    if (!ctx) {
+    bench.ctx = llama_init_from_model(state->model, spec_ctx_params);
+    if (!bench.ctx) {
         return make_string(env, "Unable to re-allocate benchmark context");
     }
-    batch = llama_batch_ext_init(ctx);
-    if (!batch) {
-        llama_free(ctx);
+    attach_persistent_threadpools(
+            bench.ctx, spec_ctx_params.n_threads, spec_ctx_params.n_threads_batch, bench.tp, bench.tp_batch);
+    bench.batch = llama_batch_ext_init(bench.ctx);
+    if (!bench.batch) {
         return make_string(env, "Cannot allocate benchmark batch");
     }
     // Prefill pp_tokens - 1 so KV already matches the prompt-minus-last-token precondition
     // of generate_ngram_mod without requiring an extra tail trim before the first draft step.
     if (!eval_chunked(tokens.data(), pp_tokens - 1, 0)) {
-        llama_batch_ext_free(batch);
-        llama_free(ctx);
         return make_string(env, state->cancelled.load() ? "Benchmark cancelled" : "Prompt processing failed");
     }
 
@@ -1144,13 +1455,14 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     hanami::SpecDecodeStats spec_stats;
     std::string spec_error;
     const auto tg_spec_start = clock::now();
-    if (!hanami::generate_ngram_mod(ctx, vocab, false, tokens, tg_tokens, context_tokens,
-                                    &state->cancelled, nullptr, spec_generated, nullptr, &spec_stats,
-                                    spec_error)) {
-        if (state->cancelled.load()) {
-            llama_batch_ext_free(batch);
-            llama_free(ctx);
-            return make_string(env, "Benchmark cancelled");
+    {
+        ScopedVerifyThreadpool verify_tp_guard(bench.ctx, bench.tp, bench.tp_batch);
+        if (!hanami::generate_ngram_mod(bench.ctx, vocab, false, tokens, tg_tokens, context_tokens,
+                                        &state->cancelled, nullptr, spec_generated, nullptr, &spec_stats,
+                                        spec_error)) {
+            if (state->cancelled.load()) {
+                return make_string(env, "Benchmark cancelled");
+            }
         }
     }
     const auto tg_spec_end = clock::now();
@@ -1160,13 +1472,14 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const double accept_pct = spec_stats.n_drafted > 0
             ? (100.0 * spec_stats.n_accept / spec_stats.n_drafted) : 0.0;
 
-    llama_batch_ext_free(batch);
-    llama_free(ctx);
+    bench.reset();
 
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
 
 #if defined(__x86_64__)
-    const char * arch_note = "note: x86_64 emulator is not arm64 DOTPROD; use a phone for representative tg.";
+    const char * arch_note = "note: x86_64 emulator is not arm64 FP16+DOTPROD; use a phone for representative tg.";
+#elif (defined(HANAMI_ARM_FP16) || defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)) && (defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD))
+    const char * arch_note = "arch: arm64-v8a +fp16+dotprod (synthetic BOS prompt; real chat/edits show higher ngram accept)";
 #elif defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD)
     const char * arch_note = "arch: arm64-v8a +dotprod (synthetic BOS prompt; real chat/edits show higher ngram accept)";
 #elif defined(__aarch64__)

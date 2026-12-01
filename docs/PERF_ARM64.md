@@ -8,37 +8,45 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 
 | Setting | PocketPal (llama.rn) | ChatterUI (cui-llama.rn) | Hanami before | Hanami after |
 | --- | --- | --- | --- | --- |
-| CPU ISA | Runtime ladder; prefers `armv8.2-a+dotprod[+i8mm]` | Same ladder via cui-llama.rn | Baseline NEON (`GGML_NATIVE=OFF`, empty `GGML_CPU_ARM_ARCH`) | Single `arm64-v8a` `.so` with `GGML_CPU_ARM_ARCH=armv8.2-a+dotprod` |
+| CPU ISA | Runtime ladder; prefers `armv8.2-a+fp16+dotprod[+i8mm]` | Same ladder via cui-llama.rn | Baseline NEON (`GGML_NATIVE=OFF`, empty `GGML_CPU_ARM_ARCH`) | Single `arm64-v8a` `.so` with `GGML_CPU_ARM_ARCH=armv8.2-a+fp16+dotprod` (gated on `asimddp` + `asimdhp`) |
 | `-O3` | Always (`-O3 -DNDEBUG` on kernels) | Same | Debug APKs used NDK Debug/`-O0`/`-O2` | Append `-O3` for Debug/Release/RelWithDebInfo (no `CACHE FORCE`, no Debug `-DNDEBUG`) |
 | OpenMP | Off for Android | Off | Off | Off (unchanged; llama.cpp android.md) |
 | KleidiAI | Not required for CPU ladder | Not required | Off | Off (FetchContent breaks offline/F-Droid) |
-| Threads default | 80% of cores if &gt;4 | `availableProcessors()` | Fixed 4 | Decode (`n_threads`): highest cluster only when 2 clusters (e.g. RMX2170 2+6→2); big+mid when ≥3 clusters; else PocketPal 80%. Batched prefill (`n_threads_batch`), when `n_threads >= 2`: every logical core if there are 4 or fewer, otherwise about 80% capped at 6, and never below the decode count. `ngram-mod` draft verification temporarily pins batch threads back to `n_threads` to avoid little-core barrier stalls |
-| `n_batch` | 512 | 512 | 512 | ≤1024 when context allows |
+| Threads default | 80% of cores if &gt;4 | `availableProcessors()` | Fixed 4, no persistent threadpool | Persistent `ggml_threadpool`s attached with big/mid `cpumask` + `strict_cpu`. Decode (`n_threads`): highest cluster when 2 clusters (e.g. RMX2170 2+6→2); big+mid when ≥3 clusters; else 80%. Batched prefill (`n_threads_batch`), when `n_threads >= 2`: big cluster on 2-cluster SoCs with ≤2 big cores (avoids 3:1 A55 barrier stalls); otherwise all cores if ≤4 or ~80% capped at 6 (never below decode). `ngram-mod` draft verification binds `threadpool_batch = decode_pool` so little cores stay idle on both 2-cluster and ≥3-cluster SoCs |
+| `n_batch` / `n_ubatch` | 512 | 512 | 512 | ≤512 (`kMaxUbatchTokens`) when context allows |
 | Flash attn | Off on Android CPU | Default / unset | llama.cpp AUTO | Explicit AUTO |
 | mmap / mlock | mmap often false on Android; mlock false | mmap+mlock true | mmap AUTO, no mlock | Unchanged (no mlock; LMK policy) |
-| Context lifetime | Kept live (KV reuse) | Kept live + optional session file | Freed every `generateUtf8` | Persistent text session + prefix `seq_rm` |
+| Context lifetime | Kept live (KV reuse) | Kept live + optional session file | Freed every `generateUtf8` | Persistent text session + prefix `seq_rm` + bounded static system-prompt checkpoint for SWA-hybrid (LFM3) |
 
 ## Expected impact
 
 | Change | Expected impact |
 | --- | --- |
-| `armv8.2-a+dotprod` | Primary decode win for Q4_K_M (DOTPROD GEMM). Reasoned: ~1.5–2.5× tg vs baseline NEON on modern phones — closes most of 4→10+ tok/s. |
+| `armv8.2-a+fp16+dotprod` | Primary decode + attention win for Q4_K_M (DOTPROD GEMM + 8-wide vector FP16 `fmla v0.8h`). |
 | Debug `-O3` (append, no `-DNDEBUG`) | CI/Obtainium Debug APKs stop shipping under-optimized kernels; asserts stay on. ~10–30% if previously `-O0`/`-O2`. |
-| KV / prefix reuse | Multi-turn chat stops re-prefilling the shared history each send. Large pp saving after turn 1; tg unchanged. |
-| Topology decode threads + decoupled `n_threads_batch` | Avoid little-core oversubscription during single-token decode and `ngram-mod` draft verification on 2-cluster SoCs. Prompt prefill uses every core on a phone with 4 or fewer logical cores, otherwise about 80% capped at 6, and never fewer threads than decode. Explicit 1-thread mode stays single-threaded. |
-| `n_batch` ≤1024 | Faster prompt processing; little effect on single-token decode. |
+| Persistent pinned `ggml_threadpool`s | Eliminates per-token pool spawn/join overhead and prevents Android EAS from migrating decode or verification workers onto slow little cores. |
+| KV / prefix reuse + SWA system-prompt checkpoint | Multi-turn chat skips shared-prefix prefill; a single ≤8 MB static system-prompt snapshot prevents LFM3 from collapsing to `kv=0 (cold)` after `<think>` or tool calls. |
+| Topology decode threads + refined `n_threads_batch` | Avoids little-core oversubscription during single-token decode and `ngram-mod` draft verification on 2-cluster and ≥3-cluster SoCs, and avoids 3:1 little-core barrier stalls during prefill on 2-cluster SoCs with ≤2 big cores (e.g. 2+6 RMX2170). 4+4 and ≥3-cluster SoCs retain ~80% capped at 6 for prefill. Explicit 1-thread mode stays single-threaded. |
+| `n_batch` / `n_ubatch` ≤512 | Keeps prefill scratch inside L2/L3 cache and cuts prefill RSS spike (`-39%` ΔRSS in host LFM3 hybrid synthetic benchmark: `n_ubatch=1024` vs `512`). |
 | Infer thread priority | Avoids occasional background nice; small/situational. |
-| `ngram-mod` prompt lookup (ADR 0011) | Batches verified draft tokens (pinned to decode threads so little cores stay idle during verification); gain when chat repeats prompt/history n-grams. No second GGUF. Phone params: `n_match=16`, `n_max=12`. If hybrid memory cannot trim the prompt tail, that turn decodes sequentially. Settings speed test prints **sequential** and **ngram-mod** tg tok/s. |
+| `ngram-mod` prompt lookup (ADR 0011) | Batches verified draft tokens on the pinned decode threadpool; stays active during prose even when a literal tool-grammar trigger (`<tool_call>`) is configured, handing off cleanly to the GBNF sampler on trigger match (with re-prefill recovery if hybrid KV cannot partial-trim). Phone params: `n_match=16`, `n_max=12`. Settings speed test prints **sequential** and **ngram-mod** tg tok/s. |
 
 ## Before / after tok/s
 
-- **Before (owner, physical arm64):** ~4 tok/s decode for LFM3 Q4_K_M.
-- **Peer apps (owner):** 10+ tok/s decode, same weights.
-- **After (reasoned):** ~8–12 tok/s decode on the same class of phone once DOTPROD + `-O3` land; multi-turn pp much lower wall time via KV reuse. Emulator x86_64 is not representative of arm64 DOTPROD — use Settings → **Run speed test** on device and copy the pp/tg report. **RMX2170 measured tok/s still pending** (owner device follow-up).
+- **Before (owner, physical RMX2170, v0.23.11 diagnostics):** 1137-token cold prefill `36.4 s` (`31.2 tok/s`, `thr=2/6`, `n_ubatch=1024`, `+240 MB` prefill RSS jump with `trim=5/10`), decode `6.9 tok/s` (`ngram-mod skipped(tool-grammar)`).
+- **Peer apps (owner, same RMX2170 + GGUF):** ~10+ tok/s decode.
+- **After (owner, physical RMX2170, v0.23.12 `Settings → Run speed test` after #365):**
+  - `pp 512 tokens`: **`34.64 tok/s`** (`14,781 ms`, `threads=2`, `batch_threads=2`, `n_batch=512`, `context=8192`, `arm64-v8a +fp16+dotprod`) — **+11%** over 6 mixed threads (`31.2 tok/s`).
+  - `tg 128 tokens (sequential)`: **`9.77 tok/s`** (`13,103 ms`) — **+41.6%** over v0.23.11 (`6.9 tok/s`), closing the gap to PocketPal/ChatterUI (~10 tok/s).
+  - `tg 128 tokens (ngram-mod)`: **`8.44 tok/s`** (`15,166 ms`, `0.0%` accept on synthetic BOS prompt; real chat/edits with n-gram reuse accept higher).
+- **TTFT & tool-loop follow-up (stability over cold tool TTFT):**
+  - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on `[Context: local time=...]` metadata for `"hi"`). Standalone EN/PL greetings without attachments bypass tool/search mode to use the short chat prompt (estimated ~1–2 s TTFT on RMX2170; pending on-device measurement).
+  - Abortable background system-prompt pre-warm runs only when RAM headroom is comfortable, no recent memory trim occurred, and web search or workspace tools are active ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)). On tight-RAM 6–8 GB devices like RMX2170 (~1.9 GB free post-load), this deliberately prioritizes stability (avoiding `TRIM_MEMORY_RUNNING_CRITICAL`) over cold Turn-1 tool-mode TTFT (which remains ~18–30 s without pre-warm).
+  - In-flight multi-step tool traces preserve exact raw assistant tokens within a conservative budget so hybrid LFM3 KV extends cleanly across tool steps when reasoning is off or concise; long `AUTO`/`HIGH` reasoning steps deliberately fall back to cleaned tool markup to protect the mobile context ceiling ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
 ## Reproducibility
 
-Still one `arm64-v8a` ABI, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. i8mm is intentionally omitted from the single binary so Snapdragon 720G-class SoCs (dotprod yes, i8mm no) keep working without a PocketPal-style multi-`.so` ladder.
+Still one `arm64-v8a` ABI, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. i8mm is intentionally omitted from the single binary so Snapdragon 720G-class SoCs (FP16+DOTPROD yes, i8mm no) keep working without a PocketPal-style multi-`.so` ladder.
 
 Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md),
 [`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md).
