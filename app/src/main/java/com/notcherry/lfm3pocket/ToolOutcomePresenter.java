@@ -80,7 +80,11 @@ final class ToolOutcomePresenter {
         ToolRegistry.Request actionRequest = request;
         Runnable approve = pending ? () -> resolve(proposal, actionRequest, true) : null;
         Runnable reject = pending ? () -> resolve(proposal, actionRequest, false) : null;
-        panel.renderToolCard(details, risk, labelFor(outcome), result, pending, approve, reject);
+        boolean showOpenSettings = !pending && shouldShowOpenSettings(outcome.status);
+        Runnable openSettingsOverride = showOpenSettings && requiresSystemAppSettings(result)
+                ? this::openSystemAppSettings : null;
+        panel.renderToolCard(details, risk, labelFor(outcome), result, pending, approve, reject,
+                showOpenSettings, openSettingsOverride);
         if (pending && proposal != null) {
             deps.runtime.showConsent(proposal.id, details,
                     proposal.risk == ToolCoordinator.Risk.SAFE);
@@ -90,6 +94,26 @@ final class ToolOutcomePresenter {
         if (!pending && request != null && outcome.result != null) {
             deps.runtime.recordToolOutcomeInSession(proposal, request, outcome);
             persist(proposal, request, outcome);
+        }
+    }
+
+    static boolean shouldShowOpenSettings(String status) {
+        return "PERMISSION_DENIED".equals(status);
+    }
+
+    static boolean requiresSystemAppSettings(String resultMessage) {
+        return resultMessage != null
+                && resultMessage.toLowerCase(java.util.Locale.US).contains("android app settings");
+    }
+
+    private void openSystemAppSettings() {
+        try {
+            android.content.Intent intent = new android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", deps.activity.getPackageName(), null));
+            deps.activity.startActivity(intent);
+        } catch (RuntimeException ignored) {
+            // Device policy or missing Settings activity — fail safely.
         }
     }
 

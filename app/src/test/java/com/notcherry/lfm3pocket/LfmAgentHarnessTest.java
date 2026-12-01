@@ -233,4 +233,162 @@ public final class LfmAgentHarnessTest {
         assertFalse("Visible chat bubble must not contain raw XML", visible.contains("<tool_call>"));
         assertTrue(visible.contains("Create calendar event"));
     }
+
+    @Test public void immediatePermissionDeniedOutcomeHandlesInFlightRaceAndAppendsToProse() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        // Turn 1: regular assistant turn (must NOT be polluted by Turn 2's tool outcome race).
+        engine.replies.add("Hello! How can I help?");
+        // Turn 2: prose followed by a create_event tool call that is immediately PERMISSION_DENIED.
+        engine.replies.add("Sure, creating the event now.<tool_call><function=create_event><parameter=title>Meeting</parameter><parameter=start>2026-12-01T15:00</parameter></function></tool_call>");
+        ToolCoordinator coordinator = new ToolCoordinator(
+                req -> new AndroidActionExecutor.ActionResult(true, "EXECUTED", "ok"),
+                new ToolCoordinator.PermissionPolicy() {
+                    @Override public boolean allowed(ToolRegistry.Request req) { return false; }
+                    @Override public String denialMessage(ToolRegistry.Request req) {
+                        return "Pick a calendar in Settings before changing events.";
+                    }
+                },
+                () -> 1_000L);
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (endpoint, q) -> Collections.emptyList(), (text, s, running) -> {});
+        List<ToolCoordinator.Outcome> outcomes = new ArrayList<>();
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(false, false, true, true, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return false; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+            @Override public ToolCoordinator.Outcome proposeToolWithOutcome(ToolRegistry.Request req, boolean tainted) {
+                ToolCoordinator.Outcome out = coordinator.propose(req, ToolCoordinator.Source.MODEL_PROPOSAL);
+                outcomes.add(out);
+                // Simulate real ModelRuntime race: main-thread ToolOutcomePresenter runs
+                // recordCompletedToolCall BEFORE proposeToolWithOutcome even returns to worker.
+                session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                        UUID.randomUUID().toString(),
+                        ToolCoordinator.wireName(req),
+                        ToolCoordinator.title(req),
+                        ToolCoordinator.compactSummary(req),
+                        McpClient.toCompactJson(req.arguments),
+                        out.result.status,
+                        ToolCoordinator.stripUntrustedPrefix(out.result.message),
+                        false, false, false, 0L));
+                return out;
+            }
+        });
+
+        assertTrue(session.submit("Hi", "", "", false, "", 128));
+        worker.drain();
+        ui.drain();
+        assertTrue(session.submit("Create a meeting at 15:00", "", "", false, "", 128));
+        worker.drain();
+        ui.drain();
+
+        assertEquals(1, outcomes.size());
+        assertEquals("PERMISSION_DENIED", outcomes.get(0).status);
+        ChatSnapshot.Turn turn1Assistant = session.snapshot().turns.get(1);
+        assertTrue("In-flight replay race must NOT append tool calls onto previous assistant turn",
+                turn1Assistant.toolCalls.isEmpty());
+
+        ChatSnapshot.Turn reply = session.snapshot().turns.get(3);
+        assertFalse("Permission-denied turn must not tell user to approve above",
+                reply.text.contains("Review and approve above"));
+        assertTrue("Prose must be preserved alongside denial detail",
+                reply.text.contains("Sure, creating the event now."));
+        assertTrue("Assistant reply must append the permission block even when model emitted prose",
+                reply.text.contains("Create calendar event: Pick a calendar in Settings"));
+        assertEquals("In-flight replay + worker update must produce exactly 1 tool call",
+                1, reply.toolCalls.size());
+        ChatSnapshot.ToolCall call = reply.toolCalls.get(0);
+        assertFalse("Permission-denied tool call must not remain pending", call.pending);
+        assertFalse(call.succeeded);
+        assertEquals("PERMISSION_DENIED", call.status);
+        assertTrue(call.resultText.contains("Pick a calendar in Settings"));
+        assertFalse(call.resultText.contains("Awaiting user approval"));
+    }
+
+    @Test public void distinctNonEmptyToolCallIdsAreNeverMergedOnSameAssistantTurn() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("Ready.");
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (endpoint, q) -> Collections.emptyList(), (text, s, running) -> {});
+        assertTrue(session.submit("Hello", "", "", false, "", 64));
+        worker.drain();
+        ui.drain();
+
+        // Two independent USER_ACTION calls with identical toolName, status, and argumentsJson
+        // but distinct non-empty IDs must remain two distinct rows.
+        session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                "action-1", "flashlight", "Flashlight", "on", "{\"enabled\":true}",
+                "EXECUTED", "Flashlight turned on", false, false, true, 5L));
+        session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                "action-2", "flashlight", "Flashlight", "on", "{\"enabled\":true}",
+                "EXECUTED", "Flashlight turned on", false, false, true, 6L));
+
+        ChatSnapshot.Turn reply = session.snapshot().turns.get(1);
+        assertEquals("Distinct non-empty IDs must not be collapsed into one row",
+                2, reply.toolCalls.size());
+        assertEquals("action-1", reply.toolCalls.get(0).id);
+        assertEquals("action-2", reply.toolCalls.get(1).id);
+    }
+
+    @Test public void recordCompletedToolCallBeforeFinishUpdatesActiveTurnInPlace() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("<tool_call><function=create_event><parameter=title>Dentist</parameter><parameter=start>2026-12-01T15:00</parameter></function></tool_call>");
+        ToolCoordinator coordinator = new ToolCoordinator(
+                req -> new AndroidActionExecutor.ActionResult(true, "EXECUTED", "Created"),
+                req -> true, () -> 1_000L);
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (endpoint, q) -> Collections.emptyList(), (text, s, running) -> {});
+        List<ToolCoordinator.Outcome> outcomes = new ArrayList<>();
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(false, false, true, true, "Personal", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return false; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+            @Override public ToolCoordinator.Outcome proposeToolWithOutcome(ToolRegistry.Request req, boolean tainted) {
+                ToolCoordinator.Outcome out = coordinator.propose(req, ToolCoordinator.Source.MODEL_PROPOSAL);
+                outcomes.add(out);
+                return out;
+            }
+        });
+
+        assertTrue(session.submit("Schedule Dentist at 15:00", "", "", false, "", 128));
+        // Drain worker only — finish() is still queued on ui, so active turn is still live.
+        worker.drain();
+        assertEquals(1, outcomes.size());
+        ToolCoordinator.Proposal proposal = outcomes.get(0).proposal;
+        assertNotNull(proposal);
+
+        // Outcome arrives before finish() runs on the UI queue.
+        session.recordCompletedToolCall(new ChatSnapshot.ToolCall(
+                proposal.id,
+                ToolCoordinator.wireName(proposal.request),
+                ToolCoordinator.title(proposal.request),
+                ToolCoordinator.compactSummary(proposal.request),
+                McpClient.toCompactJson(proposal.request.arguments),
+                "DECLINED",
+                "Declined by user",
+                false, false, false, 0L));
+
+        ui.drain();
+        ChatSnapshot.Turn reply = session.snapshot().turns.get(1);
+        assertEquals(1, reply.toolCalls.size());
+        assertFalse("Pre-finish update must survive finish()", reply.toolCalls.get(0).pending);
+        assertEquals("DECLINED", reply.toolCalls.get(0).status);
+        assertEquals("Declined by user", reply.toolCalls.get(0).resultText);
+    }
 }
