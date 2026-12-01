@@ -393,8 +393,10 @@ bool generate_ngram_mod(
         SpecDecodeStats * stats,
         std::string & error,
         const std::string & stop_trigger,
-        bool * hit_stop_trigger) {
+        bool * hit_stop_trigger,
+        bool * handoff_needs_reprefill) {
     if (hit_stop_trigger) *hit_stop_trigger = false;
+    if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
     if (prompt_tokens.empty()) {
         error = "Empty prompt for speculative decode";
         return false;
@@ -595,22 +597,29 @@ bool generate_ngram_mod(
                 trigger_tail.append(piece_text);
                 if (trigger_tail.find(stop_trigger) != std::string::npos) {
                     const int eval_pos = batch_id_last_pos + i + 1;
-                    if (!trim_kv_tail(eval_pos)) {
-                        error = "Cannot trim KV tail during tool grammar handoff";
-                        has_eos = true;
-                        break;
-                    }
-                    if (eval_pos < context_tokens) {
+                    bool handoff_ready = trim_kv_tail(eval_pos);
+                    if (handoff_ready && eval_pos < context_tokens) {
                         llama_batch_ext_clear(batch_tgt.get());
                         add_token(t, eval_pos);
                         if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
-                            error = "Model failed while preparing tool grammar handoff";
-                            has_eos = true;
-                            break;
+                            handoff_ready = false;
+                        } else {
+                            n_past = eval_pos + 1;
                         }
-                        n_past = eval_pos + 1;
-                    } else {
+                    } else if (handoff_ready) {
                         n_past = eval_pos;
+                    }
+                    if (!handoff_ready) {
+                        if (handoff_needs_reprefill) {
+                            // Hybrid memory could not partial-trim at eval_pos: ask caller to
+                            // clear KV and re-prefill prompt + generated before grammar continue.
+                            *handoff_needs_reprefill = true;
+                            if (hit_stop_trigger) *hit_stop_trigger = true;
+                        } else {
+                            error = "Cannot trim KV tail during tool grammar handoff";
+                        }
+                        has_eos = true;
+                        break;
                     }
                     if (hit_stop_trigger) *hit_stop_trigger = true;
                     has_eos = true;

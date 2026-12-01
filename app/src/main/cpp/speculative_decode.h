@@ -63,6 +63,9 @@ llama_sampler * make_chat_sampler_with_lazy_grammar(
 // When stop_trigger is non-empty and appears in emitted text (e.g. "<tool_call>"),
 // stops right after decoding that token into KV and sets *hit_stop_trigger = true so the
 // caller can seamlessly continue generation under a constrained GBNF grammar sampler.
+// If hybrid KV cannot partial-trim at the handoff point, sets *handoff_needs_reprefill = true
+// (and *hit_stop_trigger = true) instead of failing, so the caller can clear KV and re-prefill
+// prompt + generated cleanly before continuing with grammar.
 bool generate_ngram_mod(
         llama_context * ctx,
         const llama_vocab * vocab,
@@ -77,7 +80,8 @@ bool generate_ngram_mod(
         SpecDecodeStats * stats,
         std::string & error,
         const std::string & stop_trigger = {},
-        bool * hit_stop_trigger = nullptr);
+        bool * hit_stop_trigger = nullptr,
+        bool * handoff_needs_reprefill = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

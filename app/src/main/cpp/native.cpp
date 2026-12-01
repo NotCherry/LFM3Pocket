@@ -29,6 +29,8 @@ struct CpuClusterInfo {
     bool is_two_cluster = false;
 };
 
+// Keep cluster detection heuristic in sync with Java CpuTopology.readMaxFrequencies /
+// recommendedBatchThreads so native diagnostics and Java settings report identical counts.
 CpuClusterInfo detect_cpu_clusters(unsigned hw) {
     CpuClusterInfo info;
     const unsigned cap = std::min(hw, static_cast<unsigned>(GGML_MAX_N_THREADS));
@@ -140,6 +142,28 @@ void detach_and_free_threadpools(
     tp_batch = nullptr;
 }
 
+// Re-attaches the pinned decode threadpool as the batch pool during ngram-mod draft
+// verification so 3-cluster (e.g. 1+3+4) and 4+4 SoCs with a wider unpinned prefill pool
+// keep draft verification off little cores (ADR 0001 §4).
+struct ScopedVerifyThreadpool {
+    llama_context * ctx;
+    ggml_threadpool_t decode_tp;
+    ggml_threadpool_t batch_tp;
+
+    ScopedVerifyThreadpool(llama_context * c, ggml_threadpool_t d, ggml_threadpool_t b)
+        : ctx(c), decode_tp(d), batch_tp(b) {
+        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+            llama_attach_threadpool(ctx, decode_tp, decode_tp);
+        }
+    }
+
+    ~ScopedVerifyThreadpool() {
+        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+            llama_attach_threadpool(ctx, decode_tp, batch_tp);
+        }
+    }
+};
+
 struct ModelHandle {
     struct PartialCheckpoint {
         size_t pos = 0; // evaluated token count [0..pos-1]
@@ -211,10 +235,12 @@ jstring make_string(JNIEnv * env, const std::string & value) {
     return env->NewStringUTF(value.c_str());
 }
 
+constexpr int32_t kMaxUbatchTokens = 512;
+
 int32_t choose_batch_size(int context_tokens) {
-    // Keep physical ubatch <= 512 (llama.cpp / PocketPal / ChatterUI default) so activation
-    // scratch stays inside mobile L2/L3 cache and avoids +240 MB prefill RSS spikes (trim=10).
-    if (context_tokens >= 512) return 512;
+    // Keep physical ubatch <= kMaxUbatchTokens (llama.cpp / PocketPal / ChatterUI default) so
+    // activation scratch stays inside mobile L2/L3 cache and avoids prefill RSS spikes (trim=10).
+    if (context_tokens >= kMaxUbatchTokens) return kMaxUbatchTokens;
     return std::max(64, context_tokens / 2);
 }
 
@@ -222,13 +248,14 @@ int32_t choose_batch_threads(int32_t decode_threads, unsigned cpu) {
     const int32_t hw = static_cast<int32_t>(std::max(1u, cpu));
     const int32_t clamped_decode = std::clamp(decode_threads, 1, hw);
     if (clamped_decode <= 1) return 1;
-    // On 2-cluster big.LITTLE SoCs (e.g. RMX2170 2×A76 + 6×A55), dragging slow little cores
-    // into busy-spin ggml_barrier syncs stalls prefill and wastes bandwidth. Keep prefill on
-    // the big cluster unless the user explicitly configured a higher thread count.
+    // Keep in sync with Java CpuTopology.recommendedBatchThreads (ADR 0001 §4).
+    // On 2-cluster big.LITTLE SoCs with <= 2 big cores (e.g. RMX2170 2×A76 + 6×A55), dragging
+    // 6 slow little cores into busy-spin ggml_barrier syncs stalls prefill; 4+4 and 3-cluster
+    // SoCs retain the wider 80%/max-6 prefill pool.
     const CpuClusterInfo & topo = cached_cpu_clusters();
     if (topo.is_two_cluster && !topo.fast_cpus.empty()) {
         const int32_t fast_cores = static_cast<int32_t>(topo.fast_cpus.size());
-        if (fast_cores >= 1 && fast_cores < hw) {
+        if (fast_cores >= 1 && fast_cores <= 2 && fast_cores < hw) {
             return std::clamp(std::max(clamped_decode, fast_cores), 1, hw);
         }
     }
@@ -346,7 +373,9 @@ constexpr size_t kMaxPartialCheckpoints = 4;
 // sliding-window KV layers (~1.5–4 MB for the static system prompt). Skip per-turn checkpoints
 // on SWA models, but allow a single bounded system-prompt checkpoint so follow-up turns after
 // <think> or tool calls do not collapse to kv=0 (cold).
-void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_boundary = false) {
+void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_boundary = false,
+                             JNIEnv * env = nullptr, jobject sink = nullptr,
+                             jmethodID progress_cb = nullptr) {
     if (!state || !state->ctx || !state->model || pos == 0) return;
     if (!llama_model_is_hybrid(state->model) && !llama_model_is_recurrent(state->model)) return;
     const bool has_swa = llama_model_n_swa(state->model) > 0;
@@ -354,7 +383,12 @@ void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_bou
     const size_t max_bytes = has_swa ? kMaxSwaSystemCheckpointBytes : kMaxPartialCheckpointBytes;
     const size_t sz = llama_state_seq_get_size_ext(
             state->ctx, 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
-    if (sz <= 16 || sz > max_bytes) return;
+    if (sz > max_bytes) {
+        report_progress(env, sink, progress_cb, "sys_ckpt_skip",
+                        static_cast<int>(sz / 1024), static_cast<int>(max_bytes / 1024));
+        return;
+    }
+    if (sz <= 16) return;
 
     state->checkpoints.erase(
             std::remove_if(state->checkpoints.begin(), state->checkpoints.end(),
@@ -665,10 +699,19 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
 #else
     const char * gpu = " | gpu_offload=cpu-only";
 #endif
+    const CpuClusterInfo & topo = cached_cpu_clusters();
+    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+    std::string topo_str;
+    if (!topo.fast_cpus.empty()) {
+        topo_str = std::string(" | topo=") + (topo.is_two_cluster ? "2cl:" : "3cl+:")
+                + std::to_string(topo.fast_cpus.size()) + "/" + std::to_string(hw);
+    } else {
+        topo_str = " | topo=uniform:" + std::to_string(hw);
+    }
     std::string info = std::string("Hanami native | ") + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF | GGML_CPU_KLEIDIAI=OFF"
-            " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask | KV reuse=on"
-            " | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
+            " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
+            " | KV reuse=on | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
     return make_string(env, info);
 }
 
@@ -854,7 +897,7 @@ static jstring run_generate_utf8(
                                          0, mrope, error, env, sink, progress_cb, converted)) {
                             return false;
                         }
-                        save_partial_checkpoint(state.get(), sys_end, true);
+                        save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
                         if (!eval_tokens(state.get(), tokens.data() + sys_end,
                                          converted - static_cast<int>(sys_end),
                                          static_cast<int>(sys_end), mrope, error,
@@ -862,7 +905,7 @@ static jstring run_generate_utf8(
                             return false;
                         }
                         if (track_per_turn_checkpoints) {
-                            save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false);
+                            save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
                         }
                         return true;
                     }
@@ -874,7 +917,7 @@ static jstring run_generate_utf8(
                     return false;
                 }
                 if (track_per_turn_checkpoints) {
-                    save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false);
+                    save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
                 }
                 return true;
             };
@@ -964,7 +1007,9 @@ static jstring run_generate_utf8(
     }
     bool ngram_fallback_sequential = false;
     bool ngram_hit_tool_trigger = false;
+    bool ngram_handoff_needs_reprefill = false;
     if (use_ngram) {
+        ScopedVerifyThreadpool verify_tp_guard(state->ctx, state->threadpool, state->threadpool_batch);
         std::vector<llama_token> prompt_in_kv = tokens;
         hanami::TokenDelivery delivery;
         delivery.env = env;
@@ -977,7 +1022,7 @@ static jstring run_generate_utf8(
         const std::string stop_trigger = deferred_literal_grammar ? literal_trigger : std::string();
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
-                error, stop_trigger, &ngram_hit_tool_trigger)) {
+                error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill)) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
@@ -996,6 +1041,29 @@ static jstring run_generate_utf8(
                     state->cached_tokens = std::move(session_tokens);
                 }
             }
+        }
+    }
+    if (ngram_hit_tool_trigger && ngram_handoff_needs_reprefill && error.empty()
+        && state->ctx && !state->cancelled.load()) {
+        std::vector<llama_token> full = tokens;
+        full.insert(full.end(), generated.begin(), generated.end());
+        report_progress(env, sink, progress_cb, "spec_handoff_reprefill",
+                        static_cast<int>(generated.size()), static_cast<int>(full.size()));
+        llama_memory_t mem = llama_get_memory(state->ctx);
+        if (mem) llama_memory_clear(mem, true);
+        state->cached_tokens.clear();
+        state->checkpoints.clear();
+        if (static_cast<int>(full.size()) <= context_tokens) {
+            if (!eval_tokens(state.get(), full.data(), static_cast<int>(full.size()), 0, mrope,
+                             error, env, sink, progress_cb, static_cast<int>(full.size()))) {
+                state->release_session();
+                prompt_ready = false;
+            } else {
+                state->cached_tokens = std::move(full);
+            }
+        } else {
+            // Reached context cap at trigger boundary; nothing more to decode sequentially.
+            ngram_hit_tool_trigger = false;
         }
     }
     if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger) && error.empty()
@@ -1017,8 +1085,11 @@ static jstring run_generate_utf8(
                     llama_sampler_accept(sampler, generated[k]);
                 }
             } catch (...) {
+                report_progress(env, sink, progress_cb, "spec_handoff_fail",
+                                static_cast<int>(generated.size()), 0);
                 llama_sampler_free(sampler);
                 grammar_active = false;
+                grammar_triggered = false;
                 sampler = hanami::make_chat_sampler(vocab);
             }
         }
@@ -1314,11 +1385,14 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     hanami::SpecDecodeStats spec_stats;
     std::string spec_error;
     const auto tg_spec_start = clock::now();
-    if (!hanami::generate_ngram_mod(bench.ctx, vocab, false, tokens, tg_tokens, context_tokens,
-                                    &state->cancelled, nullptr, spec_generated, nullptr, &spec_stats,
-                                    spec_error)) {
-        if (state->cancelled.load()) {
-            return make_string(env, "Benchmark cancelled");
+    {
+        ScopedVerifyThreadpool verify_tp_guard(bench.ctx, bench.tp, bench.tp_batch);
+        if (!hanami::generate_ngram_mod(bench.ctx, vocab, false, tokens, tg_tokens, context_tokens,
+                                        &state->cancelled, nullptr, spec_generated, nullptr, &spec_stats,
+                                        spec_error)) {
+            if (state->cancelled.load()) {
+                return make_string(env, "Benchmark cancelled");
+            }
         }
     }
     const auto tg_spec_end = clock::now();

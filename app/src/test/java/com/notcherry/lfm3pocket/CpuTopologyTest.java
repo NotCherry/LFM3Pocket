@@ -74,10 +74,10 @@ public class CpuTopologyTest {
         assertEquals(4, CpuTopology.recommendedBatchThreads(rmx, 4, 8));
         assertEquals(1, CpuTopology.recommendedBatchThreads(rmx, 1, 8));
 
-        // 4+4 two-cluster keeps prefill on the 4 big cores unless user requests more.
+        // 4+4 two-cluster (fastCores > 2) preserves ADR 0001 §4's wider 80%/max-6 prefill pool.
         List<Integer> fourPlusFour = freqs(4, 2800000, 4, 1800000);
-        assertEquals(4, CpuTopology.recommendedBatchThreads(fourPlusFour, 2, 8));
-        assertEquals(6, CpuTopology.recommendedBatchThreads(fourPlusFour, 6, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(fourPlusFour, 4, 8));
+        assertEquals(6, CpuTopology.recommendedBatchThreads(fourPlusFour, 2, 8));
 
         // 3-cluster (1×prime + 3×mid + 4×little) and homogeneous keep the 80%-of-cores rule (6).
         List<Integer> threeCluster = new ArrayList<>();
@@ -86,6 +86,19 @@ public class CpuTopologyTest {
         threeCluster.addAll(Collections.nCopies(4, 1800000));
         assertEquals(6, CpuTopology.recommendedBatchThreads(threeCluster, 4, 8));
         assertEquals(6, CpuTopology.recommendedBatchThreads(Collections.nCopies(8, 2000000), 2, 8));
+    }
+
+    @Test public void cpuFeatureChecksRequireExactTokensAndVectorFp16() {
+        String rmx720g = "fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp";
+        assertTrue(CpuTopology.hasDotProd(rmx720g));
+        assertTrue(CpuTopology.hasFp16(rmx720g));
+
+        // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
+        assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
+        // Substring false-positives must not match whole tokens.
+        assertFalse(CpuTopology.hasFp16("fp asimdhp_custom not_asimdhp"));
+        assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
+        assertTrue(CpuTopology.hasDotProd("fp dotprod"));
     }
 
     private static List<Integer> freqs(int nHigh, int high, int nLow, int low) {
