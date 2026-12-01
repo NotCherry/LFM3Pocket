@@ -132,18 +132,22 @@ std::vector<llama_token> sample_and_accept_n(
     std::vector<llama_token> result;
     result.reserve(draft.size() + 1);
     size_t i = 0;
-    for (; i < draft.size(); ++i) {
-        const llama_token id = llama_sampler_sample(smpl, ctx, static_cast<int32_t>(i));
-        llama_sampler_accept(smpl, id);
-        result.push_back(id);
-        if (draft[i] != id || (llama_vocab_is_eog(vocab, id) && i + 1 < draft.size())) {
-            break;
+    try {
+        for (; i < draft.size(); ++i) {
+            const llama_token id = llama_sampler_sample(smpl, ctx, static_cast<int32_t>(i));
+            llama_sampler_accept(smpl, id);
+            result.push_back(id);
+            if (draft[i] != id || (llama_vocab_is_eog(vocab, id) && i + 1 < draft.size())) {
+                break;
+            }
         }
-    }
-    if (i == draft.size()) {
-        const llama_token id = llama_sampler_sample(smpl, ctx, static_cast<int32_t>(i));
-        llama_sampler_accept(smpl, id);
-        result.push_back(id);
+        if (i == draft.size()) {
+            const llama_token id = llama_sampler_sample(smpl, ctx, static_cast<int32_t>(i));
+            llama_sampler_accept(smpl, id);
+            result.push_back(id);
+        }
+    } catch (...) {
+        result.clear();
     }
     return result;
 }
@@ -199,14 +203,19 @@ std::u16string decode_utf8_prefix(std::string & pending) {
     return decoded;
 }
 
-void emit_token(const llama_vocab * vocab, llama_token id, hanami::TokenDelivery * delivery) {
-    if (!delivery) return;
+void emit_token(const llama_vocab * vocab, llama_token id, hanami::TokenDelivery * delivery,
+                std::string * piece_out = nullptr) {
+    if (!delivery && !piece_out) return;
     char piece[512];
     const int n = llama_token_to_piece(vocab, id, piece, sizeof(piece), 0, true);
     if (n < 0) {
-        if (delivery->error) *delivery->error = "Token decoding failed";
+        if (delivery && delivery->error) *delivery->error = "Token decoding failed";
         return;
     }
+    if (piece_out && n > 0) {
+        piece_out->append(piece, static_cast<size_t>(n));
+    }
+    if (!delivery || !delivery->pending) return;
     delivery->pending->append(piece, static_cast<size_t>(n));
     const std::u16string chunk = decode_utf8_prefix(*delivery->pending);
     if (!chunk.empty() && delivery->env) {
@@ -382,7 +391,12 @@ bool generate_ngram_mod(
         std::vector<llama_token> & generated,
         std::vector<llama_token> * session_tokens,
         SpecDecodeStats * stats,
-        std::string & error) {
+        std::string & error,
+        const std::string & stop_trigger,
+        bool * hit_stop_trigger,
+        bool * handoff_needs_reprefill) {
+    if (hit_stop_trigger) *hit_stop_trigger = false;
+    if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
     if (prompt_tokens.empty()) {
         error = "Empty prompt for speculative decode";
         return false;
@@ -465,6 +479,8 @@ bool generate_ngram_mod(
 
     std::vector<llama_token> draft;
     bool has_eos = false;
+    const bool watch_trigger = !stop_trigger.empty();
+    std::string trigger_tail;
     generated.clear();
     llama_memory_t mem = llama_get_memory(ctx);
 
@@ -514,7 +530,7 @@ bool generate_ngram_mod(
         if (session_tokens->size() != np) *session_tokens = build_layout(true);
     };
 
-    while (!has_eos && static_cast<int>(generated.size()) < max_new_tokens) {
+    while (!has_eos && error.empty() && static_cast<int>(generated.size()) < max_new_tokens) {
         if (cancelled && cancelled->load()) {
             error.clear();
             return false;
@@ -570,9 +586,47 @@ bool generate_ngram_mod(
             generated.push_back(t);
             n_output += 1;
 
-            if (delivery && delivery->env) {
-                emit_token(vocab, t, delivery);
-                if (delivery->error && !delivery->error->empty()) break;
+            std::string piece_text;
+            if ((delivery && delivery->env) || watch_trigger) {
+                emit_token(vocab, t, (delivery && delivery->env) ? delivery : nullptr,
+                           watch_trigger ? &piece_text : nullptr);
+                if (delivery && delivery->error && !delivery->error->empty()) break;
+            }
+
+            if (watch_trigger && !piece_text.empty()) {
+                trigger_tail.append(piece_text);
+                if (trigger_tail.find(stop_trigger) != std::string::npos) {
+                    const int eval_pos = batch_id_last_pos + i + 1;
+                    bool handoff_ready = trim_kv_tail(eval_pos);
+                    if (handoff_ready && eval_pos < context_tokens) {
+                        llama_batch_ext_clear(batch_tgt.get());
+                        add_token(t, eval_pos);
+                        if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
+                            handoff_ready = false;
+                        } else {
+                            n_past = eval_pos + 1;
+                        }
+                    } else if (handoff_ready) {
+                        n_past = eval_pos;
+                    }
+                    if (!handoff_ready) {
+                        if (handoff_needs_reprefill) {
+                            // Hybrid memory could not partial-trim at eval_pos: ask caller to
+                            // clear KV and re-prefill prompt + generated before grammar continue.
+                            *handoff_needs_reprefill = true;
+                            if (hit_stop_trigger) *hit_stop_trigger = true;
+                        } else {
+                            error = "Cannot trim KV tail during tool grammar handoff";
+                        }
+                        has_eos = true;
+                        break;
+                    }
+                    if (hit_stop_trigger) *hit_stop_trigger = true;
+                    has_eos = true;
+                    break;
+                } else if (trigger_tail.size() > stop_trigger.size() * 2) {
+                    trigger_tail.erase(0, trigger_tail.size() - stop_trigger.size());
+                }
             }
 
             if (static_cast<int>(generated.size()) >= max_new_tokens
@@ -584,7 +638,7 @@ bool generate_ngram_mod(
             }
         }
 
-        if (!has_eos) {
+        if (!has_eos && error.empty()) {
             n_past = batch_id_last_pos + n_committed;
             if (!trim_kv_tail(n_past)) {
                 error = "Cannot trim KV tail during prompt lookup (hybrid memory)";

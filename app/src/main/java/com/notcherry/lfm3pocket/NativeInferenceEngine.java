@@ -101,18 +101,18 @@ public final class NativeInferenceEngine implements InferenceEngine {
         return handle != 0L && NativeBridge.modelSupportsAudioIn(handle);
     }
 
-    /** Phone arm64 builds need DOTPROD; x86_64 smoke/emulator does not. */
+    /** Phone arm64 builds need FP16 + DOTPROD; x86_64 smoke/emulator does not. */
     static boolean supportsPhoneNativeKernels() {
         boolean arm64 = false;
         for (String abi : Build.SUPPORTED_ABIS) {
             if ("arm64-v8a".equalsIgnoreCase(abi)) arm64 = true;
         }
         if (!arm64) return true;
-        return CpuTopology.hasDotProd();
+        return CpuTopology.hasDotProd() && CpuTopology.hasFp16();
     }
 
     static String unsupportedCpuMessage() {
-        return "This phone CPU lacks ARM DotProd. Hanami’s arm64 build needs it "
+        return "This phone CPU lacks ARM FP16/DotProd. Hanami’s arm64 build needs them "
                 + "(Snapdragon 845 / Cortex-A76 class or newer). The app still runs; "
                 + "model load is blocked to avoid a crash. See docs/adr/0001.";
     }
