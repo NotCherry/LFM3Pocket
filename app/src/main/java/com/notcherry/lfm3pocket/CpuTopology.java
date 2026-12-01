@@ -88,14 +88,40 @@ public final class CpuTopology {
 
     /** Recommended batched prefill threads matching native {@code choose_batch_threads}. */
     public static int recommendedBatchThreads(int decodeThreads) {
-        return recommendedBatchThreads(decodeThreads, logicalProcessors());
+        return recommendedBatchThreads(readMaxFrequencies(), decodeThreads, logicalProcessors());
     }
 
-    /** Pure policy for unit tests matching native {@code choose_batch_threads}. */
+    /** Pure policy for unit tests matching native {@code choose_batch_threads} without sysfs topology. */
     public static int recommendedBatchThreads(int decodeThreads, int logicalProcessors) {
+        return recommendedBatchThreads(null, decodeThreads, logicalProcessors);
+    }
+
+    /**
+     * Topology-aware batch thread policy matching native {@code choose_batch_threads} in
+     * {@code native.cpp} (keep both implementations in sync).
+     * On 2-cluster big.LITTLE SoCs with <= 2 big cores (e.g. RMX2170 2×A76 + 6×A55), keeping
+     * prefill on the big cluster avoids 3:1 busy-spin {@code ggml_barrier} stalls waiting on
+     * slow little cores, while 4+4 and 3-cluster SoCs retain ADR 0001 §4's wider 80%/max-6 pool.
+     */
+    public static int recommendedBatchThreads(List<Integer> freqs, int decodeThreads, int logicalProcessors) {
         int hw = Math.max(1, logicalProcessors);
         int clampedDecode = Math.max(MIN_THREADS, Math.min(decodeThreads, hw));
         if (clampedDecode <= 1) return 1;
+        if (freqs != null && freqs.size() >= 2) {
+            Map<Integer, Integer> counts = new LinkedHashMap<>();
+            List<Integer> sortedUnique = new ArrayList<>();
+            for (int f : freqs) {
+                if (!counts.containsKey(f)) sortedUnique.add(f);
+                counts.put(f, counts.getOrDefault(f, 0) + 1);
+            }
+            if (sortedUnique.size() == 2) {
+                Collections.sort(sortedUnique);
+                int fastCores = counts.get(sortedUnique.get(1));
+                if (fastCores >= 1 && fastCores <= 2 && fastCores < hw) {
+                    return Math.max(MIN_THREADS, Math.min(Math.max(clampedDecode, fastCores), hw));
+                }
+            }
+        }
         int recommended = hw <= 4 ? hw : Math.min(6, Math.max(1, (hw * 4) / 5));
         return Math.max(MIN_THREADS, Math.min(Math.max(clampedDecode, recommended), hw));
     }
@@ -105,11 +131,11 @@ public final class CpuTopology {
         try (BufferedReader br = new BufferedReader(new FileReader("/proc/cpuinfo"))) {
             String line;
             while ((line = br.readLine()) != null) {
-                String lower = line.toLowerCase(Locale.ROOT);
+                String lower = line.trim().toLowerCase(Locale.ROOT);
                 if (lower.startsWith("features") || lower.startsWith("flags")) {
                     int idx = lower.indexOf(':');
-                    if (idx >= 0 && idx + 1 < line.length()) {
-                        features.append(line.substring(idx + 1).trim()).append(' ');
+                    if (idx >= 0 && idx + 1 < lower.length()) {
+                        features.append(lower.substring(idx + 1).trim()).append(' ');
                     }
                 }
             }
@@ -118,9 +144,34 @@ public final class CpuTopology {
         return features.toString().trim();
     }
 
+    static boolean hasFeatureToken(String features, String token) {
+        if (features == null || token == null || token.isEmpty()) return false;
+        String target = token.toLowerCase(Locale.ROOT);
+        for (String part : features.toLowerCase(Locale.ROOT).split("\\s+")) {
+            if (target.equals(part)) return true;
+        }
+        return false;
+    }
+
     public static boolean hasDotProd() {
-        String f = cpuFeatures().toLowerCase(Locale.ROOT);
-        return f.contains("dotprod") || f.contains("asimddp");
+        return hasDotProd(cpuFeatures());
+    }
+
+    static boolean hasDotProd(String features) {
+        return hasFeatureToken(features, "asimddp") || hasFeatureToken(features, "dotprod");
+    }
+
+    /**
+     * Checks for ARMv8.2-A vector FP16 arithmetic ({@code asimdhp}), required by ggml's
+     * {@code __ARM_FEATURE_FP16_VECTOR_ARITHMETIC} kernels ({@code fmla v0.8h}). Scalar
+     * {@code fphp} alone is intentionally excluded.
+     */
+    public static boolean hasFp16() {
+        return hasFp16(cpuFeatures());
+    }
+
+    static boolean hasFp16(String features) {
+        return hasFeatureToken(features, "asimdhp");
     }
 
     static List<Integer> readMaxFrequencies() {
