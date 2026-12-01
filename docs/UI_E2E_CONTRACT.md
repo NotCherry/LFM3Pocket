@@ -111,7 +111,7 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 
 **Compose `testTag` resource-id style** (package-qualified): same names as above via `"{package}:id/{name}"`. Host/history: `history_open`, `history_new_chat`, `home_new_chat` (and other host tags used by E2E) remain stable under U09/U12.
 
-**Additive IDs (U11/U13):** `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner` — keep discovering the Stage 1 chat IDs above; do not replace them.
+**Additive IDs (U11/U13):** `tool_open_settings`, `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner` — keep discovering the Stage 1 chat IDs above; do not replace them.
 
 **Do not** rename or remove IDs to “look cleaner.”
 

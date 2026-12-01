@@ -3,6 +3,7 @@
 - Status: Accepted — implemented in [#351](https://github.com/NotCherry/LFM3Pocket/pull/351)
 - Date: 2026-11-29
 - Related: [#351](https://github.com/NotCherry/LFM3Pocket/pull/351), [#350](https://github.com/NotCherry/LFM3Pocket/pull/350), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0023](0023-layered-test-timeouts.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [`TESTING.md`](../TESTING.md), [`DESIGN.md`](../DESIGN.md)
+- Amended by: [ADR 0044](0044-mcp-protocol-version-negotiation.md) (2026-11-29, [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) — incremental event streams, concatenated `data:` fields, responses matched by id)
 
 ## Context
 
@@ -24,7 +25,7 @@ Each parser is held to invariants:
 
 1. **No crash on hostile input.** An unexpected exception is a failure. A documented rejection — a path or a JSON value the parser refuses — is expected.
 2. **Path jail.** A path the jail accepts stays inside the workspace: no absolute path, no parent segment, and no path over the length bound. Input the jail classifies as hostile is rejected.
-3. **Bounded parsing.** Tool JSON is either rejected or accepted inside its length, depth, and breadth bounds. A value that is accepted round-trips through the compact form. MCP event extraction does not throw. On the framing this decision shipped with, the payload is the last well-formed single-line `data:` field, and a later field replaces an earlier one. Multi-line `data:` fields, which the event-stream specification concatenates, are outside this property.
+3. **Bounded parsing.** Tool JSON is either rejected or accepted inside its length, depth, and breadth bounds. A value that is accepted round-trips through the compact form. MCP event extraction does not throw. On the framing this decision shipped with, the payload is the last well-formed single-line `data:` field, and a later field replaces an earlier one. Multi-line `data:` fields, which the event-stream specification concatenates, are outside this property. Amended by [ADR 0044](0044-mcp-protocol-version-negotiation.md): [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) updated these properties with the parser. Successive `data:` fields in one event are concatenated. The accepted message is a client response whose id matches the request. An interleaved notification or server request is not that response.
 4. **Code-point-safe chunking.** No chunk exceeds its limit. Chunking never splits a code point. Non-whitespace content that remains after normalization is preserved across the chunks.
 5. **Plain Markdown rendering.** Text that is not markup is preserved in the plain rendering.
 
@@ -42,7 +43,7 @@ Property tests fall under the layered timeout policy ([ADR 0023](0023-layered-te
 - The harness itself is covered by the same suite, so a broken seed or iteration control fails there.
 - A new trust-boundary parser grows the same kind of seeded properties, on this harness.
 - Generative tests add JVM time. The pull-request budget stays moderate. The scheduled budget is larger, and the sum of every property case at that budget stays inside the suite timeout with margin ([ADR 0023](0023-layered-test-timeouts.md)). Raising the budget or adding cases means realigning the per-test ceiling with that suite timeout.
-- The MCP properties describe single-line `data:` fields only. [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) changes how event streams are read, including multi-line fields. That change updates these properties with the parser.
+- The MCP properties follow the incremental stream contract in [ADR 0044](0044-mcp-protocol-version-negotiation.md). [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) updated them with the parser: multi-line `data:` fields are in scope, and a returned message matches the request id.
 - When a parser's contract changes, its properties change with it. The tests describe the current boundary.
 
 ## Alternatives considered

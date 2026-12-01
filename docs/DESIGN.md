@@ -161,12 +161,16 @@ Atlas prefers **borders over shadows**.
 - Bordered panel: `surfaceRaised` fill, `border` stroke, radius **0–2dp** (same as §4 / `AtlasShapes`; nearly square).
 - Header: tool name in `mono` + optional risk tint (`warn` / `danger` / `ok`).
 - Body: arguments / details in `mono`, selectable where useful.
-- Actions: **Approve** / **Reject** as clear buttons; keep stable IDs `tool_approve`, `tool_reject`, `tool_details`, `tool_status` (add `tool_risk`, `tool_result` per U11).
-- This is one of the few justified “card-like” containers because it wraps a consent interaction.
+- Actions, while a proposal is waiting: **Approve** / **Reject** as clear buttons; keep stable IDs `tool_approve`, `tool_reject`, `tool_details`, `tool_status` (add `tool_risk`, `tool_result` per U11).
+- A proposal that cannot proceed because setup or a permission is missing is a resolved outcome. The panel shows the denial reason and **Open Settings** / **Otwórz Ustawienia** (`tool_open_settings`). Approve and Reject stay off that card, and no consent prompt is raised. That includes a missing picked calendar ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) and a missing runtime permission ([ADR 0026](adr/0026-android-12-to-17-compatibility-and-permission-gates.md)).
+- **Open Settings** opens Hanami Settings when the denial points at setup inside the app, such as a picked calendar, calendar write access, or External Tools. When the denial says the permission is granted in Android app settings, the same control opens the system app page.
+- The permission and setup check runs before taint-aware confirmation, so a blocked proposal never executes and shows no confirmation. Every pending tainted side effect still requires that confirmation ([ADR 0025](adr/0025-taint-aware-tool-confirmation.md)).
+- The chat transcript and the assistant text always state the actual tool outcome. “Awaiting user approval”, and any prompt to review and approve, appear only while Approve and Reject are on screen.
+- This is one of the few justified “card-like” containers because it wraps a consent interaction, or a resolved denial with a path to Settings.
 
 ### Voice actions (V1)
 
-Hands-free voice rides the same model residency and tool consent as shade Approve/Reject. Push-to-talk and notification **Talk** default to one LFM3-Omni audio pass; tool JSON still arrives only as a model proposal. Settings may instead select optional Cactus Whistle STT, in which case command and confirm transcription run through the text pipeline ([#224](https://github.com/NotCherry/LFM3Pocket/pull/224), [`CACTUS_WHISTLE_STT.md`](CACTUS_WHISTLE_STT.md), [ADR 0021](adr/0021-optional-cactus-whistle-stt.md)). Spoken confirm uses the exact action read-back plus a closed tak/nie (yes/no) lexicon. A failed or cancelled confirm pass rejects, even if the partial text contains an approval word. Mic capture is a foreground type only during listen windows, and unload cancels listen and confirmation before the model goes away. Later tools — local reminders ([ADR 0007](adr/0007-voice-reminders-workmanager.md)) and calendar read/write ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) — use that same consent. Details: [ADR 0006](adr/0006-voice-actions-loop.md).
+Hands-free voice rides the same model residency and tool consent as shade Approve/Reject. Push-to-talk and notification **Talk** default to one LFM3-Omni audio pass; tool JSON still arrives only as a model proposal. Settings may instead select optional Cactus Whistle STT, in which case command and confirm transcription run through the text pipeline ([#224](https://github.com/NotCherry/LFM3Pocket/pull/224), [`CACTUS_WHISTLE_STT.md`](CACTUS_WHISTLE_STT.md), [ADR 0021](adr/0021-optional-cactus-whistle-stt.md)). Spoken confirm uses the exact action read-back plus a closed tak/nie (yes/no) lexicon. A failed or cancelled confirm pass rejects, even if the partial text contains an approval word. Mic capture is a foreground type only during listen windows, and unload cancels listen and confirmation before the model goes away. Later tools — local reminders ([ADR 0007](adr/0007-voice-reminders-workmanager.md)) and calendar read/write ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) — use that same consent. When setup or a permission is missing, that confirm step does not start (§6.4). Details: [ADR 0006](adr/0006-voice-actions-loop.md).
 
 ### 6.5 Composer (U11)
 
@@ -192,12 +196,12 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Speech (optional tiny-voca):** Section `SPEECH` / `MOWA` with English-only checkbox (`settings_tiny_voca_tts`), download/remove pack actions (`settings_tiny_voca_download`, `settings_tiny_voca_remove`), and status line (`settings_tiny_voca_status`). Help text must state that the option is English-only, that a missing pack uses system TTS for English, and that non-English replies keep the Omni voice (ADR 0010).
 - **Optional model downloads:** Cactus Whistle now, and the tiny-voca pack later, are user-initiated background transfers. They continue after the user leaves the app, run one at a time, and show progress in a low-importance notification with Cancel when notification permission is granted; denying `POST_NOTIFICATIONS` does not stop the transfer, only shade progress. The file is checksum-verified before an atomic install. User cancel or hard failure deletes `.partial` and leaves a previously verified model in place; a system interrupt keeps `.partial` and the next attempt downloads from byte zero (no Range resume). Before start, free space is checked. On a metered network (typically mobile data) the user confirms first; without that confirmation nothing is enqueued. A download started on an unmetered network without confirmation stays on unmetered networks and waits if the device switches to a metered one. Selecting or removing that model stays disabled while the download runs ([ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0022](adr/0022-background-model-downloads.md)).
 - **Images:** Preparation is on by default (longest-side cap, optional square crop, JPEG quality). The user’s source file is never rewritten ([ADR 0005](adr/0005-prepare-vision-images.md)).
-- **Calendar:** Writes require a calendar the user picked here. There is no silent default ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
+- **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
 - **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
-- **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)).
+- **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
 
 ### 6.8 History list + reader (U12)
 
@@ -326,15 +330,25 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
-**Agent tool loop.** A short standalone greeting or acknowledgement in English or Polish, with no
-attachment, stays on the plain chat path while that conversation has not already entered the tool
-loop: no tools, no web search, and no injected context line. The same greeting sent with a photo, a
-document, or a recording still skips the tool loop; with search enabled, that turn can run the older
-pre-search on the greeting text. The tool prompt keeps purpose hints and the guidance that says when
-a tool is the wrong choice, including greetings and that context line. Each turn caps repeated
-auto-executed calls and web search; past that cap the loop ends with a plain-text answer. Inside a
-turn, each tool step keeps the raw assistant text, including reasoning, so the cached prompt prefix
-grows instead of falling back to the system-prompt checkpoint
+After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
+background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
+The warm-up waits briefly and runs only when the device has memory headroom, is not reporting low memory,
+has not just trimmed the session, and web search or a workspace is on. It leaves the UI ready, speeds a
+first tool-mode turn that still uses that prefix, and is dropped if the user sends a prompt, inference
+settings change, the session is trimmed, or the model unloads.
+
+**Agent tool loop.** A short standalone greeting, thanks, or farewell in English or Polish (excluding
+affirmative or negative replies such as `yes`, `tak`, or `ok`), with no attached document or media
+(excluding voice recordings already consumed by ASR), stays on the plain chat path while that
+conversation has not already entered the tool loop: no tools, no web search, and no injected context
+line. Turns with an attached document, photo, or unconsumed recording stay on normal tool-mode
+routing so taint-aware confirmation ([ADR 0025](adr/0025-taint-aware-tool-confirmation.md)) is never
+bypassed in favor of an unguarded pre-turn search. The tool prompt keeps purpose hints and the
+guidance that says when a tool is the wrong choice, including greetings and that context line. Each
+turn caps repeated auto-executed calls and web search; past that cap the loop ends with a plain-text
+answer. Inside a turn, each tool step keeps the raw assistant text, including reasoning, within a
+per-step and per-turn budget so concise tool steps extend the cached prompt prefix while long
+reasoning chains fall back to cleaned markup instead of overflowing context
 ([ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md)).
 
 ## 14. References
@@ -351,7 +365,8 @@ grows instead of falling back to the system-prompt checkpoint
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
-| [`adr/0046-bounded-tool-loop-and-greeting-bypass.md`](adr/0046-bounded-tool-loop-and-greeting-bypass.md) | Greeting bypass, descriptive tool prompt, per-turn tool budget, in-turn KV extension |
+| [`adr/0045-background-system-prompt-kv-prewarm.md`](adr/0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load |
+| [`adr/0046-bounded-tool-loop-and-greeting-bypass.md`](adr/0046-bounded-tool-loop-and-greeting-bypass.md) | Greeting bypass, descriptive tool prompt, per-turn tool budget, budgeted in-turn KV extension |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |
 | [`adr/README.md`](adr/README.md) | ADR index (including unused numbers 0008 and 0009) |
 | [`adr/0003-turn-write-ahead.md`](adr/0003-turn-write-ahead.md) | Write the turn before inference; durable photo copy |
@@ -362,5 +377,6 @@ grows instead of falling back to the system-prompt checkpoint
 | [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces |
 | [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text |
 | [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts |
+| [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
 | [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally |
 | [`adr/0039-edge-to-edge-insets-and-ime.md`](adr/0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets, and the media dock while the keyboard is open |
