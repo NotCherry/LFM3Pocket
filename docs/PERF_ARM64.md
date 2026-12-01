@@ -39,9 +39,10 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
   - `pp 512 tokens`: **`34.64 tok/s`** (`14,781 ms`, `threads=2`, `batch_threads=2`, `n_batch=512`, `context=8192`, `arm64-v8a +fp16+dotprod`) — **+11%** over 6 mixed threads (`31.2 tok/s`).
   - `tg 128 tokens (sequential)`: **`9.77 tok/s`** (`13,103 ms`) — **+41.6%** over v0.23.11 (`6.9 tok/s`), closing the gap to PocketPal/ChatterUI (~10 tok/s).
   - `tg 128 tokens (ngram-mod)`: **`8.44 tok/s`** (`15,166 ms`, `0.0%` accept on synthetic BOS prompt; real chat/edits with n-gram reuse accept higher).
-- **TTFT follow-up (slim hidden prompt + background pre-warm):**
-  - Tightened [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) prose & core JSON tool schemas cut the static tool-mode system prompt by ~28–32% (`~3,600 → 2,600` chars with workspace+web+PL; `~2,250 → ~1,520` chars offline).
-  - Abortable background system-prompt pre-warm right after `loadModel` populates the persistent KV session and saves the SWA system-prompt checkpoint while the user types, dropping Turn 1 tool-mode TTFT from ~18–30 s to ~1–2 s when ready before Send.
+- **TTFT & tool-loop follow-up:**
+  - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on the `[Context: local time=...]` metadata for casual `"hi"` messages), while standalone EN/PL greetings bypass tool/search mode completely for ~1 s TTFT.
+  - Abortable background system-prompt pre-warm is gated behind RAM headroom (≥ 2560 MB free after a 1.5 s post-load settle window, no recent trim, and web/workspace enabled) so 6–8 GB devices like RMX2170 do not spike into `TRIM_MEMORY_RUNNING_CRITICAL` right after `loadModel`.
+  - In-flight multi-step tool traces preserve exact raw assistant tokens so hybrid LFM3 KV extends cleanly across tool steps instead of rolling back to the system-prompt checkpoint.
 
 ## Reproducibility
 

@@ -90,7 +90,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private boolean serviceStartRequested;
     private volatile boolean loading;
     private volatile boolean unloading;
-    private long lastKvTrimReleaseMs;
+    private volatile long lastKvTrimReleaseMs;
     private String lastPolicyUnloadReason = "";
     private int sessionEpoch;
     private final AtomicInteger conversationEpoch = new AtomicInteger();
@@ -285,40 +285,69 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         }
     }
 
+    /**
+     * Decides whether idle background KV pre-warming of the tool system prompt is safe.
+     * Skips pre-warm on tight-RAM devices (&lt; 2560 MB free after load), under lowMemory,
+     * within 60 s of a memory trim, or when neither web search nor workspace tools are active
+     * (so casual offline chat is not penalized with wasted KV allocation).
+     */
+    static boolean shouldPrewarmSystemPrompt(boolean lowMemory, long availRamMb,
+                                             boolean toolModeLikely, long nowMs,
+                                             long lastKvReleaseMs) {
+        if (!toolModeLikely || lowMemory || availRamMb < 2560L) return false;
+        if (lastKvReleaseMs > 0L) {
+            long sinceTrim = nowMs - lastKvReleaseMs;
+            if (sinceTrim >= 0L && sinceTrim < 60_000L) return false;
+        }
+        return true;
+    }
+
     private void scheduleSystemPromptPrewarm(long targetHandle) {
         if (targetHandle == 0L) return;
         final int gen = prewarmGeneration.get();
-        try {
-            worker.execute(() -> {
-                if (gen != prewarmGeneration.get() || handle != targetHandle
-                        || unloading || loading || isGenerating() || hasTranscript()) {
-                    return;
-                }
-                boolean searchEnabled = preferences.raw().getBoolean("search_enabled", false);
-                String searchEndpoint = preferences.raw().getString("search_endpoint", "");
-                LfmToolCatalog.Capabilities caps = buildCapabilities(searchEnabled, searchEndpoint);
-                String prefix = LfmToolCatalog.staticSystemPromptPrefix(caps, userLocale());
-                prewarming = true;
-                try {
-                    if (gen != prewarmGeneration.get() || handle != targetHandle || unloading) return;
-                    long t0 = SystemClock.elapsedRealtime();
-                    boolean warmed = engine.prewarmPrefix(targetHandle, prefix);
-                    long elapsed = SystemClock.elapsedRealtime() - t0;
-                    if (warmed) {
-                        app.diagnostics().record(LocalDiagnostics.Kind.MODEL_LOAD, elapsed,
-                                "prewarm=ok chars=" + prefix.length());
+        main.postDelayed(() -> {
+            if (gen != prewarmGeneration.get() || handle != targetHandle
+                    || unloading || loading || isGenerating() || hasTranscript()) {
+                return;
+            }
+            try {
+                worker.execute(() -> {
+                    if (gen != prewarmGeneration.get() || handle != targetHandle
+                            || unloading || loading || isGenerating() || hasTranscript()) {
+                        return;
                     }
-                } catch (Throwable ignored) {
-                    // Best-effort TTFT optimization; never break model readiness or lock UI.
-                } finally {
-                    prewarming = false;
-                    if (prewarmAborted.getAndSet(false)) {
-                        engine.resetStop();
+                    boolean searchEnabled = preferences.raw().getBoolean("search_enabled", false);
+                    String searchEndpoint = preferences.raw().getString("search_endpoint", "");
+                    LfmToolCatalog.Capabilities caps = buildCapabilities(searchEnabled, searchEndpoint);
+                    boolean toolModeLikely = caps.webSearchEnabled || caps.workspaceReady;
+                    DeviceResourceMonitor.Snapshot mem = DeviceResourceMonitor.sample(app);
+                    if (!shouldPrewarmSystemPrompt(mem.lowMemory, mem.availRamMb, toolModeLikely,
+                            SystemClock.elapsedRealtime(), lastKvTrimReleaseMs)) {
+                        return;
                     }
-                }
-            });
-        } catch (RuntimeException ignored) {
-        }
+                    String prefix = LfmToolCatalog.staticSystemPromptPrefix(caps, userLocale());
+                    prewarming = true;
+                    try {
+                        if (gen != prewarmGeneration.get() || handle != targetHandle || unloading) return;
+                        long t0 = SystemClock.elapsedRealtime();
+                        boolean warmed = engine.prewarmPrefix(targetHandle, prefix);
+                        long elapsed = SystemClock.elapsedRealtime() - t0;
+                        if (warmed) {
+                            app.diagnostics().record(LocalDiagnostics.Kind.MODEL_LOAD, elapsed,
+                                    "prewarm=ok chars=" + prefix.length());
+                        }
+                    } catch (Throwable ignored) {
+                        // Best-effort TTFT optimization; never break model readiness or lock UI.
+                    } finally {
+                        prewarming = false;
+                        if (prewarmAborted.getAndSet(false)) {
+                            engine.resetStop();
+                        }
+                    }
+                });
+            } catch (RuntimeException ignored) {
+            }
+        }, 1500L);
     }
 
     public void attach(Ui next) {
