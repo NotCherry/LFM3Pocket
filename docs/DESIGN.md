@@ -337,6 +337,20 @@ has not just trimmed the session, and web search or a workspace is on. It leaves
 first tool-mode turn that still uses that prefix, and is dropped if the user sends a prompt, inference
 settings change, the session is trimmed, or the model unloads.
 
+**Agent tool loop.** A short standalone greeting, thanks, or farewell in English or Polish (excluding
+affirmative or negative replies such as `yes`, `tak`, or `ok`), with no attached document or media
+(excluding voice recordings already consumed by ASR), stays on the plain chat path while that
+conversation has not already entered the tool loop: no tools, no web search, and no injected context
+line. Turns with an attached document, photo, or unconsumed recording stay on normal tool-mode
+routing so taint-aware confirmation ([ADR 0025](adr/0025-taint-aware-tool-confirmation.md)) is never
+bypassed in favor of an unguarded pre-turn search. The tool prompt keeps purpose hints and the
+guidance that says when a tool is the wrong choice, including greetings and that context line. Each
+turn caps repeated auto-executed calls and web search; past that cap the loop ends with a plain-text
+answer. Inside a turn, each tool step keeps the raw assistant text, including reasoning, within a
+per-step and per-turn budget so concise tool steps extend the cached prompt prefix while long
+reasoning chains fall back to cleaned markup instead of overflowing context
+([ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md)).
+
 ## 14. References
 
 | Doc / issue | Role |
@@ -352,6 +366,7 @@ settings change, the session is trimmed, or the model unloads.
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
 | [`adr/0045-background-system-prompt-kv-prewarm.md`](adr/0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load |
+| [`adr/0046-bounded-tool-loop-and-greeting-bypass.md`](adr/0046-bounded-tool-loop-and-greeting-bypass.md) | Greeting bypass, descriptive tool prompt, per-turn tool budget, budgeted in-turn KV extension |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |
 | [`adr/README.md`](adr/README.md) | ADR index (including unused numbers 0008 and 0009) |
 | [`adr/0003-turn-write-ahead.md`](adr/0003-turn-write-ahead.md) | Write the turn before inference; durable photo copy |

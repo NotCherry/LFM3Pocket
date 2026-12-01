@@ -2,8 +2,8 @@
 
 - Status: Accepted (reconstructed retrospectively)
 - Date: 2026-11-25
-- Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372): fast-chat greeting bypass, canonical deduplication and per-turn web-search cap with forced plain-text synthesis, and budgeted raw-prefix preservation inside multi-step tool traces)
-- Related: [#326](https://github.com/NotCherry/LFM3Pocket/pull/326), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [`MCP_AND_WORKSPACE.md`](../MCP_AND_WORKSPACE.md)
+- Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372), [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md): fast-chat greeting bypass, canonical deduplication and per-turn web-search cap with forced plain-text synthesis, and budgeted raw-prefix preservation inside multi-step tool traces)
+- Related: [#326](https://github.com/NotCherry/LFM3Pocket/pull/326), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md), [`MCP_AND_WORKSPACE.md`](../MCP_AND_WORKSPACE.md)
 
 ## Context
 

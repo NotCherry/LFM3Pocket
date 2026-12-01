@@ -67,7 +67,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
 | [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
-| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively) |
+| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
 | [0038](0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally instead of stacking | Accepted |
@@ -77,7 +77,8 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted |
 | [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted |
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
-| [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370)) |
+| [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
+| [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
 
 ## Numbering gaps
 

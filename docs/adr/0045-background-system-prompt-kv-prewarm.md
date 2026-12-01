@@ -3,8 +3,9 @@
 - Status: Accepted
 - Date: 2026-12-01
 - PR: #368
-- Related: [#368](https://github.com/NotCherry/LFM3Pocket/pull/368), [#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0016](0016-runtime-policy-owner-thread.md), [`PERF_ARM64.md`](../PERF_ARM64.md)
+- Related: [#368](https://github.com/NotCherry/LFM3Pocket/pull/368), [#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0016](0016-runtime-policy-owner-thread.md), [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md), [`PERF_ARM64.md`](../PERF_ARM64.md)
 - Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370) delay the pre-warm and skip it without memory headroom, under low memory, after a recent trim, or when web search and the workspace are both off)
+- Amended by: [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md) (2026-12-01, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370) — qualifies decision 6: keep when-to-call guidance and core purpose hints intact even when widening the static prompt length budget)
 
 ## Context
 
