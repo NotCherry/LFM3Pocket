@@ -326,6 +326,12 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
+After a model reports ready, Hanami may prefill the static system-prompt prefix into the KV cache in the
+background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
+That warm-up leaves the UI ready: it runs only when no conversation is active, uses the same prefix a real
+turn would, and is dropped if the user sends a prompt, inference settings change, the session is trimmed,
+or the model unloads.
+
 ## 14. References
 
 | Doc / issue | Role |
@@ -340,6 +346,7 @@ existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
+| [`adr/0045-background-system-prompt-kv-prewarm.md`](adr/0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |
 | [`adr/README.md`](adr/README.md) | ADR index (including unused numbers 0008 and 0009) |
 | [`adr/0003-turn-write-ahead.md`](adr/0003-turn-write-ahead.md) | Write the turn before inference; durable photo copy |
