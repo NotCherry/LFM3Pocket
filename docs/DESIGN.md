@@ -328,11 +328,13 @@ existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
 **Agent tool loop.** A short standalone greeting or acknowledgement in English or Polish, with no
 attachment, stays on the plain chat path while that conversation has not already entered the tool
-loop: no tools, no web search, and no injected context line. The tool prompt keeps purpose hints and
-the guidance that says when a tool is the wrong choice, including greetings and that context line.
-Each turn caps repeated auto-executed calls and web search; past that cap the loop ends with a
-plain-text answer. Inside a turn, each tool step keeps the raw assistant text, including reasoning,
-so the cached prompt prefix grows instead of falling back to the system-prompt checkpoint
+loop: no tools, no web search, and no injected context line. The same greeting sent with a photo, a
+document, or a recording still skips the tool loop; with search enabled, that turn can run the older
+pre-search on the greeting text. The tool prompt keeps purpose hints and the guidance that says when
+a tool is the wrong choice, including greetings and that context line. Each turn caps repeated
+auto-executed calls and web search; past that cap the loop ends with a plain-text answer. Inside a
+turn, each tool step keeps the raw assistant text, including reasoning, so the cached prompt prefix
+grows instead of falling back to the system-prompt checkpoint
 ([ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md)).
 
 ## 14. References
