@@ -432,6 +432,19 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         assertFalse("Unloaded toggle must revert checkbox", checkboxState[0]);
     }
 
+    @Test public void backgroundPrewarmRespectsRamHeadroomTrimCooldownAndToolLikelihood() {
+        // RMX2170 post-load (~1936 MB free) must skip speculative background KV prewarm so it does
+        // not trigger TRIM_MEMORY_RUNNING_CRITICAL (trim=15) right after model load.
+        assertFalse(ModelRuntime.shouldPrewarmSystemPrompt(false, 1936L, true, 50_000L, 0L));
+        assertFalse(ModelRuntime.shouldPrewarmSystemPrompt(true, 4096L, true, 50_000L, 0L));
+        assertFalse("Casual offline mode should not prewarm tool system prompt",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 4096L, false, 50_000L, 0L));
+        assertFalse("Recent trim within 60s must suppress prewarm",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 4096L, true, 50_000L, 20_000L));
+        assertTrue("High-RAM device with web/workspace tools and no recent trim may prewarm",
+                ModelRuntime.shouldPrewarmSystemPrompt(false, 3200L, true, 90_000L, 20_000L));
+    }
+
     private static Path repoRoot() {
         Path dir = Path.of("").toAbsolutePath();
         while (dir != null && !Files.exists(dir.resolve("settings.gradle"))) dir = dir.getParent();

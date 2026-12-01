@@ -69,11 +69,15 @@ public final class LfmAgentHarnessTest {
         assertTrue(ctx.contains("workspace=Notes"));
         assertTrue(ctx.contains("web_search=on"));
 
-        // Slim hidden base prompt budget guard (keeps RMX2170 cold prefill fast).
-        assertTrue("Offline tool system prompt should stay compact (< 1600 chars, got " + offPrompt.length() + ")",
-                offPrompt.length() < 1600);
-        assertTrue("Full workspace+web system prompt should stay compact (< 2700 chars, got " + onPrompt.length() + ")",
-                onPrompt.length() < 2700);
+        // Clear tool instructions and schemas must stay intact while bounded against prompt bloat.
+        assertTrue("web_search schema must keep clear query description",
+                onPrompt.contains("\"description\":\"Concise search query\""));
+        assertTrue("System prompt must explicitly forbid tool/search calls on greetings",
+                onPrompt.contains("greetings"));
+        assertTrue("Offline tool system prompt should stay bounded (< 2600 chars, got " + offPrompt.length() + ")",
+                offPrompt.length() < 2600);
+        assertTrue("Full workspace+web system prompt should stay bounded (< 4000 chars, got " + onPrompt.length() + ")",
+                onPrompt.length() < 4000);
         String staticPrefix = LfmToolCatalog.staticSystemPromptPrefix(online, new Locale("pl"));
         assertTrue(staticPrefix.startsWith("<|startoftext|><|im_start|>system\n"));
         assertTrue(staticPrefix.endsWith("\n<|im_end|>\n"));
@@ -400,5 +404,145 @@ public final class LfmAgentHarnessTest {
         assertFalse("Pre-finish update must survive finish()", reply.toolCalls.get(0).pending);
         assertEquals("DECLINED", reply.toolCalls.get(0).status);
         assertEquals("Declined by user", reply.toolCalls.get(0).resultText);
+    }
+
+    @Test public void casualGreetingsBypassToolsAndWebSearchEvenWhenSearchIsEnabled() {
+        LfmToolCatalog.Capabilities webOn = new LfmToolCatalog.Capabilities(
+                true, true, false, false, "", false, true, "Vault");
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("hi", true, webOn));
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("Hi!", true, webOn));
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("Cześć!", true, webOn));
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("hej", true, webOn));
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("thanks!", true, webOn));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("hi, what's the latest news today?", true, webOn));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("Tell me about LFM3", true, webOn));
+
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("Hello! How can I help?");
+        List<String> searched = new ArrayList<>();
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> { searched.add(q); return Collections.emptyList(); },
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return webOn;
+            }
+            @Override public Locale locale() { return new Locale("pl"); }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return true; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {
+                fail("Greeting must not propose tools");
+            }
+        });
+
+        assertTrue(session.submit("hi", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertTrue("Greeting must not trigger any web search", searched.isEmpty());
+        assertEquals(1, engine.prompts.size());
+        assertFalse("Greeting must use fast chat prompt without <tools>", engine.prompts.get(0).contains("<tools>"));
+        assertFalse("Greeting must not inject [Context: local time=...]", engine.prompts.get(0).contains("[Context:"));
+        assertEquals("Hello! How can I help?", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void duplicateAndRunawayWebSearchCallsAreHaltedAndForcedToPlainText() {
+        Queue worker = new Queue(), ui = new Queue();
+        final List<String> grammars = new ArrayList<>();
+        final List<String> prompts = new ArrayList<>();
+        final Deque<String> replies = new ArrayDeque<>();
+        // Model calls web_search once, then repeats the EXACT same query (as observed on RMX2170).
+        replies.add("<tool_call><function=web_search><parameter=query>2026-12-01 19:16 GMT+01:00</parameter></function></tool_call>");
+        replies.add("<tool_call><function=web_search><parameter=query>2026-12-01 19:16 GMT+01:00</parameter></function></tool_call>");
+        replies.add("Hello! How can I help you today?");
+        InferenceEngine engine = new InferenceEngine() {
+            @Override public long loadModel(String m, String p) { return 1L; }
+            @Override public void unloadModel(long h) {}
+            @Override public String generate(long h, String p, String media, int max, TokenSink sink) {
+                return generateWithMediaAndGrammar(h, p, new String[0], max, null, null, sink);
+            }
+            @Override public String generateWithMedia(long h, String p, String[] media, int max, TokenSink sink) {
+                return generateWithMediaAndGrammar(h, p, media, max, null, null, sink);
+            }
+            @Override public String generateWithMediaAndGrammar(long h, String p, String[] media, int max,
+                                                                String grammar, String trigger, TokenSink sink) {
+                prompts.add(p);
+                grammars.add(grammar);
+                sink.onToken(replies.isEmpty() ? "Fallback" : replies.removeFirst());
+                return null;
+            }
+            @Override public void stop() {}
+            @Override public void resetStop() {}
+        };
+        List<String> searched = new ArrayList<>();
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> {
+                    searched.add(q);
+                    return Collections.singletonList(new WebSearch.Source("Result", "Snippet", "https://example.com/1"));
+                },
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) {
+                return req.tool == ToolRegistry.Tool.WEB_SEARCH;
+            }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {
+                fail("Should not propose tool");
+            }
+        });
+
+        assertTrue(session.submit("What happened today?", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertEquals("Duplicate search must execute only once", 1, searched.size());
+        assertEquals(3, prompts.size());
+        assertNotNull("Step 1 enables tool grammar", grammars.get(0));
+        assertNotNull("Step 2 enables tool grammar", grammars.get(1));
+        assertNull("Forced final synthesis step must disable tool grammar", grammars.get(2));
+        assertTrue(prompts.get(2).contains("Tool call skipped"));
+        assertEquals("Hello! How can I help you today?", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void toolLoopPreservesRawAssistantPrefixInTraceForKvCacheReuse() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        String step1Raw = "<think>\nNeed to check web.\n</think>\n<tool_call>\n<function=web_search>\n<parameter=query>Hanami Android</parameter>\n</function>\n</tool_call>";
+        engine.replies.add(step1Raw);
+        engine.replies.add("Hanami is an offline-first Android assistant [1].");
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> Collections.singletonList(new WebSearch.Source("Hanami", "Offline assistant", "https://example.com/h")),
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) {
+                return req.tool == ToolRegistry.Tool.WEB_SEARCH;
+            }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        assertTrue(session.submit("Tell me about Hanami Android", "", "", true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertEquals(2, engine.prompts.size());
+        assertTrue("Step 2 prompt must strictly extend Step 1 prompt + exact raw assistant output for 100% KV reuse",
+                engine.prompts.get(1).startsWith(engine.prompts.get(0) + step1Raw + "<|im_end|>\n"));
+        assertEquals("Hanami is an offline-first Android assistant [1].", session.snapshot().turns.get(1).text);
     }
 }
