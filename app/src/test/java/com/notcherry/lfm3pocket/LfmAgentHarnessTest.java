@@ -671,4 +671,141 @@ public final class LfmAgentHarnessTest {
                 engine.prompts.get(2).contains(longThoughtMarker));
         assertEquals("Bounded final answer [1].", session.snapshot().turns.get(1).text);
     }
+
+    @Test public void spokenVoiceGreetingWithAsrBypassesToolModeAndWebSearch() throws Exception {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        // Call 1: ASR transcribes the WAV to "hi"; Call 2: fast chat reply.
+        engine.replies.add("hi");
+        engine.replies.add("Cześć! W czym mogę pomóc?");
+        List<String> searched = new ArrayList<>();
+        java.io.File voice = java.io.File.createTempFile("voice_hi", ".wav");
+        voice.deleteOnExit();
+        java.nio.file.Files.write(voice.toPath(), new byte[] { 1, 2, 3, 4 });
+
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> { searched.add(q); return Collections.emptyList(); },
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return new Locale("pl"); }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return true; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {
+                fail("Spoken greeting must not propose tools");
+            }
+        });
+
+        List<ChatSession.Attachment> voiceOnly = Collections.singletonList(
+                new ChatSession.Attachment(voice.getAbsolutePath(), ChatSession.AttachmentKind.VOICE_RECORDING));
+        assertTrue(session.submit(ChatSession.DEFAULT_VOICE_QUESTION, voiceOnly,
+                true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertTrue("Spoken 'hi' after successful ASR must not run web search", searched.isEmpty());
+        assertEquals("Expected 1 ASR call + 1 fast-chat reply", 2, engine.prompts.size());
+        assertFalse("Spoken 'hi' must bypass tool prompt after ASR consumes WAV",
+                engine.prompts.get(1).contains("<tools>"));
+        assertFalse("Spoken 'hi' must not inject [Context: local time=...]",
+                engine.prompts.get(1).contains("[Context:"));
+        assertEquals("Cześć! W czym mogę pomóc?", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void greetingWithPhotoAttachmentEntersToolLoopWithoutBlindPrefetchSearch() throws Exception {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        engine.replies.add("I see a photo attached.");
+        List<String> searched = new ArrayList<>();
+        java.io.File photo = java.io.File.createTempFile("photo_hi", ".jpg");
+        photo.deleteOnExit();
+        java.nio.file.Files.write(photo.toPath(), new byte[] { 1, 2, 3, 4 });
+
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> { searched.add(q); return Collections.emptyList(); },
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(true, false, false, false, "", false);
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) { return true; }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(false, "UNUSED", "");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        ChatSession.Attachment pic = ChatSession.Attachment.photo(photo.getAbsolutePath(), "photo.jpg");
+        assertTrue(session.submit("hi", Collections.singletonList(pic),
+                true, "https://searx.example/search", 128));
+        worker.drain(); ui.drain();
+
+        assertTrue("hi + photo must never run blind prefetch web search", searched.isEmpty());
+        assertEquals(1, engine.prompts.size());
+        assertTrue("hi + photo with search ON must enter tool loop",
+                engine.prompts.get(0).contains("<tools>"));
+        assertEquals("I see a photo attached.", session.snapshot().turns.get(1).text);
+    }
+
+    @Test public void toolLoopKeepsRawStepsUnderBudgetThenFallsBackWhenCumulativeTurnBudgetExceeded() {
+        Queue worker = new Queue(), ui = new Queue();
+        ScriptedEngine engine = new ScriptedEngine();
+        // Each step is ~1000 chars (< 1200 per-step cap). Steps 1-3 stay raw (~3000 <= 3600);
+        // Step 4 pushes cumulative assistant trace over 3600 and must fall back to cleanedStep.
+        StringBuilder pad = new StringBuilder();
+        for (int i = 0; i < 90; i++) pad.append("step-note ");
+        String s1Raw = "<think>T1 " + pad + "</think>\n<tool_call><function=fs_read><parameter=path>a.md</parameter></function></tool_call>";
+        String s2Raw = "<think>T2 " + pad + "</think>\n<tool_call><function=fs_read><parameter=path>b.md</parameter></function></tool_call>";
+        String s3Raw = "<think>T3 " + pad + "</think>\n<tool_call><function=fs_read><parameter=path>c.md</parameter></function></tool_call>";
+        String s4Raw = "<think>T4_OVERFLOW " + pad + "</think>\n<tool_call><function=fs_read><parameter=path>d.md</parameter></function></tool_call>";
+        assertTrue(s1Raw.length() < ChatSession.MAX_RAW_TRACE_STEP_CHARS);
+        assertTrue(s1Raw.length() + s2Raw.length() + s3Raw.length() <= ChatSession.MAX_RAW_TRACE_TOTAL_CHARS);
+        assertTrue(s1Raw.length() + s2Raw.length() + s3Raw.length() + s4Raw.length() > ChatSession.MAX_RAW_TRACE_TOTAL_CHARS);
+
+        engine.replies.add(s1Raw);
+        engine.replies.add(s2Raw);
+        engine.replies.add(s3Raw);
+        engine.replies.add(s4Raw);
+        engine.replies.add("Read all four notes.");
+
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
+                (ep, q) -> Collections.emptyList(),
+                (text, s, running) -> {});
+        session.setToolHost(new ChatSession.ToolHost() {
+            @Override public LfmToolCatalog.Capabilities capabilities(boolean useSearch, String ep) {
+                return new LfmToolCatalog.Capabilities(false, false, false, false, "", false, true, "Vault");
+            }
+            @Override public Locale locale() { return Locale.US; }
+            @Override public ToolRegistry registry() { return new ToolRegistry(); }
+            @Override public boolean canAutoExecute(ToolRegistry.Request req) {
+                return req.tool == ToolRegistry.Tool.FS_READ;
+            }
+            @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
+                return new AndroidActionExecutor.ActionResult(true, "OK", "content");
+            }
+            @Override public void proposeTool(ToolRegistry.Request req) {}
+        });
+
+        assertTrue(session.submit("Read my vault notes a.md b.md c.md d.md", "", "", false, "", 128));
+        worker.drain(); ui.drain();
+
+        assertEquals(5, engine.prompts.size());
+        assertTrue("Step 1 under budget must remain raw for KV prefix reuse",
+                engine.prompts.get(1).startsWith(engine.prompts.get(0) + s1Raw + "<|im_end|>\n"));
+        assertTrue("Step 2 under budget must remain raw for KV prefix reuse",
+                engine.prompts.get(2).startsWith(engine.prompts.get(1) + s2Raw + "<|im_end|>\n"));
+        assertTrue("Step 3 under cumulative budget must remain raw for KV prefix reuse",
+                engine.prompts.get(3).startsWith(engine.prompts.get(2) + s3Raw + "<|im_end|>\n"));
+        assertFalse("Step 4 crossing cumulative turn budget must strip <think> and fall back to cleanedStep",
+                engine.prompts.get(4).contains("T4_OVERFLOW"));
+        assertTrue("Step 4 cleaned tool call must remain in Step 5 prompt",
+                engine.prompts.get(4).contains("<function=fs_read><parameter=path>d.md</parameter>"));
+        assertEquals("Read all four notes.", session.snapshot().turns.get(1).text);
+    }
 }

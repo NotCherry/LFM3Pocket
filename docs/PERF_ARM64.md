@@ -42,7 +42,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 - **TTFT & tool-loop follow-up (stability over cold tool TTFT):**
   - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on `[Context: local time=...]` metadata for `"hi"`). Standalone EN/PL greetings without attachments bypass tool/search mode to use the short chat prompt (estimated ~1–2 s TTFT on RMX2170; pending on-device measurement).
   - Abortable background system-prompt pre-warm runs only when RAM headroom is comfortable, no recent memory trim occurred, and web search or workspace tools are active ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)). On tight-RAM 6–8 GB devices like RMX2170 (~1.9 GB free post-load), this deliberately prioritizes stability (avoiding `TRIM_MEMORY_RUNNING_CRITICAL`) over cold Turn-1 tool-mode TTFT (which remains ~18–30 s without pre-warm).
-  - In-flight multi-step tool traces preserve exact raw assistant tokens within a bounded budget so hybrid LFM3 KV extends cleanly across tool steps instead of rolling back to the system-prompt checkpoint ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
+  - In-flight multi-step tool traces preserve exact raw assistant tokens within a conservative budget so hybrid LFM3 KV extends cleanly across tool steps when reasoning is off or concise; long `AUTO`/`HIGH` reasoning steps deliberately fall back to cleaned tool markup to protect the mobile context ceiling ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
 ## Reproducibility
 

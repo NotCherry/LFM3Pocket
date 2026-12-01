@@ -247,6 +247,9 @@ public final class ChatSession {
     private static final int COMPACT_KEEP_RECENT = 4;
     private static final int MAX_TOOL_STEPS = 6;
     private static final int MAX_WEB_SEARCH_CALLS_PER_TURN = 2;
+    // Sized against the 8192-token mobile context (~300–400 tok/step, ~900–1200 tok/turn):
+    // preserves KV prefix reuse for concise/no-think tool steps while guaranteeing long
+    // AUTO/HIGH reasoning chains fall back to cleaned tool markup instead of overflowing context.
     static final int MAX_RAW_TRACE_STEP_CHARS = 1200;
     static final int MAX_RAW_TRACE_TOTAL_CHARS = 3600;
     private static final String SUMMARY_PROMPT_PREFIX = "<|startoftext|><|im_start|>system\n"
@@ -811,7 +814,16 @@ public final class ChatSession {
         LfmToolCatalog.Capabilities caps=host!=null ? host.capabilities(useSearch,endpoint) : null;
         String intentText=speechTranscript!=null && DEFAULT_VOICE_QUESTION.equals(question)
                 ? speechTranscript : question;
-        boolean hasAttachments=docContext || (turn.media!=null && !turn.media.isEmpty());
+        // Successful ASR already consumed the WAV. Re-attaching it makes Omni echo/transcribe
+        // instead of answering; keep images and only re-attach audio when ASR failed.
+        List<Attachment> replyMedia=new ArrayList<>();
+        if(turn.media!=null) {
+            for(Attachment attachment:turn.media) {
+                if(attachment.kind==AttachmentKind.VOICE_RECORDING && speechTranscript!=null) continue;
+                replyMedia.add(attachment);
+            }
+        }
+        boolean hasAttachments=docContext || !replyMedia.isEmpty();
         boolean casualGreeting=!hasAttachments && LfmToolCatalog.isCasualGreetingOrAck(intentText);
         boolean useToolLoop=host!=null && (toolModeEngaged
                 || LfmToolCatalog.shouldEngageToolMode(intentText,useSearch,caps,hasAttachments));
@@ -845,13 +857,6 @@ public final class ChatSession {
                         if(current(turn) && !turn.cancelled) { status=progress;emit(); }
                     }
                 },0);
-                // Successful ASR already consumed the WAV. Re-attaching it makes Omni echo/transcribe
-                // instead of answering; keep images and only re-attach audio when ASR failed.
-                List<Attachment> replyMedia=new ArrayList<>();
-                for(Attachment attachment:turn.media) {
-                    if(attachment.kind==AttachmentKind.VOICE_RECORDING && speechTranscript!=null) continue;
-                    replyMedia.add(attachment);
-                }
                 String[] mediaPaths=replyMedia.stream().map(attachment->attachment.path).toArray(String[]::new);
                 List<Message> replyHistory=assistantHistory(history,question,speechTranscript);
                 if(!useToolLoop) {
@@ -886,7 +891,7 @@ public final class ChatSession {
                     StringBuilder toolTrace=new StringBuilder();
                     int errorRetries=0;
                     int webSearchCalls=0;
-                    int rawTraceChars=0;
+                    int traceAssistantChars=0;
                     Set<String> seenAutoToolCalls=new HashSet<>();
                     boolean forceFinalSynthesis=false;
                     for(int step=0;step<MAX_TOOL_STEPS && current(turn) && !turn.cancelled;step++) {
@@ -907,13 +912,13 @@ public final class ChatSession {
                         if(error!=null || turn.cancelled || !current(turn)) break;
                         String rawGenerated=partialFor(turn);
                         String rawStep=ThinkingSanitizer.clean(rawGenerated,turn.prefillsOpenThink()).answer;
-                        String traceStep=rawStepForKvTrace(rawGenerated,rawStep,turn.reasoningLevel,rawTraceChars);
+                        String traceStep=rawStepForKvTrace(rawGenerated,rawStep,turn.reasoningLevel,traceAssistantChars);
                         if(forceFinalSynthesis) break;
                         ToolRegistry.Parsed parsed=ModelToolBridge.parseFromAssistant(host.registry(),rawStep);
                         if(parsed==null) {
                             if(ModelToolBridge.containsToolMarkup(rawStep) && errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
-                                rawTraceChars+=traceStep.length();
+                                traceAssistantChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.");
                                 continue;
@@ -923,7 +928,7 @@ public final class ChatSession {
                         if(!parsed.isValid()) {
                             if(errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
-                                rawTraceChars+=traceStep.length();
+                                traceAssistantChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Error: "+escapePromptContent(parsed.message)+". Fix the arguments and call the tool again.");
                                 continue;
@@ -935,7 +940,7 @@ public final class ChatSession {
                         if(req instanceof ToolRegistry.SearchToolsRequest) {
                             if(step+1>=MAX_TOOL_STEPS) break;
                             if(!seenAutoToolCalls.add(canonicalToolCallKey(req))) {
-                                rawTraceChars+=traceStep.length();
+                                traceAssistantChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Duplicate tool call skipped. Answer the user directly in plain text without calling more tools.");
                                 forceFinalSynthesis=true;
@@ -959,7 +964,7 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,"search_tools",title,summary,argsJson,
                                     "SEARCH_TOOLS_OK",displayResult,false,false,true,elapsed));
-                            rawTraceChars+=traceStep.length();
+                            traceAssistantChars+=traceStep.length();
                             appendToolTurn(toolTrace,traceStep,foundTools.formattedToolResponse);
                             continue;
                         }
@@ -971,7 +976,7 @@ public final class ChatSession {
                             boolean duplicateCall=!seenAutoToolCalls.add(canonicalToolCallKey(req));
                             boolean webCapExceeded=isWebSearch && webSearchCalls>=MAX_WEB_SEARCH_CALLS_PER_TURN;
                             if(duplicateCall || webCapExceeded) {
-                                rawTraceChars+=traceStep.length();
+                                traceAssistantChars+=traceStep.length();
                                 appendToolTurn(toolTrace,traceStep,
                                         "Tool call skipped: do not repeat searches or call more tools. Answer the user directly in plain text now.");
                                 forceFinalSynthesis=true;
@@ -1042,7 +1047,7 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,wire,title,summary,argsJson,
                                     toolStatus,uiResult,false,false,toolOk,elapsed));
-                            rawTraceChars+=traceStep.length();
+                            traceAssistantChars+=traceStep.length();
                             appendToolTurn(toolTrace,traceStep,toolOutput);
                             continue;
                         }
@@ -1317,7 +1322,7 @@ public final class ChatSession {
      * exceeded so long reasoning chains cannot overflow context or bloat prefill.
      */
     private static String rawStepForKvTrace(String rawGenerated, String cleanedStep,
-                                            ReasoningLevel reasoningLevel, int existingRawTraceChars) {
+                                            ReasoningLevel reasoningLevel, int existingTraceAssistantChars) {
         String safeClean = cleanedStep == null ? "" : cleanedStep;
         if (rawGenerated == null || rawGenerated.isEmpty()) {
             return safeClean;
@@ -1329,7 +1334,7 @@ public final class ChatSession {
         ReasoningLevel level = reasoningLevel == null ? ReasoningLevel.AUTO : reasoningLevel;
         String candidate = level.promptPrefix() + rawGenerated;
         if (candidate.length() > MAX_RAW_TRACE_STEP_CHARS
-                || existingRawTraceChars + candidate.length() > MAX_RAW_TRACE_TOTAL_CHARS) {
+                || existingTraceAssistantChars + candidate.length() > MAX_RAW_TRACE_TOTAL_CHARS) {
             return safeClean;
         }
         return candidate;
