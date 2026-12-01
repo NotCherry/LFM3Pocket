@@ -23,6 +23,11 @@ public interface InferenceEngine {
     void unloadModel(long handle);
     /** Drop any cached KV/hybrid decode session while keeping model weights loaded. */
     default void releaseSession(long handle) {}
+    /**
+     * Pre-evaluates a static prompt prefix (e.g. system prompt + core tools) into the persistent
+     * KV/hybrid session while idle so Turn 1 hits a warm KV cache. Returns {@code true} if warmed.
+     */
+    default boolean prewarmPrefix(long handle, String prefix) { return false; }
     String generate(long handle, String prompt, String mediaPath, int maxTokens, TokenSink sink);
     /**
      * Generates with media in prompt-marker order. Each path must correspond to one {@code <__media__>} marker.

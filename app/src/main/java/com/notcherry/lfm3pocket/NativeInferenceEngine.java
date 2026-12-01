@@ -32,6 +32,15 @@ public final class NativeInferenceEngine implements InferenceEngine {
         if (handle != 0) NativeBridge.releaseSession(handle);
     }
 
+    @Override public boolean prewarmPrefix(long handle, String prefix) {
+        if (handle == 0 || prefix == null || prefix.isEmpty()) return false;
+        try {
+            return NativeBridge.prewarmPrefix(handle, prefix, settings);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     @Override public String generate(long handle, String prompt, String mediaPath,
                                      int maxTokens, TokenSink sink) {
         return generateWithMedia(handle, prompt, mediaPath == null ? new String[0] : new String[]{mediaPath},

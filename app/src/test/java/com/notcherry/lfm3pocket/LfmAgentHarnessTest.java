@@ -68,6 +68,16 @@ public final class LfmAgentHarnessTest {
         assertTrue(ctx.contains("calendar=Personal"));
         assertTrue(ctx.contains("workspace=Notes"));
         assertTrue(ctx.contains("web_search=on"));
+
+        // Slim hidden base prompt budget guard (keeps RMX2170 cold prefill fast).
+        assertTrue("Offline tool system prompt should stay compact (< 1600 chars, got " + offPrompt.length() + ")",
+                offPrompt.length() < 1600);
+        assertTrue("Full workspace+web system prompt should stay compact (< 2700 chars, got " + onPrompt.length() + ")",
+                onPrompt.length() < 2700);
+        String staticPrefix = LfmToolCatalog.staticSystemPromptPrefix(online, new Locale("pl"));
+        assertTrue(staticPrefix.startsWith("<|startoftext|><|im_start|>system\n"));
+        assertTrue(staticPrefix.endsWith("\n<|im_end|>\n"));
+        assertTrue(staticPrefix.contains(onPrompt));
     }
 
     @Test public void bridgeParsesLfm3XmlAndLfm2PythonicAndStripsMarkup() {
