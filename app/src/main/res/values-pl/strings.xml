@@ -168,6 +168,7 @@
     <string name="approve_exact_action">Zatwierdź tylko dokładną akcję i argumenty pokazane poniżej.</string>
     <string name="reject">Odrzuć</string>
     <string name="approve">Zatwierdź</string>
+    <string name="open_settings_action">Otwórz Ustawienia</string>
     <string name="notification_reply_ready_title">Odpowiedź gotowa</string>
     <string name="notification_reply_ready_text">Hanami zakończył odpowiedź.</string>
     <string name="settings_crash_log_heading">DZIENNIK AWARII</string>

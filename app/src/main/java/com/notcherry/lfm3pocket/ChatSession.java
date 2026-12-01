@@ -39,6 +39,10 @@ public final class ChatSession {
         default void proposeTool(ToolRegistry.Request request, boolean tainted) {
             proposeTool(request);
         }
+        default ToolCoordinator.Outcome proposeToolWithOutcome(ToolRegistry.Request request, boolean tainted) {
+            proposeTool(request, tainted);
+            return null;
+        }
     }
     /**
      * History writes. {@link #save} remains the single abstract method so existing
@@ -399,23 +403,38 @@ public final class ChatSession {
      */
     public synchronized void recordCompletedToolCall(ChatSnapshot.ToolCall call) {
         if(closed || call==null) return;
-        for(int i=messages.size()-1;i>=0;i--) {
-            Message msg=messages.get(i);
-            if(!"assistant".equals(msg.role)) continue;
-            boolean updated=false;
-            for(int j=msg.toolCalls.size()-1;j>=0;j--) {
-                ChatSnapshot.ToolCall existing=msg.toolCalls.get(j);
-                if((!call.id.isEmpty() && call.id.equals(existing.id))
-                        || (existing.pending && existing.toolName.equals(call.toolName))) {
-                    msg.toolCalls.set(j,call);
-                    updated=true;
-                    break;
-                }
-            }
-            if(!updated) msg.toolCalls.add(call);
+        if(active!=null && mergeToolCall(active.toolCalls,call,false)) {
             emit();
             return;
         }
+        for(int i=messages.size()-1;i>=0;i--) {
+            Message msg=messages.get(i);
+            if(!"assistant".equals(msg.role)) continue;
+            mergeToolCall(msg.toolCalls,call,true);
+            emit();
+            return;
+        }
+    }
+
+    private static boolean mergeToolCall(List<ChatSnapshot.ToolCall> list,
+                                         ChatSnapshot.ToolCall call,
+                                         boolean appendIfMissing) {
+        for(int j=list.size()-1;j>=0;j--) {
+            ChatSnapshot.ToolCall existing=list.get(j);
+            if((!call.id.isEmpty() && call.id.equals(existing.id))
+                    || (existing.pending && existing.toolName.equals(call.toolName))
+                    || (!existing.pending && existing.toolName.equals(call.toolName)
+                            && existing.status.equals(call.status)
+                            && existing.argumentsJson.equals(call.argumentsJson))) {
+                list.set(j,call);
+                return true;
+            }
+        }
+        if(appendIfMissing) {
+            list.add(call);
+            return true;
+        }
+        return false;
     }
 
     /** Detaches carried photo context from future turns while keeping earlier chips viewable. */
@@ -985,19 +1004,45 @@ public final class ChatSession {
                         }
                         // Confirmable / side-effect tool (or tainted outbound call): hand off to ToolCoordinator + approval UI.
                         toolHandledInLoop=true;
-                        String callId=UUID.randomUUID().toString();
                         String wire=ToolCoordinator.wireName(req);
                         String title=ToolCoordinator.title(req);
                         String summary=ToolCoordinator.compactSummary(req);
                         String argsJson=McpClient.toCompactJson(req.arguments);
-                        upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
-                                callId,wire,title,summary,argsJson,
-                                "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L));
-                        host.proposeTool(req,turnTainted);
+                        ToolCoordinator.Outcome outcome=host.proposeToolWithOutcome(req,turnTainted);
+                        String callId=(outcome!=null && outcome.proposal!=null
+                                && outcome.proposal.id!=null && !outcome.proposal.id.isEmpty())
+                                ? outcome.proposal.id : UUID.randomUUID().toString();
+                        boolean awaitingApproval=outcome==null
+                                || "PENDING_CONFIRMATION".equals(outcome.status);
                         String prose=ModelToolBridge.stripToolCallMarkup(rawStep);
-                        overrideVisibleAnswer=prose.isEmpty()
-                                ? "Action ready: "+ToolCoordinator.title(req)+". Review and approve above."
-                                : prose;
+                        if(awaitingApproval) {
+                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                                    callId,wire,title,summary,argsJson,
+                                    "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L));
+                            overrideVisibleAnswer=prose.isEmpty()
+                                    ? "Action ready: "+title+". Review and approve above."
+                                    : prose;
+                        } else {
+                            String outcomeStatus=(outcome.result!=null && outcome.result.status!=null
+                                    && !outcome.result.status.isEmpty())
+                                    ? outcome.result.status
+                                    : (outcome.status!=null ? outcome.status : "FAILED");
+                            String outcomeMsg=outcome.result!=null && outcome.result.message!=null
+                                    ? ToolCoordinator.stripUntrustedPrefix(outcome.result.message) : "";
+                            boolean outcomeOk=outcome.result!=null && outcome.result.succeeded;
+                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                                    callId,wire,title,summary,argsJson,
+                                    outcomeStatus,outcomeMsg,false,false,outcomeOk,0L));
+                            if(!prose.isEmpty()) {
+                                overrideVisibleAnswer=prose;
+                            } else if(outcomeOk) {
+                                overrideVisibleAnswer="Action complete: "+title+".";
+                            } else if(!outcomeMsg.isEmpty()) {
+                                overrideVisibleAnswer=title+": "+outcomeMsg;
+                            } else {
+                                overrideVisibleAnswer="Action blocked: "+title+".";
+                            }
+                        }
                         break;
                     }
                 }
@@ -1213,8 +1258,10 @@ public final class ChatSession {
                                      String overrideVisibleAnswer,boolean stripToolMarkup) {
         if(!current(turn)) return;
         drain();
-        List<ChatSnapshot.ToolCall> calls=toolCalls==null || toolCalls.isEmpty()
-                ? snapshotTurnToolCalls(turn) : toolCalls;
+        List<ChatSnapshot.ToolCall> liveCalls=snapshotTurnToolCalls(turn);
+        List<ChatSnapshot.ToolCall> calls=!liveCalls.isEmpty()
+                ? liveCalls
+                : (toolCalls==null ? Collections.emptyList() : toolCalls);
         if(partial.length()>0 || failure!=null || overrideVisibleAnswer!=null || !calls.isEmpty()) {
             String raw=partial.toString();
             ThinkingSanitizer.Cleaned cleaned=ThinkingSanitizer.clean(raw,turn.prefillsOpenThink());

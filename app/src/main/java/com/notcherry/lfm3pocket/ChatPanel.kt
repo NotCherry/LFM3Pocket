@@ -103,6 +103,7 @@ class ChatPanel @JvmOverloads constructor(
         val pending: Boolean,
         val approve: Runnable?,
         val reject: Runnable?,
+        val showOpenSettings: Boolean = false,
     )
     private data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
 
@@ -176,6 +177,7 @@ class ChatPanel @JvmOverloads constructor(
         toolCard = null
     }
 
+    @JvmOverloads
     fun renderToolCard(
         details: String,
         risk: String,
@@ -184,12 +186,13 @@ class ChatPanel @JvmOverloads constructor(
         pending: Boolean,
         approve: Runnable?,
         reject: Runnable?,
+        showOpenSettings: Boolean = false,
     ) {
         if (details.isBlank() && status.isBlank() && result.isBlank() && !pending) {
             toolCard = null
             return
         }
-        toolCard = ToolCardState(details, risk, status, result, pending, approve, reject)
+        toolCard = ToolCardState(details, risk, status, result, pending, approve, reject, showOpenSettings)
     }
 
     fun updateControls(canSend: Boolean, canStop: Boolean, canClear: Boolean) {
@@ -399,6 +402,21 @@ class ChatPanel @JvmOverloads constructor(
                                     shape = MaterialTheme.shapes.medium,
                                     colors = StillwaterControls.buttonColors(),
                                 ) { Text(stringResource(R.string.approve)) }
+                            }
+                        } else if (card.showOpenSettings) {
+                            Row(
+                                Modifier.padding(top = space.space3),
+                                horizontalArrangement = Arrangement.spacedBy(space.space2),
+                            ) {
+                                Button(
+                                    onClick = { openSettings.run() },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 42.dp)
+                                        .testTag(tag("tool_open_settings")),
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = StillwaterControls.buttonColors(),
+                                ) { Text(stringResource(R.string.open_settings_action)) }
                             }
                         }
                     }

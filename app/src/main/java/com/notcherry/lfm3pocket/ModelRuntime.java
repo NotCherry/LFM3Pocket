@@ -1343,6 +1343,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             }
 
             @Override public void proposeTool(ToolRegistry.Request request, boolean tainted) {
+                proposeToolWithOutcome(request, tainted);
+            }
+
+            @Override public ToolCoordinator.Outcome proposeToolWithOutcome(ToolRegistry.Request request, boolean tainted) {
                 if (!tainted && request instanceof ToolRegistry.ExternalToolRequest) {
                     ToolRegistry.ExternalToolRequest ext = (ToolRegistry.ExternalToolRequest) request;
                     if (ext.mcpDestructiveHint
@@ -1353,7 +1357,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 ToolCoordinator.Outcome outcome = tainted
                         ? app.toolCoordinator().proposeTainted(request, ToolCoordinator.Source.MODEL_PROPOSAL)
                         : app.toolCoordinator().propose(request, ToolCoordinator.Source.MODEL_PROPOSAL);
-                if (outcome == null) return;
+                if (outcome == null) return null;
                 String pickedLabel = preferences.calendarWriteLabel();
                 main.post(() -> {
                     if ("PENDING_CONFIRMATION".equals(outcome.status) && outcome.proposal != null) {
@@ -1367,6 +1371,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         ui.onToolOutcome(req, outcome);
                     }
                 });
+                return outcome;
             }
         };
     }

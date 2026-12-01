@@ -80,7 +80,8 @@ final class ToolOutcomePresenter {
         ToolRegistry.Request actionRequest = request;
         Runnable approve = pending ? () -> resolve(proposal, actionRequest, true) : null;
         Runnable reject = pending ? () -> resolve(proposal, actionRequest, false) : null;
-        panel.renderToolCard(details, risk, labelFor(outcome), result, pending, approve, reject);
+        boolean showOpenSettings = !pending && shouldShowOpenSettings(outcome.status);
+        panel.renderToolCard(details, risk, labelFor(outcome), result, pending, approve, reject, showOpenSettings);
         if (pending && proposal != null) {
             deps.runtime.showConsent(proposal.id, details,
                     proposal.risk == ToolCoordinator.Risk.SAFE);
@@ -91,6 +92,10 @@ final class ToolOutcomePresenter {
             deps.runtime.recordToolOutcomeInSession(proposal, request, outcome);
             persist(proposal, request, outcome);
         }
+    }
+
+    static boolean shouldShowOpenSettings(String status) {
+        return "PERMISSION_DENIED".equals(status);
     }
 
     private void resolve(ToolCoordinator.Proposal proposal, ToolRegistry.Request request, boolean approve) {

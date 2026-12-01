@@ -110,6 +110,23 @@ public final class MainActivityCoordinatorsContractTest {
                 coordinator.propose(req, ToolCoordinator.Source.IMAGE)));
         assertEquals("Action no longer available", ToolOutcomePresenter.labelFor(
                 coordinator.lookup("missing-id")));
+
+        assertTrue(ToolOutcomePresenter.shouldShowOpenSettings("PERMISSION_DENIED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("PENDING_CONFIRMATION"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("DECLINED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("EXECUTED"));
+        assertFalse(ToolOutcomePresenter.shouldShowOpenSettings(null));
+    }
+
+    @Test
+    public void chatPanelRendersOpenSettingsActionForPermissionDeniedToolCards() throws Exception {
+        String chatPanel = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
+        assertTrue("ChatPanel tool card must expose tool_open_settings CTA for permission-denied actions",
+                chatPanel.contains("tool_open_settings"));
+        assertTrue("ChatPanel tool card must use localized R.string.open_settings_action label",
+                chatPanel.contains("R.string.open_settings_action"));
+        assertTrue("ChatPanel.renderToolCard must retain @JvmOverloads for Java callers",
+                chatPanel.contains("@JvmOverloads\n    fun renderToolCard("));
     }
 
     private static String read(Path path) throws IOException {
