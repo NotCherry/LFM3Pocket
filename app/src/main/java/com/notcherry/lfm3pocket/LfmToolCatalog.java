@@ -377,7 +377,7 @@ public final class LfmToolCatalog {
         return "<|startoftext|><|im_start|>system\n" + systemPrompt(caps, locale) + "\n<|im_end|>\n";
     }
 
-    private static final java.util.Set<String> CASUAL_GREETINGS_AND_ACKS = Collections.unmodifiableSet(
+    private static final java.util.Set<String> CASUAL_GREETINGS_AND_THANKS = Collections.unmodifiableSet(
             new java.util.HashSet<>(Arrays.asList(
                     "hi", "hello", "hey", "heya", "hiya", "yo", "sup",
                     "hi there", "hello there", "hey there",
@@ -386,16 +386,16 @@ public final class LfmToolCatalog {
                     "hej", "hejo", "hejka", "cześć", "czesc", "siema", "siemka", "siemanko", "elo",
                     "dzień dobry", "dzien dobry", "dobry wieczór", "dobry wieczor", "dobranoc",
                     "witaj", "witam", "jak się masz", "jak sie masz", "co tam", "co słychać", "co slychac",
-                    "ok", "okay", "okej", "okey", "k", "kk", "yes", "no", "tak", "nie",
-                    "sure", "spoko", "super", "cool", "nice", "great",
                     "thanks", "thank you", "thx", "ty",
                     "dzięki", "dzieki", "dziękuję", "dziekuje",
                     "bye", "goodbye", "see ya", "pa", "papa", "nara"
             )));
 
     /**
-     * True for trivial standalone EN/PL greetings and acknowledgments ("hi", "hej", "thanks", "ok")
+     * True for trivial standalone EN/PL greetings, thanks, and farewells ("hi", "hej", "thanks")
      * that should answer immediately in fast chat mode without triggering web search or tools.
+     * Deliberately excludes affirmative/negative answers ("yes", "tak", "ok", "sure") so replies
+     * to an assistant's follow-up question can still engage web search or tools.
      */
     public static boolean isCasualGreetingOrAck(String userText) {
         if (userText == null) return false;
@@ -416,7 +416,7 @@ public final class LfmToolCatalog {
             }
         }
         String key = norm.toString().trim();
-        return !key.isEmpty() && CASUAL_GREETINGS_AND_ACKS.contains(key);
+        return !key.isEmpty() && CASUAL_GREETINGS_AND_THANKS.contains(key);
     }
 
     /**
@@ -426,7 +426,18 @@ public final class LfmToolCatalog {
      * seamlessly engage the full LFM3 tool loop.
      */
     public static boolean shouldEngageToolMode(String userText, boolean useSearch, Capabilities caps) {
-        if (isCasualGreetingOrAck(userText)) return false;
+        return shouldEngageToolMode(userText, useSearch, caps, false);
+    }
+
+    /**
+     * Attachment-aware intent gate (single source of truth for {@link ChatSession}).
+     * Standalone greetings bypass tool mode only when no documents or media are attached, so
+     * attachment turns with web search enabled stay inside the taint-aware tool loop instead of
+     * falling back to an unguarded prefetch search.
+     */
+    public static boolean shouldEngageToolMode(String userText, boolean useSearch, Capabilities caps,
+                                               boolean hasAttachments) {
+        if (!hasAttachments && isCasualGreetingOrAck(userText)) return false;
         if (useSearch) return true;
         Capabilities c = caps == null ? Capabilities.offlineDefaults() : caps;
         if (c.webSearchEnabled) return true;
