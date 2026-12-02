@@ -565,8 +565,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                     selFailure.add(onFailure);
                 },
                 selected -> uiSelection[0] = selected,
-                saved -> selCurrent[0] = saved,
-                saved -> selConfigured[0] = saved,
+                nextSaved -> selCurrent[0] = nextSaved,
+                nextSaved -> selConfigured[0] = nextSaved,
                 () -> {},
                 status -> selStatuses.add(status.toString()),
                 err -> selError[0] = err);
