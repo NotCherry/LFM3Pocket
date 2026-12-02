@@ -18,7 +18,12 @@ public final class NativeBridge {
         void onAudioComplete();
     }
 
+    /** {@code true} when this APK was built with the opt-in Vulkan backend plugin (ADR 0051). */
+    public static native boolean isVulkanBuildEnabled();
     public static native long loadModel(String privatePath, String privateMmprojPath);
+    /** Opt-in GPU offload model load (ADR 0051); falls back cleanly to CPU when unavailable. */
+    public static native long loadModelWithOptions(String privatePath, String privateMmprojPath,
+                                                   boolean gpuOffload);
     /** {@code true} when the loaded projector exposes an audio input path ({@code mtmd_support_audio}). */
     public static native boolean modelSupportsAudioIn(long handle);
     public static native void unloadModel(long handle);

@@ -19,6 +19,7 @@
     <item name="settings_threads" type="id"/>
     <item name="settings_tokens" type="id"/>
     <item name="settings_prompt_lookup" type="id"/>
+    <item name="settings_gpu_offload" type="id"/>
     <item name="settings_reasoning_level" type="id"/>
     <item name="settings_reasoning_auto" type="id"/>
     <item name="settings_reasoning_off" type="id"/>

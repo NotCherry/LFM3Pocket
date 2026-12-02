@@ -111,7 +111,8 @@ final class CrashLogSettingsSection {
                 + ", batchThreads(recommended)=" + batchThreads
                 + ", maxTokens=" + limits.maxTokens
                 + ", promptLookup=" + limits.promptLookup
-                + ", reasoning=" + limits.reasoningLevel.wireName();
+                + ", reasoning=" + limits.reasoningLevel.wireName()
+                + ", gpuOffload=" + limits.gpuOffload;
     }
 
     static int queryPageSizeBytes() {

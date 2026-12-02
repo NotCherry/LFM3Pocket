@@ -274,14 +274,23 @@ jobs:
       - name: Fetch offline Arm KleidiAI sources (arm64-v8a)
         if: steps.meta.outputs.source == 'build'
         run: bash scripts/fetch-kleidiai.sh
+      - name: Cache pinned Khronos Vulkan and SPIRV headers
+        if: steps.meta.outputs.source == 'build'
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/vulkan-headers
+            third_party/spirv-headers
+          key: vulkan-headers-${{ hashFiles('vendor/VULKAN_HEADERS_TAG', 'vendor/SPIRV_HEADERS_TAG', 'vendor/VULKAN_HEADERS_SHA256', 'scripts/fetch-vulkan-headers.sh') }}
+      - name: Fetch pinned Khronos Vulkan and SPIRV headers
+        if: steps.meta.outputs.source == 'build'
+        run: bash scripts/fetch-vulkan-headers.sh
 
-      - name: Set up ccache
+      - name: Set up ccache and glslc shader compiler
         if: steps.meta.outputs.source == 'build'
         run: |
-          if ! command -v ccache >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ccache
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache glslc
           mkdir -p "$HOME/.ccache"
           {
             echo "HANAMI_USE_CCACHE=1"
@@ -299,10 +308,11 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'vendor/VULKAN_HEADERS_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
             ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
-            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
 
       - name: Cache Cargo (dizione JNI)
         if: steps.meta.outputs.source == 'build'
@@ -328,13 +338,17 @@ jobs:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
+          HANAMI_GGML_VULKAN: 'ON'
+          HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
             -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
             -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
             -Phanami.requireCactus=ON \
-            -Phanami.requireKleidiai=ON
+            -Phanami.requireKleidiai=ON \
+            -Phanami.ggmlVulkan=ON \
+            -Phanami.requirePinnedVulkanHeaders=ON
           ccache -s || true
 
       - name: Build unsigned ARM64 release APK
@@ -344,13 +358,17 @@ jobs:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
+          HANAMI_GGML_VULKAN: 'ON'
+          HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
             -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
             -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
             -Phanami.requireCactus=ON \
-            -Phanami.requireKleidiai=ON
+            -Phanami.requireKleidiai=ON \
+            -Phanami.ggmlVulkan=ON \
+            -Phanami.requirePinnedVulkanHeaders=ON
           ccache -s || true
 
       - name: Build ARM64 debug APK
@@ -359,9 +377,11 @@ jobs:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
+          HANAMI_GGML_VULKAN: 'ON'
+          HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON
+          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON
           ccache -s || true
 
       - name: Stage release APK
@@ -392,7 +412,7 @@ jobs:
           if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
-            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai "release-out/$ASSET"
+            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan "release-out/$ASSET"
             compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
             if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
               compat_args+=(--require-v2-v3)

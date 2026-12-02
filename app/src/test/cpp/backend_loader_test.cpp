@@ -256,6 +256,130 @@ void test_device_selection_scenarios() {
             fail("expected kleidiai=compiled(unavailable) when backend unavailable");
         }
     }
+
+    // 8. Vulkan Mali 32 KB shared-memory coopmat guard (#30006) & GPU status formatting.
+    {
+        // POCO X8 Pro Max (Immortalis-G925 MC11) and Pixel 9 (Mali-G715): 0x13B5 + 32 KB -> disable coopmat.
+        if (!should_disable_vk_coopmat(kVkVendorIdArm, 32768u)) {
+            fail("Arm Mali/Immortalis with 32 KB shmem must disable coopmat (#30006)");
+        }
+        if (!should_disable_vk_coopmat(kVkVendorIdArm, 16384u)) {
+            fail("Arm Mali with <=32 KB shmem must disable coopmat");
+        }
+        // Future Arm GPU with 64 KB shmem or unknown/zero shmem: do not force-disable.
+        if (should_disable_vk_coopmat(kVkVendorIdArm, 65536u)) {
+            fail("Arm GPU with 64 KB shmem should not disable coopmat");
+        }
+        if (should_disable_vk_coopmat(kVkVendorIdArm, 0u)) {
+            fail("Unknown/zero shmem should not disable coopmat");
+        }
+        // Qualcomm Adreno (0x5143) and Samsung Xclipse / AMD (0x144D / 0x1002): leave coopmat enabled.
+        if (should_disable_vk_coopmat(0x5143u, 32768u) ||
+            should_disable_vk_coopmat(0x5143u, 65536u) ||
+            should_disable_vk_coopmat(0x144Du, 65536u) ||
+            should_disable_vk_coopmat(0x1002u, 65536u)) {
+            fail("Non-Arm GPUs (Adreno/Xclipse/AMD) must keep coopmat enabled");
+        }
+
+        VulkanRuntimeInfo vk;
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=cpu-only") {
+            fail("expected gpu_offload=cpu-only when Vulkan not compiled in");
+        }
+        vk.compiled_in = true;
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=vulkan-ready(off)") {
+            fail("expected gpu_offload=vulkan-ready(off) before opt-in probe");
+        }
+        vk.probed = true;
+        vk.last_error = "no-gpu-device";
+        if (format_gpu_offload_status(vk, false, true) != "gpu_offload=vulkan-unavailable(no-gpu-device)") {
+            fail("expected gpu_offload=vulkan-unavailable when probe/load failed");
+        }
+        vk.loaded = true;
+        vk.gpu_name = "Mali-G925-Immortalis MC11";
+        vk.coopmat_disabled = true;
+        if (format_gpu_offload_status(vk, true, false) != "gpu_offload=vulkan(Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected active Mali Vulkan status with coopmat=off");
+        }
+        if (format_gpu_offload_status(vk, false, true) != "gpu_offload=vulkan-fallback-cpu(Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected fallback status when GPU model load retried on CPU");
+        }
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=vulkan-loaded(cpu-mode,Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected cpu-mode status when Vulkan loaded but current model is CPU");
+        }
+        vk.gpu_name = "Adreno (TM) 830";
+        vk.coopmat_disabled = false;
+        if (format_gpu_offload_status(vk, true, false) != "gpu_offload=vulkan(Adreno (TM) 830)") {
+            fail("expected Adreno Vulkan status without coopmat=off");
+        }
+        VulkanRuntimeInfo vk10;
+        vk10.compiled_in = true;
+        vk10.probed = true;
+        vk10.loaded = false;
+        vk10.last_error = "vulkan-1.1-required";
+        if (format_gpu_offload_status(vk10, false, true) != "gpu_offload=vulkan-unavailable(vulkan-1.1-required)") {
+            fail("expected vulkan-1.1-required diagnostic on Android 8-9 / Vulkan 1.0");
+        }
+    }
+
+    // 9. Context-creation GPU->CPU reload fallback state machine.
+    {
+        int gpu_ctx_sentinel = 1;
+        int cpu_ctx_sentinel = 2;
+
+        // 9a. GPU context succeeds -> no CPU reload, stays GPU active.
+        bool gpu_active = true;
+        bool gpu_fallback = false;
+        int reloads = 0;
+        int * res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool use_gpu) -> int * { return use_gpu ? &gpu_ctx_sentinel : &cpu_ctx_sentinel; },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != &gpu_ctx_sentinel || !gpu_active || gpu_fallback || reloads != 0) {
+            fail("GPU context success must stay on GPU without reload");
+        }
+
+        // 9b. GPU context fails (OOM/driver error) -> reloads strictly on CPU and retries with use_gpu=false.
+        gpu_active = true;
+        gpu_fallback = false;
+        reloads = 0;
+        std::vector<bool> observed_use_gpu;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool use_gpu) -> int * {
+                    observed_use_gpu.push_back(use_gpu);
+                    return use_gpu ? nullptr : &cpu_ctx_sentinel;
+                },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != &cpu_ctx_sentinel || gpu_active || !gpu_fallback || reloads != 1 ||
+                observed_use_gpu.size() != 2 || !observed_use_gpu[0] || observed_use_gpu[1]) {
+            fail("GPU context failure must reload CPU model and retry with use_gpu=false");
+        }
+
+        // 9c. Already CPU mode -> context failure must not trigger reload.
+        gpu_active = false;
+        gpu_fallback = false;
+        reloads = 0;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool) -> int * { return nullptr; },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != nullptr || gpu_active || gpu_fallback || reloads != 0) {
+            fail("CPU-only context failure must not trigger reload");
+        }
+
+        // 9d. GPU context fails AND CPU reload fails -> returns nullptr cleanly, marks fallback.
+        gpu_active = true;
+        gpu_fallback = false;
+        reloads = 0;
+        int ctx_calls = 0;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool) -> int * { ++ctx_calls; return nullptr; },
+                [&]() -> bool { ++reloads; return false; });
+        if (res != nullptr || gpu_active || !gpu_fallback || reloads != 1 || ctx_calls != 1) {
+            fail("Failed CPU reload must stop cleanly without a second context attempt");
+        }
+    }
 }
 
 } // namespace
@@ -264,6 +388,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, KleidiAI/SME status, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, context fallback, KleidiAI/SME status checks PASSED\n";
     return 0;
 }

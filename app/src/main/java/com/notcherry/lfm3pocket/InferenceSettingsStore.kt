@@ -21,6 +21,7 @@ class InferenceSettingsStore(context: Context) {
     private val maxKey=intPreferencesKey("max_tokens")
     private val promptLookupKey=booleanPreferencesKey("prompt_lookup")
     private val reasoningLevelKey=stringPreferencesKey("reasoning_level")
+    private val gpuOffloadKey=booleanPreferencesKey("gpu_offload")
     private val threadsInitializedKey=booleanPreferencesKey("threads_initialized")
     fun load(success: Consumer<InferenceSettings>,failure: Consumer<String>) {
         scope.launch {
@@ -39,6 +40,7 @@ class InferenceSettingsStore(context: Context) {
                         p[maxKey]?:InferenceSettings.DEFAULT.maxTokens,
                         p[promptLookupKey]?:InferenceSettings.DEFAULT.promptLookup,
                         ReasoningLevel.fromWire(p[reasoningLevelKey]),
+                        p[gpuOffloadKey]?:InferenceSettings.DEFAULT.gpuOffload,
                     )
                 } catch(e: IllegalArgumentException) { InferenceSettings.DEFAULT }
                 if (p[threadsInitializedKey] != true) {
@@ -65,6 +67,7 @@ class InferenceSettingsStore(context: Context) {
                     p[maxKey]=settings.maxTokens
                     p[promptLookupKey]=settings.promptLookup
                     p[reasoningLevelKey]=settings.reasoningLevel.wireName()
+                    p[gpuOffloadKey]=settings.gpuOffload
                     p[threadsInitializedKey]=true
                 }
                 success.run()

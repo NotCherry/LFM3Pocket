@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 #ifndef HANAMI_BACKEND_LOADER_HOST_TEST
 #include "ggml-backend.h"
@@ -29,9 +31,16 @@
 #define HWCAP2_SME2 (1ULL << 37)
 #endif
 #endif
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+#define VK_NO_PROTOTYPES 1
+#include <vulkan/vulkan.h>
+#endif
 #endif
 
 namespace hanami::backend {
+
+inline constexpr std::uint32_t kVkVendorIdArm = 0x13B5u;
+inline constexpr std::uint32_t kVkMaliCoopmatShmemLimitBytes = 32768u;
 
 struct CpuBackendCandidate {
     const char * tag;
@@ -74,6 +83,18 @@ struct LoadedCpuBackendInfo {
     bool has_sme2 = false;
     bool kleidiai_sme_disabled_by_env = false;
     bool available = false;
+};
+
+struct VulkanRuntimeInfo {
+    bool compiled_in = false;
+    bool probed = false;
+    bool loaded = false;
+    bool coopmat_disabled = false;
+    bool coopmat_env_preset = false;
+    std::uint32_t vendor_id = 0;
+    std::uint32_t max_compute_shared_mem = 0;
+    std::string gpu_name;
+    std::string last_error;
 };
 
 // Extracts the directory prefix (including trailing '/') from a dladdr dli_fname path.
@@ -156,6 +177,61 @@ inline bool probe_optional_backend(
     return false;
 }
 
+// ggml-org/llama.cpp#30006: on Arm Mali / Immortalis GPUs with 32 KB compute shared memory
+// (e.g. POCO X8 Pro Max Immortalis-G925 MC11, Pixel 9 Mali-G715), KHR cooperative matrix
+// regresses Vulkan prefill by 2.4x-8x. Disable coopmat automatically via GGML_VK_DISABLE_COOPMAT=1
+// before loading libggml-vulkan.so, while leaving Qualcomm Adreno (0x5143) and Samsung Xclipse untouched.
+inline bool should_disable_vk_coopmat(std::uint32_t vendor_id, std::uint32_t max_compute_shared_mem_bytes) {
+    return vendor_id == kVkVendorIdArm
+            && max_compute_shared_mem_bytes > 0
+            && max_compute_shared_mem_bytes <= kVkMaliCoopmatShmemLimitBytes;
+}
+
+// Formats unambiguous GPU offload status for nativeBuildInfo() / Diagnostics.
+inline std::string format_gpu_offload_status(
+        const VulkanRuntimeInfo & vk,
+        bool last_model_used_gpu,
+        bool last_model_gpu_fallback) {
+    if (!vk.compiled_in) return "gpu_offload=cpu-only";
+    if (!vk.probed) return "gpu_offload=vulkan-ready(off)";
+    if (!vk.loaded) {
+        return "gpu_offload=vulkan-unavailable(" +
+                (vk.last_error.empty() ? std::string("load-failed") : vk.last_error) + ")";
+    }
+    const std::string label = vk.gpu_name.empty() ? std::string("unknown") : vk.gpu_name;
+    const std::string coop = vk.coopmat_disabled ? ",coopmat=off" : "";
+    if (last_model_gpu_fallback) {
+        return "gpu_offload=vulkan-fallback-cpu(" + label + coop + ")";
+    }
+    if (last_model_used_gpu) {
+        return "gpu_offload=vulkan(" + label + coop + ")";
+    }
+    return "gpu_offload=vulkan-loaded(cpu-mode," + label + coop + ")";
+}
+
+// Pure state-machine helper for context creation with GPU->CPU reload fallback.
+// Attempts create_ctx(/*use_gpu=*/gpu_offload_active). If GPU offload is active and context
+// creation returns nullptr (e.g. Vulkan KV/compute OOM or driver error), marks gpu_offload_active
+// false + gpu_fallback true, calls reload_cpu_model() (which must free the GPU model first and
+// reload strictly on CPU), and retries create_ctx(/*use_gpu=*/false).
+template <typename CtxPtr, typename CreateCtxFn, typename ReloadCpuFn>
+inline CtxPtr try_context_with_cpu_fallback(
+        bool & gpu_offload_active,
+        bool & gpu_fallback,
+        CreateCtxFn && create_ctx,
+        ReloadCpuFn && reload_cpu_model) {
+    CtxPtr ctx = create_ctx(gpu_offload_active);
+    if (ctx != nullptr || !gpu_offload_active) {
+        return ctx;
+    }
+    gpu_offload_active = false;
+    gpu_fallback = true;
+    if (!reload_cpu_model()) {
+        return nullptr;
+    }
+    return create_ctx(false);
+}
+
 // Mirrors kleidiai.cpp's GGML_KLEIDIAI_SME=0 kill-switch parsing (non-negative decimal integer == 0).
 inline bool is_kleidiai_sme_env_disabled(const char * env_val) {
     if (!env_val || env_val[0] == '\0') return false;
@@ -203,6 +279,22 @@ inline LoadedCpuBackendInfo & mutable_backend_info() {
     return info;
 }
 
+inline std::mutex & vulkan_info_mutex() {
+    static std::mutex mu;
+    return mu;
+}
+
+inline VulkanRuntimeInfo & mutable_vulkan_info_locked() {
+    static VulkanRuntimeInfo info = [] {
+        VulkanRuntimeInfo init;
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+        init.compiled_in = true;
+#endif
+        return init;
+    }();
+    return info;
+}
+
 inline void ensure_backend_initialized() {
     static std::once_flag init_once;
     std::call_once(init_once, [] {
@@ -240,25 +332,14 @@ inline void ensure_backend_initialized() {
         info.kleidiai_sme_disabled_by_env =
                 is_kleidiai_sme_env_disabled(std::getenv("GGML_KLEIDIAI_SME"));
 #endif
-#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-        // When built with HANAMI_GGML_VULKAN=ON + GGML_BACKEND_DL=ON, ggml-vulkan is a
-        // separate MODULE library (libggml-vulkan.so); load it optionally with CPU fallback.
-        info.vulkan_loaded = probe_optional_backend(
-                [](const char * path) -> bool {
-                    return ggml_backend_load(path) != nullptr;
-                },
-                "libggml-vulkan.so",
-                dir_prefix);
-#endif
 #if defined(__ANDROID__)
         if (info.dynamic_loaded) {
             __android_log_print(
                     ANDROID_LOG_INFO, "HanamiNative",
-                    "Loaded ggml CPU backend variant: %s (%s)%s%s",
+                    "Loaded ggml CPU backend variant: %s (%s)%s",
                     info.variant_tag.c_str(),
                     info.isa_label.c_str(),
-                    info.used_dir_fallback ? " [dir-fallback]" : "",
-                    info.vulkan_loaded ? " +vulkan" : "");
+                    info.used_dir_fallback ? " [dir-fallback]" : "");
         } else {
             __android_log_print(
                     ANDROID_LOG_ERROR, "HanamiNative",
@@ -299,6 +380,172 @@ inline void ensure_backend_initialized() {
 inline const LoadedCpuBackendInfo & loaded_cpu_backend_info() {
     ensure_backend_initialized();
     return mutable_backend_info();
+}
+
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
+    if (std::getenv("GGML_VK_DISABLE_COOPMAT") != nullptr) {
+        vk.coopmat_env_preset = true;
+        vk.coopmat_disabled = true;
+    }
+#if defined(__unix__) || defined(__APPLE__)
+    void * handle = dlopen("libvulkan.so", RTLD_LAZY | RTLD_LOCAL);
+    if (!handle) {
+        vk.last_error = "libvulkan-missing";
+        return false;
+    }
+    // ggml-vulkan links against Android API 29+ Vulkan 1.1 core symbols (vkGetPhysicalDeviceFeatures2).
+    // Check both the loader export and the selected physical device's apiVersion below so Android 8-9
+    // or Vulkan 1.0-only GPUs fail fast cleanly before attempting dlopen.
+    if (dlsym(handle, "vkGetPhysicalDeviceFeatures2") == nullptr) {
+        dlclose(handle);
+        vk.last_error = "vulkan-1.1-required";
+        return false;
+    }
+    auto p_get_inst_proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
+            dlsym(handle, "vkGetInstanceProcAddr"));
+    auto p_create_inst = p_get_inst_proc
+            ? reinterpret_cast<PFN_vkCreateInstance>(p_get_inst_proc(VK_NULL_HANDLE, "vkCreateInstance"))
+            : reinterpret_cast<PFN_vkCreateInstance>(dlsym(handle, "vkCreateInstance"));
+    if (!p_create_inst) {
+        dlclose(handle);
+        vk.last_error = "vkCreateInstance-missing";
+        return false;
+    }
+
+    VkApplicationInfo app_info{};
+    app_info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    app_info.pApplicationName = "Hanami";
+    app_info.apiVersion = VK_API_VERSION_1_0;
+
+    VkInstanceCreateInfo create_info{};
+    create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    create_info.pApplicationInfo = &app_info;
+
+    VkInstance instance = VK_NULL_HANDLE;
+    if (p_create_inst(&create_info, nullptr, &instance) != VK_SUCCESS || instance == VK_NULL_HANDLE) {
+        dlclose(handle);
+        vk.last_error = "vkCreateInstance-failed";
+        return false;
+    }
+
+    auto p_enum_devs = p_get_inst_proc
+            ? reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(p_get_inst_proc(instance, "vkEnumeratePhysicalDevices"))
+            : reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(dlsym(handle, "vkEnumeratePhysicalDevices"));
+    auto p_get_props = p_get_inst_proc
+            ? reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(p_get_inst_proc(instance, "vkGetPhysicalDeviceProperties"))
+            : reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(dlsym(handle, "vkGetPhysicalDeviceProperties"));
+    auto p_destroy_inst = p_get_inst_proc
+            ? reinterpret_cast<PFN_vkDestroyInstance>(p_get_inst_proc(instance, "vkDestroyInstance"))
+            : reinterpret_cast<PFN_vkDestroyInstance>(dlsym(handle, "vkDestroyInstance"));
+
+    uint32_t count = 0;
+    uint32_t device_api_version = 0;
+    if (p_enum_devs && p_get_props && p_enum_devs(instance, &count, nullptr) == VK_SUCCESS && count > 0) {
+        std::vector<VkPhysicalDevice> devs(count);
+        if (p_enum_devs(instance, &count, devs.data()) == VK_SUCCESS) {
+            for (uint32_t i = 0; i < count; ++i) {
+                VkPhysicalDeviceProperties props{};
+                p_get_props(devs[i], &props);
+                if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) continue;
+                vk.vendor_id = props.vendorID;
+                vk.max_compute_shared_mem = props.limits.maxComputeSharedMemorySize;
+                vk.gpu_name = props.deviceName;
+                device_api_version = props.apiVersion;
+                break;
+            }
+        }
+    }
+
+    if (p_destroy_inst) {
+        p_destroy_inst(instance, nullptr);
+    }
+    dlclose(handle);
+
+    if (device_api_version != 0 && device_api_version < VK_API_VERSION_1_1) {
+        vk.last_error = "vulkan-1.1-required";
+        return false;
+    }
+
+    // ggml-vulkan only exposes the Arm Mali 32 KB shmem coopmat toggle via GGML_VK_DISABLE_COOPMAT.
+    // Mutating process env in a multithreaded app carries a low bionic getenv() race risk, so this
+    // runs at most once inside std::call_once immediately before dlopen("libggml-vulkan.so") on the
+    // dedicated inference worker, and uses overwrite=0 so explicit env overrides stay intact.
+    if (!vk.coopmat_env_preset && should_disable_vk_coopmat(vk.vendor_id, vk.max_compute_shared_mem)) {
+        setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
+        vk.coopmat_disabled = true;
+    }
+    return true;
+#else
+    (void) vk;
+    return true;
+#endif
+}
+#endif
+
+// Lazily loads libggml-vulkan.so on first opt-in GPU model load (ADR 0051).
+// When GPU offload stays OFF (default), libggml-vulkan.so is never dlopen'd.
+inline VulkanRuntimeInfo ensure_vulkan_backend_loaded() {
+    ensure_backend_initialized();
+    static std::once_flag vk_once;
+    std::call_once(vk_once, [] {
+        VulkanRuntimeInfo vk;
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+        vk.compiled_in = true;
+        vk.probed = true;
+        const bool vk_loader_ok = probe_vulkan_device_for_mali_guard(vk);
+#if defined(HANAMI_GGML_BACKEND_DL) && defined(__aarch64__)
+        if (vk_loader_ok) {
+            const std::string & dir_prefix = loaded_cpu_backend_info().dir_prefix;
+            const bool dl_ok = probe_optional_backend(
+                    [](const char * path) -> bool {
+                        return ggml_backend_load(path) != nullptr;
+                    },
+                    "libggml-vulkan.so",
+                    dir_prefix);
+            if (dl_ok && llama_supports_gpu_offload()) {
+                vk.loaded = true;
+                if (vk.gpu_name.empty()) {
+                    ggml_backend_dev_t gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+                    if (!gpu_dev) gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);
+                    if (gpu_dev) {
+                        const char * desc = ggml_backend_dev_description(gpu_dev);
+                        if (desc) vk.gpu_name = desc;
+                    }
+                }
+            } else if (vk.last_error.empty()) {
+                vk.last_error = dl_ok ? "no-gpu-device" : "dlopen-failed";
+            }
+        }
+#else
+        if (vk_loader_ok && llama_supports_gpu_offload()) {
+            vk.loaded = true;
+        } else if (vk.last_error.empty()) {
+            vk.last_error = "no-gpu-device";
+        }
+#endif
+#if defined(__ANDROID__)
+        __android_log_print(
+                vk.loaded ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "HanamiNative",
+                "Vulkan opt-in backend: loaded=%d gpu=%s vendor=0x%x shmem=%u coopmat_disabled=%d err=%s",
+                vk.loaded ? 1 : 0,
+                vk.gpu_name.c_str(),
+                vk.vendor_id,
+                vk.max_compute_shared_mem,
+                vk.coopmat_disabled ? 1 : 0,
+                vk.last_error.c_str());
+#endif
+#endif
+        std::lock_guard<std::mutex> lock(vulkan_info_mutex());
+        mutable_vulkan_info_locked() = std::move(vk);
+    });
+    std::lock_guard<std::mutex> lock(vulkan_info_mutex());
+    return mutable_vulkan_info_locked();
+}
+
+inline VulkanRuntimeInfo current_vulkan_info() {
+    std::lock_guard<std::mutex> lock(vulkan_info_mutex());
+    return mutable_vulkan_info_locked();
 }
 
 #endif // HANAMI_BACKEND_LOADER_HOST_TEST
