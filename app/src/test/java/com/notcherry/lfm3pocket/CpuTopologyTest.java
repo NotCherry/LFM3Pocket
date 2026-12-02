@@ -2,6 +2,12 @@ package com.notcherry.lfm3pocket;
 
 import org.junit.Test;
 import static org.junit.Assert.*;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class CpuTopologyTest {
@@ -92,11 +98,6 @@ public class CpuTopologyTest {
         String rmx720g = "fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp";
         assertTrue(CpuTopology.hasDotProd(rmx720g));
         assertTrue(CpuTopology.hasFp16(rmx720g));
-        assertFalse(CpuTopology.hasI8mm(rmx720g));
-
-        String dimensity9500s = rmx720g + " i8mm sve2 bf16";
-        assertTrue(CpuTopology.hasI8mm(dimensity9500s));
-        assertFalse(CpuTopology.hasI8mm("fp asimd svei8mm i8mm2"));
 
         // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
         assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
@@ -106,132 +107,116 @@ public class CpuTopologyTest {
         assertTrue(CpuTopology.hasDotProd("fp dotprod"));
     }
 
-    @Test public void pocoX8ProMaxDimensity9500sUsesAllBigCorePrefill() {
-        // POCO X8 Pro Max (MT6991Z): 4×A720 @ 2.40 GHz + 3×X4 @ 3.30 GHz + 1×X925 @ 3.73 GHz.
-        List<Integer> freqs = Arrays.asList(
-                2400000, 2400000, 2400000, 2400000,
-                3300000, 3300000, 3300000, 3730000);
-        List<Integer> caps = Arrays.asList(620, 620, 620, 620, 900, 900, 900, 1024);
-        List<CpuTopology.CpuMidr> midrs = Arrays.asList(
-                midr(0x41, 0xd81), midr(0x41, 0xd81), midr(0x41, 0xd81), midr(0x41, 0xd81),
-                midr(0x41, 0xd82), midr(0x41, 0xd82), midr(0x41, 0xd82), midr(0x41, 0xd85));
+    @Test public void sharedParityVectorsMatchNativeCpuTopologyHeader() throws Exception {
+        List<String> lines = readSharedParityVectors();
+        int checked = 0;
+        for (String rawLine : lines) {
+            String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] cols = line.split("\t", -1);
+            assertEquals("Malformed TSV line: " + line, 8, cols.length);
+            String name = cols[0];
+            List<CpuTopology.CpuSample> cpus = new ArrayList<>();
+            for (String item : cols[1].split(",")) {
+                String[] parts = item.split(":");
+                assertEquals("Malformed CPU spec in " + name, 5, parts.length);
+                cpus.add(new CpuTopology.CpuSample(
+                        Integer.decode(parts[0]),
+                        Long.decode(parts[1]),
+                        Integer.decode(parts[2]),
+                        Integer.decode(parts[3]),
+                        Integer.decode(parts[4])));
+            }
+            int reqDecode = Integer.parseInt(cols[2]);
+            String expKind = cols[3];
+            int expRecDecode = Integer.parseInt(cols[4]);
+            int expRecBatch = Integer.parseInt(cols[5]);
+            String expPinDecode = cols[6];
+            String expPinBatch = cols[7];
 
-        // Tier A (MIDR): decode pins to 4 X-cores, prefill uses all 8 big cores.
-        CpuTopology.TopologyInfo infoMidr = CpuTopology.classifyTopology(8, freqs, null, midrs);
-        assertEquals(CpuTopology.TopologyKind.ALL_BIG, infoMidr.kind);
-        assertEquals(4, CpuTopology.recommendedDecodeThreads(freqs, null, midrs, 8));
-        assertEquals(8, CpuTopology.recommendedBatchThreads(freqs, null, midrs, 4, 8));
-        assertEquals(1, CpuTopology.recommendedBatchThreads(freqs, null, midrs, 1, 8));
+            CpuTopology.TopologyInfo info = CpuTopology.classifyTopology(cpus);
+            int useDecode = reqDecode > 0 ? reqDecode : info.recommendedDecodeThreads;
+            int gotBatch = CpuTopology.recommendedBatchThreads(info, useDecode, info.totalCpus);
+            String gotPinDec = formatIds(CpuTopology.selectPinnedCpus(info, useDecode, false));
+            String gotPinBatch = formatIds(CpuTopology.selectPinnedCpus(info, gotBatch, true));
 
-        // Tier B (cpu_capacity without MIDR): identical result.
-        CpuTopology.TopologyInfo infoCap = CpuTopology.classifyTopology(8, freqs, caps, null);
-        assertEquals(CpuTopology.TopologyKind.ALL_BIG, infoCap.kind);
-        assertEquals(4, CpuTopology.recommendedDecodeThreads(freqs, caps, null, 8));
-        assertEquals(8, CpuTopology.recommendedBatchThreads(freqs, caps, null, 4, 8));
+            assertEquals(name + " kind", expKind, info.kind.name());
+            assertEquals(name + " recDecode", expRecDecode, info.recommendedDecodeThreads);
+            assertEquals(name + " recBatch", expRecBatch, gotBatch);
+            assertEquals(name + " pinDecode", expPinDecode, gotPinDec);
+            assertEquals(name + " pinBatch", expPinBatch, gotPinBatch);
+            checked++;
+        }
+        assertTrue("Expected >= 15 shared parity vectors, got " + checked, checked >= 15);
     }
 
-    @Test public void snapdragon8EliteOryonIsNotThrottledToTwoThreads() {
-        // Snapdragon 8 Elite: 6×Oryon-Perf @ 3.53 GHz + 2×Oryon-Prime @ 4.32 GHz (2 clusters, NO little cores).
-        List<Integer> freqs = Arrays.asList(
-                3530000, 3530000, 3530000, 3530000, 3530000, 3530000,
-                4320000, 4320000);
-        List<Integer> caps = Arrays.asList(820, 820, 820, 820, 820, 820, 1024, 1024);
-        List<CpuTopology.CpuMidr> midrs = Collections.nCopies(8, midr(0x51, 0x001));
+    @Test public void parseCpuListAndCpuinfoMidrsHandleHotplugGaps() {
+        assertEquals(Arrays.asList(0, 1, 2, 3, 5, 7, 8),
+                CpuTopology.parseCpuList("0-3,5,7-8\n", 16));
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7),
+                CpuTopology.parseCpuList("0-15", 8));
 
-        // Tier A (MIDR): must NOT fall into RMX2170's 2-thread big.LITTLE cap.
-        assertEquals(CpuTopology.TopologyKind.ALL_BIG,
-                CpuTopology.classifyTopology(8, freqs, null, midrs).kind);
-        assertEquals(6, CpuTopology.recommendedDecodeThreads(freqs, null, midrs, 8));
-        assertEquals(8, CpuTopology.recommendedBatchThreads(freqs, null, midrs, 6, 8));
-        assertEquals(8, CpuTopology.recommendedBatchThreads(freqs, null, midrs, 2, 8));
-
-        // Tier B (cpu_capacity): identical All-Big-Core behavior.
-        assertEquals(CpuTopology.TopologyKind.ALL_BIG,
-                CpuTopology.classifyTopology(8, freqs, caps, null).kind);
-        assertEquals(6, CpuTopology.recommendedDecodeThreads(freqs, caps, null, 8));
-        assertEquals(8, CpuTopology.recommendedBatchThreads(freqs, caps, null, 6, 8));
+        String cpuinfo = ""
+                + "processor\t: 0\nCPU implementer\t: 0x51\nCPU part\t: 0x805\n\n"
+                + "processor\t: 1\nCPU implementer\t: 0x51\nCPU part\t: 0x805\n\n"
+                + "processor\t: 6\nCPU implementer\t: 0x51\nCPU part\t: 0x804\n\n"
+                + "processor\t: 7\nCPU implementer\t: 0x51\nCPU part\t: 0x804\n\n"
+                + "processor\t: 99\nCPU implementer\t: 0x41\nCPU part\t: 0xd85\n";
+        Map<Integer, CpuTopology.CpuMidr> parsed = CpuTopology.parseCpuinfoMidrs(cpuinfo, 16);
+        assertEquals(4, parsed.size());
+        assertFalse(parsed.containsKey(2));
+        assertFalse(parsed.containsKey(99));
+        assertEquals(0x51, parsed.get(0).implementer);
+        assertEquals(0x805, parsed.get(0).part);
+        assertEquals(0x51, parsed.get(7).implementer);
+        assertEquals(0x804, parsed.get(7).part);
     }
 
-    @Test public void exynos2400AndSnapdragon8Gen3FourClusterKeepAllSixBigMidCores() {
-        // Exynos 2400 (10 cores, 4 clusters): 4×A520 + 3×A720@2.6 + 2×A720@2.9 + 1×X4@3.2.
-        List<Integer> exynosFreqs = Arrays.asList(
-                1950000, 1950000, 1950000, 1950000,
-                2600000, 2600000, 2600000,
-                2900000, 2900000,
-                3200000);
-        List<Integer> exynosCaps = Arrays.asList(320, 320, 320, 320, 650, 650, 650, 760, 760, 1024);
-        List<CpuTopology.CpuMidr> exynosMidrs = Arrays.asList(
-                midr(0x41, 0xd80), midr(0x41, 0xd80), midr(0x41, 0xd80), midr(0x41, 0xd80),
-                midr(0x41, 0xd81), midr(0x41, 0xd81), midr(0x41, 0xd81),
-                midr(0x41, 0xd81), midr(0x41, 0xd81),
-                midr(0x41, 0xd82));
-
-        CpuTopology.TopologyInfo exInfo = CpuTopology.classifyTopology(10, exynosFreqs, exynosCaps, exynosMidrs);
-        assertEquals(CpuTopology.TopologyKind.MIXED, exInfo.kind);
-        assertEquals(6, exInfo.fastCores);
-        assertEquals(6, CpuTopology.recommendedDecodeThreads(exynosFreqs, exynosCaps, exynosMidrs, 10));
-        assertEquals(6, CpuTopology.recommendedBatchThreads(exynosFreqs, exynosCaps, exynosMidrs, 6, 10));
-
-        // Snapdragon 8 Gen 3 (8 cores, 4 clusters): 2×A520 + 2×A720@2.96 + 3×A720@3.15 + 1×X4@3.30.
-        List<Integer> sd8g3Freqs = Arrays.asList(
-                2270000, 2270000, 2960000, 2960000, 3150000, 3150000, 3150000, 3300000);
-        List<CpuTopology.CpuMidr> sd8g3Midrs = Arrays.asList(
-                midr(0x41, 0xd80), midr(0x41, 0xd80),
-                midr(0x41, 0xd81), midr(0x41, 0xd81),
-                midr(0x41, 0xd81), midr(0x41, 0xd81), midr(0x41, 0xd81),
-                midr(0x41, 0xd82));
-        assertEquals(6, CpuTopology.recommendedDecodeThreads(sd8g3Freqs, null, sd8g3Midrs, 8));
-        assertEquals(6, CpuTopology.recommendedBatchThreads(sd8g3Freqs, null, sd8g3Midrs, 6, 8));
+    @Test public void correctedC1AndA720aeMidrClassifications() {
+        assertTrue(CpuTopology.isKnownLittleCore(0x41, 0xd8a));   // C1-Nano
+        assertFalse(CpuTopology.isKnownPerfCore(0x41, 0xd8a));
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd89));     // Cortex-A720AE
+        assertFalse(CpuTopology.isKnownLittleCore(0x41, 0xd89));
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8b));     // C1-Pro
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8c));     // C1-Ultra
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd90));     // C1-Premium
+        assertFalse(CpuTopology.isKnownPerfCore(0x51, 0x002));    // Unverified Qualcomm ID
     }
 
-    @Test public void rmx2170WithKryoMidrAndCapacityPreservesTwoThreadCap() {
-        // RMX2170 Snapdragon 720G: 6×Kryo-465-Silver (0x51/0x805) + 2×Kryo-465-Gold (0x51/0x804).
-        List<Integer> freqs = Arrays.asList(
-                1804800, 1804800, 1804800, 1804800, 1804800, 1804800,
-                2323200, 2323200);
-        List<Integer> caps = Arrays.asList(380, 380, 380, 380, 380, 380, 1024, 1024);
-        List<CpuTopology.CpuMidr> midrs = Arrays.asList(
-                midr(0x51, 0x805), midr(0x51, 0x805), midr(0x51, 0x805),
-                midr(0x51, 0x805), midr(0x51, 0x805), midr(0x51, 0x805),
-                midr(0x51, 0x804), midr(0x51, 0x804));
-
-        assertEquals(2, CpuTopology.recommendedDecodeThreads(freqs, caps, midrs, 8));
-        assertEquals(2, CpuTopology.recommendedBatchThreads(freqs, caps, midrs, 2, 8));
-        assertEquals(4, CpuTopology.recommendedBatchThreads(freqs, caps, midrs, 4, 8));
-        assertEquals(2, CpuTopology.recommendedBatchThreads(freqs, caps, null, 2, 8));
+    private static List<String> readSharedParityVectors() throws Exception {
+        List<String> lines = new ArrayList<>();
+        InputStream stream = CpuTopologyTest.class.getResourceAsStream("/cpu_topology_parity_vectors.tsv");
+        if (stream != null) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) lines.add(line);
+            }
+            return lines;
+        }
+        File[] candidates = new File[] {
+            new File("src/test/resources/cpu_topology_parity_vectors.tsv"),
+            new File("app/src/test/resources/cpu_topology_parity_vectors.tsv")
+        };
+        for (File f : candidates) {
+            if (f.isFile()) {
+                try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+                    String line;
+                    while ((line = br.readLine()) != null) lines.add(line);
+                }
+                return lines;
+            }
+        }
+        throw new AssertionError("Missing cpu_topology_parity_vectors.tsv");
     }
 
-    @Test public void uniformEightLittleCoresFallsBackSafely() {
-        // Older Nokia / budget 8×Cortex-A53: all cores are known little → uniform fallback, never 0.
-        List<Integer> freqs = Collections.nCopies(8, 1800000);
-        List<CpuTopology.CpuMidr> midrs = Collections.nCopies(8, midr(0x41, 0xd03));
-        assertEquals(CpuTopology.TopologyKind.UNIFORM,
-                CpuTopology.classifyTopology(8, freqs, null, midrs).kind);
-        assertEquals(6, CpuTopology.recommendedDecodeThreads(freqs, null, midrs, 8));
-        assertEquals(6, CpuTopology.recommendedBatchThreads(freqs, null, midrs, 6, 8));
-    }
-
-    @Test public void parseCpuinfoMidrsHandlesRealProcCpuinfo() {
-        String sample = ""
-                + "processor\t: 0\n"
-                + "CPU implementer\t: 0x41\n"
-                + "CPU part\t: 0xd81\n\n"
-                + "processor\t: 1\n"
-                + "CPU implementer\t: 0x41\n"
-                + "CPU part\t: 0xd85\n\n"
-                + "processor\t: 99\n"
-                + "CPU implementer\t: 0x51\n"
-                + "CPU part\t: 0x001\n";
-        List<CpuTopology.CpuMidr> parsed = CpuTopology.parseCpuinfoMidrs(sample, 2);
-        assertEquals(2, parsed.size());
-        assertEquals(0x41, parsed.get(0).implementer);
-        assertEquals(0xd81, parsed.get(0).part);
-        assertEquals(0x41, parsed.get(1).implementer);
-        assertEquals(0xd85, parsed.get(1).part);
-    }
-
-    private static CpuTopology.CpuMidr midr(int implementer, int part) {
-        return new CpuTopology.CpuMidr(implementer, part);
+    private static String formatIds(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) return "none";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(ids.get(i));
+        }
+        return sb.toString();
     }
 
     private static List<Integer> freqs(int nHigh, int high, int nLow, int low) {

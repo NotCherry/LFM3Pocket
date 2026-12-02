@@ -52,17 +52,11 @@ void attach_persistent_threadpools(
     if (!tp_new || !tp_free) return;
 
     const CpuClusterInfo & topo = cached_cpu_clusters();
-    auto configure_pool = [&](int32_t nth, const std::vector<int> & preferred,
-                              const std::vector<int> & fallback) {
+    auto configure_pool = [&](int32_t nth, bool is_batch) {
         struct ggml_threadpool_params tpp = ggml_threadpool_params_default(nth);
-        const std::vector<int> * mask_cpus = nullptr;
-        if (!preferred.empty() && nth > 0 && nth <= static_cast<int32_t>(preferred.size())) {
-            mask_cpus = &preferred;
-        } else if (!fallback.empty() && nth > 0 && nth <= static_cast<int32_t>(fallback.size())) {
-            mask_cpus = &fallback;
-        }
-        if (mask_cpus != nullptr) {
-            for (int cpu_idx : *mask_cpus) {
+        const std::vector<int> pinned = hanami::topo::select_pinned_cpus(topo, nth, is_batch);
+        if (!pinned.empty()) {
+            for (int cpu_idx : pinned) {
                 if (cpu_idx >= 0 && cpu_idx < GGML_MAX_N_THREADS) {
                     tpp.cpumask[cpu_idx] = true;
                 }
@@ -72,8 +66,8 @@ void attach_persistent_threadpools(
         return tpp;
     };
 
-    struct ggml_threadpool_params tpp = configure_pool(n_threads, topo.decode_cpus, topo.prefill_cpus);
-    struct ggml_threadpool_params tpp_batch = configure_pool(n_threads_batch, topo.prefill_cpus, {});
+    struct ggml_threadpool_params tpp = configure_pool(n_threads, /*is_batch=*/false);
+    struct ggml_threadpool_params tpp_batch = configure_pool(n_threads_batch, /*is_batch=*/true);
 
     if (ggml_threadpool_params_match(&tpp, &tpp_batch)) {
         out_tp = tp_new(&tpp);
@@ -221,9 +215,9 @@ int32_t choose_batch_size(int context_tokens) {
     return std::max(64, context_tokens / 2);
 }
 
-int32_t choose_batch_threads(int32_t decode_threads, unsigned cpu) {
-    // Keep in sync with Java CpuTopology.recommendedBatchThreads (ADR 0001 §4 / PR 1).
-    return hanami::topo::choose_batch_threads(cached_cpu_clusters(), decode_threads, cpu);
+int32_t choose_batch_threads(int32_t decode_threads, int32_t total_cpus) {
+    // Keep in sync with Java CpuTopology.recommendedBatchThreads (ADR 0001 §4).
+    return hanami::topo::choose_batch_threads(cached_cpu_clusters(), decode_threads, total_cpus);
 }
 
 llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, int threads,
@@ -239,10 +233,9 @@ llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, in
     ctx_params.n_ubatch = batch;
     ctx_params.n_rs_seq = static_cast<uint32_t>(std::max(0, n_rs_seq));
     // flash_attn_type stays at llama.cpp default (AUTO); do not set it redundantly.
-    const unsigned cpu = std::thread::hardware_concurrency();
-    ctx_params.n_threads = static_cast<int32_t>(
-            std::min(static_cast<unsigned>(threads), std::max(1u, cpu)));
-    ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, cpu);
+    const int32_t total_cpus = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
+    ctx_params.n_threads = std::clamp<int32_t>(threads, 1, total_cpus);
+    ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, total_cpus);
     return ctx_params;
 }
 
@@ -526,15 +519,10 @@ void deliver(JNIEnv * env, jobject sink, jmethodID method, const std::u16string 
 }
 
 int recommended_mm_threads() {
-    const unsigned cpu = std::thread::hardware_concurrency();
+    const int32_t cpu = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
     if (cpu <= 1) return 1;
-    const CpuClusterInfo & topo = cached_cpu_clusters();
-    if (topo.kind == hanami::topo::TopologyKind::ALL_BIG) {
-        return static_cast<int>(std::min<unsigned>(
-                static_cast<unsigned>(hanami::topo::kMaxThreads), cpu));
-    }
-    if (cpu <= 4) return static_cast<int>(cpu);
-    return static_cast<int>(std::min(6u, static_cast<unsigned>(cpu * 0.8)));
+    if (cpu <= 4) return cpu;
+    return std::min<int32_t>(6, std::max<int32_t>(1, (cpu * 4) / 5));
 }
 } // namespace
 
@@ -738,8 +726,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     const char * gpu = " | gpu_offload=cpu-only";
 #endif
     const CpuClusterInfo & topo = cached_cpu_clusters();
-    const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
-    const std::string topo_str = " | topo=" + hanami::topo::format_topology_tag(topo, hw);
+    const std::string topo_str = " | topo=" + hanami::topo::format_topology_tag(topo);
     std::string info = std::string("Hanami native | ") + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF | GGML_CPU_KLEIDIAI=OFF"
             " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
