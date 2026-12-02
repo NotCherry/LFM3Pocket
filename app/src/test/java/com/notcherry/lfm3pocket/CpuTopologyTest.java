@@ -102,8 +102,26 @@ public class CpuTopologyTest {
 
         String pocoX8ProMax = rmx720g + " i8mm bf16 sve sve2";
         assertTrue(CpuTopology.hasI8mm(pocoX8ProMax));
-        assertEquals("dotprod=true, fp16=true, i8mm=false", CpuTopology.cpuIsaSummary(rmx720g));
-        assertEquals("dotprod=true, fp16=true, i8mm=true", CpuTopology.cpuIsaSummary(pocoX8ProMax));
+        assertFalse(CpuTopology.hasSme(pocoX8ProMax));
+        assertFalse(CpuTopology.hasSme2(pocoX8ProMax));
+        assertEquals("dotprod=true, fp16=true, i8mm=false, sme=false, sme2=false",
+                CpuTopology.cpuIsaSummary(rmx720g));
+        assertEquals("dotprod=true, fp16=true, i8mm=true, sme=false, sme2=false",
+                CpuTopology.cpuIsaSummary(pocoX8ProMax));
+
+        // Snapdragon 8 Elite Gen 5 (Oryon-3) exposes base SME without SME2.
+        String sd8EliteGen5 = pocoX8ProMax + " sme smei8i32 smef16f32 smeb16f32 smef32f32";
+        assertTrue(CpuTopology.hasSme(sd8EliteGen5));
+        assertFalse(CpuTopology.hasSme2(sd8EliteGen5));
+        assertEquals("dotprod=true, fp16=true, i8mm=true, sme=true, sme2=false",
+                CpuTopology.cpuIsaSummary(sd8EliteGen5));
+
+        // Dimensity 9500 / Arm C1-series exposes both SME and SME2.
+        String dimensity9500 = sd8EliteGen5 + " sme2";
+        assertTrue(CpuTopology.hasSme(dimensity9500));
+        assertTrue(CpuTopology.hasSme2(dimensity9500));
+        assertEquals("dotprod=true, fp16=true, i8mm=true, sme=true, sme2=true",
+                CpuTopology.cpuIsaSummary(dimensity9500));
 
         // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
         assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
@@ -111,6 +129,8 @@ public class CpuTopologyTest {
         assertFalse(CpuTopology.hasFp16("fp asimdhp_custom not_asimdhp"));
         assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
         assertFalse(CpuTopology.hasI8mm("fp svei8mm i8mm2"));
+        assertFalse(CpuTopology.hasSme("fp smei8i32 smef16f32 sme2"));
+        assertFalse(CpuTopology.hasSme2("fp sme sme2p1"));
         assertTrue(CpuTopology.hasDotProd("fp dotprod"));
 
         // NativeInferenceEngine backend gate parses nativeBuildInfo() cleanly.

@@ -144,13 +144,34 @@ void test_device_selection_scenarios() {
         }
     }
 
-    // 7. KleidiAI runtime status formatting avoids misleading ON on ARMv8.0.
+    // 7. KleidiAI runtime status formatting covers SME2/SME/i8mm/dotprod and avoids misleading ON on ARMv8.0.
     {
+        LoadedCpuBackendInfo sme2;
+        sme2.available = true;
+        sme2.variant_tag = "android_armv8.6_1";
+        sme2.has_sme = true;
+        sme2.has_sme2 = true;
+        if (format_kleidiai_status(sme2, true) != "kleidiai=active(sme2)") {
+            fail("expected kleidiai=active(sme2) when has_sme && has_sme2");
+        }
+
+        LoadedCpuBackendInfo sme;
+        sme.available = true;
+        sme.variant_tag = "android_armv8.6_1";
+        sme.has_sme = true;
+        sme.has_sme2 = false;
+        if (format_kleidiai_status(sme, true) != "kleidiai=active(sme)") {
+            fail("expected kleidiai=active(sme) for base-SME SoCs like Snapdragon 8 Elite Gen 5");
+        }
+
         LoadedCpuBackendInfo i8mm;
         i8mm.available = true;
         i8mm.variant_tag = "android_armv8.6_1";
+        // Defensive: sme2 without base sme should fall back to i8mm (matching kleidiai.cpp).
+        i8mm.has_sme = false;
+        i8mm.has_sme2 = true;
         if (format_kleidiai_status(i8mm, true) != "kleidiai=active(i8mm)") {
-            fail("expected kleidiai=active(i8mm) for android_armv8.6_1");
+            fail("expected kleidiai=active(i8mm) for android_armv8.6_1 without base SME");
         }
         if (format_kleidiai_status(i8mm, false) != "kleidiai=off") {
             fail("expected kleidiai=off when not compiled");
@@ -172,6 +193,8 @@ void test_device_selection_scenarios() {
 
         LoadedCpuBackendInfo unavail;
         unavail.available = false;
+        unavail.has_sme = true;
+        unavail.has_sme2 = true;
         if (format_kleidiai_status(unavail, true) != "kleidiai=compiled(unavailable)") {
             fail("expected kleidiai=compiled(unavailable) when backend unavailable");
         }

@@ -739,7 +739,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     std::string info = "Hanami native | " + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF" + kleidiai +
             " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
-            " | KV reuse=on | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
+            " | KV reuse=on | ngram-mod prompt lookup (llama.cpp b12927)" + gpu;
     return make_string(env, info);
 }
 

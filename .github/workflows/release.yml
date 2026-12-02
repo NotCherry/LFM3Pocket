@@ -165,7 +165,7 @@ jobs:
         if: steps.meta.outputs.source == 'build'
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
 
       - name: Set up Gradle
         if: steps.meta.outputs.source == 'build'
@@ -288,7 +288,7 @@ jobs:
             echo "CCACHE_DIR=$HOME/.ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
             echo "CCACHE_NOHASHDIR=true"
-            echo "CCACHE_COMPILERCHECK=string:ndk-27.2.12479018"
+            echo "CCACHE_COMPILERCHECK=string:ndk-29.0.14206865"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             echo "CCACHE_COMPRESS=true"
             echo "CCACHE_MAXSIZE=500M"
@@ -299,10 +299,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-release-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
-            ccache-release-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
-            ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
 
       - name: Cache Cargo (dizione JNI)
         if: steps.meta.outputs.source == 'build'

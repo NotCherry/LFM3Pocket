@@ -48,14 +48,14 @@ Builds:
     prebuild:
       - sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1"
       - mkdir -p ../third_party
-      - git clone --depth 1 --branch v0.8.0 https://github.com/ggml-org/llama.cpp.git ../third_party/llama.cpp
-      - git -C ../third_party/llama.cpp checkout 8642541b255bfb5dc39cd351a178be09013a55d6
+      - git clone --depth 1 --branch b12927 https://github.com/ggml-org/llama.cpp.git ../third_party/llama.cpp
+      - git -C ../third_party/llama.cpp checkout 76500211950d5337bc5750df4dd98e8584ed1384
       - rm -f ../third_party/llama.cpp/examples/llama.android/gradle/wrapper/gradle-wrapper.jar
       - bash ../scripts/fetch-kleidiai.sh
     scandelete:
       - third_party/llama.cpp/examples/llama.android/gradle/wrapper/gradle-wrapper.jar
       - third_party/kleidiai/third_party
-    ndk: 27.2.12479018
+    ndk: 29.0.14206865
 
 # versionName/versionCode are computed from the git tag at build time, so a
 # regex over build.gradle will not see the tagged version. Leave auto-update

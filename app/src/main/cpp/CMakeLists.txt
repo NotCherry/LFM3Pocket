@@ -135,8 +135,10 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
         endif()
     endforeach()
 
-    # Redirect excluded/regressive variants (SVE2 #29884, deferred SME, redundant 8.2_1)
-    # out of AGP's jniLibs staging dir so they are never packaged into the APK.
+    # Redirect excluded/regressive variants out of AGP's jniLibs staging dir so they are never
+    # packaged: android_armv9.0_1 (SVE2 #29884), android_armv9.2_1/9.2_2 (compile +sve with zero
+    # native ggml-cpu SME kernels; KleidiAI already dispatches SME/SME2 at runtime inside 8.6_1),
+    # and redundant android_armv8.2_1.
     set(_hanami_excluded_cpu_variants
         ggml-cpu-android_armv8.2_1
         ggml-cpu-android_armv9.0_1
