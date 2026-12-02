@@ -17,6 +17,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 | Flash attn | Off on Android CPU | Default / unset | llama.cpp AUTO | Explicit AUTO |
 | mmap / mlock | mmap often false on Android; mlock false | mmap+mlock true | mmap AUTO, no mlock | Unchanged (no mlock; LMK policy) |
 | Context lifetime | Kept live (KV reuse) | Kept live + optional session file | Freed every `generateUtf8` | Persistent text session + prefix `seq_rm` + bounded static system-prompt checkpoint for SWA-hybrid (LFM3) |
+| GPU offload (Vulkan) | Optional (user toggle) | Optional | Off (not packaged) | Opt-in experimental `libggml-vulkan.so` plugin on `arm64-v8a` ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)): default OFF in Advanced Settings, strict lazy `dlopen`, auto `GGML_VK_DISABLE_COOPMAT=1` on Arm Mali/Immortalis 32 KB shmem GPUs (`llama.cpp#30006`), automatic CPU fallback on load failure. Physical device Vulkan vs CPU measurements pending |
 
 ## Expected impact
 
@@ -46,10 +47,11 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 
 ## Reproducibility
 
-Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits.
+Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits, and lazily loads the opt-in `libggml-vulkan.so` plugin only when the user enables GPU offload.
 
 Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md),
 [`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md),
 [`docs/adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md),
 [`docs/adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md),
-[`docs/adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md).
+[`docs/adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md),
+[`docs/adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md).

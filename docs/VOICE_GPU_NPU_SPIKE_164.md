@@ -2,7 +2,7 @@
 
 **Issue:** [#164 [Voice next] GPU/NPU acceleration spike (Vulkan first)](https://github.com/NotCherry/LFM3Pocket/issues/164)  
 **Scope:** Spike `llama.cpp` Vulkan (and note others) for Omni voice-turn latency, with clean CPU fallback. No hard NPU dependency in universal/F-Droid APK without opt-in.  
-**Status:** Spike (research + prototype/config). Device TTFT/thermal benchmarks **not** run in this environment (see [Limitations](#limitations)).
+**Status:** Historical spike (research + initial scaffolding). Opt-in dynamic `libggml-vulkan.so` packaging, lazy `dlopen`, Advanced Settings toggle (default OFF), Arm Mali/Immortalis 32 KB shmem `GGML_VK_DISABLE_COOPMAT=1` guard, and automatic CPU fallback are now implemented per [ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md). Physical device TTFT/thermal benchmarks remain pending.
 
 ## Summary
 

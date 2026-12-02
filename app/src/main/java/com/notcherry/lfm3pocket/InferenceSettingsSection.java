@@ -8,11 +8,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.concurrent.ExecutorService;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** Settings scroll section for inference limits, prompt lookup, and inline benchmark. */
+/** Settings scroll section for inference limits, prompt lookup, Vulkan GPU offload, and inline benchmark. */
 final class InferenceSettingsSection {
     /** Bundled image settings saved together with inference (quiet persist on inference save). */
     interface BundledImageSettings {
@@ -40,6 +42,7 @@ final class InferenceSettingsSection {
     private EditText settingsThreadsField;
     private EditText settingsTokensField;
     private CheckBox promptLookupBox;
+    private CheckBox gpuOffloadBox;
     private ReasoningLevel selectedReasoningLevel = ReasoningLevel.AUTO;
     private Button reasoningAutoButton;
     private Button reasoningOffButton;
@@ -48,6 +51,7 @@ final class InferenceSettingsSection {
     private Button reasoningHighButton;
     private TextView settingsInlineError;
     private TextView settingsBenchResult;
+    private TextView settingsBuildInfo;
 
     InferenceSettingsSection(MainActivitySettingsHost host, InferenceSettingsStore store,
             Supplier<InferenceSettings> currentSettings, Consumer<InferenceSettings> onSettingsSaved,
@@ -95,6 +99,17 @@ final class InferenceSettingsSection {
         promptLookupBox.setOnCheckedChangeListener((button, checked) -> savePromptLookupToggle(checked));
         inferenceCard.addView(promptLookupBox, new LinearLayout.LayoutParams(-1, -2));
         StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.prompt_lookup_hint));
+
+        StillwaterUi.settingsDivider(inferenceCard);
+
+        gpuOffloadBox = new CheckBox(host.settingsActivity());
+        gpuOffloadBox.setId(R.id.settings_gpu_offload);
+        gpuOffloadBox.setText(R.string.gpu_offload_label);
+        StillwaterUi.styleCheck(gpuOffloadBox);
+        gpuOffloadBox.setChecked(initial.gpuOffload);
+        gpuOffloadBox.setOnCheckedChangeListener((button, checked) -> saveGpuOffloadToggle(checked));
+        inferenceCard.addView(gpuOffloadBox, new LinearLayout.LayoutParams(-1, -2));
+        StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.gpu_offload_hint));
 
         StillwaterUi.settingsDivider(inferenceCard);
 
@@ -148,7 +163,7 @@ final class InferenceSettingsSection {
         resParams.topMargin = host.dp(12);
         benchCard.addView(settingsBenchResult, resParams);
 
-        TextView settingsBuildInfo = host.label(safeNativeBuildInfo(), 12, inkMuted);
+        settingsBuildInfo = host.label(safeNativeBuildInfo(), 12, inkMuted);
         settingsBuildInfo.setId(R.id.settings_build_info);
         settingsBuildInfo.setTypeface(StillwaterUi.mono(host.settingsActivity()));
         settingsBuildInfo.setLineSpacing(0f, 1.3f);
@@ -168,8 +183,10 @@ final class InferenceSettingsSection {
             settingsThreadsField.setText(Integer.toString(settings.threads));
             settingsTokensField.setText(Integer.toString(settings.maxTokens));
             if (promptLookupBox != null) promptLookupBox.setChecked(settings.promptLookup);
+            if (gpuOffloadBox != null) gpuOffloadBox.setChecked(settings.gpuOffload);
             selectedReasoningLevel = settings.reasoningLevel;
             highlightReasoning(selectedReasoningLevel);
+            if (settingsBuildInfo != null) settingsBuildInfo.setText(safeNativeBuildInfo());
         } finally {
             bindingFields = false;
         }
@@ -214,13 +231,15 @@ final class InferenceSettingsSection {
         }
     }
 
-    /** Pure-Java state controller for the Prompt lookup auto-save checkbox (JVM-testable). */
-    static final class PromptLookupToggle {
+    /** Pure-Java serialized auto-save controller for boolean InferenceSettings checkboxes (JVM-testable). */
+    static final class BooleanSettingToggle {
         interface StoreSave {
             void save(InferenceSettings settings, Runnable onSuccess, Consumer<String> onFailure);
         }
 
         private final Supplier<InferenceSettings> currentSettings;
+        private final Predicate<InferenceSettings> readFlag;
+        private final BiFunction<InferenceSettings, Boolean, InferenceSettings> applyFlag;
         private final BooleanSupplier activityBusy;
         private final BooleanSupplier settingsLoaded;
         private final BooleanSupplier hostFinishing;
@@ -233,7 +252,9 @@ final class InferenceSettingsSection {
         private final Consumer<String> inlineError;
         private long saveSeq;
 
-        PromptLookupToggle(Supplier<InferenceSettings> currentSettings,
+        BooleanSettingToggle(Supplier<InferenceSettings> currentSettings,
+                Predicate<InferenceSettings> readFlag,
+                BiFunction<InferenceSettings, Boolean, InferenceSettings> applyFlag,
                 BooleanSupplier activityBusy, BooleanSupplier settingsLoaded,
                 BooleanSupplier hostFinishing, StoreSave saveStore,
                 Consumer<Boolean> setCheckedQuietly,
@@ -243,6 +264,8 @@ final class InferenceSettingsSection {
                 Consumer<CharSequence> chatStatus,
                 Consumer<String> inlineError) {
             this.currentSettings = currentSettings;
+            this.readFlag = readFlag;
+            this.applyFlag = applyFlag;
             this.activityBusy = activityBusy;
             this.settingsLoaded = settingsLoaded;
             this.hostFinishing = hostFinishing;
@@ -257,18 +280,16 @@ final class InferenceSettingsSection {
 
         void onUserToggled(boolean checked) {
             if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) {
-                setCheckedQuietly.accept(currentSettings.get().promptLookup);
+                setCheckedQuietly.accept(readFlag.test(currentSettings.get()));
                 return;
             }
             inlineError.accept("");
-            // Build from currentSettings only so toggling Prompt lookup never silently commits
+            // Build from currentSettings only so toggling a checkbox never silently commits
             // unconfirmed edits in the ctx/threads/tokens inputs. Do not early-return when
-            // current.promptLookup == checked because an earlier async save may still be in
+            // readFlag(current) == checked because an earlier async save may still be in
             // flight (rapid off->on->off); DataStore serializes edits so the last save wins.
             InferenceSettings current = currentSettings.get();
-            final InferenceSettings toSave = new InferenceSettings(
-                    current.contextTokens, current.threads, current.maxTokens,
-                    checked, current.reasoningLevel);
+            final InferenceSettings toSave = applyFlag.apply(current, checked);
             final long seq = ++saveSeq;
             saveStore.save(toSave, () -> {
                 if (hostFinishing.getAsBoolean()) return;
@@ -281,18 +302,56 @@ final class InferenceSettingsSection {
             }, failure -> {
                 if (hostFinishing.getAsBoolean()) return;
                 if (seq == saveSeq) {
-                    setCheckedQuietly.accept(currentSettings.get().promptLookup);
+                    setCheckedQuietly.accept(readFlag.test(currentSettings.get()));
                     inlineError.accept("Settings were not saved: " + failure);
                 }
             });
         }
     }
 
+    /** Pure-Java state controller for the Prompt lookup auto-save checkbox (JVM-testable). */
+    static final class PromptLookupToggle {
+        interface StoreSave {
+            void save(InferenceSettings settings, Runnable onSuccess, Consumer<String> onFailure);
+        }
+
+        private final BooleanSettingToggle delegate;
+
+        PromptLookupToggle(Supplier<InferenceSettings> currentSettings,
+                BooleanSupplier activityBusy, BooleanSupplier settingsLoaded,
+                BooleanSupplier hostFinishing, StoreSave saveStore,
+                Consumer<Boolean> setCheckedQuietly,
+                Consumer<InferenceSettings> onSettingsSaved,
+                Consumer<InferenceSettings> configureEngine,
+                Runnable updateControls,
+                Consumer<CharSequence> chatStatus,
+                Consumer<String> inlineError) {
+            this.delegate = new BooleanSettingToggle(
+                    currentSettings,
+                    s -> s.promptLookup,
+                    (current, checked) -> new InferenceSettings(
+                            current.contextTokens, current.threads, current.maxTokens,
+                            checked, current.reasoningLevel, current.gpuOffload),
+                    activityBusy, settingsLoaded, hostFinishing,
+                    saveStore::save, setCheckedQuietly, onSettingsSaved,
+                    configureEngine, updateControls, chatStatus, inlineError);
+        }
+
+        void onUserToggled(boolean checked) {
+            delegate.onUserToggled(checked);
+        }
+    }
+
     private PromptLookupToggle promptLookupToggle;
+    private BooleanSettingToggle gpuOffloadToggle;
 
     void paintControls(boolean busy) {
+        boolean enabled = !busy && settingsLoaded.getAsBoolean();
         if (promptLookupBox != null) {
-            promptLookupBox.setEnabled(!busy && settingsLoaded.getAsBoolean());
+            promptLookupBox.setEnabled(enabled);
+        }
+        if (gpuOffloadBox != null) {
+            gpuOffloadBox.setEnabled(enabled);
         }
     }
 
@@ -301,6 +360,16 @@ final class InferenceSettingsSection {
         bindingFields = true;
         try {
             promptLookupBox.setChecked(checked);
+        } finally {
+            bindingFields = false;
+        }
+    }
+
+    private void setGpuOffloadCheckedQuietly(boolean checked) {
+        if (gpuOffloadBox == null) return;
+        bindingFields = true;
+        try {
+            gpuOffloadBox.setChecked(checked);
         } finally {
             bindingFields = false;
         }
@@ -327,6 +396,31 @@ final class InferenceSettingsSection {
         promptLookupToggle.onUserToggled(checked);
     }
 
+    private void saveGpuOffloadToggle(boolean checked) {
+        if (bindingFields) return;
+        if (gpuOffloadToggle == null) {
+            gpuOffloadToggle = new BooleanSettingToggle(
+                    currentSettings,
+                    s -> s.gpuOffload,
+                    (current, enabled) -> new InferenceSettings(
+                            current.contextTokens, current.threads, current.maxTokens,
+                            current.promptLookup, current.reasoningLevel, enabled),
+                    activityBusy,
+                    settingsLoaded,
+                    host::isHostFinishing,
+                    store::save,
+                    this::setGpuOffloadCheckedQuietly,
+                    onSettingsSaved,
+                    configureEngine,
+                    updateControls,
+                    chatStatus,
+                    message -> {
+                        if (settingsInlineError != null) settingsInlineError.setText(message);
+                    });
+        }
+        gpuOffloadToggle.onUserToggled(checked);
+    }
+
     private Button reasoningChoice(ReasoningLevel level, int labelRes, int viewId) {
         Button choice = host.button(host.getString(labelRes));
         choice.setId(viewId);
@@ -341,7 +435,7 @@ final class InferenceSettingsSection {
                 next = readFieldsFromUi();
             } catch (RuntimeException ignored) {
                 next = new InferenceSettings(current.contextTokens, current.threads,
-                        current.maxTokens, current.promptLookup, level);
+                        current.maxTokens, current.promptLookup, level, current.gpuOffload);
             }
             final InferenceSettings toSave = next;
             store.save(toSave, () -> {
@@ -374,7 +468,8 @@ final class InferenceSettingsSection {
                 Integer.parseInt(settingsThreadsField.getText().toString()),
                 Integer.parseInt(settingsTokensField.getText().toString()),
                 promptLookupBox == null || promptLookupBox.isChecked(),
-                selectedReasoningLevel);
+                selectedReasoningLevel,
+                gpuOffloadBox != null && gpuOffloadBox.isChecked());
     }
 
     private void runInlineBenchmark() {

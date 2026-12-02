@@ -84,6 +84,8 @@
     <string name="response_tokens_hint">1–2048, below context</string>
     <string name="prompt_lookup_label">Prompt lookup decode (ngram-mod)</string>
     <string name="prompt_lookup_hint">Faster chat when the model repeats phrases from your prompt or earlier turns. No extra model download. The target model still verifies every token.</string>
+    <string name="gpu_offload_label">GPU offload (Vulkan, experimental)</string>
+    <string name="gpu_offload_hint">Offloads model layers to the Vulkan GPU on the next model load. Off by default; falls back to CPU automatically if the driver fails or runs out of memory. Cooperative matrix is auto-tuned on Arm Mali/Immortalis GPUs.</string>
     <string name="reasoning_label">Reasoning</string>
     <string name="reasoning_hint">Controls &lt;think&gt; reasoning for thinking models like LFM3-1.7B and LFM3-VL (LFM3-Omni is non-reasoning). Auto lets the model decide; Off skips thinking; Low, Medium, and High enable thinking with increasing token budgets (192 / 512 / 1536, leaving room for the answer). Raise Response tokens to 1024–2048 for deeper reasoning.</string>
     <string name="reasoning_auto">Auto</string>

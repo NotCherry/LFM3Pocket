@@ -21,17 +21,115 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_link_options(-Wl,-z,max-page-size=16384)
 endif()
 
-# Experimental spike (#164): opt-in Vulkan backend for llama.cpp/ggml.
-# Default OFF so CI and universal builds remain CPU-safe. Requires a Vulkan-capable
-# Android/NDK toolchain environment and shader generation deps (glslc, etc.) when ON.
-option(HANAMI_GGML_VULKAN "Enable experimental ggml Vulkan backend (spike #164, off by default)" OFF)
-if(HANAMI_GGML_VULKAN)
+# Opt-in experimental Vulkan GPU backend (ADR 0051, extends spike #164).
+# Built only for arm64-v8a when HANAMI_GGML_VULKAN=ON (requires Khronos Vulkan C++ headers,
+# SPIRV-Headers, and glslc); runtime remains strictly opt-in (off by default in Advanced Settings)
+# with lazy libggml-vulkan.so load and automatic CPU fallback. x86_64 smoke stays CPU-only.
+option(HANAMI_GGML_VULKAN "Enable opt-in experimental ggml Vulkan backend on arm64-v8a (ADR 0051)" OFF)
+set(HANAMI_VULKAN_INCLUDE_DIR "" CACHE PATH "Optional host directory containing vulkan/vulkan.hpp")
+set(HANAMI_SPIRV_INCLUDE_DIR "" CACHE PATH "Optional host directory containing spirv/unified1/spirv.hpp")
+set(_hanami_vulkan_enabled OFF)
+if(ANDROID_ABI STREQUAL "arm64-v8a" AND (HANAMI_GGML_VULKAN OR GGML_VULKAN))
+    set(_hanami_vulkan_enabled ON)
     set(GGML_VULKAN ON CACHE BOOL "" FORCE)
-else()
-    # Preserve explicit GGML_VULKAN=ON from caller if provided; otherwise force OFF.
-    if(NOT GGML_VULKAN)
-        set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
+
+    # Locate glslc (prefer Android NDK bundled shader-tools glslc, fallback to host PATH).
+    if(NOT DEFINED Vulkan_GLSLC_EXECUTABLE OR NOT EXISTS "${Vulkan_GLSLC_EXECUTABLE}")
+        set(_hanami_ndk_glslc "")
+        if(DEFINED ANDROID_NDK AND EXISTS "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc")
+            set(_hanami_ndk_glslc "${ANDROID_NDK}/shader-tools/linux-x86_64/glslc")
+        endif()
+        if(NOT _hanami_ndk_glslc STREQUAL "")
+            set(Vulkan_GLSLC_EXECUTABLE "${_hanami_ndk_glslc}" CACHE FILEPATH "" FORCE)
+        else()
+            find_program(_hanami_host_glslc NAMES glslc NO_CMAKE_FIND_ROOT_PATH)
+            if(_hanami_host_glslc)
+                set(Vulkan_GLSLC_EXECUTABLE "${_hanami_host_glslc}" CACHE FILEPATH "" FORCE)
+            else()
+                message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON but glslc was not found in NDK shader-tools or host PATH")
+            endif()
+        endif()
     endif()
+
+    # Isolate Khronos Vulkan C++ headers (vulkan/vulkan.hpp is not shipped in NDK sysroot)
+    # into a dedicated build subdir so host /usr/include never pollutes Android bionic headers.
+    set(_hanami_vk_hdr_src "")
+    foreach(_cand IN ITEMS "${HANAMI_VULKAN_INCLUDE_DIR}" "$ENV{VULKAN_SDK}/include" "/usr/include" "/usr/local/include" "/opt/homebrew/include")
+        if(NOT _cand STREQUAL "" AND EXISTS "${_cand}/vulkan/vulkan.hpp")
+            set(_hanami_vk_hdr_src "${_cand}")
+            break()
+        endif()
+    endforeach()
+    if(_hanami_vk_hdr_src STREQUAL "")
+        message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON but vulkan/vulkan.hpp was not found (install libvulkan-dev or set HANAMI_VULKAN_INCLUDE_DIR)")
+    endif()
+    set(_hanami_vk_isolated "${CMAKE_CURRENT_BINARY_DIR}/vulkan-headers-isolated")
+    file(MAKE_DIRECTORY "${_hanami_vk_isolated}")
+    file(COPY "${_hanami_vk_hdr_src}/vulkan" DESTINATION "${_hanami_vk_isolated}")
+    if(EXISTS "${_hanami_vk_hdr_src}/vk_video")
+        file(COPY "${_hanami_vk_hdr_src}/vk_video" DESTINATION "${_hanami_vk_isolated}")
+    endif()
+    set(Vulkan_INCLUDE_DIR "${_hanami_vk_isolated}" CACHE PATH "" FORCE)
+
+    # Link strictly against Android NDK bionic libvulkan.so (API 26+).
+    find_library(_hanami_ndk_vulkan_lib vulkan)
+    if(NOT _hanami_ndk_vulkan_lib)
+        message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON but NDK libvulkan.so was not found in sysroot")
+    endif()
+    set(Vulkan_LIBRARY "${_hanami_ndk_vulkan_lib}" CACHE FILEPATH "" FORCE)
+
+    # Isolate SPIRV-Headers and generate a minimal SPIRV-HeadersConfig.cmake inside the build tree
+    # so find_package(SPIRV-Headers CONFIG REQUIRED) works under Android's FIND_ROOT_PATH_MODE_PACKAGE=ONLY.
+    set(_hanami_spirv_hdr_src "")
+    foreach(_cand IN ITEMS "${HANAMI_SPIRV_INCLUDE_DIR}" "$ENV{VULKAN_SDK}/include" "/usr/include" "/usr/local/include" "/opt/homebrew/include")
+        if(NOT _cand STREQUAL "" AND EXISTS "${_cand}/spirv/unified1/spirv.hpp")
+            set(_hanami_spirv_hdr_src "${_cand}")
+            break()
+        endif()
+    endforeach()
+    if(_hanami_spirv_hdr_src STREQUAL "")
+        message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON but spirv/unified1/spirv.hpp was not found (install spirv-headers or set HANAMI_SPIRV_INCLUDE_DIR)")
+    endif()
+    set(_hanami_spirv_isolated "${CMAKE_CURRENT_BINARY_DIR}/spirv-headers-isolated")
+    file(MAKE_DIRECTORY "${_hanami_spirv_isolated}")
+    file(COPY "${_hanami_spirv_hdr_src}/spirv" DESTINATION "${_hanami_spirv_isolated}")
+    set(_hanami_spirv_cmake_dir "${CMAKE_CURRENT_BINARY_DIR}/spirv-headers-cmake")
+    file(MAKE_DIRECTORY "${_hanami_spirv_cmake_dir}")
+    file(WRITE "${_hanami_spirv_cmake_dir}/SPIRV-HeadersConfig.cmake"
+        "if(NOT TARGET SPIRV-Headers::SPIRV-Headers)\n"
+        "    add_library(SPIRV-Headers::SPIRV-Headers INTERFACE IMPORTED)\n"
+        "    set_target_properties(SPIRV-Headers::SPIRV-Headers PROPERTIES\n"
+        "        INTERFACE_INCLUDE_DIRECTORIES \"${_hanami_spirv_isolated}\")\n"
+        "endif()\n")
+    set(SPIRV-Headers_DIR "${_hanami_spirv_cmake_dir}" CACHE PATH "" FORCE)
+    set(GGML_VULKAN_SPIRV_INCLUDE_DIR "${_hanami_spirv_isolated}" CACHE PATH "" FORCE)
+    list(APPEND CMAKE_FIND_ROOT_PATH "${_hanami_spirv_cmake_dir}")
+
+    # Generate host toolchain file for vulkan-shaders-gen ExternalProject_Add so nested Ninja
+    # inherits Android SDK's CMAKE_MAKE_PROGRAM and compiles with the host C/C++ compiler.
+    if(CMAKE_CROSSCOMPILING AND NOT GGML_VULKAN_SHADERS_GEN_TOOLCHAIN)
+        find_program(_hanami_host_cc NAMES gcc clang NO_CMAKE_FIND_ROOT_PATH)
+        find_program(_hanami_host_cxx NAMES g++ clang++ NO_CMAKE_FIND_ROOT_PATH)
+        if(NOT _hanami_host_cc OR NOT _hanami_host_cxx)
+            message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON requires host gcc/g++ or clang/clang++ for vulkan-shaders-gen")
+        endif()
+        set(_hanami_vk_host_tc "${CMAKE_CURRENT_BINARY_DIR}/hanami-vk-host-toolchain.cmake")
+        file(WRITE "${_hanami_vk_host_tc}"
+            "set(CMAKE_BUILD_TYPE Release)\n"
+            "set(CMAKE_C_FLAGS -O2)\n"
+            "set(CMAKE_CXX_FLAGS -O2)\n"
+            "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)\n"
+            "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY NEVER)\n"
+            "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE NEVER)\n"
+            "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE NEVER)\n"
+            "set(CMAKE_C_COMPILER \"${_hanami_host_cc}\")\n"
+            "set(CMAKE_CXX_COMPILER \"${_hanami_host_cxx}\")\n"
+            "set(CMAKE_MAKE_PROGRAM \"${CMAKE_MAKE_PROGRAM}\")\n")
+        set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN "${_hanami_vk_host_tc}" CACHE FILEPATH "" FORCE)
+    endif()
+    message(STATUS "Hanami: arm64-v8a Vulkan backend enabled (glslc=${Vulkan_GLSLC_EXECUTABLE}, lib=${Vulkan_LIBRARY})")
+else()
+    set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 endif()
 
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
@@ -95,7 +193,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
                 "Run scripts/fetch-kleidiai.sh (pinned in vendor/KLEIDIAI_TAG) before assembling the phone APK.")
         endif()
     endif()
-    message(STATUS "Hanami: arm64-v8a dynamic CPU variants enabled (GGML_BACKEND_DL=ON, KLEIDIAI=${_hanami_kleidiai_enabled}, see ADR 0048)")
+    message(STATUS "Hanami: arm64-v8a dynamic CPU variants enabled (GGML_BACKEND_DL=ON, KLEIDIAI=${_hanami_kleidiai_enabled}, VULKAN=${_hanami_vulkan_enabled}, see ADR 0048/0051)")
 else()
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)

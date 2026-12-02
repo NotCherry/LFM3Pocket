@@ -83,6 +83,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
+| [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
 
 ## Numbering gaps
 
@@ -96,7 +97,7 @@ Parallel work in November 2026 claimed numbers on branches that did not all land
 | 0008 | Drafted as ADR 0001 (`e7f573f`) and renumbered to 0008 on `cursor/self-hosted-runner-fallback-328e` (`aba364c`) for a cherry-tree self-hosted CI fallback. That branch never merged. Workflows on `main` run on `ubuntu-latest` only. The number stays unused so a future self-hosted decision can take a new number instead of reviving an unmerged draft. |
 | 0009 | Never written. No commit adds a file or mentions an ADR 0009. [0010](0010-tiny-voca-english-tts.md) and [0011](0011-ngram-mod-prompt-lookup.md) merged while 0003–0008 were still claimed off `main`, so the sequence jumped. |
 
-One decision from the same period already has its own topic doc, and this index does not copy it into a new number:
+One decision from the same period already has its own topic doc, and is now implemented in [ADR 0051](0051-opt-in-vulkan-gpu-backend.md):
 
-- Vulkan offload stays opt-in, with CPU fallback: [`VOICE_GPU_NPU_SPIKE_164.md`](../VOICE_GPU_NPU_SPIKE_164.md) ([#217](https://github.com/NotCherry/LFM3Pocket/pull/217)).
+- Vulkan offload stays opt-in, with CPU fallback: [`VOICE_GPU_NPU_SPIKE_164.md`](../VOICE_GPU_NPU_SPIKE_164.md) ([#217](https://github.com/NotCherry/LFM3Pocket/pull/217)) and [ADR 0051](0051-opt-in-vulkan-gpu-backend.md).
 

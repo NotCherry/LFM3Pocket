@@ -12,8 +12,9 @@ def hanamiStorePassword = System.getenv('HANAMI_STORE_PASSWORD')
 def hanamiKeyAlias = System.getenv('HANAMI_KEY_ALIAS')
 def hanamiKeyPassword = System.getenv('HANAMI_KEY_PASSWORD')
 def hanamiSigningReady = hanamiKeystore && hanamiStorePassword && hanamiKeyAlias && hanamiKeyPassword
-// Experimental spike (#164): opt-in Vulkan backend build. Requires Vulkan SDK/glslc
-// and a host shader-gen toolchain for Android cross-build; CI/universal builds stay OFF.
+// Opt-in experimental Vulkan backend plugin (libggml-vulkan.so on arm64-v8a; ADR 0051).
+// Enabled in phone ARM64 CI/release builds (requires host libvulkan-dev, spirv-headers, glslc);
+// smoke/x86_64 and local CPU-only/F-Droid builds stay OFF unless explicitly requested.
 def hanamiGgmlVulkan = (project.findProperty('hanami.ggmlVulkan')
         ?: System.getenv('HANAMI_GGML_VULKAN')
         ?: 'OFF').toString()

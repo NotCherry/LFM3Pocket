@@ -361,7 +361,7 @@ public final class KvCachePerformanceAndTrimRegressionTest {
     }
 
     @Test public void promptLookupToggleHandlesRapidDoubleToggleFailureRevertAndBusyGuard() {
-        final InferenceSettings[] current = { new InferenceSettings(4096, 2, 512, false, ReasoningLevel.LOW) };
+        final InferenceSettings[] current = { new InferenceSettings(4096, 2, 512, false, ReasoningLevel.LOW, true) };
         final InferenceSettings[] configured = { current[0] };
         final boolean[] busy = { false };
         final boolean[] loaded = { true };
@@ -397,11 +397,13 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         assertEquals("Both rapid toggles must be enqueued to DataStore", 2, queuedSaves.size());
         assertTrue(queuedSaves.get(0).promptLookup);
         assertFalse(queuedSaves.get(1).promptLookup);
-        // Only promptLookup changed; other validated fields stay intact.
+        // Only promptLookup changed; other validated fields (including gpuOffload) stay intact.
         assertEquals(4096, queuedSaves.get(0).contextTokens);
         assertEquals(2, queuedSaves.get(0).threads);
         assertEquals(512, queuedSaves.get(0).maxTokens);
         assertEquals(ReasoningLevel.LOW, queuedSaves.get(0).reasoningLevel);
+        assertTrue("PromptLookupToggle must preserve gpuOffload", queuedSaves.get(0).gpuOffload);
+        assertTrue("PromptLookupToggle must preserve gpuOffload", queuedSaves.get(1).gpuOffload);
 
         // First save completes (stale seq) -> updates state in order without flashing stale status.
         queuedSuccess.get(0).run();
@@ -411,9 +413,11 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         queuedSuccess.get(1).run();
         assertFalse(current[0].promptLookup);
         assertFalse(configured[0].promptLookup);
+        assertTrue(configured[0].gpuOffload);
         assertFalse(checkboxState[0]);
         assertEquals(1, statuses.size());
         assertTrue(statuses.get(0).contains("Prompt lookup off"));
+        assertTrue(statuses.get(0).contains("GPU offload on"));
 
         // 2. Save failure reverts checkbox to persisted state and shows error.
         queuedSaves.clear();

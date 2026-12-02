@@ -15,7 +15,10 @@ public final class NativeInferenceEngine implements InferenceEngine {
             // surfaces a clear backend error instead of a generic RAM/GGUF failure.
             return 0;
         }
-        long next = NativeBridge.loadModel(modelPath, projectorPath);
+        InferenceSettings current = settings;
+        long next = current.gpuOffload
+                ? NativeBridge.loadModelWithOptions(modelPath, projectorPath, true)
+                : NativeBridge.loadModel(modelPath, projectorPath);
         if (next != 0) ownedHandle = next;
         return next;
     }
@@ -58,7 +61,7 @@ public final class NativeInferenceEngine implements InferenceEngine {
             return NativeBridge.generateWithMediaSettingsAndGrammar(handle, prompt, mediaPaths,
                     new InferenceSettings(current.contextTokens, current.threads,
                             Math.min(maxTokens, current.maxTokens), current.promptLookup,
-                            current.reasoningLevel),
+                            current.reasoningLevel, current.gpuOffload),
                     grammar, grammarTrigger, new NativeBridge.TokenSink() {
                         @Override public void onToken(String piece) {
                             sink.onToken(piece);

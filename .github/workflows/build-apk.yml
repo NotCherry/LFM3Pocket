@@ -583,12 +583,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Set up ccache
+      - name: Set up ccache and Vulkan shader toolchain
         run: |
-          if ! command -v ccache >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ccache
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache libvulkan-dev spirv-headers glslc
           mkdir -p "$HOME/.ccache"
           {
             echo "HANAMI_USE_CCACHE=1"
@@ -604,8 +602,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
             ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
       - name: Cache Cargo (dizione JNI)
         uses: actions/cache@v4
@@ -623,9 +622,10 @@ jobs:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
+          HANAMI_GGML_VULKAN: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.deviceCheckAbis=arm64-v8a
+          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.deviceCheckAbis=arm64-v8a
           ccache -s || true
       - name: Assert ARM64 APK exists
         run: test -s app/build/outputs/apk/phone/debug/app-phone-debug.apk
@@ -635,10 +635,10 @@ jobs:
         run: |
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py app/build/outputs/apk/phone/debug/app-phone-debug.apk
-      - name: Assert curated ARM64 CPU backend variants in phone APK (ADR 0048)
+      - name: Assert curated ARM64 CPU + opt-in Vulkan backends in phone APK (ADR 0048/0051)
         run: |
           python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
-          python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai app/build/outputs/apk/phone/debug/app-phone-debug.apk
+          python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Assert phone APK Android 15-17 compatibility (16 KB ELF + ZIP + manifest)
         run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Verify effective native CPU optimization

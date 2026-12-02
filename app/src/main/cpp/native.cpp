@@ -523,11 +523,10 @@ int recommended_mm_threads() {
     if (cpu <= 4) return cpu;
     return std::min<int32_t>(6, std::max<int32_t>(1, (cpu * 4) / 5));
 }
-} // namespace
+std::atomic<bool> last_model_used_gpu{false};
+std::atomic<bool> last_model_gpu_fallback{false};
 
-extern "C" JNIEXPORT jlong JNICALL
-Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
-        JNIEnv * env, jclass, jstring path, jstring mmproj_path) {
+jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool request_gpu_offload) {
     hanami::backend::ensure_backend_initialized();
     if (!hanami::backend::loaded_cpu_backend_info().available) {
         return 0;
@@ -542,17 +541,27 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
     // Hanami intentionally skips mlock so the LMK can reclaim idle weight pages
     // (see docs/plans/background-mode.md).
     params.load_mode = LLAMA_LOAD_MODE_AUTO;
+    bool attempted_gpu = false;
+    bool gpu_fallback = false;
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    // Spike #164: opt-in Vulkan/GPU offload attempt with clean CPU fallback.
-    // If the backend/device cannot offload, or GPU load fails, retry CPU-only below.
-    if (llama_supports_gpu_offload()) {
-        params.n_gpu_layers = -1; // all layers
+    if (request_gpu_offload) {
+        const auto & vk = hanami::backend::ensure_vulkan_backend_loaded();
+        if (vk.loaded && llama_supports_gpu_offload()) {
+            params.n_gpu_layers = -1; // all layers
+            attempted_gpu = true;
+        } else {
+            gpu_fallback = true;
+        }
     }
+#else
+    (void) request_gpu_offload;
 #endif
     auto state = std::make_shared<ModelHandle>();
     state->model = llama_model_load_from_file(filename.c_str(), params);
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    if (!state->model && params.n_gpu_layers != 0) {
+    if (!state->model && attempted_gpu) {
+        gpu_fallback = true;
+        attempted_gpu = false;
         llama_model_params cpu_params = llama_model_default_params();
         cpu_params.n_gpu_layers = 0;
         cpu_params.load_mode = LLAMA_LOAD_MODE_AUTO;
@@ -562,6 +571,8 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
     if (!state->model) {
         return 0;
     }
+    last_model_used_gpu.store(attempted_gpu);
+    last_model_gpu_fallback.store(gpu_fallback);
     if (mmproj_path && env->GetStringLength(mmproj_path) > 0) {
         const char * raw_mmproj = env->GetStringUTFChars(mmproj_path, nullptr);
         if (!raw_mmproj) {
@@ -580,6 +591,19 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
     const jlong id = next_handle++;
     registry.emplace(id, std::move(state));
     return id;
+}
+} // namespace
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
+        JNIEnv * env, jclass, jstring path, jstring mmproj_path) {
+    return load_model_impl(env, path, mmproj_path, false);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithOptions(
+        JNIEnv * env, jclass, jstring path, jstring mmproj_path, jboolean gpu_offload) {
+    return load_model_impl(env, path, mmproj_path, gpu_offload == JNI_TRUE);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -721,13 +745,10 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     } else {
         arch = backend.isa_label + " cpu_backend=" + backend.variant_tag;
     }
-#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    const char * gpu = llama_supports_gpu_offload()
-            ? " | gpu_offload=vulkan-optin(active)"
-            : " | gpu_offload=vulkan-optin(cpu-fallback)";
-#else
-    const char * gpu = " | gpu_offload=cpu-only";
-#endif
+    const std::string gpu = " | " + hanami::backend::format_gpu_offload_status(
+            hanami::backend::current_vulkan_info(),
+            last_model_used_gpu.load(),
+            last_model_gpu_fallback.load());
 #ifdef HANAMI_GGML_CPU_KLEIDIAI
     constexpr bool kKleidiaiCompiled = true;
 #else

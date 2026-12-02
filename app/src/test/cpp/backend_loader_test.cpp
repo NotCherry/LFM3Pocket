@@ -256,6 +256,62 @@ void test_device_selection_scenarios() {
             fail("expected kleidiai=compiled(unavailable) when backend unavailable");
         }
     }
+
+    // 8. Vulkan Mali 32 KB shared-memory coopmat guard (#30006) & GPU status formatting.
+    {
+        // POCO X8 Pro Max (Immortalis-G925 MC11) and Pixel 9 (Mali-G715): 0x13B5 + 32 KB -> disable coopmat.
+        if (!should_disable_vk_coopmat(kVkVendorIdArm, 32768u)) {
+            fail("Arm Mali/Immortalis with 32 KB shmem must disable coopmat (#30006)");
+        }
+        if (!should_disable_vk_coopmat(kVkVendorIdArm, 16384u)) {
+            fail("Arm Mali with <=32 KB shmem must disable coopmat");
+        }
+        // Future Arm GPU with 64 KB shmem or unknown/zero shmem: do not force-disable.
+        if (should_disable_vk_coopmat(kVkVendorIdArm, 65536u)) {
+            fail("Arm GPU with 64 KB shmem should not disable coopmat");
+        }
+        if (should_disable_vk_coopmat(kVkVendorIdArm, 0u)) {
+            fail("Unknown/zero shmem should not disable coopmat");
+        }
+        // Qualcomm Adreno (0x5143) and Samsung Xclipse / AMD (0x144D / 0x1002): leave coopmat enabled.
+        if (should_disable_vk_coopmat(0x5143u, 32768u) ||
+            should_disable_vk_coopmat(0x5143u, 65536u) ||
+            should_disable_vk_coopmat(0x144Du, 65536u) ||
+            should_disable_vk_coopmat(0x1002u, 65536u)) {
+            fail("Non-Arm GPUs (Adreno/Xclipse/AMD) must keep coopmat enabled");
+        }
+
+        VulkanRuntimeInfo vk;
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=cpu-only") {
+            fail("expected gpu_offload=cpu-only when Vulkan not compiled in");
+        }
+        vk.compiled_in = true;
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=vulkan-ready(off)") {
+            fail("expected gpu_offload=vulkan-ready(off) before opt-in probe");
+        }
+        vk.probed = true;
+        vk.last_error = "no-gpu-device";
+        if (format_gpu_offload_status(vk, false, true) != "gpu_offload=vulkan-unavailable(no-gpu-device)") {
+            fail("expected gpu_offload=vulkan-unavailable when probe/load failed");
+        }
+        vk.loaded = true;
+        vk.gpu_name = "Mali-G925-Immortalis MC11";
+        vk.coopmat_disabled = true;
+        if (format_gpu_offload_status(vk, true, false) != "gpu_offload=vulkan(Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected active Mali Vulkan status with coopmat=off");
+        }
+        if (format_gpu_offload_status(vk, false, true) != "gpu_offload=vulkan-fallback-cpu(Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected fallback status when GPU model load retried on CPU");
+        }
+        if (format_gpu_offload_status(vk, false, false) != "gpu_offload=vulkan-loaded(cpu-mode,Mali-G925-Immortalis MC11,coopmat=off)") {
+            fail("expected cpu-mode status when Vulkan loaded but current model is CPU");
+        }
+        vk.gpu_name = "Adreno (TM) 830";
+        vk.coopmat_disabled = false;
+        if (format_gpu_offload_status(vk, true, false) != "gpu_offload=vulkan(Adreno (TM) 830)") {
+            fail("expected Adreno Vulkan status without coopmat=off");
+        }
+    }
 }
 
 } // namespace
@@ -264,6 +320,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, KleidiAI/SME status, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, KleidiAI/SME status, and fallback checks PASSED\n";
     return 0;
 }
