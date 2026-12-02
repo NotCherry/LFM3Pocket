@@ -193,16 +193,19 @@ android {
         jniLibs {
             // Uncompressed 16 KB-aligned native libraries (extractNativeLibs=false) for Android 15-17 (ADR 0026).
             useLegacyPackaging false
-            // Defense-in-depth exclusion of regressive/redundant ggml-cpu variants (ADR 0048):
+            // Defense-in-depth exclusion of regressive/redundant ggml-cpu variants (ADR 0048)
+            // and the build-time-only OpenCL ICD link stub (ADR 0052):
             // - android_armv9.0_1 (SVE2): ~2x slower prefill on 128-bit VL ARMv9 SoCs (llama.cpp#29884)
             // - android_armv9.2_1 / 9.2_2: zero native ggml-cpu SME kernels outside KleidiAI;
             //   compile +sve (hypothesized 128-bit SVE overhead; KleidiAI probes AT_HWCAP2 inside 8.6_1)
             // - android_armv8.2_1 (dotprod without fp16): covered by 8.2_2 and 8.0_1
+            // - libOpenCL.so: build-time link stub ONLY; must never shadow /vendor/lib64/libOpenCL.so
             excludes += [
                 '**/libggml-cpu-android_armv8.2_1.so',
                 '**/libggml-cpu-android_armv9.0_1.so',
                 '**/libggml-cpu-android_armv9.2_1.so',
-                '**/libggml-cpu-android_armv9.2_2.so'
+                '**/libggml-cpu-android_armv9.2_2.so',
+                '**/libOpenCL.so'
             ]
         }
         resources {
