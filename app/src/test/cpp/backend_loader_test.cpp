@@ -311,6 +311,74 @@ void test_device_selection_scenarios() {
         if (format_gpu_offload_status(vk, true, false) != "gpu_offload=vulkan(Adreno (TM) 830)") {
             fail("expected Adreno Vulkan status without coopmat=off");
         }
+        VulkanRuntimeInfo vk10;
+        vk10.compiled_in = true;
+        vk10.probed = true;
+        vk10.loaded = false;
+        vk10.last_error = "vulkan-1.1-required";
+        if (format_gpu_offload_status(vk10, false, true) != "gpu_offload=vulkan-unavailable(vulkan-1.1-required)") {
+            fail("expected vulkan-1.1-required diagnostic on Android 8-9 / Vulkan 1.0");
+        }
+    }
+
+    // 9. Context-creation GPU->CPU reload fallback state machine.
+    {
+        int gpu_ctx_sentinel = 1;
+        int cpu_ctx_sentinel = 2;
+
+        // 9a. GPU context succeeds -> no CPU reload, stays GPU active.
+        bool gpu_active = true;
+        bool gpu_fallback = false;
+        int reloads = 0;
+        int * res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool use_gpu) -> int * { return use_gpu ? &gpu_ctx_sentinel : &cpu_ctx_sentinel; },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != &gpu_ctx_sentinel || !gpu_active || gpu_fallback || reloads != 0) {
+            fail("GPU context success must stay on GPU without reload");
+        }
+
+        // 9b. GPU context fails (OOM/driver error) -> reloads strictly on CPU and retries with use_gpu=false.
+        gpu_active = true;
+        gpu_fallback = false;
+        reloads = 0;
+        std::vector<bool> observed_use_gpu;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool use_gpu) -> int * {
+                    observed_use_gpu.push_back(use_gpu);
+                    return use_gpu ? nullptr : &cpu_ctx_sentinel;
+                },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != &cpu_ctx_sentinel || gpu_active || !gpu_fallback || reloads != 1 ||
+                observed_use_gpu.size() != 2 || !observed_use_gpu[0] || observed_use_gpu[1]) {
+            fail("GPU context failure must reload CPU model and retry with use_gpu=false");
+        }
+
+        // 9c. Already CPU mode -> context failure must not trigger reload.
+        gpu_active = false;
+        gpu_fallback = false;
+        reloads = 0;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool) -> int * { return nullptr; },
+                [&]() -> bool { ++reloads; return true; });
+        if (res != nullptr || gpu_active || gpu_fallback || reloads != 0) {
+            fail("CPU-only context failure must not trigger reload");
+        }
+
+        // 9d. GPU context fails AND CPU reload fails -> returns nullptr cleanly, marks fallback.
+        gpu_active = true;
+        gpu_fallback = false;
+        reloads = 0;
+        int ctx_calls = 0;
+        res = try_context_with_cpu_fallback<int *>(
+                gpu_active, gpu_fallback,
+                [&](bool) -> int * { ++ctx_calls; return nullptr; },
+                [&]() -> bool { ++reloads; return false; });
+        if (res != nullptr || gpu_active || !gpu_fallback || reloads != 1 || ctx_calls != 1) {
+            fail("Failed CPU reload must stop cleanly without a second context attempt");
+        }
     }
 }
 
@@ -320,6 +388,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, KleidiAI/SME status, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, context fallback, KleidiAI/SME status checks PASSED\n";
     return 0;
 }

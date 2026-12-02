@@ -102,16 +102,20 @@ final class InferenceSettingsSection {
 
         StillwaterUi.settingsDivider(inferenceCard);
 
-        gpuOffloadBox = new CheckBox(host.settingsActivity());
-        gpuOffloadBox.setId(R.id.settings_gpu_offload);
-        gpuOffloadBox.setText(R.string.gpu_offload_label);
-        StillwaterUi.styleCheck(gpuOffloadBox);
-        gpuOffloadBox.setChecked(initial.gpuOffload);
-        gpuOffloadBox.setOnCheckedChangeListener((button, checked) -> saveGpuOffloadToggle(checked));
-        inferenceCard.addView(gpuOffloadBox, new LinearLayout.LayoutParams(-1, -2));
-        StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.gpu_offload_hint));
+        if (safeIsVulkanBuildEnabled()) {
+            gpuOffloadBox = new CheckBox(host.settingsActivity());
+            gpuOffloadBox.setId(R.id.settings_gpu_offload);
+            gpuOffloadBox.setText(R.string.gpu_offload_label);
+            StillwaterUi.styleCheck(gpuOffloadBox);
+            gpuOffloadBox.setChecked(initial.gpuOffload);
+            gpuOffloadBox.setOnCheckedChangeListener((button, checked) -> saveGpuOffloadToggle(checked));
+            inferenceCard.addView(gpuOffloadBox, new LinearLayout.LayoutParams(-1, -2));
+            StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.gpu_offload_hint));
 
-        StillwaterUi.settingsDivider(inferenceCard);
+            StillwaterUi.settingsDivider(inferenceCard);
+        } else {
+            gpuOffloadBox = null;
+        }
 
         TextView reasoningTitle = host.label(host.getString(R.string.reasoning_label), 16, ink);
         reasoningTitle.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
@@ -469,7 +473,7 @@ final class InferenceSettingsSection {
                 Integer.parseInt(settingsTokensField.getText().toString()),
                 promptLookupBox == null || promptLookupBox.isChecked(),
                 selectedReasoningLevel,
-                gpuOffloadBox != null && gpuOffloadBox.isChecked());
+                gpuOffloadBox == null ? currentSettings.get().gpuOffload : gpuOffloadBox.isChecked());
     }
 
     private void runInlineBenchmark() {
@@ -529,6 +533,14 @@ final class InferenceSettingsSection {
             return NativeBridge.nativeBuildInfo();
         } catch (UnsatisfiedLinkError | Exception ignored) {
             return "Native build info unavailable until the library loads.";
+        }
+    }
+
+    private static boolean safeIsVulkanBuildEnabled() {
+        try {
+            return NativeBridge.isVulkanBuildEnabled();
+        } catch (UnsatisfiedLinkError | Exception ignored) {
+            return false;
         }
     }
 }

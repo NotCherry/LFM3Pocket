@@ -18,6 +18,8 @@ public final class NativeBridge {
         void onAudioComplete();
     }
 
+    /** {@code true} when this APK was built with the opt-in Vulkan backend plugin (ADR 0051). */
+    public static native boolean isVulkanBuildEnabled();
     public static native long loadModel(String privatePath, String privateMmprojPath);
     /** Opt-in GPU offload model load (ADR 0051); falls back cleanly to CPU when unavailable. */
     public static native long loadModelWithOptions(String privatePath, String privateMmprojPath,

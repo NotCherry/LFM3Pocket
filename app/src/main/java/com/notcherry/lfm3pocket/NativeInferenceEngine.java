@@ -2,23 +2,50 @@ package com.notcherry.lfm3pocket;
 
 /** Production adapter; native library remains an implementation detail. */
 public final class NativeInferenceEngine implements InferenceEngine {
+    interface ModelLoader {
+        boolean kernelsSupported();
+        long loadCpu(String modelPath, String projectorPath);
+        long loadWithOptions(String modelPath, String projectorPath, boolean gpuOffload);
+    }
+
+    private static final ModelLoader DEFAULT_LOADER = new ModelLoader() {
+        @Override public boolean kernelsSupported() {
+            return supportsPhoneNativeKernels();
+        }
+        @Override public long loadCpu(String modelPath, String projectorPath) {
+            return NativeBridge.loadModel(modelPath, projectorPath);
+        }
+        @Override public long loadWithOptions(String modelPath, String projectorPath, boolean gpuOffload) {
+            return NativeBridge.loadModelWithOptions(modelPath, projectorPath, gpuOffload);
+        }
+    };
+
+    private final ModelLoader loader;
     private volatile long ownedHandle;
     private volatile InferenceSettings settings = InferenceSettings.DEFAULT;
+
+    public NativeInferenceEngine() {
+        this(DEFAULT_LOADER);
+    }
+
+    NativeInferenceEngine(ModelLoader loader) {
+        this.loader = loader == null ? DEFAULT_LOADER : loader;
+    }
 
     @Override public void configure(InferenceSettings settings) {
         this.settings = settings == null ? InferenceSettings.DEFAULT : settings;
     }
 
     @Override public long loadModel(String modelPath, String projectorPath) {
-        if (!supportsPhoneNativeKernels()) {
+        if (!loader.kernelsSupported()) {
             // Refuse when no dynamic CPU backend variant loaded (ADR 0048) so ModelRuntime
             // surfaces a clear backend error instead of a generic RAM/GGUF failure.
             return 0;
         }
         InferenceSettings current = settings;
         long next = current.gpuOffload
-                ? NativeBridge.loadModelWithOptions(modelPath, projectorPath, true)
-                : NativeBridge.loadModel(modelPath, projectorPath);
+                ? loader.loadWithOptions(modelPath, projectorPath, true)
+                : loader.loadCpu(modelPath, projectorPath);
         if (next != 0) ownedHandle = next;
         return next;
     }

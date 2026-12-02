@@ -10,6 +10,7 @@
 #include "backend_loader.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -142,6 +143,10 @@ struct ModelHandle {
 
     llama_model * model = nullptr;
     mtmd_context * multimodal = nullptr;
+    std::string model_path;
+    std::string mmproj_path;
+    bool gpu_offload_active = false;
+    bool gpu_fallback = false;
     // Persistent text session (PocketPal / ChatterUI keep a live context for KV reuse).
     llama_context * ctx = nullptr;
     llama_batch_ext * batch = nullptr;
@@ -183,6 +188,35 @@ struct ModelHandle {
 std::mutex registry_mutex;
 std::unordered_map<jlong, std::shared_ptr<ModelHandle>> registry;
 jlong next_handle = 1;
+std::atomic<bool> last_model_used_gpu{false};
+std::atomic<bool> last_model_gpu_fallback{false};
+
+int recommended_mm_threads() {
+    const int32_t cpu = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
+    if (cpu <= 1) return 1;
+    if (cpu <= 4) return cpu;
+    return std::min<int32_t>(6, std::max<int32_t>(1, (cpu * 4) / 5));
+}
+
+// Restricts llama_model_load_from_file to CPU-only so neither CPU fallback nor turning GPU offload
+// OFF after an earlier Vulkan session touches the Vulkan driver or offloads matmuls to GPU.
+std::array<ggml_backend_dev_t, 2> cpu_only_device_list() {
+    ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    return { cpu_dev, nullptr };
+}
+
+llama_model_params make_cpu_only_model_params(std::array<ggml_backend_dev_t, 2> & cpu_devs) {
+    llama_model_params params = llama_model_default_params();
+    params.n_gpu_layers = 0;
+    // AUTO → mmap on Android (llama.cpp default). ChatterUI also enables mlock;
+    // Hanami intentionally skips mlock so the LMK can reclaim idle weight pages
+    // (see docs/plans/background-mode.md).
+    params.load_mode = LLAMA_LOAD_MODE_AUTO;
+    if (cpu_devs[0] != nullptr) {
+        params.devices = cpu_devs.data();
+    }
+    return params;
+}
 
 std::shared_ptr<ModelHandle> find_model(jlong id) {
     std::lock_guard<std::mutex> lock(registry_mutex);
@@ -220,7 +254,7 @@ int32_t choose_batch_threads(int32_t decode_threads, int32_t total_cpus) {
 }
 
 llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, int threads,
-                                     int n_rs_seq = 0) {
+                                     int n_rs_seq = 0, bool use_gpu = false) {
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.abort_callback = [](void * data) {
         return static_cast<std::atomic<bool> *>(data)->load();
@@ -231,11 +265,80 @@ llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, in
     ctx_params.n_batch = batch;
     ctx_params.n_ubatch = batch;
     ctx_params.n_rs_seq = static_cast<uint32_t>(std::max(0, n_rs_seq));
+    // Explicitly disable KQV and compute-op GPU offload in CPU mode so a previously dlopen'd
+    // Vulkan backend in the same process never intercepts CPU prefill or KV allocations.
+    ctx_params.offload_kqv = use_gpu;
+    ctx_params.op_offload = use_gpu;
     // flash_attn_type stays at llama.cpp default (AUTO); do not set it redundantly.
     const int32_t total_cpus = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
     ctx_params.n_threads = std::clamp<int32_t>(threads, 1, total_cpus);
     ctx_params.n_threads_batch = choose_batch_threads(ctx_params.n_threads, total_cpus);
     return ctx_params;
+}
+
+// Allocates a llama_context for state->model. If GPU offload is active and context allocation
+// fails (e.g. Vulkan KV/compute OOM or driver error), frees the GPU model first to reclaim
+// unified mobile RAM, reloads strictly on CPU (devices={CPU}, n_gpu_layers=0), re-attaches
+// mmproj if present, and retries context allocation with offload_kqv=false and op_offload=false.
+llama_context * init_context_with_cpu_fallback(
+        ModelHandle * state, int context_tokens, int threads, int n_rs_seq,
+        bool embeddings, llama_context_params & out_ctx_params) {
+    if (!state || !state->model) return nullptr;
+    auto create_ctx = [&](bool use_gpu) -> llama_context * {
+        out_ctx_params = make_ctx_params(state, context_tokens, threads, n_rs_seq, use_gpu);
+        out_ctx_params.embeddings = embeddings;
+        return state->model ? llama_init_from_model(state->model, out_ctx_params) : nullptr;
+    };
+    auto reload_cpu_model = [&]() -> bool {
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+        if (state->model_path.empty()) return false;
+        state->release_session();
+        if (state->multimodal) {
+            mtmd_free(state->multimodal);
+            state->multimodal = nullptr;
+        }
+        if (state->model) {
+            llama_model_free(state->model);
+            state->model = nullptr;
+        }
+        last_model_used_gpu.store(false);
+        last_model_gpu_fallback.store(true);
+
+        auto cpu_devs = cpu_only_device_list();
+        llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
+        state->model = llama_model_load_from_file(state->model_path.c_str(), cpu_params);
+        if (!state->model) {
+            return false;
+        }
+        if (!state->mmproj_path.empty()) {
+            mtmd_context_params mm_params = mtmd_context_params_default();
+            mm_params.use_gpu = false;
+            mm_params.n_threads = recommended_mm_threads();
+            state->multimodal = mtmd_init_from_file(state->mmproj_path.c_str(), state->model, mm_params);
+            if (!state->multimodal) {
+                return false;
+            }
+        }
+        return true;
+#else
+        return false;
+#endif
+    };
+
+    const bool was_gpu = state->gpu_offload_active;
+    llama_context * ctx = hanami::backend::try_context_with_cpu_fallback<llama_context *>(
+            state->gpu_offload_active, state->gpu_fallback, create_ctx, reload_cpu_model);
+#if defined(__ANDROID__) && defined(HANAMI_ENABLE_VULKAN_OFFLOAD)
+    if (was_gpu && !state->gpu_offload_active) {
+        __android_log_print(
+                ctx ? ANDROID_LOG_WARN : ANDROID_LOG_ERROR, "HanamiNative",
+                "Vulkan context allocation failed; CPU-only reload fallback %s",
+                ctx ? "succeeded" : "failed");
+    }
+#else
+    (void) was_gpu;
+#endif
+    return ctx;
 }
 
 bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, int n_rs_seq,
@@ -246,8 +349,9 @@ bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, i
         return true;
     }
     state->release_session();
-    llama_context_params ctx_params = make_ctx_params(state, context_tokens, threads, n_rs_seq);
-    state->ctx = llama_init_from_model(state->model, ctx_params);
+    llama_context_params ctx_params{};
+    state->ctx = init_context_with_cpu_fallback(
+            state, context_tokens, threads, n_rs_seq, false, ctx_params);
     if (!state->ctx) {
         error = "Unable to allocate context; insufficient RAM?";
         return false;
@@ -517,15 +621,6 @@ void deliver(JNIEnv * env, jobject sink, jmethodID method, const std::u16string 
     }
 }
 
-int recommended_mm_threads() {
-    const int32_t cpu = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
-    if (cpu <= 1) return 1;
-    if (cpu <= 4) return cpu;
-    return std::min<int32_t>(6, std::max<int32_t>(1, (cpu * 4) / 5));
-}
-std::atomic<bool> last_model_used_gpu{false};
-std::atomic<bool> last_model_gpu_fallback{false};
-
 jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool request_gpu_offload) {
     hanami::backend::ensure_backend_initialized();
     if (!hanami::backend::loaded_cpu_backend_info().available) {
@@ -535,19 +630,17 @@ jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool requ
     if (!raw) return 0;
     std::string filename(raw);
     env->ReleaseStringUTFChars(path, raw);
-    llama_model_params params = llama_model_default_params();
-    params.n_gpu_layers = 0;
-    // AUTO → mmap on Android (llama.cpp default). ChatterUI also enables mlock;
-    // Hanami intentionally skips mlock so the LMK can reclaim idle weight pages
-    // (see docs/plans/background-mode.md).
-    params.load_mode = LLAMA_LOAD_MODE_AUTO;
+    auto cpu_devs = cpu_only_device_list();
+    llama_model_params params = make_cpu_only_model_params(cpu_devs);
     bool attempted_gpu = false;
     bool gpu_fallback = false;
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
     if (request_gpu_offload) {
-        const auto & vk = hanami::backend::ensure_vulkan_backend_loaded();
+        const auto vk = hanami::backend::ensure_vulkan_backend_loaded();
         if (vk.loaded && llama_supports_gpu_offload()) {
+            params = llama_model_default_params();
             params.n_gpu_layers = -1; // all layers
+            params.load_mode = LLAMA_LOAD_MODE_AUTO;
             attempted_gpu = true;
         } else {
             gpu_fallback = true;
@@ -557,42 +650,54 @@ jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool requ
     (void) request_gpu_offload;
 #endif
     auto state = std::make_shared<ModelHandle>();
+    state->model_path = filename;
     state->model = llama_model_load_from_file(filename.c_str(), params);
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
     if (!state->model && attempted_gpu) {
         gpu_fallback = true;
         attempted_gpu = false;
-        llama_model_params cpu_params = llama_model_default_params();
-        cpu_params.n_gpu_layers = 0;
-        cpu_params.load_mode = LLAMA_LOAD_MODE_AUTO;
+        llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
         state->model = llama_model_load_from_file(filename.c_str(), cpu_params);
     }
 #endif
     if (!state->model) {
         return 0;
     }
-    last_model_used_gpu.store(attempted_gpu);
-    last_model_gpu_fallback.store(gpu_fallback);
     if (mmproj_path && env->GetStringLength(mmproj_path) > 0) {
         const char * raw_mmproj = env->GetStringUTFChars(mmproj_path, nullptr);
         if (!raw_mmproj) {
             return 0;
         }
+        std::string mmproj_str(raw_mmproj);
+        env->ReleaseStringUTFChars(mmproj_path, raw_mmproj);
         mtmd_context_params mm_params = mtmd_context_params_default();
         mm_params.use_gpu = false;
         mm_params.n_threads = recommended_mm_threads();
-        state->multimodal = mtmd_init_from_file(raw_mmproj, state->model, mm_params);
-        env->ReleaseStringUTFChars(mmproj_path, raw_mmproj);
+        state->multimodal = mtmd_init_from_file(mmproj_str.c_str(), state->model, mm_params);
         if (!state->multimodal) {
             return 0;
         }
+        state->mmproj_path = std::move(mmproj_str);
     }
+    state->gpu_offload_active = attempted_gpu;
+    state->gpu_fallback = gpu_fallback;
+    last_model_used_gpu.store(attempted_gpu);
+    last_model_gpu_fallback.store(gpu_fallback);
     std::lock_guard<std::mutex> lock(registry_mutex);
     const jlong id = next_handle++;
     registry.emplace(id, std::move(state));
     return id;
 }
 } // namespace
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_isVulkanBuildEnabled(JNIEnv *, jclass) {
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
@@ -788,14 +893,14 @@ static jstring run_generate_utf8(
         threads < 1 || threads > 8 || max_tokens < 1 || max_tokens > 2048 || max_tokens >= context_tokens)
         return make_string(env, "Invalid inference resource limits");
     auto state = find_model(handle);
-    if (!state) return make_string(env, "Model handle is retired or invalid");
+    if (!state || !state->model) return make_string(env, "Model handle is retired or invalid");
     std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
     if (!decode_lock.owns_lock()) return make_string(env, "Model is already generating");
     // Do not clear cancelled here — ChatSession/ModelRuntime call resetStop first.
     // Clearing would drop a Stop that raced ahead of this entry.
     if (state->cancelled.load()) return nullptr;
     llama_model * model = state->model;
-    const bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
+    bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
     const llama_vocab * vocab = llama_model_get_vocab(model);
 
     const jsize input_size = env->GetArrayLength(prompt);
@@ -839,11 +944,15 @@ static jstring run_generate_utf8(
     if (error.empty() && has_media) {
         // Media turns rebuild the graph; drop any text KV session afterwards.
         state->release_session();
-        llama_context_params ctx_params = make_ctx_params(state.get(), context_tokens, threads);
-        state->ctx = llama_init_from_model(model, ctx_params);
+        llama_context_params ctx_params{};
+        state->ctx = init_context_with_cpu_fallback(
+                state.get(), context_tokens, threads, 0, false, ctx_params);
         if (!state->ctx) {
             error = "Unable to allocate context; insufficient RAM?";
         } else {
+            model = state->model;
+            vocab = llama_model_get_vocab(model);
+            mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
             attach_persistent_threadpools(
                     state->ctx, ctx_params.n_threads, ctx_params.n_threads_batch,
                     state->threadpool, state->threadpool_batch);
@@ -936,6 +1045,9 @@ static jstring run_generate_utf8(
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
             // error set
         } else {
+            model = state->model;
+            vocab = llama_model_get_vocab(model);
+            mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
             report_progress(env, sink, progress_cb, "threads",
                     llama_n_threads(state->ctx), llama_n_threads_batch(state->ctx));
             const bool is_hybrid_or_recr =
@@ -1009,6 +1121,9 @@ static jstring run_generate_utf8(
                     if (shared > 0 && !state->cancelled.load()) {
                         error.clear();
                         if (ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
+                            model = state->model;
+                            vocab = llama_model_get_vocab(model);
+                            mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
                             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
                             if (!eval_with_checkpoints(0)) {
                                 state->release_session();
@@ -1337,7 +1452,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
         tg_tokens < 8 || tg_tokens > 512 || pp_tokens + tg_tokens + 8 >= context_tokens)
         return make_string(env, "Invalid benchmark limits");
     auto state = find_model(handle);
-    if (!state) return make_string(env, "Model handle is retired or invalid");
+    if (!state || !state->model) return make_string(env, "Model handle is retired or invalid");
     std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
     if (!decode_lock.owns_lock()) return make_string(env, "Model is already generating");
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
@@ -1358,8 +1473,9 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     };
 
     ScopedBenchCtx bench;
-    llama_context_params ctx_params = make_ctx_params(state.get(), context_tokens, threads, 0);
-    bench.ctx = llama_init_from_model(state->model, ctx_params);
+    llama_context_params ctx_params{};
+    bench.ctx = init_context_with_cpu_fallback(
+            state.get(), context_tokens, threads, 0, false, ctx_params);
     if (!bench.ctx) return make_string(env, "Unable to allocate benchmark context; insufficient RAM?");
     attach_persistent_threadpools(
             bench.ctx, ctx_params.n_threads, ctx_params.n_threads_batch, bench.tp, bench.tp_batch);
@@ -1416,12 +1532,13 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     if (!error.empty()) return make_string(env, error);
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
 
-    llama_context_params spec_ctx_params =
-            make_ctx_params(state.get(), context_tokens, threads, hanami::kNgramMaxDraft);
-    bench.ctx = llama_init_from_model(state->model, spec_ctx_params);
+    llama_context_params spec_ctx_params{};
+    bench.ctx = init_context_with_cpu_fallback(
+            state.get(), context_tokens, threads, hanami::kNgramMaxDraft, false, spec_ctx_params);
     if (!bench.ctx) {
         return make_string(env, "Unable to re-allocate benchmark context");
     }
+    vocab = llama_model_get_vocab(state->model);
     attach_persistent_threadpools(
             bench.ctx, spec_ctx_params.n_threads, spec_ctx_params.n_threads_batch, bench.tp, bench.tp_batch);
     bench.batch = llama_batch_ext_init(bench.ctx);
@@ -1555,7 +1672,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
         threads < 1 || threads > 8 || max_frames < 1 || max_frames > 4096)
         return make_string(env, "Invalid speech generation limits");
     auto state = find_model(handle);
-    if (!state) return make_string(env, "Model handle is retired or invalid");
+    if (!state || !state->model) return make_string(env, "Model handle is retired or invalid");
     std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
     if (!decode_lock.owns_lock()) return make_string(env, "Model is already generating");
     if (state->cancelled.load()) return nullptr;
@@ -1582,10 +1699,14 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
     if (!on_format || !on_pcm || !on_complete)
         return make_string(env, "Cannot locate Java audio callback");
 
-    llama_context_params ctx_params = make_ctx_params(state.get(), context_tokens, threads);
-    ctx_params.embeddings = true;
-    llama_context * ctx = llama_init_from_model(state->model, ctx_params);
+    llama_context_params ctx_params{};
+    llama_context * ctx = init_context_with_cpu_fallback(
+            state.get(), context_tokens, threads, 0, true, ctx_params);
     if (!ctx) return make_string(env, "Unable to allocate speech context; insufficient RAM?");
+    if (!state->multimodal) {
+        llama_free(ctx);
+        return make_string(env, "Speech generation requires a multimodal projector");
+    }
 
     mtmd_helper_gen_audio * gen = mtmd_helper_gen_audio_init(ctx, state->multimodal);
     if (!gen) {

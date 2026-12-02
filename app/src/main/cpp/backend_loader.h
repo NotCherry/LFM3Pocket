@@ -209,6 +209,29 @@ inline std::string format_gpu_offload_status(
     return "gpu_offload=vulkan-loaded(cpu-mode," + label + coop + ")";
 }
 
+// Pure state-machine helper for context creation with GPU->CPU reload fallback.
+// Attempts create_ctx(/*use_gpu=*/gpu_offload_active). If GPU offload is active and context
+// creation returns nullptr (e.g. Vulkan KV/compute OOM or driver error), marks gpu_offload_active
+// false + gpu_fallback true, calls reload_cpu_model() (which must free the GPU model first and
+// reload strictly on CPU), and retries create_ctx(/*use_gpu=*/false).
+template <typename CtxPtr, typename CreateCtxFn, typename ReloadCpuFn>
+inline CtxPtr try_context_with_cpu_fallback(
+        bool & gpu_offload_active,
+        bool & gpu_fallback,
+        CreateCtxFn && create_ctx,
+        ReloadCpuFn && reload_cpu_model) {
+    CtxPtr ctx = create_ctx(gpu_offload_active);
+    if (ctx != nullptr || !gpu_offload_active) {
+        return ctx;
+    }
+    gpu_offload_active = false;
+    gpu_fallback = true;
+    if (!reload_cpu_model()) {
+        return nullptr;
+    }
+    return create_ctx(false);
+}
+
 // Mirrors kleidiai.cpp's GGML_KLEIDIAI_SME=0 kill-switch parsing (non-negative decimal integer == 0).
 inline bool is_kleidiai_sme_env_disabled(const char * env_val) {
     if (!env_val || env_val[0] == '\0') return false;
@@ -361,6 +384,10 @@ inline const LoadedCpuBackendInfo & loaded_cpu_backend_info() {
 
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
 inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
+    if (std::getenv("GGML_VK_DISABLE_COOPMAT") != nullptr) {
+        vk.coopmat_env_preset = true;
+        vk.coopmat_disabled = true;
+    }
 #if defined(__unix__) || defined(__APPLE__)
     void * handle = dlopen("libvulkan.so", RTLD_LAZY | RTLD_LOCAL);
     if (!handle) {
@@ -368,7 +395,8 @@ inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
         return false;
     }
     // ggml-vulkan links against Android API 29+ Vulkan 1.1 core symbols (vkGetPhysicalDeviceFeatures2).
-    // Fail fast on Android 8-9 (API 26-28) with a clear diagnostic before attempting dlopen.
+    // Check both the loader export and the selected physical device's apiVersion below so Android 8-9
+    // or Vulkan 1.0-only GPUs fail fast cleanly before attempting dlopen.
     if (dlsym(handle, "vkGetPhysicalDeviceFeatures2") == nullptr) {
         dlclose(handle);
         vk.last_error = "vulkan-1.1-required";
@@ -412,6 +440,7 @@ inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
             : reinterpret_cast<PFN_vkDestroyInstance>(dlsym(handle, "vkDestroyInstance"));
 
     uint32_t count = 0;
+    uint32_t device_api_version = 0;
     if (p_enum_devs && p_get_props && p_enum_devs(instance, &count, nullptr) == VK_SUCCESS && count > 0) {
         std::vector<VkPhysicalDevice> devs(count);
         if (p_enum_devs(instance, &count, devs.data()) == VK_SUCCESS) {
@@ -422,6 +451,7 @@ inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
                 vk.vendor_id = props.vendorID;
                 vk.max_compute_shared_mem = props.limits.maxComputeSharedMemorySize;
                 vk.gpu_name = props.deviceName;
+                device_api_version = props.apiVersion;
                 break;
             }
         }
@@ -432,10 +462,16 @@ inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
     }
     dlclose(handle);
 
-    if (std::getenv("GGML_VK_DISABLE_COOPMAT") != nullptr) {
-        vk.coopmat_env_preset = true;
-        vk.coopmat_disabled = true;
-    } else if (should_disable_vk_coopmat(vk.vendor_id, vk.max_compute_shared_mem)) {
+    if (device_api_version != 0 && device_api_version < VK_API_VERSION_1_1) {
+        vk.last_error = "vulkan-1.1-required";
+        return false;
+    }
+
+    // ggml-vulkan only exposes the Arm Mali 32 KB shmem coopmat toggle via GGML_VK_DISABLE_COOPMAT.
+    // Mutating process env in a multithreaded app carries a low bionic getenv() race risk, so this
+    // runs at most once inside std::call_once immediately before dlopen("libggml-vulkan.so") on the
+    // dedicated inference worker, and uses overwrite=0 so explicit env overrides stay intact.
+    if (!vk.coopmat_env_preset && should_disable_vk_coopmat(vk.vendor_id, vk.max_compute_shared_mem)) {
         setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
         vk.coopmat_disabled = true;
     }

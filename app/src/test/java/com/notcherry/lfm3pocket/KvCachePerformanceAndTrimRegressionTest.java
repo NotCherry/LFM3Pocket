@@ -447,6 +447,87 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         assertFalse("Unloaded toggle must revert checkbox", checkboxState[0]);
     }
 
+    @Test public void gpuOffloadTogglePreservesFieldsAndNativeEngineRoutesModelLoad() {
+        final InferenceSettings[] current = { new InferenceSettings(8192, 4, 1024, true, ReasoningLevel.MEDIUM, false) };
+        final InferenceSettings[] configured = { current[0] };
+        final boolean[] busy = { false };
+        final boolean[] loaded = { true };
+        final boolean[] checkboxState = { false };
+        final String[] lastError = { "" };
+        final List<String> statuses = new ArrayList<>();
+        final List<InferenceSettings> queuedSaves = new ArrayList<>();
+        final List<Runnable> queuedSuccess = new ArrayList<>();
+        final List<java.util.function.Consumer<String>> queuedFailure = new ArrayList<>();
+
+        InferenceSettingsSection.BooleanSettingToggle gpuToggle = new InferenceSettingsSection.BooleanSettingToggle(
+                () -> current[0],
+                s -> s.gpuOffload,
+                (cur, enabled) -> new InferenceSettings(
+                        cur.contextTokens, cur.threads, cur.maxTokens,
+                        cur.promptLookup, cur.reasoningLevel, enabled),
+                () -> busy[0],
+                () -> loaded[0],
+                () -> false,
+                (settings, onSuccess, onFailure) -> {
+                    queuedSaves.add(settings);
+                    queuedSuccess.add(onSuccess);
+                    queuedFailure.add(onFailure);
+                },
+                checked -> checkboxState[0] = checked,
+                saved -> current[0] = saved,
+                saved -> configured[0] = saved,
+                () -> {},
+                status -> statuses.add(status.toString()),
+                err -> lastError[0] = err);
+
+        checkboxState[0] = true;
+        gpuToggle.onUserToggled(true);
+        assertEquals(1, queuedSaves.size());
+        InferenceSettings saved = queuedSaves.get(0);
+        assertTrue(saved.gpuOffload);
+        assertEquals(8192, saved.contextTokens);
+        assertEquals(4, saved.threads);
+        assertEquals(1024, saved.maxTokens);
+        assertTrue(saved.promptLookup);
+        assertEquals(ReasoningLevel.MEDIUM, saved.reasoningLevel);
+
+        queuedSuccess.get(0).run();
+        assertTrue(current[0].gpuOffload);
+        assertTrue(configured[0].gpuOffload);
+        assertEquals(1, statuses.size());
+        assertTrue(statuses.get(0).contains("GPU offload on"));
+
+        // Failure reverts checkbox cleanly without clobbering persisted true state.
+        queuedSaves.clear();
+        queuedFailure.clear();
+        checkboxState[0] = false;
+        gpuToggle.onUserToggled(false);
+        queuedFailure.get(0).accept("io error");
+        assertTrue("Failed disable must revert checkbox back to true", checkboxState[0]);
+        assertTrue(lastError[0].contains("io error"));
+
+        // Verify NativeInferenceEngine routes loadModel -> loadCpu vs loadWithOptions(true).
+        final List<String> calls = new ArrayList<>();
+        NativeInferenceEngine engine = new NativeInferenceEngine(new NativeInferenceEngine.ModelLoader() {
+            @Override public boolean kernelsSupported() { return true; }
+            @Override public long loadCpu(String modelPath, String projectorPath) {
+                calls.add("cpu:" + modelPath);
+                return 11L;
+            }
+            @Override public long loadWithOptions(String modelPath, String projectorPath, boolean gpuOffload) {
+                calls.add("opts:" + gpuOffload + ":" + modelPath);
+                return 22L;
+            }
+        });
+        engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, false));
+        assertEquals(11L, engine.loadModel("/models/a.gguf", ""));
+        engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, true));
+        assertEquals(22L, engine.loadModel("/models/a.gguf", ""));
+        assertEquals(2, calls.size());
+        assertEquals("cpu:/models/a.gguf", calls.get(0));
+        assertEquals("opts:true:/models/a.gguf", calls.get(1));
+    }
+
     @Test public void backgroundPrewarmRespectsRamHeadroomTrimCooldownAndToolLikelihood() {
         // RMX2170 post-load (~1936 MB free) must skip speculative background KV prewarm so it does
         // not trigger TRIM_MEMORY_RUNNING_CRITICAL (trim=15) right after model load.

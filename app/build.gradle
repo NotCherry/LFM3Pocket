@@ -13,10 +13,13 @@ def hanamiKeyAlias = System.getenv('HANAMI_KEY_ALIAS')
 def hanamiKeyPassword = System.getenv('HANAMI_KEY_PASSWORD')
 def hanamiSigningReady = hanamiKeystore && hanamiStorePassword && hanamiKeyAlias && hanamiKeyPassword
 // Opt-in experimental Vulkan backend plugin (libggml-vulkan.so on arm64-v8a; ADR 0051).
-// Enabled in phone ARM64 CI/release builds (requires host libvulkan-dev, spirv-headers, glslc);
-// smoke/x86_64 and local CPU-only/F-Droid builds stay OFF unless explicitly requested.
+// Enabled in phone ARM64 CI/release builds using pinned Khronos headers (scripts/fetch-vulkan-headers.sh)
+// and host glslc; smoke/x86_64 and local CPU-only/F-Droid builds stay OFF unless explicitly requested.
 def hanamiGgmlVulkan = (project.findProperty('hanami.ggmlVulkan')
         ?: System.getenv('HANAMI_GGML_VULKAN')
+        ?: 'OFF').toString()
+def hanamiRequirePinnedVulkanHeaders = (project.findProperty('hanami.requirePinnedVulkanHeaders')
+        ?: System.getenv('HANAMI_REQUIRE_PINNED_VULKAN_HEADERS')
         ?: 'OFF').toString()
 // Release / CI opt in: HANAMI_REQUIRE_DIZIONE or -Phanami.requireDizione=1 (-Phanami.requireDizione=0 to skip; F-Droid/default off).
 def hanamiRequireDizioneProp = (project.findProperty('hanami.requireDizione')
@@ -96,6 +99,7 @@ android {
                               '-DLLAMA_SUBPROCESS=OFF',
                               '-DMTMD_VIDEO=OFF',
                               "-DHANAMI_GGML_VULKAN=${hanamiGgmlVulkan}",
+                              "-DHANAMI_REQUIRE_PINNED_VULKAN_HEADERS=${hanamiRequirePinnedVulkanHeaders}",
                               "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}",
                               "-DHANAMI_REQUIRE_KLEIDIAI=${hanamiRequireKleidiai}"
                     ]
