@@ -678,8 +678,8 @@ private fun EmptyConversation(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                    .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
+                    .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
+                    .border(1.dp, atlas.accent, MaterialTheme.shapes.large)
                     .padding(space.space4)
                     .testTag("$packageName:id/chat_empty_loading_model"),
             ) {
@@ -742,8 +742,8 @@ private fun EmptyConversation(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                    .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.medium)
+                    .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
+                    .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
                     .padding(space.space4),
             ) {
                 Text(
@@ -783,28 +783,30 @@ private fun EmptyConversation(
             style = type.body,
             color = atlas.inkSoft,
         )
-        Spacer(Modifier.height(space.space5))
+        Spacer(Modifier.height(space.space4))
         val prompts = listOf(
             stringResource(R.string.chat_suggest_photo_prompt) to stringResource(R.string.chat_suggest_photo_hint),
             stringResource(R.string.chat_suggest_text_prompt) to stringResource(R.string.chat_suggest_text_hint),
             stringResource(R.string.chat_suggest_tool_prompt) to stringResource(R.string.chat_suggest_tool_hint),
         )
-        prompts.forEach { (prompt, hint) ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable { onSuggest(prompt) }
-                    .padding(vertical = space.space3),
-            ) {
-                Text(prompt, style = type.body, color = atlas.ink)
-                Text(
-                    hint,
-                    style = type.bodySmall,
-                    color = atlas.inkMuted,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                Spacer(Modifier.height(space.space3))
-                HorizontalDivider(color = atlas.border, thickness = 1.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(space.space2)) {
+            prompts.forEach { (prompt, hint) ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
+                        .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+                        .clickable { onSuggest(prompt) }
+                        .padding(horizontal = space.space4, vertical = space.space3),
+                ) {
+                    Text(prompt, style = type.body, color = atlas.ink)
+                    Text(
+                        hint,
+                        style = type.bodySmall,
+                        color = atlas.inkMuted,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
             }
         }
     }

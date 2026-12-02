@@ -77,6 +77,50 @@ public final class UiClarityContractTest {
         }
     }
 
+    @Test
+    public void quietChatDockAndSettingsModesExposeStableIdsAndLocalizedCopy() throws Exception {
+        Path root = repoRoot();
+        String ids = read(root.resolve("app/src/main/res/values/ids.xml"));
+        String[] requiredIds = {
+                "chat_attach_toggle",
+                "chat_attach_tray",
+                "settings_mode_normal",
+                "settings_mode_advanced",
+                "settings_normal_group",
+                "settings_advanced_group",
+        };
+        for (String id : requiredIds) {
+            assertTrue("Missing stable ID in ids.xml: " + id, ids.contains("name=\"" + id + "\""));
+        }
+
+        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java"));
+        assertTrue("Attach toggle must sync TalkBack stateDescription",
+                chatShell.contains("ViewCompat.setStateDescription"));
+        assertTrue("Attach toggle must update TalkBack hide contentDescription",
+                chatShell.contains("R.string.attach_media_hide_cd"));
+
+        String enStrings = read(root.resolve("app/src/main/res/values/strings.xml"));
+        String plStrings = read(root.resolve("app/src/main/res/values-pl/strings.xml"));
+        String[] requiredKeys = {
+                "attach_media",
+                "attach_media_hide",
+                "attach_media_cd",
+                "attach_media_hide_cd",
+                "attach_media_state_expanded",
+                "attach_media_state_collapsed",
+                "settings_mode_normal",
+                "settings_mode_advanced",
+                "settings_mode_normal_hint",
+                "settings_mode_advanced_hint",
+                "settings_switch_to_advanced",
+        };
+        for (String key : requiredKeys) {
+            String attr = "name=\"" + key + "\"";
+            assertTrue("Missing EN string: " + key, enStrings.contains(attr));
+            assertTrue("Missing PL string: " + key, plStrings.contains(attr));
+        }
+    }
+
     private static String read(Path path) throws IOException {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(

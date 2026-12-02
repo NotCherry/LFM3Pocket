@@ -41,6 +41,7 @@ final class StillwaterUi {
     static final int WARN = 0xFFC4A35A;
     static final int OK = 0xFF9DBEA4;
     static final int LINE = 0xFF2C2B28;
+    static final int BORDER_SUBTLE = 0xFF23221F;
     static final int BORDER_STRONG = 0xFF4A473F;
     static final int PRESSED_FILL = 0xFF22211D;
 
@@ -107,8 +108,8 @@ final class StillwaterUi {
         ViewCompat.requestApplyInsets(root);
     }
 
-    private static float cornerPx(Context context) {
-        return 2f * context.getResources().getDisplayMetrics().density;
+    private static float dpPx(Context context, float dp) {
+        return dp * context.getResources().getDisplayMetrics().density;
     }
 
     private static int strokePx(Context context) {
@@ -116,8 +117,12 @@ final class StillwaterUi {
     }
 
     private static GradientDrawable box(Context context, int fillColor, int borderColor) {
+        return box(context, fillColor, borderColor, 12f);
+    }
+
+    private static GradientDrawable box(Context context, int fillColor, int borderColor, float radiusDp) {
         GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(cornerPx(context));
+        shape.setCornerRadius(dpPx(context, radiusDp));
         shape.setColor(fillColor);
         if (borderColor != Color.TRANSPARENT) {
             shape.setStroke(strokePx(context), borderColor);
@@ -166,7 +171,7 @@ final class StillwaterUi {
         button.setAllCaps(false);
         button.setBackgroundTintList(null);
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{-android.R.attr.state_enabled}, box(context, SURFACE, LINE));
+        bg.addState(new int[]{-android.R.attr.state_enabled}, box(context, SURFACE, BORDER_SUBTLE));
         bg.addState(new int[]{android.R.attr.state_pressed}, box(context, PRESSED_FILL, BORDER_STRONG));
         bg.addState(new int[]{}, box(context, OVERLAY, LINE));
         button.setBackground(bg);
@@ -175,13 +180,40 @@ final class StillwaterUi {
         StillwaterReadable.setTextSizeSp(button, 14.5f);
     }
 
+    /** Quiet tonal pill for secondary chat utility bar actions (Attach, Voice, Speak). */
+    static void quietPill(Button button, boolean active) {
+        Context context = button.getContext();
+        button.setAllCaps(false);
+        button.setBackgroundTintList(null);
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{-android.R.attr.state_enabled}, box(context, SURFACE, BORDER_SUBTLE));
+        bg.addState(new int[]{android.R.attr.state_pressed}, box(context, PRESSED_FILL, BORDER_STRONG));
+        if (active) {
+            bg.addState(new int[]{}, box(context, OVERLAY, CANDLE));
+            button.setTextColor(enabledTextColors(CANDLE, MUTED));
+        } else {
+            bg.addState(new int[]{}, box(context, RAISED, LINE));
+            button.setTextColor(enabledTextColors(SOFT, MUTED));
+        }
+        button.setBackground(bg);
+        button.setTypeface(sansMedium(context));
+    }
+
+    /** Rounded segmented switcher track wrapping two or more segmented buttons. */
+    static void segmentedTrack(android.widget.LinearLayout track) {
+        Context context = track.getContext();
+        int pad = Math.round(dpPx(context, 4f));
+        track.setBackground(box(context, RAISED, BORDER_SUBTLE, 16f));
+        track.setPadding(pad, pad, pad, pad);
+    }
+
     /** Emphasized candle-text outlined action (e.g. model import / open). */
     static void accentOutlined(Button button) {
         Context context = button.getContext();
         button.setAllCaps(false);
         button.setBackgroundTintList(null);
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{-android.R.attr.state_enabled}, box(context, SURFACE, LINE));
+        bg.addState(new int[]{-android.R.attr.state_enabled}, box(context, SURFACE, BORDER_SUBTLE));
         bg.addState(new int[]{android.R.attr.state_pressed}, box(context, PRESSED_FILL, CANDLE));
         bg.addState(new int[]{}, box(context, OVERLAY, BORDER_STRONG));
         button.setBackground(bg);
@@ -190,7 +222,7 @@ final class StillwaterUi {
         StillwaterReadable.setTextSizeSp(button, 14.5f);
     }
 
-    /** Unified Stillwater segmented picker state (selected = candle fill, unselected = outlined). */
+    /** Unified Stillwater segmented picker state (selected = candle fill, unselected = quiet). */
     static void segmented(Button button, boolean selected) {
         if (button == null) return;
         button.setSelected(selected);
@@ -271,12 +303,12 @@ final class StillwaterUi {
         int pad = Math.round(18 * density);
         android.widget.LinearLayout card = new android.widget.LinearLayout(context);
         card.setOrientation(android.widget.LinearLayout.VERTICAL);
-        card.setBackground(box(context, RAISED, LINE));
+        card.setBackground(box(context, RAISED, BORDER_SUBTLE, 16f));
         card.setPadding(pad, pad, pad, pad);
         android.widget.LinearLayout.LayoutParams params = new android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = Math.round(20 * density);
+        params.bottomMargin = Math.round(16 * density);
         parent.addView(card, params);
         if (kickerText != null && !kickerText.isEmpty()) {
             TextView kicker = new TextView(context);
@@ -297,7 +329,7 @@ final class StillwaterUi {
         Context context = card.getContext();
         float density = context.getResources().getDisplayMetrics().density;
         View line = new View(context);
-        line.setBackgroundColor(LINE);
+        line.setBackgroundColor(BORDER_SUBTLE);
         android.widget.LinearLayout.LayoutParams params = new android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(density)));
         params.topMargin = Math.round(16 * density);
@@ -329,7 +361,7 @@ final class StillwaterUi {
         view.setTypeface(mono(context));
         StillwaterReadable.setTextSizeSp(view, 13.5f);
         view.setLineSpacing(0f, 1.3f);
-        view.setBackground(box(context, CODE_BG, LINE));
+        view.setBackground(box(context, CODE_BG, BORDER_SUBTLE, 8f));
         int padH = Math.round(14 * density);
         int padV = Math.round(12 * density);
         view.setPadding(padH, padV, padH, padV);
@@ -341,7 +373,7 @@ final class StillwaterUi {
         dialog.show();
         Context context = dialog.getContext();
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(box(context, OVERLAY, LINE));
+            dialog.getWindow().setBackgroundDrawable(box(context, OVERLAY, LINE, 16f));
         }
         int titleId = context.getResources().getIdentifier("alertTitle", "id", "android");
         if (titleId != 0) {

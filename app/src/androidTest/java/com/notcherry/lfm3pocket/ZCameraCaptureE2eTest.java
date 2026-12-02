@@ -62,6 +62,7 @@ public final class ZCameraCaptureE2eTest {
     @Test public void cameraCapturesFullSizePrivateStillAndReleasesLifecycle() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            SettingsScrollHelper.openAttachTray(device, packageName, UI_TIMEOUT_MS);
             waitForButton("chat_camera").click();
             if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 answerCameraPermission("(?i)(while using the app|only this time|allow)").click();
@@ -92,13 +93,14 @@ public final class ZCameraCaptureE2eTest {
             assertTrue("Explicitly granted camera permission should remain available for the capture flow",
                     context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED);
             photo.delete();
+            SettingsScrollHelper.openAttachTray(device, packageName, UI_TIMEOUT_MS);
             waitForButton("chat_camera").click();
             assertNotNull("Camera must be released and able to bind again after the first capture",
                     device.wait(Until.findObject(By.res(packageName, "camera_status")
                             .textContains("Camera ready")), UI_TIMEOUT_MS));
             waitForButton("camera_cancel").click();
             assertNotNull("Closing the camera activity must return to chat", device.wait(
-                    Until.findObject(By.res(packageName, "chat_camera")), UI_TIMEOUT_MS));
+                    Until.findObject(By.res(packageName, "chat_attach_toggle")), UI_TIMEOUT_MS));
         }
     }
 }

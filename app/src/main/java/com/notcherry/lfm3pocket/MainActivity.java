@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -91,6 +90,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private ChatShellSection chatShellSection;
     private ModelImportSettingsSection modelImportSection;
     private CrashLogSettingsSection crashLogSettingsSection;
+    private SettingsModeController settingsModeController;
 
     private ModelImportCoordinator modelImportCoordinator;
     private AttachmentImportCoordinator attachmentCoordinator;
@@ -588,33 +588,17 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         LinearLayout settingsRoot = new LinearLayout(this);
         settingsRoot.setOrientation(LinearLayout.VERTICAL);
         settingsRoot.setBackgroundColor(surface);
-        LinearLayout settingsHeader = new LinearLayout(this);
-        settingsHeader.setOrientation(LinearLayout.HORIZONTAL);
-        settingsHeader.setGravity(Gravity.CENTER_VERTICAL);
-        settingsHeader.setPadding(0, dp(4), 0, dp(10));
-        TextView settingsHeading = label(getString(R.string.settings_title), 26, ink);
-        settingsHeading.setTypeface(StillwaterUi.serif(this));
-        StillwaterReadable.prepareWrappingLabel(settingsHeading);
-        settingsHeader.addView(settingsHeading, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button settingsBack = button(getString(R.string.back_to_chat));
-        settingsBack.setId(R.id.settings_back);
-        StillwaterUi.accentOutlined(settingsBack);
-        StillwaterReadable.setTextSizeSp(settingsBack, 14f);
-        settingsBack.setPadding(dp(14), dp(8), dp(14), dp(8));
-        int backFloor = Math.max(dp(48), InterfaceSize.minTouchPx(this));
-        settingsBack.setMinimumHeight(backFloor);
-        settingsBack.setMinWidth(backFloor);
-        settingsBack.setOnClickListener(v -> setSettingsOpen(false));
-        StillwaterReadable.prepareWrappingControl(settingsBack, backFloor);
-        settingsHeader.addView(settingsBack, new LinearLayout.LayoutParams(-2, -2));
-        settingsRoot.addView(settingsHeader, new LinearLayout.LayoutParams(-1, -2));
-        View settingsHeaderDivider = new View(this);
-        settingsHeaderDivider.setBackgroundColor(StillwaterUi.LINE);
-        settingsRoot.addView(settingsHeaderDivider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+        settingsModeController = new SettingsModeController(this);
+        settingsModeController.mountHeader(settingsRoot, ink, () -> setSettingsOpen(false));
 
         LinearLayout configuration = new LinearLayout(this);
         configuration.setOrientation(LinearLayout.VERTICAL);
         configuration.setPadding(0, 0, 0, dp(8));
+        settingsModeController.mountSwitcher(configuration);
+        settingsModeController.mountGroups(configuration);
+        LinearLayout normalGroup = settingsModeController.normalContainer();
+        LinearLayout advancedGroup = settingsModeController.advancedContainer();
+
         modelImportSection = new ModelImportSettingsSection(this, new ModelImportSettingsSection.Deps(
                 this::pickModel, this::pickMmproj,
                 () -> pickExternalModel(OPEN_MODEL_URI),
@@ -622,10 +606,30 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 modelImportCoordinator::reloadSelectedModel,
                 modelImportCoordinator::unloadSelectedModel,
                 this::showInferenceSettings));
-        modelImportSection.mount(configuration, accent);
+        modelImportSection.mount(normalGroup, accent);
 
         appearanceSettings = new AppearanceSettingsSection(this);
-        appearanceSettings.mount(configuration, ink, inkMuted);
+        appearanceSettings.mount(normalGroup, ink, inkMuted);
+        searchSettingsSection = new SearchSettingsSection(this, new SearchSettingsSection.Deps(
+                () -> searchConfig,
+                provider -> SearchConfig.readApiKey(pocketPreferences(), provider),
+                nextConfig -> {
+                    searchConfig = nextConfig;
+                    searchEndpoint = nextConfig.endpoint;
+                    searchEnabled = nextConfig.enabled;
+                    SearchConfig.saveToPreferences(pocketPreferences(), nextConfig);
+                },
+                enabled -> chatPanel.setIdleMode(enabled), this::updateControls, this::isBusy,
+                this::showSearchSettings, this::setChatStatus, ioWorker, this::runOnUiThread));
+        searchSettingsSection.mount(normalGroup, ink, inkMuted);
+        workspaceSettingsSection = new WorkspaceSettingsSection(this, new WorkspaceSettingsSection.Deps(
+                () -> new RuntimePreferences(this), this::pickWorkspaceFolder, this::setChatStatus));
+        workspaceSettingsSection.mount(normalGroup, ink);
+        new DefaultAssistantSettingsSection(this, new DefaultAssistantSettingsSection.Deps(
+                this::startActivity, intent -> startActivityForResult(intent, REQUEST_ASSISTANT_ROLE),
+                this::setChatStatus)).mount(normalGroup, inkMuted);
+        settingsModeController.mountNormalFooterCta();
+
         imageSettingsSection = new ImageSettingsSection(this, imageSettingsStore,
                 () -> imageSettings, validated -> {
             imageSettings = validated;
@@ -645,26 +649,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                         if (imageSettingsSection != null) imageSettingsSection.persist(next, false);
                     }
                 }, this::setChatStatus);
-        inferenceSettingsSection.mount(configuration, ink, inkMuted);
-        searchSettingsSection = new SearchSettingsSection(this, new SearchSettingsSection.Deps(
-                () -> searchConfig,
-                provider -> SearchConfig.readApiKey(pocketPreferences(), provider),
-                nextConfig -> {
-                    searchConfig = nextConfig;
-                    searchEndpoint = nextConfig.endpoint;
-                    searchEnabled = nextConfig.enabled;
-                    SearchConfig.saveToPreferences(pocketPreferences(), nextConfig);
-                },
-                enabled -> chatPanel.setIdleMode(enabled), this::updateControls, this::isBusy,
-                this::showSearchSettings, this::setChatStatus, ioWorker, this::runOnUiThread));
-        searchSettingsSection.mount(configuration, ink, inkMuted);
-
-        imageSettingsSection.mount(configuration, ink, inkMuted);
+        inferenceSettingsSection.mount(advancedGroup, ink, inkMuted);
+        imageSettingsSection.mount(advancedGroup, ink, inkMuted);
         backgroundSettingsSection = new BackgroundSettingsSection(this, new BackgroundSettingsSection.Deps(
                 () -> new RuntimePreferences(this),
                 (keep, idle, lock, loopback) -> runtime.updateBackgroundSettings(keep, idle, lock, loopback),
                 () -> runtime.loopbackToken(), () -> runtime.loopbackPort(), this::setChatStatus));
-        backgroundSettingsSection.mount(configuration, ink, inkMuted);
+        backgroundSettingsSection.mount(advancedGroup, ink, inkMuted);
         integrationsSettingsSection = new IntegrationsSettingsSection(this, new IntegrationsSettingsSection.Deps(
                 () -> new RuntimePreferences(this), () -> {
                     if (runtime != null) runtime.refreshVoiceAvailability();
@@ -673,39 +664,31 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 this::pickWhistleModel, modelDownloadDialogs::downloadCactusWhistleModel,
                 modelDownloadDialogs::downloadTinyVocaPack,
                 this::runOnUiThread, this::setChatStatus));
-        integrationsSettingsSection.mount(configuration, ink, inkMuted);
-        workspaceSettingsSection = new WorkspaceSettingsSection(this, new WorkspaceSettingsSection.Deps(
-                () -> new RuntimePreferences(this), this::pickWorkspaceFolder, this::setChatStatus));
-        workspaceSettingsSection.mount(configuration, ink);
+        integrationsSettingsSection.mount(advancedGroup, ink, inkMuted);
         Lfm3PocketApplication app = (Lfm3PocketApplication) getApplication();
         externalToolsSection = new ExternalToolsSettingsSection(this, new ExternalToolsSettingsSection.Deps(
                 app::customShortcutStore, app::mcpToolProvider,
                 () -> requestPermissions(new String[] { Manifest.permission.READ_CONTACTS }, REQUEST_READ_CONTACTS),
                 ioWorker, this::runOnUiThread, this::setChatStatus));
-        externalToolsSection.mount(configuration, ink);
-
-        new DefaultAssistantSettingsSection(this, new DefaultAssistantSettingsSection.Deps(
-                this::startActivity, intent -> startActivityForResult(intent, REQUEST_ASSISTANT_ROLE),
-                this::setChatStatus)).mount(configuration, inkMuted);
+        externalToolsSection.mount(advancedGroup, ink);
         crashLogSettingsSection = new CrashLogSettingsSection(this, new CrashLogSettingsSection.Deps(
                 this::setChatStatus,
                 () -> CrashLogSettingsSection.collectDeviceInfo(this, runtime.loadedPath(),
                         !mmprojPath.isEmpty(), inferenceSettings),
                 app::processingTelemetry, app::diagnostics, ioWorker, this::runOnUiThread));
-        crashLogSettingsSection.mount(configuration, ink, inkMuted);
+        crashLogSettingsSection.mount(advancedGroup, ink, inkMuted);
 
         ScrollView configurationScroll = new ScrollView(this);
         configurationScroll.setId(R.id.model_configuration_scroll);
         configurationScroll.setBackgroundColor(surface);
         configurationScroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
         configurationScroll.setClipToPadding(false);
-        configurationScroll.setPadding(0, dp(16), 0, dp(24));
+        configurationScroll.setPadding(0, dp(10), 0, dp(24));
         configurationScroll.addView(configuration);
         settingsRoot.addView(configurationScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // Sticky Save controls stay on-screen (small emulator + IME) for UiAutomator Stage 1 IDs.
         View footerDivider = new View(this);
-        footerDivider.setBackgroundColor(StillwaterUi.LINE);
+        footerDivider.setBackgroundColor(StillwaterUi.BORDER_SUBTLE);
         settingsRoot.addView(footerDivider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
         LinearLayout settingsActions = new LinearLayout(this);
         settingsActions.setOrientation(LinearLayout.VERTICAL);
@@ -718,18 +701,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         saveInference.setOnClickListener(v -> {
             if (inferenceSettingsSection != null) inferenceSettingsSection.saveInline();
         });
-        if (searchSettingsSection != null) {
-            Button saveSearch = searchSettingsSection.createSaveButton();
-            StillwaterReadable.setTextSizeSp(saveSearch, 15f);
-            if (StillwaterReadable.shouldStack(this)) {
-                StillwaterReadable.addScrollableButtonRail(settingsActions, this, 50, true, saveInference, saveSearch);
-            } else {
-                StillwaterReadable.addFlexibleButtonRow(settingsActions, this, 50,
-                        new float[] { 1.15f, 1f }, saveInference, saveSearch);
-            }
-        } else {
-            StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50);
-        }
+        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50);
+        Button saveSearch = searchSettingsSection.createSaveButton();
+        StillwaterReadable.setTextSizeSp(saveSearch, 15f);
+        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveSearch, 50);
+        settingsModeController.bindScrollAndFooter(configurationScroll, saveInference, saveSearch);
         settingsRoot.addView(settingsActions, new LinearLayout.LayoutParams(-1, -2));
         return settingsRoot;
     }
@@ -758,7 +734,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
         if (searchSettingsSection != null) searchSettingsSection.paintWebSearchControl(busyNow);
         if (inferenceSettingsSection != null) inferenceSettingsSection.paintControls(busyNow);
-        if (chatShellSection != null) chatShellSection.paintModePill(searchEnabled);
+        if (chatShellSection != null) {
+            chatShellSection.paintModePill(searchEnabled);
+            chatShellSection.paintQuietDockControls(busyNow, speaking || !lastAssistantReply.isEmpty());
+        }
         if (modelImportSection != null) modelImportSection.paintImportButtons(busyNow);
         photoButton.setEnabled(!busyNow);
         cameraButton.setEnabled(!busyNow);
@@ -826,18 +805,21 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private void showInferenceSettings() {
         if (isBusy() || !settingsLoaded) return;
         setSettingsOpen(true);
+        if (settingsModeController != null) settingsModeController.setAdvancedMode(true, false);
         syncInlineSettingsFields();
         if (inferenceSettingsSection != null) inferenceSettingsSection.focusContextField();
     }
 
     private void showSearchSettings() {
         setSettingsOpen(true);
+        if (settingsModeController != null) settingsModeController.setAdvancedMode(false, false);
         syncInlineSettingsFields();
         if (searchSettingsSection != null) searchSettingsSection.focusEndpointField();
     }
 
     private void pickPhoto() {
         if (isBusy()) return;
+        if (chatShellSection != null) chatShellSection.collapseAttachTray();
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("image/*");
@@ -846,6 +828,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     private void takePhoto() {
         if (isBusy()) return;
+        if (chatShellSection != null) chatShellSection.collapseAttachTray();
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             cameraRequested = true;
             requestPermissions(new String[] { Manifest.permission.CAMERA }, REQUEST_CAMERA);
@@ -860,6 +843,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     private void pickDocument() {
         if (isBusy()) return;
+        if (chatShellSection != null) chatShellSection.collapseAttachTray();
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("*/*");
@@ -919,6 +903,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     /** Instrumentation seam: submit through the same path as the Send button without IME/focus races. */
     void sendForTest(String text) { send(text == null ? "" : text); }
+    void setImeVisibleForTest(boolean visible) { if (chatShellSection != null) chatShellSection.setImeVisible(visible); }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);

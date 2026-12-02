@@ -132,4 +132,10 @@
     <item name="tool_done" type="id"/>
     <item name="home_import_model" type="id"/>
     <item name="history_continue_chat" type="id"/>
+    <item name="chat_attach_toggle" type="id"/>
+    <item name="chat_attach_tray" type="id"/>
+    <item name="settings_mode_normal" type="id"/>
+    <item name="settings_mode_advanced" type="id"/>
+    <item name="settings_normal_group" type="id"/>
+    <item name="settings_advanced_group" type="id"/>
 </resources>

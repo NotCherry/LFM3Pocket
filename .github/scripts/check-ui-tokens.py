@@ -7,7 +7,7 @@ Checks:
 1. No `Color(0x…)` / 8-digit ARGB hex literals in app sources outside allowlisted
    token files (case-insensitive; any alpha). Inline escape: `ui-tokens: allow`.
 2. `AtlasColors.inkSoft`, `StillwaterUi.SOFT`, and `colors.xml` `still_soft` stay in sync.
-3. DESIGN tool-panel radius clause matches AtlasShapes (0–2dp), not the old 6–8dp wording.
+3. DESIGN tool-panel radius clause matches AtlasShapes (12–16dp), not the old 6–8dp wording.
 
 Self-test: write a poisoned ChatPanel copy under a temp tree and assert
 `scan_forbidden_hex` reports it.
@@ -104,10 +104,10 @@ def check_design_radius() -> list[str]:
     errors: list[str] = []
     if re.search(r"tool panel.*radius 6.?8", text, re.I):
         errors.append(
-            "DESIGN.md still documents tool panel radius 6–8dp; must match §4 / AtlasShapes (0–2dp)"
+            "DESIGN.md still documents tool panel radius 6–8dp; must match §4 / AtlasShapes (12–16dp)"
         )
-    if "Bordered panel:" in text and "0–2dp" not in text.split("Bordered panel:")[1][:160]:
-        errors.append("DESIGN.md §6.4 tool panel radius should state 0–2dp")
+    if "Bordered panel:" in text and "12–16dp" not in text.split("Bordered panel:")[1][:160]:
+        errors.append("DESIGN.md §6.4 tool panel radius should state 12–16dp")
     return errors
 
 

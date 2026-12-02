@@ -49,3 +49,8 @@ Settings UI is a set of section controllers behind one settings section host.
 ## Amended (#295)
 
 [#295](https://github.com/NotCherry/LFM3Pocket/pull/295) bundles two small, related settings scroll sections — default assistant and crash log — in one pull request when the combined diff stays small (~&lt;400 changed lines). Section-specific activity capabilities (for example `startActivity`) pass through `Deps`, not the settings host.
+
+## Amended (#373 / ADR 0047)
+
+[#373](https://github.com/NotCherry/LFM3Pocket/pull/373) ([ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md)) keeps all existing section controllers behind `MainActivitySettingsHost` and introduces `SettingsModeController` to group them into persisted **Normal** (everyday essentials) and **Advanced** (inference, images, background/loopback, integrations/MCP, diagnostics) modes with a single contextual Save footer per mode.
+

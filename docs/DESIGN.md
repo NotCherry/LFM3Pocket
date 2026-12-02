@@ -37,7 +37,8 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 | `accent` | `#E6C27A` | Candle: links, primary CTA fill, source links, stream cursor. |
 | `accentMuted` | `#8C7340` | Pressed accent, subtle selection. |
 | `border` | `#2C2B28` | Hairline borders for tool panels, composer, inputs. |
-| `borderStrong` | `#4A473F` | Emphasized borders. |
+| `borderSubtle` | `#23221F` | Whisper hairline for decorative containers and list dividers (not interactive input boundaries). |
+| `borderStrong` | `#4A473F` | Emphasized borders and unfocused interactive text-field boundaries. |
 | `danger` | `#E08A78` | Destructive / Reject. |
 | `ok` | `#9DBEA4` | Success / approved tool result. |
 | `warn` | `#C4A35A` | Caution / elevated tool risk. |
@@ -107,7 +108,7 @@ Base unit **4dp**. Prefer this compact scale (`AtlasSpacing`):
 - Turn vertical padding: ~7dp; tighter than the first Atlas pass.
 - Composer inner padding: ~8dp; smaller top bar / chrome icons (~36dp visual) with a **48dp** touch floor.
 - Reasoning rail width (expanded): ~36–42% of chat width on phone landscape / large; on narrow portrait, rail becomes a top-of-turn collapsible strip still **leading** (start side) aligned.
-- Corner radius: **0–2dp** for inputs, buttons, and tool panels. Avoid pill chrome except tiny status dots.
+- Corner radius: **6 / 8 / 12 / 16 / 20dp** (Enhanced Stillwater architectural scale shared by `AtlasShapes` and `StillwaterUi`: `6dp` `extraSmall`, `8dp` `small` chips/code blocks, `12dp` `medium` controls/inputs, `16dp` `large` cards/composer/tool panels/segmented tracks/dialogs, `20dp` `extraLarge` pills).
 - View screens that pad for system bars draw **edge-to-edge** on every supported API (platform-enforced on API 35; opted in on API 26–34). The window leaves content under the status bar, navigation bar, and keyboard. Those insets are applied once on the screen root and then consumed, so a descendant does not add the same padding again ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 4.1 Interface size (Appearance)
@@ -158,7 +159,7 @@ Atlas prefers **borders over shadows**.
 
 ### 6.4 Tool panel (U11)
 
-- Bordered panel: `surfaceRaised` fill, `border` stroke, radius **0–2dp** (same as §4 / `AtlasShapes`; nearly square).
+- Bordered panel: `surfaceRaised` fill, `borderStrong` stroke, radius **12–16dp** (same as §4 / `AtlasShapes`).
 - Header: tool name in `mono` + optional risk tint (`warn` / `danger` / `ok`).
 - Body: arguments / details in `mono`, selectable where useful.
 - Actions, while a proposal is waiting: **Approve** / **Reject** as clear buttons; keep stable IDs `tool_approve`, `tool_reject`, `tool_details`, `tool_status` (add `tool_risk`, `tool_result` per U11).
@@ -174,10 +175,10 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 
 ### 6.5 Composer (U11)
 
-- Anchored bottom bar on `surfaceRaised` with top `border`.
+- Anchored bottom bar on `surfaceRaised` (`16dp` corners) with `border` stroke and high-contrast `borderStrong` / `accent` input boundary.
 - Multiline field: chalk caret, `ink` text, placeholder `inkDisabled`.
-- Send uses accent; Stop remains obvious during generation (`chat_send` / `chat_stop`).
-- Voice, camera, photo, and document actions sit in a dock under the composer and must not reclaim a third of the viewport. At default font on a typical phone the dock is two rows. At large font or on a narrow screen it is one horizontally scrollable row (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)).
+- Send uses accent; Stop (`chat_stop`), Compact (`chat_compact`), and Clear (`chat_clear`) appear contextually only when active or relevant rather than cluttering an idle/empty chat.
+- A quiet single-row utility bar sits under the composer with **Attach** (`chat_attach_toggle`), **Voice input** (`voice_record`), and contextual **Speak reply** (`voice_speak`, visible only when a reply exists or speech is active). Photo, Camera, and Document live inside a collapsible attachment tray (`chat_attach_tray`) that expands on tap and auto-collapses when picking or opening the keyboard. At large font or on a narrow screen both rows scroll horizontally (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)).
 - While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving inference settings dismisses the keyboard so send is not covered after the screen is recreated. Saving search settings leaves the keyboard as it is ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 6.6 Media chip
@@ -189,7 +190,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 
 ### 6.7 Settings row (U13)
 
-- Settings UI is built as section controllers behind a **settings section host**: each section owns its views, painting, and persistence and talks to that contract; the activity implements the host and keeps lifecycle and wiring. A section's own model or store stays on the section ([ADR 0024](adr/0024-settings-section-controllers.md)). Progress of the split is tracked in [#264](https://github.com/NotCherry/LFM3Pocket/issues/264). In this doc, **Settings host** means the on-screen settings panel, not that host contract.
+- Settings UI is built as section controllers behind a **settings section host** (`MainActivitySettingsHost`, [ADR 0024](adr/0024-settings-section-controllers.md)) and organized by **`SettingsModeController`** ([ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)) into **`Normal`** (everyday essentials: Model, Appearance, Web Search, Local Workspace, Default Assistant) and **`Advanced`** (Inference & Benchmark, Images, Background & Loopback, Tools & Speech, External Tools & MCP, Diagnostics) via a rounded segmented switcher (`settings_mode_normal` / `settings_mode_advanced`), showing a single contextual Save footer button per mode. Progress of the original split is tracked in [#264](https://github.com/NotCherry/LFM3Pocket/issues/264). In this doc, **Settings host** means the on-screen settings panel, not that host contract.
 - Group on `surface` with optional section `headline`.
 - Row: `label` + control (stepper, switch, field) aligned; `mono` for numeric/endpoint values where appropriate.
 - Keep IDs: `settings_context`, `settings_threads`, `settings_tokens`, `search_*`, `import_*`.
@@ -300,8 +301,8 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | --- | --- |
 | Text size unit | Use **sp** for readable copy (View `setTextSize` / Compose `.sp`). Never size body or labels in **dp**. |
 | Control height | Prefer `WRAP_CONTENT` with a **`minHeight`** floor. Do not hard-code fixed `dp` heights on buttons that can wrap. |
-| Side-by-side rows | Keep import / open / idle and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
-| Docks and footers | At that same threshold, multi-button docks and sticky footers stay **one horizontally scrollable row**. Chat media actions (photo, camera, document, record, speak) and a footer outside the scrolling page that holds more than one action use this row, so the transcript keeps its height. A label on that row stays one line and is not ellipsized; the row does not draw a scrollbar. At default font on a typical phone the media dock stays two rows ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)). |
+| Side-by-side rows | Keep import / open / idle / Settings mode switcher and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
+| Docks and footers | At that same threshold (`fontScale ≥ 1.3` or width &lt; `320dp`), multi-button chat docks use **horizontally scrollable rows** (`addScrollableButtonRail`) so labels stay one line without ellipsizing and the transcript keeps its height. At rest on every font scale, the chat dock is a single quiet row (**Attach**, **Voice input**, plus contextual **Speak reply** once a reply exists); **Photo**, **Camera**, and **Document** expand on demand in a collapsible tray above it (auto-collapsing on pick or IME open). Settings shows a single full-width Save button per mode ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
 | Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
 | Interface size | Compact / Default / Large (or 80–130% slider) must not reintroduce clipping. Keep wrapping + `minHeight` (`StillwaterReadable`). |
@@ -378,5 +379,6 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text |
 | [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts |
 | [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
-| [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally |
+| [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally (partially superseded by [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)) |
 | [`adr/0039-edge-to-edge-insets-and-ime.md`](adr/0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets, and the media dock while the keyboard is open |
+| [`adr/0047-quiet-chat-dock-and-normal-advanced-settings.md`](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry |

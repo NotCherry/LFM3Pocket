@@ -72,12 +72,16 @@ final class ChatShellSection {
     private TextView status;
     private View chatShell;
     private View mediaHostView;
+    private View attachTrayView;
     private ChatPanel chatPanel;
+    private Button attachToggleButton;
     private Button photoButton;
     private Button cameraButton;
     private Button documentButton;
     private Button recordButton;
     private Button speakButton;
+    private boolean attachTrayExpanded = false;
+    private boolean lastHasSpokenTarget = false;
 
     ChatShellSection(SettingsUiFactory ui, Deps deps) {
         this.ui = ui;
@@ -162,7 +166,7 @@ final class ChatShellSection {
         root.addView(topBar);
 
         topDividerView = new View(ui.settingsActivity());
-        topDividerView.setBackgroundColor(StillwaterUi.LINE);
+        topDividerView.setBackgroundColor(StillwaterUi.BORDER_SUBTLE);
         root.addView(topDividerView, new LinearLayout.LayoutParams(-1, Math.max(1, ui.dp(1))));
 
         status = ui.label(ui.getString(R.string.starting), 13, inkMuted);
@@ -194,35 +198,118 @@ final class ChatShellSection {
         mediaHost.setOrientation(LinearLayout.VERTICAL);
         mediaHost.setBackgroundColor(surface);
         mediaHost.setPadding(0, ui.dp(8), 0, ui.dp(4));
-        photoButton = mediaButton(ui.getString(R.string.photo), R.drawable.ic_still_photo);
+
+        // Collapsible attachment tray (Photo, Camera, Document) stays hidden at rest so the
+        // primary chat viewport is not bombarded with 5 permanent buttons.
+        LinearLayout attachTray = new LinearLayout(ui.settingsActivity());
+        attachTray.setId(R.id.chat_attach_tray);
+        attachTray.setOrientation(LinearLayout.VERTICAL);
+        attachTray.setPadding(0, 0, 0, ui.dp(8));
+        attachTray.setVisibility(View.GONE);
+        photoButton = mediaButton(ui.getString(R.string.photo), R.drawable.ic_still_photo, false);
         photoButton.setId(R.id.chat_photo);
-        cameraButton = mediaButton(ui.getString(R.string.camera), R.drawable.ic_still_camera);
+        cameraButton = mediaButton(ui.getString(R.string.camera), R.drawable.ic_still_camera, false);
         cameraButton.setId(R.id.chat_camera);
-        documentButton = mediaButton(ui.getString(R.string.attach_document), R.drawable.ic_still_document);
+        documentButton = mediaButton(ui.getString(R.string.attach_document), R.drawable.ic_still_document, false);
         documentButton.setId(R.id.chat_document);
         documentButton.setContentDescription(ui.getString(R.string.attach_document_talkback));
-        recordButton = mediaButton(ui.getString(R.string.voice_input), R.drawable.ic_still_mic);
-        recordButton.setId(R.id.voice_record);
-        speakButton = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak);
-        speakButton.setId(R.id.voice_speak);
         if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
-            // Single horizontal rail keeps all 5 buttons unclipped while preserving the chat viewport.
-            StillwaterReadable.addScrollableButtonRail(mediaHost, ui.settingsActivity(), 48, false,
-                    photoButton, cameraButton, documentButton, recordButton, speakButton);
+            StillwaterReadable.addScrollableButtonRail(attachTray, ui.settingsActivity(), 48, false,
+                    photoButton, cameraButton, documentButton);
         } else {
-            // Structured 3 + 2 tactile dock: generous thumb targets, aligned 22dp icons, zero squishing.
-            StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
+            StillwaterReadable.addFlexibleButtonRow(attachTray, ui.settingsActivity(), 48,
                     new float[]{1f, 1f, 1.15f}, photoButton, cameraButton, documentButton);
-            LinearLayout voiceRow = StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
-                    new float[]{1f, 1f}, recordButton, speakButton);
-            LinearLayout.LayoutParams voiceParams = (LinearLayout.LayoutParams) voiceRow.getLayoutParams();
-            voiceParams.topMargin = ui.dp(8);
-            voiceRow.setLayoutParams(voiceParams);
+        }
+        attachTrayView = attachTray;
+        mediaHost.addView(attachTray, new LinearLayout.LayoutParams(-1, -2));
+
+        // Quiet single-row utility strip: Attach (+) + Voice input (+ contextual Speak reply).
+        attachToggleButton = mediaButton(ui.getString(R.string.attach_media), R.drawable.ic_still_attach, true);
+        attachToggleButton.setId(R.id.chat_attach_toggle);
+        syncAttachToggleAccessibility(false);
+        attachToggleButton.setOnClickListener(v -> setAttachTrayExpanded(!attachTrayExpanded));
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(attachToggleButton,
+                new androidx.core.view.AccessibilityDelegateCompat() {
+                    @Override public void onInitializeAccessibilityNodeInfo(
+                            View host, androidx.core.view.accessibility.AccessibilityNodeInfoCompat info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.addAction(attachTrayExpanded
+                                ? androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_COLLAPSE
+                                : androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_EXPAND);
+                    }
+
+                    @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                        if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_EXPAND
+                                && !attachTrayExpanded) {
+                            setAttachTrayExpanded(true);
+                            return true;
+                        }
+                        if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_COLLAPSE
+                                && attachTrayExpanded) {
+                            setAttachTrayExpanded(false);
+                            return true;
+                        }
+                        return super.performAccessibilityAction(host, action, args);
+                    }
+                });
+        recordButton = mediaButton(ui.getString(R.string.voice_input), R.drawable.ic_still_mic, true);
+        recordButton.setId(R.id.voice_record);
+        speakButton = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak, true);
+        speakButton.setId(R.id.voice_speak);
+        speakButton.setVisibility(View.GONE);
+        if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
+            StillwaterReadable.addScrollableButtonRail(mediaHost, ui.settingsActivity(), 48, false,
+                    attachToggleButton, recordButton, speakButton);
+        } else {
+            StillwaterReadable.addFlexibleButtonRow(mediaHost, ui.settingsActivity(), 48,
+                    new float[]{0.85f, 1f, 1f}, attachToggleButton, recordButton, speakButton);
         }
         mediaHostView = mediaHost;
         chatRoot.addView(mediaHost);
         chatShell = chatRoot;
         root.addView(chatShell, new LinearLayout.LayoutParams(-1, 0, 1f));
+    }
+
+    void setAttachTrayExpanded(boolean expanded) {
+        attachTrayExpanded = expanded;
+        if (attachTrayView != null) {
+            attachTrayView.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        if (attachToggleButton != null) {
+            attachToggleButton.setText(ui.getString(expanded ? R.string.attach_media_hide : R.string.attach_media));
+            StillwaterUi.quietPill(attachToggleButton, expanded);
+            StillwaterReadable.setTextSizeSp(attachToggleButton, 13.5f);
+            StillwaterUi.tintStatefulIcon(attachToggleButton);
+            syncAttachToggleAccessibility(expanded);
+        }
+    }
+
+    private void syncAttachToggleAccessibility(boolean expanded) {
+        if (attachToggleButton == null) return;
+        attachToggleButton.setContentDescription(ui.getString(
+                expanded ? R.string.attach_media_hide_cd : R.string.attach_media_cd));
+        androidx.core.view.ViewCompat.setStateDescription(
+                attachToggleButton,
+                ui.getString(expanded ? R.string.attach_media_state_expanded : R.string.attach_media_state_collapsed));
+    }
+
+    void collapseAttachTray() {
+        if (attachTrayExpanded) {
+            setAttachTrayExpanded(false);
+        }
+    }
+
+    void paintQuietDockControls(boolean busy, boolean hasSpokenTarget) {
+        lastHasSpokenTarget = hasSpokenTarget;
+        if (attachToggleButton != null) {
+            attachToggleButton.setEnabled(!busy);
+        }
+        applySpeakButtonVisibility();
+    }
+
+    private void applySpeakButtonVisibility() {
+        if (speakButton == null) return;
+        speakButton.setVisibility(lastHasSpokenTarget ? View.VISIBLE : View.GONE);
     }
 
     void setChatStatus(CharSequence message) {
@@ -283,6 +370,9 @@ final class ChatShellSection {
     }
 
     void setImeVisible(boolean imeVisible) {
+        if (imeVisible) {
+            collapseAttachTray();
+        }
         if (mediaHostView != null) {
             mediaHostView.setVisibility(imeVisible ? View.GONE : View.VISIBLE);
         }
@@ -316,9 +406,13 @@ final class ChatShellSection {
         return speakButton;
     }
 
-    private Button mediaButton(String title, int icon) {
+    private Button mediaButton(String title, int icon, boolean quietStyle) {
         Button button = ui.button(title);
-        StillwaterUi.outlined(button);
+        if (quietStyle) {
+            StillwaterUi.quietPill(button, false);
+        } else {
+            StillwaterUi.outlined(button);
+        }
         StillwaterReadable.setTextSizeSp(button, 13.5f);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         button.setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10));

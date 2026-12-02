@@ -188,6 +188,7 @@ public final class OfflinePrivacyE2eTest {
     }
 
     private void chooseImage(String name) throws Exception {
+        SettingsScrollHelper.openAttachTray(device, pkg, UI_TIMEOUT_MS);
         waitEnabled("chat_photo").click();
         java.util.regex.Pattern documentDescription = java.util.regex.Pattern.compile(
                 "^" + java.util.regex.Pattern.quote(name) + ",.*");

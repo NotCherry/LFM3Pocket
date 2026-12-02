@@ -3,6 +3,7 @@ package com.notcherry.lfm3pocket;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
@@ -131,7 +132,8 @@ public final class ChatUiE2eTest {
             assertEquals("Cancelled partial response must appear exactly once", 1,
                     transcript.getText().split("FAKE_STREAM_BEGIN", -1).length - 1);
             awaitEnabled("chat_send");
-            assertFalse(device.findObject(By.res(packageName, "chat_stop")).isEnabled());
+            assertNull("Stop should hide once generation finishes",
+                    device.findObject(By.res(packageName, "chat_stop")));
         }
     }
 
@@ -199,6 +201,7 @@ public final class ChatUiE2eTest {
         assertEquals(PackageManager.PERMISSION_DENIED,
                 app.checkSelfPermission(Manifest.permission.CAMERA));
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            SettingsScrollHelper.openAttachTray(device, packageName, UI_TIMEOUT_MS);
             awaitEnabled("chat_camera").click();
             UiObject2 deny = device.wait(Until.findObject(By.text(
                     Pattern.compile("(?i)(.*don.t allow.*|.*deny.*)"))), UI_TIMEOUT_MS);

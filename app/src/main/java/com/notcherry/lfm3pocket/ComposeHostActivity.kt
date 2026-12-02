@@ -437,8 +437,8 @@ private fun StillwaterHome(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                        .border(1.dp, if (hasModel) atlas.border else atlas.borderStrong, MaterialTheme.shapes.medium)
+                        .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
+                        .border(1.dp, if (hasModel) atlas.borderSubtle else atlas.borderStrong, MaterialTheme.shapes.large)
                         .clickable { onOpenSettings() }
                         .padding(horizontal = space.space4, vertical = space.space3)
                         .testTag("${context.packageName}:id/home_import_model"),
@@ -468,6 +468,13 @@ private fun StillwaterHome(
                             text = stringResource(R.string.home_setup_model),
                             style = type.label,
                             color = atlas.accent,
+                        )
+                    } else {
+                        Spacer(Modifier.width(space.space3))
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .background(atlas.ok, CircleShape),
                         )
                     }
                 }

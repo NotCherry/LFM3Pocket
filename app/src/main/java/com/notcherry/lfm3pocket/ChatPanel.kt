@@ -44,6 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.AbstractComposeView
@@ -309,7 +312,15 @@ class ChatPanel @JvmOverloads constructor(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .background(atlas.surface)
+                    .drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(atlas.surfaceGlow, atlas.surface),
+                                center = Offset(size.width / 2f, 0f),
+                                radius = size.maxDimension.coerceAtLeast(1f),
+                            ),
+                        )
+                    }
                     .semantics { testTagsAsResourceId = true },
             ) {
                 toolCard?.let { card ->
@@ -317,8 +328,8 @@ class ChatPanel @JvmOverloads constructor(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = space.space3, vertical = space.space2)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.medium)
+                            .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
+                            .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
                             .padding(space.space4),
                     ) {
                         Row(
@@ -737,15 +748,16 @@ class ChatPanel @JvmOverloads constructor(
                 }
                 val hasClearableContent = snapshot.turns.isNotEmpty() || input.isNotEmpty() ||
                     pendingImages.isNotEmpty() || documentAttachments.isNotEmpty()
+                val showCompact = controls.compact && snapshot.turns.isNotEmpty()
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                        .border(width = 1.dp, color = atlas.border, shape = MaterialTheme.shapes.medium)
+                        .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
+                        .border(width = 1.dp, color = atlas.border, shape = MaterialTheme.shapes.large)
                         .padding(horizontal = space.composer, vertical = space.space2),
                 ) {
                     ChatLiveStatus(idleMode, liveStatus, context.packageName, snapshot.traceLines)
-                    Spacer(Modifier.height(space.space2))
+                    Spacer(Modifier.height(space.space1))
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
@@ -764,8 +776,8 @@ class ChatPanel @JvmOverloads constructor(
                             focusedTextColor = atlas.ink,
                             unfocusedTextColor = atlas.ink,
                             disabledTextColor = atlas.inkDisabled,
-                            focusedBorderColor = atlas.borderStrong,
-                            unfocusedBorderColor = atlas.border,
+                            focusedBorderColor = atlas.accent,
+                            unfocusedBorderColor = atlas.borderStrong,
                             cursorColor = atlas.accent,
                             focusedContainerColor = atlas.surface,
                             unfocusedContainerColor = atlas.surface,
@@ -780,7 +792,7 @@ class ChatPanel @JvmOverloads constructor(
                             .fillMaxWidth()
                             .testTag(tag("chat_input")),
                     )
-                    Spacer(Modifier.height(space.space2))
+                    Spacer(Modifier.height(space.space1))
                     FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -790,53 +802,56 @@ class ChatPanel @JvmOverloads constructor(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(space.space2),
                         ) {
-                            TextButton(
-                                onClick = { compact.run() },
-                                enabled = controls.compact && snapshot.turns.isNotEmpty(),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag(tag("chat_compact")),
-                                contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
-                                colors = StillwaterControls.textButtonColors(),
-                            ) {
-                                Text(stringResource(R.string.compact_short), style = type.bodySmall)
+                            if (showCompact) {
+                                TextButton(
+                                    onClick = { compact.run() },
+                                    enabled = true,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag(tag("chat_compact")),
+                                    contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
+                                    colors = StillwaterControls.textButtonColors(),
+                                ) {
+                                    Text(stringResource(R.string.compact_short), style = type.bodySmall)
+                                }
                             }
-                            TextButton(
-                                onClick = { clear.run() },
-                                enabled = controls.clear,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag(tag("chat_clear")),
-                                contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = if (hasClearableContent) atlas.accent else atlas.inkMuted,
-                                    disabledContentColor = atlas.inkDisabled,
-                                ),
-                            ) {
-                                Text(stringResource(R.string.clear_conversation), style = type.bodySmall)
+                            if (hasClearableContent) {
+                                TextButton(
+                                    onClick = { clear.run() },
+                                    enabled = controls.clear,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag(tag("chat_clear")),
+                                    contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = atlas.accent,
+                                        disabledContentColor = atlas.inkDisabled,
+                                    ),
+                                ) {
+                                    Text(stringResource(R.string.clear_conversation), style = type.bodySmall)
+                                }
                             }
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(space.space2),
                         ) {
-                            OutlinedButton(
-                                onClick = { stop.run() },
-                                enabled = controls.stop,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 44.dp)
-                                    .testTag(tag("chat_stop")),
-                                shape = MaterialTheme.shapes.medium,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (controls.stop) atlas.danger else atlas.border,
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = atlas.danger,
-                                    disabledContentColor = atlas.inkMuted,
-                                ),
-                            ) { Text(stringResource(R.string.stop)) }
+                            if (controls.stop) {
+                                OutlinedButton(
+                                    onClick = { stop.run() },
+                                    enabled = true,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 44.dp)
+                                        .testTag(tag("chat_stop")),
+                                    shape = MaterialTheme.shapes.medium,
+                                    border = BorderStroke(1.dp, atlas.danger),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = atlas.danger,
+                                        disabledContentColor = atlas.inkMuted,
+                                    ),
+                                ) { Text(stringResource(R.string.stop)) }
+                            }
                             Button(
                                 onClick = {
                                     val text = input

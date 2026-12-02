@@ -88,6 +88,7 @@ public final class MultimodalConversationE2eTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             waitEnabled("chat_send");
 
+            SettingsScrollHelper.openAttachTray(device, pkg, UI_TIMEOUT_MS);
             waitEnabled("chat_camera").click();
             answerCameraPermissionIfNeeded();
             waitFor("camera_preview");
