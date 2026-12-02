@@ -45,9 +45,48 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
   - Abortable background system-prompt pre-warm runs only when RAM headroom is comfortable, no recent memory trim occurred, and web search or workspace tools are active ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)). On tight-RAM 6–8 GB devices like RMX2170 (~1.9 GB free post-load), this deliberately prioritizes stability (avoiding `TRIM_MEMORY_RUNNING_CRITICAL`) over cold Turn-1 tool-mode TTFT (which remains ~18–30 s without pre-warm).
   - In-flight multi-step tool traces preserve exact raw assistant tokens within a conservative budget so hybrid LFM3 KV extends cleanly across tool steps when reasoning is off or concise; long `AUTO`/`HIGH` reasoning steps deliberately fall back to cleaned tool markup to protect the mobile context ceiling ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
+## Multi-SoC ARM64 runtime matrix (PRs #374–#379)
+
+| Target SoC / device class | Topology tier | CPU backend variant | KleidiAI / SME dispatch | Opt-in Vulkan GPU behavior |
+| --- | --- | --- | --- | --- |
+| **MediaTek Dimensity 9500s (`MT6991Z`, POCO X8 Pro Max, 1+3+4)** | `ALL_BIG` (0 little) | `android_armv8.6_1` (`fp16+dotprod+i8mm`) | KleidiAI `i8mm` active; `hw_sme=none` | Immortalis-G925 MC11 (32 KB shmem): auto `GGML_VK_DISABLE_COOPMAT=1` (`llama.cpp#30006`) |
+| **Qualcomm Snapdragon 8 Elite (2+6)** | `ALL_BIG` (0 little) | `android_armv8.6_1` (`fp16+dotprod+i8mm`) | KleidiAI `i8mm` active; `hw_sme=none` | Adreno 830: coopmat enabled |
+| **Qualcomm Snapdragon 8 Elite Gen 5 / Arm C1-series (SME/SME2)** | `ALL_BIG` / `MIXED` | `android_armv8.6_1` (`fp16+dotprod+i8mm`) | KleidiAI `i8mm` + runtime `AT_HWCAP2` SME/SME2 (`GGML_KLEIDIAI_SME=0` kill switch) | Adreno 840 / Mali-G1: vendor/shmem auto-detected |
+| **Qualcomm Snapdragon 8 Gen 1–3 / Samsung Exynos 2400** | `MIXED` | `android_armv8.6_1` (`fp16+dotprod+i8mm`) | KleidiAI `i8mm` active | Adreno 7xx / Xclipse: coopmat enabled |
+| **Google Tensor G3 / G4 (Pixel 8 / 9)** | `MIXED` | `android_armv8.6_1` (`fp16+dotprod+i8mm`) | KleidiAI `i8mm` active | Mali-G715 (32 KB shmem): auto `GGML_VK_DISABLE_COOPMAT=1` |
+| **Qualcomm Snapdragon 720G (`RMX2170`, 2+6) / SD 845–865** | `MIXED` | `android_armv8.2_2` (`fp16+dotprod`) | KleidiAI `dotprod` active | Adreno 6xx: Vulkan 1.1+ supported (opt-in; CPU recommended on 6–8 GB RAM) |
+| **Legacy ARMv8.0-A (Cortex-A53/A57/A72/A73)** | `MIXED` / uniform | `android_armv8.0_1` (baseline NEON) | KleidiAI compiled (inactive unless `asimddp` present) | Android 8–9 / Vulkan 1.0 fails fast to CPU (`vulkan-1.1-required`) |
+
+## Measured Stage 1 CI APK footprint (`arm64-v8a` phone debug APK)
+
+Measured directly from Stage 1 CI `Native size summary` (`assert-cpu-variants-in-apk.py`):
+
+| Build configuration | Phone debug APK | `lib/arm64-v8a` total | Key native components |
+| --- | --- | --- | --- |
+| **CPU-only + KleidiAI (after #378, NDK r29 / `b12927`)** | **48.82 MB** | **34.37 MB** | `liblfm3pocket.so` 1.62 MB, `libllama.so` 4.32 MB, `libmtmd.so` 2.18 MB, 3 CPU variants 3.37 MB combined |
+| **+ Opt-in Vulkan plugin (after #379, pinned Khronos `1.4.309`)** | **73.91 MB** | **59.46 MB** | Same CPU core + `libggml-vulkan.so` **25.07 MB** (uncompressed, 16 KB aligned, lazy `dlopen` only) |
+
+## On-device benchmark capture protocol & tracking
+
+To validate physical throughput, memory stability, and multimodal parity after PRs #374–#379, run **Settings → Advanced → Run speed test** and copy **Settings → Crash log → Copy** on each target device, recording:
+
+1. **Runtime line** (`nativeBuildInfo`): active `cpu_backend`, `kleidiai`, `hw_sme`, `gpu_offload`, and thread counts (`thr=decode/batch`).
+2. **Speed test metrics** (same GGUF + `ctx=4096` or `8192`): `pp 512` (tok/s), `tg 128 sequential` (tok/s), `tg 128 ngram-mod` (tok/s).
+3. **Memory & thermal health:** post-load free RAM, peak app RSS, any `onTrimMemory` (`trim=5/10/15`) events, and warm-run stability (3 consecutive runs).
+4. **Multimodal (`mmproj`) parity check (`llama.cpp#31104`):** run one real photo prompt and one Omni audio prompt with KleidiAI active (CPU) and with opt-in Vulkan ON to confirm coherent output with zero NaN/garbled vision or audio embeddings.
+5. **Vulkan fallback check:** verify disabling GPU offload in Settings returns to pure CPU on the next model reload without restarting the app.
+
+| Device / SoC | Mode | `pp 512` (tok/s) | `tg 128 seq` (tok/s) | `tg 128 ngram` (tok/s) | Peak RSS / trim | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| **RMX2170 (`SD 720G`, 2+6)** | Baseline v0.23.12 (`fp16+dotprod`, CPU) | 34.64 | 9.77 | 8.44 | ~1.9 GB free post-load | Measured (#365) |
+| **RMX2170 (`SD 720G`, 2+6)** | Post-#379 (`8.2_2` + KleidiAI, CPU) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
+| **POCO X8 Pro Max (`MT6991Z`, 1+3+4)** | Post-#379 (`8.6_1` + KleidiAI, CPU) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
+| **POCO X8 Pro Max (`MT6991Z`, Immortalis-G925)** | Post-#379 (Opt-in Vulkan, `coopmat=off`) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
+| **Snapdragon 8 Elite / 8 Elite Gen 5** | Post-#379 (`8.6_1` + KleidiAI / SME2 vs Vulkan) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
+
 ## Reproducibility
 
-Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits, and lazily loads the opt-in `libggml-vulkan.so` plugin only when the user enables GPU offload.
+Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit, SHA-256-pinned offline KleidiAI sources, and SHA-256-pinned Khronos Vulkan/SPIR-V headers. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits, and lazily loads the opt-in `libggml-vulkan.so` plugin only when the user enables GPU offload.
 
 Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md),
 [`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md),
