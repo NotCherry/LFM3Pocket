@@ -228,6 +228,30 @@ final class ChatShellSection {
         attachToggleButton.setId(R.id.chat_attach_toggle);
         syncAttachToggleAccessibility(false);
         attachToggleButton.setOnClickListener(v -> setAttachTrayExpanded(!attachTrayExpanded));
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(attachToggleButton,
+                new androidx.core.view.AccessibilityDelegateCompat() {
+                    @Override public void onInitializeAccessibilityNodeInfo(
+                            View host, androidx.core.view.accessibility.AccessibilityNodeInfoCompat info) {
+                        super.onInitializeAccessibilityNodeInfo(host, info);
+                        info.addAction(attachTrayExpanded
+                                ? androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_COLLAPSE
+                                : androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_EXPAND);
+                    }
+
+                    @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                        if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_EXPAND
+                                && !attachTrayExpanded) {
+                            setAttachTrayExpanded(true);
+                            return true;
+                        }
+                        if (action == androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_COLLAPSE
+                                && attachTrayExpanded) {
+                            setAttachTrayExpanded(false);
+                            return true;
+                        }
+                        return super.performAccessibilityAction(host, action, args);
+                    }
+                });
         recordButton = mediaButton(ui.getString(R.string.voice_input), R.drawable.ic_still_mic, true);
         recordButton.setId(R.id.voice_record);
         speakButton = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak, true);

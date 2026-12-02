@@ -795,7 +795,7 @@ private fun EmptyConversation(
                     Modifier
                         .fillMaxWidth()
                         .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                        .border(1.dp, atlas.borderSubtle, MaterialTheme.shapes.medium)
+                        .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                         .clickable { onSuggest(prompt) }
                         .padding(horizontal = space.space4, vertical = space.space3),
                 ) {

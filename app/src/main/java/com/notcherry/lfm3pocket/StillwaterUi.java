@@ -192,7 +192,7 @@ final class StillwaterUi {
             bg.addState(new int[]{}, box(context, OVERLAY, CANDLE));
             button.setTextColor(enabledTextColors(CANDLE, MUTED));
         } else {
-            bg.addState(new int[]{}, box(context, RAISED, BORDER_SUBTLE));
+            bg.addState(new int[]{}, box(context, RAISED, LINE));
             button.setTextColor(enabledTextColors(SOFT, MUTED));
         }
         button.setBackground(bg);
