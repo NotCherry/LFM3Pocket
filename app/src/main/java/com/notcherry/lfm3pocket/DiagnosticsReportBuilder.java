@@ -26,6 +26,7 @@ public final class DiagnosticsReportBuilder {
         public final String androidRelease;
         public final int pageSizeBytes;
         public final String supportedAbis;
+        public final String cpuIsaSummary;
         public final String nativeBuildInfo;
         public final String modelBasename;
         public final boolean projectorLoaded;
@@ -35,7 +36,7 @@ public final class DiagnosticsReportBuilder {
         public DeviceInfo(String appVersion, String deviceModel, int androidSdk, String supportedAbis,
                           String nativeBuildInfo, String modelBasename, boolean projectorLoaded,
                           String inferenceSummary, DeviceResourceMonitor.Snapshot resources) {
-            this(appVersion, deviceModel, androidSdk, "", 0, supportedAbis,
+            this(appVersion, deviceModel, androidSdk, "", 0, supportedAbis, "",
                     nativeBuildInfo, modelBasename, projectorLoaded, inferenceSummary, resources);
         }
 
@@ -43,12 +44,21 @@ public final class DiagnosticsReportBuilder {
                           int pageSizeBytes, String supportedAbis, String nativeBuildInfo,
                           String modelBasename, boolean projectorLoaded, String inferenceSummary,
                           DeviceResourceMonitor.Snapshot resources) {
+            this(appVersion, deviceModel, androidSdk, androidRelease, pageSizeBytes, supportedAbis, "",
+                    nativeBuildInfo, modelBasename, projectorLoaded, inferenceSummary, resources);
+        }
+
+        public DeviceInfo(String appVersion, String deviceModel, int androidSdk, String androidRelease,
+                          int pageSizeBytes, String supportedAbis, String cpuIsaSummary,
+                          String nativeBuildInfo, String modelBasename, boolean projectorLoaded,
+                          String inferenceSummary, DeviceResourceMonitor.Snapshot resources) {
             this.appVersion = nonNull(appVersion);
             this.deviceModel = nonNull(deviceModel);
             this.androidSdk = androidSdk;
             this.androidRelease = nonNull(androidRelease);
             this.pageSizeBytes = Math.max(0, pageSizeBytes);
             this.supportedAbis = nonNull(supportedAbis);
+            this.cpuIsaSummary = nonNull(cpuIsaSummary);
             this.nativeBuildInfo = nonNull(nativeBuildInfo);
             this.modelBasename = basenameOnly(modelBasename);
             this.projectorLoaded = projectorLoaded;
@@ -85,6 +95,9 @@ public final class DiagnosticsReportBuilder {
                 out.append(" (Android SDK ").append(info.androidSdk).append(")\n");
             }
             out.append("- **ABIs:** ").append(safeOr(info.supportedAbis, "unknown")).append('\n');
+            if (!info.cpuIsaSummary.isEmpty()) {
+                out.append("- **CPU ISA:** ").append(redactSecrets(info.cpuIsaSummary)).append('\n');
+            }
             if (info.pageSizeBytes > 0) {
                 out.append("- **Page size:** ").append(info.pageSizeBytes / 1024).append(" KB\n");
             }

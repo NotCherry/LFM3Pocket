@@ -86,6 +86,7 @@ final class CrashLogSettingsSection {
                 Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE,
                 pageSizeBytes,
                 abis,
+                CpuTopology.cpuIsaSummary(),
                 nativeBuild,
                 modelPath,
                 projectorLoaded,

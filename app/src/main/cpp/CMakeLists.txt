@@ -8,7 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # Append -O3 for Debug and Release so ggml-cpu (and other llama.cpp targets)
 # get it too — not only lfm3pocket. Clang's last -O wins over NDK Debug -O0.
 # No CACHE FORCE (keeps other NDK flags) and no Debug -DNDEBUG (keeps asserts).
-# See docs/adr/0001-arm64-dotprod-and-kv-residency.md.
+# See docs/adr/0001-arm64-dotprod-and-kv-residency.md and ADR 0048.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(
         -ffunction-sections
@@ -16,6 +16,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         "$<$<CONFIG:Debug>:-O3>"
         "$<$<CONFIG:Release>:-O3>"
         "$<$<CONFIG:RelWithDebInfo>:-O3>")
+    # Apply 16 KB ELF PT_LOAD alignment globally so every shared library (ggml-base,
+    # ggml, llama, mtmd, ggml-cpu variants, lfm3pocket) satisfies Android 15-17 (ADR 0026).
+    add_link_options(-Wl,-z,max-page-size=16384)
 endif()
 
 # Experimental spike (#164): opt-in Vulkan backend for llama.cpp/ggml.
@@ -47,16 +50,26 @@ set(GGML_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
-set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
-set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 set(GGML_CPU_KLEIDIAI OFF CACHE BOOL "" FORCE)
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 
-# Cross-compile must not use -march=native. Phone arm64 uses FP16 + DOTPROD (ADR 0001);
-# Java refuses load on CPUs without them so the app stays usable without SIGILL.
+# Phone arm64-v8a uses dynamic CPU backend variants (GGML_BACKEND_DL + curated
+# android_armv8.6_1 i8mm, android_armv8.2_2 fp16+dotprod, android_armv8.0_1 NEON)
+# while excluding android_armv9.0_1 SVE2 (llama.cpp#29884). See ADR 0048.
+# x86_64 smoke emulator stays static single-lib for fast CI.
 if(ANDROID_ABI STREQUAL "arm64-v8a")
-    set(GGML_CPU_ARM_ARCH "armv8.2-a+fp16+dotprod" CACHE STRING "" FORCE)
-    message(STATUS "Hanami: GGML_CPU_ARM_ARCH=${GGML_CPU_ARM_ARCH} (see docs/adr/0001)")
+    set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+    set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
+    set(GGML_CPU_ALL_VARIANTS ON CACHE BOOL "" FORCE)
+    unset(GGML_CPU_ARM_ARCH CACHE)
+    if(DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY STREQUAL "")
+        # ggml_add_backend_library writes DL MODULE libraries to CMAKE_RUNTIME_OUTPUT_DIRECTORY.
+        set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+    endif()
+    message(STATUS "Hanami: arm64-v8a dynamic CPU variants enabled (GGML_BACKEND_DL=ON, see ADR 0048)")
+else()
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_ALL_VARIANTS OFF CACHE BOOL "" FORCE)
 endif()
 
 get_filename_component(LLAMA_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/llama.cpp" ABSOLUTE)
@@ -65,8 +78,57 @@ if(NOT EXISTS "${LLAMA_DIR}/CMakeLists.txt")
 endif()
 add_subdirectory("${LLAMA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama-build" EXCLUDE_FROM_ALL)
 
+if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
+    # Android bionic + AGP require unversioned lib*.so filenames and DT_SONAME/DT_NEEDED.
+    set(_hanami_shared_targets ggml-base ggml llama mtmd ${GGML_AVAILABLE_BACKENDS})
+    foreach(_hanami_so_target IN LISTS _hanami_shared_targets)
+        if(TARGET "${_hanami_so_target}")
+            set_target_properties("${_hanami_so_target}" PROPERTIES
+                VERSION ""
+                SOVERSION "")
+        endif()
+    endforeach()
+
+    # Curated variants packaged into lib/arm64-v8a/ (ADR 0048).
+    set(_hanami_curated_cpu_variants
+        ggml-cpu-android_armv8.0_1
+        ggml-cpu-android_armv8.2_2
+        ggml-cpu-android_armv8.6_1)
+    foreach(_hanami_variant IN LISTS _hanami_curated_cpu_variants)
+        if(NOT TARGET "${_hanami_variant}")
+            message(FATAL_ERROR "Expected llama.cpp CPU backend variant target '${_hanami_variant}' was not defined")
+        endif()
+        if(DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY STREQUAL "")
+            set_target_properties("${_hanami_variant}" PROPERTIES
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+        endif()
+    endforeach()
+
+    # Redirect excluded/regressive variants (SVE2 #29884, deferred SME, redundant 8.2_1)
+    # out of AGP's jniLibs staging dir so they are never packaged into the APK.
+    set(_hanami_excluded_cpu_variants
+        ggml-cpu-android_armv8.2_1
+        ggml-cpu-android_armv9.0_1
+        ggml-cpu-android_armv9.2_1
+        ggml-cpu-android_armv9.2_2)
+    foreach(_hanami_variant IN LISTS _hanami_excluded_cpu_variants)
+        if(TARGET "${_hanami_variant}")
+            set_target_properties("${_hanami_variant}" PROPERTIES
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/excluded-backends")
+        endif()
+    endforeach()
+
+    if(GGML_VULKAN AND TARGET ggml-vulkan
+            AND DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY STREQUAL "")
+        set_target_properties(ggml-vulkan PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+    endif()
+endif()
+
 # Compile only llama.cpp's self-contained 65-line ngram-mod table directly rather than
 # building all ~55+ translation units in llama-common (Jinja, parsers, httplib, CLI args).
+# Keep lfm3pocket at baseline arm64-v8a (ARMv8.0-A) so older ARMv8.0 devices load cleanly
+# without SIGILL; optimized ISA kernels live in libggml-cpu-android_*.so (ADR 0048).
 add_library(lfm3pocket SHARED
     native.cpp
     speculative_decode.cpp
@@ -77,9 +139,8 @@ target_compile_options(lfm3pocket PRIVATE "$<$<CONFIG:Debug>:-O3>" "$<$<CONFIG:R
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_link_options(lfm3pocket PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 endif()
-if(ANDROID_ABI STREQUAL "arm64-v8a")
-    target_compile_options(lfm3pocket PRIVATE -march=armv8.2-a+fp16+dotprod)
-    target_compile_definitions(lfm3pocket PRIVATE HANAMI_ARM_DOTPROD=1 HANAMI_ARM_FP16=1)
+if(GGML_BACKEND_DL)
+    target_compile_definitions(lfm3pocket PRIVATE HANAMI_GGML_BACKEND_DL=1)
 endif()
 if(GGML_VULKAN)
     target_compile_definitions(lfm3pocket PRIVATE HANAMI_ENABLE_VULKAN_OFFLOAD=1)
@@ -126,4 +187,4 @@ if(HANAMI_REQUIRE_CACTUS AND ANDROID_ABI STREQUAL "arm64-v8a" AND NOT _hanami_ca
         "Run scripts/fetch-cactus.sh (pinned in vendor/CACTUS_RELEASE) before assembling the phone APK.")
 endif()
 
-target_link_libraries(lfm3pocket PRIVATE llama mtmd android log)
+target_link_libraries(lfm3pocket PRIVATE llama mtmd ggml android log dl)

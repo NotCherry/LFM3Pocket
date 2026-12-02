@@ -8,7 +8,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 
 | Setting | PocketPal (llama.rn) | ChatterUI (cui-llama.rn) | Hanami before | Hanami after |
 | --- | --- | --- | --- | --- |
-| CPU ISA | Runtime ladder; prefers `armv8.2-a+fp16+dotprod[+i8mm]` | Same ladder via cui-llama.rn | Baseline NEON (`GGML_NATIVE=OFF`, empty `GGML_CPU_ARM_ARCH`) | Single `arm64-v8a` `.so` with `GGML_CPU_ARM_ARCH=armv8.2-a+fp16+dotprod` (gated on `asimddp` + `asimdhp`) |
+| CPU ISA | Runtime ladder; prefers `armv8.2-a+fp16+dotprod[+i8mm]` | Same ladder via cui-llama.rn | Baseline NEON (`GGML_NATIVE=OFF`, empty `GGML_CPU_ARM_ARCH`) | Dynamic `GGML_BACKEND_DL` ladder on `arm64-v8a` ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)): `android_armv8.6_1` (`+fp16+dotprod+i8mm`) → `android_armv8.2_2` (`+fp16+dotprod`) → `android_armv8.0_1` (NEON fallback); excludes regressive SVE2 `android_armv9.0_1` (`llama.cpp#29884`) |
 | `-O3` | Always (`-O3 -DNDEBUG` on kernels) | Same | Debug APKs used NDK Debug/`-O0`/`-O2` | Append `-O3` for Debug/Release/RelWithDebInfo (no `CACHE FORCE`, no Debug `-DNDEBUG`) |
 | OpenMP | Off for Android | Off | Off | Off (unchanged; llama.cpp android.md) |
 | KleidiAI | Not required for CPU ladder | Not required | Off | Off (FetchContent breaks offline/F-Droid) |
@@ -22,7 +22,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 
 | Change | Expected impact |
 | --- | --- |
-| `armv8.2-a+fp16+dotprod` | Primary decode + attention win for Q4_K_M (DOTPROD GEMM + 8-wide vector FP16 `fmla v0.8h`). |
+| Dynamic ARM64 CPU variants (`android_armv8.6_1` / `8.2_2` / `8.0_1`) | Unlocks `i8mm` (`smmla`, `q4_K_8x8_q8_K`) prefill wins on modern ARMv8.6/ARMv9 SoCs (avoiding the ~2× slower SVE2 variant `#29884`), keeps `fp16+dotprod` (`fmla v0.8h`, `sdot`) on RMX2170/SD 720G, and restores baseline ARMv8.0-A compatibility on legacy phones. |
 | Debug `-O3` (append, no `-DNDEBUG`) | CI/Obtainium Debug APKs stop shipping under-optimized kernels; asserts stay on. ~10–30% if previously `-O0`/`-O2`. |
 | Persistent pinned `ggml_threadpool`s | Eliminates per-token pool spawn/join overhead and prevents Android EAS from migrating decode or verification workers onto slow little cores. |
 | KV / prefix reuse + SWA system-prompt checkpoint | Multi-turn chat skips shared-prefix prefill; a single ≤8 MB static system-prompt snapshot prevents LFM3 from collapsing to `kv=0 (cold)` after `<think>` or tool calls. |
@@ -46,7 +46,8 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 
 ## Reproducibility
 
-Still one `arm64-v8a` ABI, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. i8mm is intentionally omitted from the single binary so Snapdragon 720G-class SoCs (FP16+DOTPROD yes, i8mm no) keep working without a PocketPal-style multi-`.so` ladder.
+Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits.
 
 Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md),
-[`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md).
+[`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md),
+[`docs/adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md).

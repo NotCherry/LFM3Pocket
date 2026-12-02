@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Verify arm64-v8a phone APK packages the curated ggml-cpu dynamic variants (ADR 0048).
+
+Enforces:
+1. Required shared core libraries and curated CPU variants are present and non-empty:
+   - liblfm3pocket.so, libllama.so, libmtmd.so, libggml.so, libggml-base.so
+   - libggml-cpu-android_armv8.0_1.so (baseline NEON fallback for legacy ARMv8.0 devices)
+   - libggml-cpu-android_armv8.2_2.so (fp16 + dotprod for RMX2170 / SD 845-865)
+   - libggml-cpu-android_armv8.6_1.so (fp16 + dotprod + i8mm for POCO X8 Pro Max / SD 8xx / Dimensity)
+2. Regressive / excluded CPU variants are ABSENT:
+   - libggml-cpu-android_armv9.0_1.so (SVE2 prefill regression, ggml-org/llama.cpp#29884)
+   - libggml-cpu-android_armv9.2_1.so, libggml-cpu-android_armv9.2_2.so, libggml-cpu-android_armv8.2_1.so
+3. No versioned shared-library filenames (*.so.*) leak into lib/arm64-v8a/, and (when readelf
+   is available) liblfm3pocket.so has no versioned DT_NEEDED entries (e.g. libllama.so.0).
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ABI_PREFIX = "lib/arm64-v8a/"
+
+REQUIRED_LIBS = (
+    "liblfm3pocket.so",
+    "libllama.so",
+    "libmtmd.so",
+    "libggml.so",
+    "libggml-base.so",
+    "libggml-cpu-android_armv8.0_1.so",
+    "libggml-cpu-android_armv8.2_2.so",
+    "libggml-cpu-android_armv8.6_1.so",
+)
+
+FORBIDDEN_LIBS = (
+    "libggml-cpu-android_armv8.2_1.so",
+    "libggml-cpu-android_armv9.0_1.so",
+    "libggml-cpu-android_armv9.2_1.so",
+    "libggml-cpu-android_armv9.2_2.so",
+)
+
+VERSIONED_SO_RE = re.compile(r"\.so\.[0-9]")
+
+
+def parse_versioned_dt_needed(readelf_output: str) -> list[str]:
+    bad: list[str] = []
+    for line in readelf_output.splitlines():
+        if "(NEEDED)" not in line:
+            continue
+        match = re.search(r"Shared library:\s*\[([^\]]+)\]", line)
+        if not match:
+            continue
+        soname = match.group(1)
+        if VERSIONED_SO_RE.search(soname):
+            bad.append(soname)
+    return bad
+
+
+def verify_apk(apk_path: Path, *, check_readelf: bool = True) -> list[str]:
+    if not apk_path.is_file() or apk_path.stat().st_size <= 0:
+        raise ValueError(f"APK missing or empty: {apk_path}")
+    try:
+        archive = zipfile.ZipFile(apk_path)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"Not a valid APK/ZIP: {apk_path}") from exc
+
+    with archive:
+        entries = {
+            info.filename[len(ABI_PREFIX):]: info.file_size
+            for info in archive.infolist()
+            if info.filename.startswith(ABI_PREFIX)
+        }
+        missing = [lib for lib in REQUIRED_LIBS if entries.get(lib, 0) <= 0]
+        if missing:
+            raise ValueError(
+                f"APK lacks required arm64-v8a libraries: {', '.join(missing)}"
+            )
+        present_forbidden = [lib for lib in FORBIDDEN_LIBS if lib in entries]
+        if present_forbidden:
+            raise ValueError(
+                "APK contains forbidden ggml-cpu variant(s) (see ADR 0048 / llama.cpp#29884): "
+                + ", ".join(present_forbidden)
+            )
+        versioned_entries = sorted(name for name in entries if VERSIONED_SO_RE.search(name))
+        if versioned_entries:
+            raise ValueError(
+                "APK contains versioned .so.* entries in lib/arm64-v8a/: "
+                + ", ".join(versioned_entries)
+            )
+
+        if check_readelf:
+            readelf = shutil.which("readelf") or shutil.which("llvm-readelf")
+            if readelf:
+                with tempfile.TemporaryDirectory() as tmp:
+                    so_path = Path(tmp) / "liblfm3pocket.so"
+                    so_path.write_bytes(archive.read(ABI_PREFIX + "liblfm3pocket.so"))
+                    proc = subprocess.run(
+                        [readelf, "-d", str(so_path)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if proc.returncode == 0:
+                        bad_needed = parse_versioned_dt_needed(proc.stdout)
+                        if bad_needed:
+                            raise ValueError(
+                                "liblfm3pocket.so has versioned DT_NEEDED entries "
+                                "(will fail dlopen on Android): " + ", ".join(bad_needed)
+                            )
+
+        return sorted(lib for lib in REQUIRED_LIBS if lib.startswith("libggml-cpu-"))
+
+
+def summarize_sizes(apk_path: Path) -> str:
+    apk_mb = apk_path.stat().st_size / (1024 * 1024)
+    with zipfile.ZipFile(apk_path) as archive:
+        arm64_entries = {
+            info.filename[len(ABI_PREFIX):]: info.file_size
+            for info in archive.infolist()
+            if info.filename.startswith(ABI_PREFIX)
+        }
+    total_arm64_mb = sum(arm64_entries.values()) / (1024 * 1024)
+    parts = [
+        f"{lib}={arm64_entries[lib] / (1024 * 1024):.2f}MB"
+        for lib in REQUIRED_LIBS
+        if lib in arm64_entries
+    ]
+    return f"APK={apk_mb:.2f}MB, lib/arm64-v8a total={total_arm64_mb:.2f}MB ({', '.join(parts)})"
+
+
+def self_test() -> None:
+    assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so]\n") == []
+    assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so.0]\n") == ["libllama.so.0"]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+
+        # Positive: all required shared libs + 3 curated CPU variants, zero forbidden.
+        good = tmp_path / "good.apk"
+        with zipfile.ZipFile(good, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+        found = verify_apk(good, check_readelf=False)
+        assert len(found) == 3
+        assert "lib/arm64-v8a total=" in summarize_sizes(good)
+
+        # Negative 1: missing i8mm variant must fail.
+        missing_i8mm = tmp_path / "missing_i8mm.apk"
+        with zipfile.ZipFile(missing_i8mm, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                if lib != "libggml-cpu-android_armv8.6_1.so":
+                    zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+        try:
+            verify_apk(missing_i8mm, check_readelf=False)
+        except ValueError as exc:
+            assert "android_armv8.6_1" in str(exc)
+        else:
+            raise AssertionError("Accepted APK missing android_armv8.6_1")
+
+        # Negative 2: SVE2 variant android_armv9.0_1 must be rejected.
+        with_sve2 = tmp_path / "with_sve2.apk"
+        with zipfile.ZipFile(with_sve2, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+            zf.writestr(ABI_PREFIX + "libggml-cpu-android_armv9.0_1.so", b"\x7fELF" + b"\x00" * 60)
+        try:
+            verify_apk(with_sve2, check_readelf=False)
+        except ValueError as exc:
+            assert "android_armv9.0_1" in str(exc)
+        else:
+            raise AssertionError("Accepted APK containing forbidden SVE2 variant android_armv9.0_1")
+
+        # Negative 3: versioned .so.0 file must be rejected.
+        versioned = tmp_path / "versioned.apk"
+        with zipfile.ZipFile(versioned, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+            zf.writestr(ABI_PREFIX + "libllama.so.0", b"\x7fELF" + b"\x00" * 60)
+        try:
+            verify_apk(versioned, check_readelf=False)
+        except ValueError as exc:
+            assert "libllama.so.0" in str(exc)
+        else:
+            raise AssertionError("Accepted APK containing versioned libllama.so.0")
+
+    print("CPU variant APK positive/negative controls passed")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", nargs="?", help="Path to phone ARM64 APK")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.apk:
+        parser.error("apk path is required unless --self-test is set")
+    apk_path = Path(args.apk)
+    variants = verify_apk(apk_path)
+    print(f"Curated ARM64 CPU backend variants verified: {', '.join(variants)}")
+    print(f"Native size summary: {summarize_sizes(apk_path)}")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except ValueError as failure:
+        print(f"ERROR: {failure}", file=sys.stderr)
+        raise SystemExit(1)
