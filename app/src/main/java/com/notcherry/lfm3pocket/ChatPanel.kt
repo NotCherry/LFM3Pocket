@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -310,12 +312,15 @@ class ChatPanel @JvmOverloads constructor(
             Column(
                 Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            listOf(atlas.surfaceGlow, atlas.surface),
-                            radius = 1200f,
-                        ),
-                    )
+                    .drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                colors = listOf(atlas.surfaceGlow, atlas.surface),
+                                center = Offset(size.width / 2f, 0f),
+                                radius = size.maxDimension.coerceAtLeast(1f),
+                            ),
+                        )
+                    }
                     .semantics { testTagsAsResourceId = true },
             ) {
                 toolCard?.let { card ->
@@ -748,7 +753,7 @@ class ChatPanel @JvmOverloads constructor(
                     Modifier
                         .fillMaxWidth()
                         .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                        .border(width = 1.dp, color = atlas.borderSubtle, shape = MaterialTheme.shapes.large)
+                        .border(width = 1.dp, color = atlas.border, shape = MaterialTheme.shapes.large)
                         .padding(horizontal = space.composer, vertical = space.space2),
                 ) {
                     ChatLiveStatus(idleMode, liveStatus, context.packageName, snapshot.traceLines)
@@ -771,8 +776,8 @@ class ChatPanel @JvmOverloads constructor(
                             focusedTextColor = atlas.ink,
                             unfocusedTextColor = atlas.ink,
                             disabledTextColor = atlas.inkDisabled,
-                            focusedBorderColor = atlas.borderStrong,
-                            unfocusedBorderColor = atlas.borderSubtle,
+                            focusedBorderColor = atlas.accent,
+                            unfocusedBorderColor = atlas.borderStrong,
                             cursorColor = atlas.accent,
                             focusedContainerColor = atlas.surface,
                             unfocusedContainerColor = atlas.surface,

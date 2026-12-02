@@ -79,6 +79,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
+| [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md)) |
 
 ## Numbering gaps
 

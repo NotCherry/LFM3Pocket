@@ -43,7 +43,6 @@ final class StillwaterUi {
     static final int LINE = 0xFF2C2B28;
     static final int BORDER_SUBTLE = 0xFF23221F;
     static final int BORDER_STRONG = 0xFF4A473F;
-    static final int ACCENT_SOFT = 0x24E6C27A;
     static final int PRESSED_FILL = 0xFF22211D;
 
     private StillwaterUi() {}
@@ -204,7 +203,7 @@ final class StillwaterUi {
     static void segmentedTrack(android.widget.LinearLayout track) {
         Context context = track.getContext();
         int pad = Math.round(dpPx(context, 4f));
-        track.setBackground(box(context, RAISED, BORDER_SUBTLE, 14f));
+        track.setBackground(box(context, RAISED, BORDER_SUBTLE, 16f));
         track.setPadding(pad, pad, pad, pad);
     }
 
@@ -362,7 +361,7 @@ final class StillwaterUi {
         view.setTypeface(mono(context));
         StillwaterReadable.setTextSizeSp(view, 13.5f);
         view.setLineSpacing(0f, 1.3f);
-        view.setBackground(box(context, CODE_BG, BORDER_SUBTLE, 10f));
+        view.setBackground(box(context, CODE_BG, BORDER_SUBTLE, 8f));
         int padH = Math.round(14 * density);
         int padV = Math.round(12 * density);
         view.setPadding(padH, padV, padH, padV);

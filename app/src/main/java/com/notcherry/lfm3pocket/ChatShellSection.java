@@ -226,7 +226,7 @@ final class ChatShellSection {
         // Quiet single-row utility strip: Attach (+) + Voice input (+ contextual Speak reply).
         attachToggleButton = mediaButton(ui.getString(R.string.attach_media), R.drawable.ic_still_attach, true);
         attachToggleButton.setId(R.id.chat_attach_toggle);
-        attachToggleButton.setContentDescription(ui.getString(R.string.attach_media_cd));
+        syncAttachToggleAccessibility(false);
         attachToggleButton.setOnClickListener(v -> setAttachTrayExpanded(!attachTrayExpanded));
         recordButton = mediaButton(ui.getString(R.string.voice_input), R.drawable.ic_still_mic, true);
         recordButton.setId(R.id.voice_record);
@@ -256,8 +256,17 @@ final class ChatShellSection {
             StillwaterUi.quietPill(attachToggleButton, expanded);
             StillwaterReadable.setTextSizeSp(attachToggleButton, 13.5f);
             StillwaterUi.tintStatefulIcon(attachToggleButton);
+            syncAttachToggleAccessibility(expanded);
         }
-        applySpeakButtonVisibility();
+    }
+
+    private void syncAttachToggleAccessibility(boolean expanded) {
+        if (attachToggleButton == null) return;
+        attachToggleButton.setContentDescription(ui.getString(
+                expanded ? R.string.attach_media_hide_cd : R.string.attach_media_cd));
+        androidx.core.view.ViewCompat.setStateDescription(
+                attachToggleButton,
+                ui.getString(expanded ? R.string.attach_media_state_expanded : R.string.attach_media_state_collapsed));
     }
 
     void collapseAttachTray() {
@@ -276,7 +285,7 @@ final class ChatShellSection {
 
     private void applySpeakButtonVisibility() {
         if (speakButton == null) return;
-        speakButton.setVisibility((lastHasSpokenTarget || attachTrayExpanded) ? View.VISIBLE : View.GONE);
+        speakButton.setVisibility(lastHasSpokenTarget ? View.VISIBLE : View.GONE);
     }
 
     void setChatStatus(CharSequence message) {

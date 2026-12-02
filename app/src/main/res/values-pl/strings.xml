@@ -411,6 +411,9 @@ com.whatsapp</string>
     <string name="attach_media">Załącz</string>
     <string name="attach_media_hide">Ukryj</string>
     <string name="attach_media_cd">Pokaż opcje zdjęcia, aparatu i dokumentu</string>
+    <string name="attach_media_hide_cd">Ukryj opcje zdjęcia, aparatu i dokumentu</string>
+    <string name="attach_media_state_expanded">Rozwinięte</string>
+    <string name="attach_media_state_collapsed">Zwinięte</string>
     <string name="settings_mode_normal">Podstawowe</string>
     <string name="settings_mode_advanced">Zaawansowane</string>
     <string name="settings_mode_normal_hint">Wyświetlane są podstawowe opcje. Przełącz na Zaawansowane, aby dostosować parametry modelu, działanie w tle, serwery MCP i diagnostykę.</string>

@@ -7,7 +7,7 @@ Checks:
 1. No `Color(0x…)` / 8-digit ARGB hex literals in app sources outside allowlisted
    token files (case-insensitive; any alpha). Inline escape: `ui-tokens: allow`.
 2. `AtlasColors.inkSoft`, `StillwaterUi.SOFT`, and `colors.xml` `still_soft` stay in sync.
-3. DESIGN tool-panel radius clause matches AtlasShapes (0–2dp), not the old 6–8dp wording.
+3. DESIGN tool-panel radius clause matches AtlasShapes (12–16dp), not the old 6–8dp wording.
 
 Self-test: write a poisoned ChatPanel copy under a temp tree and assert
 `scan_forbidden_hex` reports it.

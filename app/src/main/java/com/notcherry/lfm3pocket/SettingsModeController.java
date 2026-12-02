@@ -45,8 +45,8 @@ final class SettingsModeController {
                 .apply();
     }
 
-    /** Mounts the rounded [Normal | Advanced] segmented switcher directly beneath the Settings header. */
-    void mountSwitcher(LinearLayout settingsRoot) {
+    /** Mounts the rounded [Normal | Advanced] segmented switcher at the top of Settings content. */
+    void mountSwitcher(LinearLayout parent) {
         LinearLayout track = new LinearLayout(ui.settingsActivity());
         track.setOrientation(LinearLayout.VERTICAL);
         StillwaterUi.segmentedTrack(track);
@@ -72,9 +72,9 @@ final class SettingsModeController {
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.topMargin = ui.dp(10);
-        params.bottomMargin = ui.dp(8);
-        settingsRoot.addView(track, params);
+        params.topMargin = ui.dp(2);
+        params.bottomMargin = ui.dp(12);
+        parent.addView(track, params);
     }
 
     /** Creates the two logical Settings groups inside the main scroll configuration layout. */

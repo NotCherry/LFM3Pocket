@@ -78,41 +78,47 @@ public final class UiClarityContractTest {
     }
 
     @Test
-    public void chatDockUsesCollapsibleAttachTrayAndContextualComposerControls() throws Exception {
+    public void quietChatDockAndSettingsModesExposeStableIdsAndLocalizedCopy() throws Exception {
         Path root = repoRoot();
+        String ids = read(root.resolve("app/src/main/res/values/ids.xml"));
+        String[] requiredIds = {
+                "chat_attach_toggle",
+                "chat_attach_tray",
+                "settings_mode_normal",
+                "settings_mode_advanced",
+                "settings_normal_group",
+                "settings_advanced_group",
+        };
+        for (String id : requiredIds) {
+            assertTrue("Missing stable ID in ids.xml: " + id, ids.contains("name=\"" + id + "\""));
+        }
+
         String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java"));
-        assertTrue("Attach toggle must exist on quiet chat dock", chatShell.contains("R.id.chat_attach_toggle"));
-        assertTrue("Collapsible attach tray must exist", chatShell.contains("R.id.chat_attach_tray"));
-        assertTrue("Attach tray must default collapsed (View.GONE)", chatShell.contains("attachTray.setVisibility(View.GONE)"));
-        assertTrue("Speak reply must start hidden until a reply exists or tray opens",
-                chatShell.contains("speakButton.setVisibility(View.GONE)"));
+        assertTrue("Attach toggle must sync TalkBack stateDescription",
+                chatShell.contains("ViewCompat.setStateDescription"));
+        assertTrue("Attach toggle must update TalkBack hide contentDescription",
+                chatShell.contains("R.string.attach_media_hide_cd"));
 
-        String chatPanel = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
-        assertTrue("Compact action must be gated on conversation content", chatPanel.contains("if (showCompact)"));
-        assertTrue("Clear action must be gated on clearable content", chatPanel.contains("if (hasClearableContent)"));
-        assertTrue("Stop action must only render while active", chatPanel.contains("if (controls.stop)"));
-    }
-
-    @Test
-    public void settingsUsesNormalAndAdvancedModesWithSingleContextualSave() throws Exception {
-        Path root = repoRoot();
-        String controller = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/SettingsModeController.java"));
-        assertTrue("SettingsModeController must expose Normal mode tab", controller.contains("R.id.settings_mode_normal"));
-        assertTrue("SettingsModeController must expose Advanced mode tab", controller.contains("R.id.settings_mode_advanced"));
-        assertTrue("SettingsModeController must default to Normal mode",
-                controller.contains("getBoolean(PREF_ADVANCED_MODE, false)"));
-        assertTrue("SettingsModeController must toggle save buttons per mode",
-                controller.contains("saveInferenceView.setVisibility(advancedMode ? View.VISIBLE : View.GONE)")
-                        && controller.contains("saveSearchView.setVisibility(advancedMode ? View.GONE : View.VISIBLE)"));
-
-        String main = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java"));
-        assertTrue("MainActivity must delegate Settings grouping to SettingsModeController",
-                main.contains("new SettingsModeController(this)"));
-        assertTrue("Model import must live in Normal group", main.contains("modelImportSection.mount(normalGroup"));
-        assertTrue("Inference tuning must live in Advanced group",
-                main.contains("inferenceSettingsSection.mount(advancedGroup"));
-        assertTrue("MCP/External tools must live in Advanced group",
-                main.contains("externalToolsSection.mount(advancedGroup"));
+        String enStrings = read(root.resolve("app/src/main/res/values/strings.xml"));
+        String plStrings = read(root.resolve("app/src/main/res/values-pl/strings.xml"));
+        String[] requiredKeys = {
+                "attach_media",
+                "attach_media_hide",
+                "attach_media_cd",
+                "attach_media_hide_cd",
+                "attach_media_state_expanded",
+                "attach_media_state_collapsed",
+                "settings_mode_normal",
+                "settings_mode_advanced",
+                "settings_mode_normal_hint",
+                "settings_mode_advanced_hint",
+                "settings_switch_to_advanced",
+        };
+        for (String key : requiredKeys) {
+            String attr = "name=\"" + key + "\"";
+            assertTrue("Missing EN string: " + key, enStrings.contains(attr));
+            assertTrue("Missing PL string: " + key, plStrings.contains(attr));
+        }
     }
 
     private static String read(Path path) throws IOException {

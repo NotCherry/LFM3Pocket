@@ -52,7 +52,19 @@ final class SettingsScrollHelper {
     }
 
     /** Switches Settings between Normal and Advanced modes via the real segmented switcher. */
-    static void selectSettingsMode(UiDevice device, String pkg, boolean advanced, long timeoutMs) {
+    static void selectSettingsMode(
+            ActivityScenario<MainActivity> scenario,
+            UiDevice device,
+            String pkg,
+            boolean advanced,
+            long timeoutMs) {
+        if (scenario != null) {
+            scenario.onActivity(activity -> {
+                ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
+                if (scroll != null) scroll.scrollTo(0, 0);
+            });
+            device.waitForIdle(200);
+        }
         String id = advanced ? "settings_mode_advanced" : "settings_mode_normal";
         UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
         assertNotNull("Expected settings mode button: " + id, tab);
@@ -76,7 +88,7 @@ final class SettingsScrollHelper {
             }
         });
         if (switchToAdvanced[0] != null && pkgHolder[0] != null) {
-            selectSettingsMode(device, pkgHolder[0], switchToAdvanced[0], 6000L);
+            selectSettingsMode(scenario, device, pkgHolder[0], switchToAdvanced[0], 6000L);
         }
         scenario.onActivity(activity -> {
             ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
@@ -126,7 +138,7 @@ final class SettingsScrollHelper {
             currentlyAdvanced[0] = adv != null && adv.getVisibility() == View.VISIBLE;
         });
         if (pkgHolder[0] != null) {
-            selectSettingsMode(device, pkgHolder[0], !currentlyAdvanced[0], Math.min(timeoutMs, 6000L));
+            selectSettingsMode(scenario, device, pkgHolder[0], !currentlyAdvanced[0], Math.min(timeoutMs, 6000L));
             UiObject2 inOtherMode = scanScrollForSelector(scenario, device, selector);
             if (inOtherMode != null) return inOtherMode;
         }

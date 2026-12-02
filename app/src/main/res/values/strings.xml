@@ -411,6 +411,9 @@ com.whatsapp</string>
     <string name="attach_media">Attach</string>
     <string name="attach_media_hide">Hide</string>
     <string name="attach_media_cd">Show photo, camera, and document options</string>
+    <string name="attach_media_hide_cd">Hide photo, camera, and document options</string>
+    <string name="attach_media_state_expanded">Expanded</string>
+    <string name="attach_media_state_collapsed">Collapsed</string>
     <string name="settings_mode_normal">Normal</string>
     <string name="settings_mode_advanced">Advanced</string>
     <string name="settings_mode_normal_hint">Showing everyday essentials. Switch to Advanced for inference tuning, background runtime, MCP servers, and diagnostics.</string>

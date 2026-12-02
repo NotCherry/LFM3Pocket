@@ -612,12 +612,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         View settingsHeaderDivider = new View(this);
         settingsHeaderDivider.setBackgroundColor(StillwaterUi.BORDER_SUBTLE);
         settingsRoot.addView(settingsHeaderDivider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
-        settingsModeController = new SettingsModeController(this);
-        settingsModeController.mountSwitcher(settingsRoot);
 
         LinearLayout configuration = new LinearLayout(this);
         configuration.setOrientation(LinearLayout.VERTICAL);
         configuration.setPadding(0, 0, 0, dp(8));
+        settingsModeController = new SettingsModeController(this);
+        settingsModeController.mountSwitcher(configuration);
         settingsModeController.mountGroups(configuration);
         LinearLayout normalGroup = settingsModeController.normalContainer();
         LinearLayout advancedGroup = settingsModeController.advancedContainer();
@@ -926,6 +926,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     /** Instrumentation seam: submit through the same path as the Send button without IME/focus races. */
     void sendForTest(String text) { send(text == null ? "" : text); }
+    void setImeVisibleForTest(boolean visible) { if (chatShellSection != null) chatShellSection.setImeVisible(visible); }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);

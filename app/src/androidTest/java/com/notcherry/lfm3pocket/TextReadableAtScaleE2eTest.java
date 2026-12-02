@@ -104,6 +104,14 @@ public final class TextReadableAtScaleE2eTest {
                         assertEquals("activity fontScale @" + scale,
                                 scale, activity.getResources().getConfiguration().fontScale, 0.05f);
                         assertOpenStorageLabelIsKnownLocale(activity);
+                        assertEquals("Normal group must be visible by default@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.settings_normal_group).getVisibility());
+                        assertEquals("Advanced group must be GONE in Normal mode@" + scale,
+                                View.GONE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
+                        assertEquals("search_save must be visible in Normal mode@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.search_save).getVisibility());
+                        assertEquals("settings_save must be GONE in Normal mode@" + scale,
+                                View.GONE, activity.findViewById(R.id.settings_save).getVisibility());
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_normal),
                                 "settings_mode_normal@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_advanced),
@@ -127,9 +135,17 @@ public final class TextReadableAtScaleE2eTest {
                     }
                 });
                 assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                SettingsScrollHelper.selectSettingsMode(device, pkg, true, WAIT);
+                SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, true, WAIT);
                 scenario.onActivity(activity -> {
                     try {
+                        assertEquals("Advanced group must be visible in Advanced mode@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
+                        assertEquals("Normal group must be GONE in Advanced mode@" + scale,
+                                View.GONE, activity.findViewById(R.id.settings_normal_group).getVisibility());
+                        assertEquals("settings_save must be visible in Advanced mode@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.settings_save).getVisibility());
+                        assertEquals("search_save must be GONE in Advanced mode@" + scale,
+                                View.GONE, activity.findViewById(R.id.search_save).getVisibility());
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_save),
                                 "settings_save@" + scale);
                     } catch (AssertionError | InterruptedException error) {
@@ -137,7 +153,7 @@ public final class TextReadableAtScaleE2eTest {
                     }
                 });
                 assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                SettingsScrollHelper.selectSettingsMode(device, pkg, false, WAIT);
+                SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, false, WAIT);
             }
         }
     }
@@ -169,8 +185,13 @@ public final class TextReadableAtScaleE2eTest {
             setSystemFontScale(scale);
             for (float densityMul : DENSITY_MULTIPLIERS) {
                 applyDensity(densityMul);
+                app.modelRuntime().clearConversation();
+                app.scriptedEngine().resetForTest();
+                app.scriptedEngine().completeFirstTurn();
                 try (ActivityScenario<MainActivity> scenario =
-                             ActivityScenario.launch(MainActivity.class)) {
+                             ActivityScenario.launch(new Intent(context, MainActivity.class)
+                                     .putExtra(MainActivity.EXTRA_FRESH_CHAT, true))) {
+                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
                     assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle")), WAIT));
                     AtomicReference<String> failure = new AtomicReference<>();
                     String tag = scale + "/d" + densityMul;
@@ -180,21 +201,50 @@ public final class TextReadableAtScaleE2eTest {
                                     activity.getResources().getConfiguration().fontScale, 0.05f);
                             assertEquals("Attach tray must start collapsed@" + tag,
                                     View.GONE, activity.findViewById(R.id.chat_attach_tray).getVisibility());
-                            assertReadableAfterLayout(activity.findViewById(R.id.chat_attach_toggle),
-                                    "attach_toggle@" + tag);
+                            assertEquals("Speak reply must stay hidden on empty chat@" + tag,
+                                    View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
+                            View toggle = activity.findViewById(R.id.chat_attach_toggle);
+                            assertEquals(activity.getString(R.string.attach_media_cd),
+                                    String.valueOf(toggle.getContentDescription()));
+                            assertReadableAfterLayout(toggle, "attach_toggle@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.voice_record), "record@" + tag);
                         } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+
                     SettingsScrollHelper.openAttachTray(device, pkg, WAIT);
                     scenario.onActivity(activity -> {
                         try {
+                            View toggle = activity.findViewById(R.id.chat_attach_toggle);
+                            assertEquals("Expanded toggle must update TalkBack contentDescription@" + tag,
+                                    activity.getString(R.string.attach_media_hide_cd),
+                                    String.valueOf(toggle.getContentDescription()));
+                            assertEquals("Speak reply must remain hidden on empty chat even when tray expands@" + tag,
+                                    View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_photo), "photo@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_camera), "camera@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_document), "document@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.voice_record), "record@" + tag);
+
+                            // Opening the keyboard must auto-collapse the attachment tray.
+                            activity.setImeVisibleForTest(true);
+                            activity.setImeVisibleForTest(false);
+                            assertEquals("Attach tray must auto-collapse after IME opens@" + tag,
+                                    View.GONE, activity.findViewById(R.id.chat_attach_tray).getVisibility());
+                        } catch (AssertionError | InterruptedException error) {
+                            failure.set(error.getMessage());
+                        }
+                    });
+                    assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+
+                    // Once an assistant reply exists, Speak reply appears contextually and stays readable.
+                    scenario.onActivity(activity -> activity.sendForTest("Hello"));
+                    assertNotNull("Speak reply did not appear after assistant reply@" + tag,
+                            device.wait(Until.findObject(By.res(pkg, "voice_speak")), WAIT));
+                    scenario.onActivity(activity -> {
+                        try {
                             assertReadableAfterLayout(activity.findViewById(R.id.voice_speak), "speak@" + tag);
                         } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
@@ -255,7 +305,7 @@ public final class TextReadableAtScaleE2eTest {
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                    SettingsScrollHelper.selectSettingsMode(device, pkg, true, WAIT);
+                    SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, true, WAIT);
                     scenario.onActivity(activity -> {
                         try {
                             assertReadableAfterLayout(activity.findViewById(R.id.settings_save),
@@ -265,7 +315,7 @@ public final class TextReadableAtScaleE2eTest {
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                    SettingsScrollHelper.selectSettingsMode(device, pkg, false, WAIT);
+                    SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, false, WAIT);
                 }
             }
         }

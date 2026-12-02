@@ -102,7 +102,13 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 | `camera_preview` | Camera preview |
 | `camera_cancel` | Cancel capture |
 | `camera_capture` | Capture |
-| `chat_photo` | Photo picker |
+| `chat_photo` | Photo picker (inside collapsible `chat_attach_tray`; expand via `chat_attach_toggle`) |
+| `chat_attach_toggle` | Toggle button expanding/collapsing `chat_attach_tray` (`chat_photo`, `chat_camera`, `chat_document`) |
+| `chat_attach_tray` | Collapsible attachment tray (`GONE` by default; auto-collapses on pick or IME open) |
+| `settings_mode_normal` | Settings segmented switcher — Normal mode (default) |
+| `settings_mode_advanced` | Settings segmented switcher — Advanced mode |
+| `settings_normal_group` | Normal Settings sections container (Model, Appearance, Web Search, Workspace, Default Assistant) |
+| `settings_advanced_group` | Advanced Settings sections container (Inference, Images, Background, Integrations, External Tools/MCP, Diagnostics) |
 | `image_attachment` | Attachment row |
 | `image_preview` | Attachment preview |
 | `image_remove` | Remove attachment |
@@ -111,19 +117,25 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 
 **Compose `testTag` resource-id style** (package-qualified): same names as above via `"{package}:id/{name}"`. Host/history: `history_open`, `history_new_chat`, `home_new_chat` (and other host tags used by E2E) remain stable under U09/U12.
 
-**Additive IDs (U11/U13):** `tool_open_settings`, `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner` — keep discovering the Stage 1 chat IDs above; do not replace them.
+**Additive IDs (U11/U13/ADR 0047):** `tool_open_settings`, `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner`, `chat_attach_toggle`, `chat_attach_tray`, `settings_mode_normal`, `settings_mode_advanced`, `settings_normal_group`, `settings_advanced_group` — keep discovering the Stage 1 chat IDs above; do not replace them.
+
+**Contextual visibility ([ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)):**
+- `chat_photo`, `chat_camera`, and `chat_document` start collapsed inside `chat_attach_tray`; tap `chat_attach_toggle` (`SettingsScrollHelper.openAttachTray`) before clicking them.
+- `voice_speak` is visible only once an assistant reply exists or speech playback is active.
+- `chat_stop` renders only while generation/speech/recording/import is active (`assertNull` when idle).
 
 **Do not** rename or remove IDs to “look cleaner.”
 
-## Settings navigation (U10 / U13 / U15)
+## Settings navigation (U10 / U13 / U15 / ADR 0047)
 
-Model import, inference steppers, and SearXNG controls live on the **Settings host** (hidden until opened). EMU-FAKE tests that touch `model_configuration_scroll`, `import_*`, `settings_*`, or `search_*` must:
+Model import, inference steppers, and SearXNG controls live on the **Settings host** (hidden until opened), organized into **Normal** (default) and **Advanced** modes. EMU-FAKE tests that touch `model_configuration_scroll`, `import_*`, `settings_*`, or `search_*` must:
 
 1. Wait for chat ready (`chat_send`).
 2. Open Settings via `chat_overflow` → Settings.
-3. Interact inside `model_configuration_scroll`.
-4. Save inference with `settings_save`; save search with `search_save` (never `android:button1`).
-5. Return to chat via `settings_back` before asserting `chat_send` / composer IDs (those hosts are `GONE` while Settings is open).
+3. Select the owning mode via `settings_mode_normal` (Model, Appearance, Web Search, Workspace, Default Assistant) or `settings_mode_advanced` (Inference, Images, Background, Integrations, External Tools/MCP, Diagnostics) — `SettingsScrollHelper.scrollToViewId` switches automatically via the real tab when needed.
+4. Interact inside `model_configuration_scroll`.
+5. Save using the active mode's contextual footer button: `search_save` is visible in **Normal** mode; `settings_save` is visible in **Advanced** mode (never `android:button1`).
+6. Return to chat via `settings_back` before asserting `chat_send` / composer IDs (those hosts are `GONE` while Settings is open).
 
 Scripted fixtures that emit raw think tags must leave **no** `<think>` / `</think>` markers in `chat_transcript` (see `ChatUiE2eTest.scriptedThinkTagsDoNotAppearInFlatTranscript`).
 
