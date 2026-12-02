@@ -85,7 +85,7 @@
     <string name="prompt_lookup_label">Prompt lookup decode (ngram-mod)</string>
     <string name="prompt_lookup_hint">Faster chat when the model repeats phrases from your prompt or earlier turns. No extra model download. The target model still verifies every token.</string>
     <string name="gpu_offload_label">GPU offload (experimental)</string>
-    <string name="gpu_offload_hint">Offloads model layers on the next model load. Off (CPU) is the default. Vulkan supports Android 10+ (Vulkan 1.1+, cooperative matrix auto-tuned on Arm Mali/Immortalis). Adreno OpenCL targets verified Qualcomm Adreno 750/810/830/840+ GPUs (OpenCL 3.0+) and falls back cleanly to CPU on other devices or allocation errors.</string>
+    <string name="gpu_offload_hint">Offloads model layers on the next model load. Off (CPU) is the default. Vulkan supports Android 10+ (Vulkan 1.1+, cooperative matrix auto-tuned on Arm Mali/Immortalis). Adreno OpenCL targets verified Qualcomm Adreno 750/810/830/840/850 GPUs (OpenCL 3.0+) and falls back cleanly to CPU on other devices or allocation errors.</string>
     <string name="gpu_backend_off">Off</string>
     <string name="gpu_backend_vulkan">Vulkan</string>
     <string name="gpu_backend_opencl">Adreno OpenCL</string>

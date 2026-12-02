@@ -426,12 +426,14 @@ void test_adreno_opencl_gate_and_status() {
         fail("Expected cl_qcom_subgroup_shuffle to satisfy subgroup shuffle requirement");
     }
 
-    // Unverified/older Adreno generations (A6x, 710-740, desktop X1-85) MUST be rejected.
+    // Unverified/older/unknown Adreno generations (A6x, 710-740, unknown 860/8100, desktop X1-85) MUST be rejected.
     for (const char * name : {
             "QUALCOMM Adreno(TM) 618",
             "QUALCOMM Adreno(TM) 650",
             "QUALCOMM Adreno(TM) 730",
             "QUALCOMM Adreno(TM) 740",
+            "QUALCOMM Adreno(TM) 860",
+            "QUALCOMM Adreno(TM) 8100",
             "Qualcomm(R) Adreno(TM) X1-85 GPU"}) {
         if (is_supported_adreno_opencl_device("QUALCOMM", name, kVer30, kFullExts, reason) ||
             reason != "unsupported-adreno-gen") {

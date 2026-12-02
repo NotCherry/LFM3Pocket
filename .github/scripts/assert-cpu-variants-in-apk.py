@@ -94,6 +94,34 @@ def parse_forbidden_eager_dt_needed(readelf_output: str) -> list[str]:
     return bad
 
 
+def parse_opencl_symbol_versions(readelf_v_output: str) -> list[str]:
+    """Return any versioned ELF symbol requirements (e.g. OPENCL_1.0) bound to libOpenCL.so."""
+    bad: list[str] = []
+    in_verneed = False
+    in_opencl_file = False
+    for line in readelf_v_output.splitlines():
+        stripped = line.strip()
+        if "Version needs section" in line:
+            in_verneed = True
+            in_opencl_file = False
+            continue
+        if in_verneed and line.startswith("Version ") and "Version needs" not in line:
+            in_verneed = False
+            in_opencl_file = False
+            continue
+        if not in_verneed:
+            continue
+        file_match = re.search(r"File:\s*(\S+)", stripped)
+        if file_match:
+            in_opencl_file = file_match.group(1).startswith("libOpenCL.so")
+            continue
+        if in_opencl_file:
+            name_match = re.search(r"Name:\s*(\S+)", stripped)
+            if name_match:
+                bad.append(name_match.group(1))
+    return bad
+
+
 def verify_apk(
     apk_path: Path,
     *,
@@ -208,6 +236,20 @@ def verify_apk(
                                     "(must link unversioned libOpenCL.so, ADR 0052): "
                                     + ", ".join(ocl_bad)
                                 )
+                        ocl_ver_proc = subprocess.run(
+                            [readelf, "-V", str(ocl_path)],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        if ocl_ver_proc.returncode == 0:
+                            ocl_sym_vers = parse_opencl_symbol_versions(ocl_ver_proc.stdout)
+                            if ocl_sym_vers:
+                                raise ValueError(
+                                    f"{OPENCL_BACKEND_LIB} requires versioned OpenCL ELF symbols "
+                                    "(strip ICD loader version script so bionic resolves vendor symbols, ADR 0052): "
+                                    + ", ".join(ocl_sym_vers)
+                                )
 
         return sorted(lib for lib in REQUIRED_LIBS if lib.startswith("libggml-cpu-"))
 
@@ -243,6 +285,19 @@ def self_test() -> None:
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libggml-vulkan.so]\n") == ["libggml-vulkan.so"]
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libOpenCL.so]\n") == ["libOpenCL.so"]
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libggml-opencl.so]\n") == ["libggml-opencl.so"]
+    assert parse_opencl_symbol_versions(
+        "Version needs section '.gnu.version_r' contains 1 entry:\n"
+        "  000000: Version: 1  File: libc.so  Cnt: 1\n"
+        "  0x0010:   Name: LIBC  Flags: none  Version: 2\n"
+    ) == []
+    assert parse_opencl_symbol_versions(
+        "Version needs section '.gnu.version_r' contains 2 entries:\n"
+        "  000000: Version: 1  File: libc.so  Cnt: 1\n"
+        "  0x0010:   Name: LIBC  Flags: none  Version: 2\n"
+        "  0x0020: Version: 1  File: libOpenCL.so  Cnt: 2\n"
+        "  0x0030:   Name: OPENCL_1.0  Flags: none  Version: 3\n"
+        "  0x0040:   Name: OPENCL_2.0  Flags: none  Version: 4\n"
+    ) == ["OPENCL_1.0", "OPENCL_2.0"]
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)

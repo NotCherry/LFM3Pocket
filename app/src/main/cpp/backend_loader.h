@@ -312,10 +312,16 @@ inline int extract_adreno_model_number(const std::string & device_name) {
 }
 
 // Strict runtime eligibility gate for Qualcomm Adreno OpenCL (ADR 0052):
-// - Vendor must be Qualcomm and device must be a verified mobile Adreno GPU (750, 810, 830, 840+).
-//   Rejects A6x/710-740, Arm Mali/Immortalis, Samsung Xclipse, Google Tensor, and CPU/emulated devices.
+// - Vendor must be Qualcomm and device must match the explicit verified mobile Adreno allowlist
+//   aligned with upstream llama.cpp get_adreno_gpu_gen() (750, 810, 830, 840, 850).
+//   Rejects A6x/710-740, unknown future/unverified models (e.g. 860, 4-digit), Arm Mali/Immortalis,
+//   Samsung Xclipse, Google Tensor, and CPU/emulated devices.
 // - Requires OpenCL 3.0+ and exact extension tokens: cl_khr_fp16, cl_khr_subgroups,
 //   cl_khr_subgroup_extended_types, and (cl_khr_subgroup_shuffle or cl_qcom_subgroup_shuffle).
+inline bool is_allowlisted_adreno_opencl_model(int model) {
+    return model == 750 || model == 810 || model == 830 || model == 840 || model == 850;
+}
+
 inline bool is_supported_adreno_opencl_device(
         const std::string & vendor,
         const std::string & device_name,
@@ -330,7 +336,7 @@ inline bool is_supported_adreno_opencl_device(
         return false;
     }
     const int model = extract_adreno_model_number(device_name);
-    if (model != 750 && model < 810) {
+    if (!is_allowlisted_adreno_opencl_model(model)) {
         out_reason = "unsupported-adreno-gen";
         return false;
     }
@@ -908,12 +914,15 @@ inline bool probe_opencl_device_for_adreno_gate(
         }
         if (matched) break;
     }
-    dlclose(handle);
 
     if (!matched) {
+        dlclose(handle);
         ocl.last_error = first_reason.empty() ? "no-gpu-device" : first_reason;
         return false;
     }
+    // Intentionally keep `handle` open for the process lifetime when the Adreno gate passes:
+    // unloading Qualcomm's vendor OpenCL driver (worker threads / TLS) right before
+    // libggml-opencl.so opens it again is a known crash vector on Adreno devices.
     if (!cache_dir.empty()) {
         // Set on-disk compiled-program cache before dlopen("libggml-opencl.so") inside std::call_once
         // so repeat launches skip OpenCL C JIT compilation; overwrite=0 preserves explicit overrides.

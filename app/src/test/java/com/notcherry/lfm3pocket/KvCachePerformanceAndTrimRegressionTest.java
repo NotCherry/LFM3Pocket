@@ -590,6 +590,17 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         selFailure.get(1).accept("store error");
         assertEquals(GpuBackend.OPENCL, uiSelection[0]);
         assertTrue(selError[0].contains("store error"));
+
+        // Persisted backend unavailable in the current build (e.g. OpenCL in F-Droid / Vulkan-only build)
+        // must normalize to OFF in UI so a valid segmented button stays highlighted.
+        assertEquals(GpuBackend.OFF,
+                InferenceSettingsSection.normalizeDisplayGpuBackend(GpuBackend.OPENCL, true, false));
+        assertEquals(GpuBackend.OFF,
+                InferenceSettingsSection.normalizeDisplayGpuBackend(GpuBackend.VULKAN, false, false));
+        assertEquals(GpuBackend.OPENCL,
+                InferenceSettingsSection.normalizeDisplayGpuBackend(GpuBackend.OPENCL, true, true));
+        assertEquals(GpuBackend.VULKAN,
+                InferenceSettingsSection.normalizeDisplayGpuBackend(GpuBackend.VULKAN, true, false));
     }
 
     @Test public void backgroundPrewarmRespectsRamHeadroomTrimCooldownAndToolLikelihood() {

@@ -71,7 +71,7 @@ class InferenceSettingsStore(context: Context) {
                     p[promptLookupKey]=settings.promptLookup
                     p[reasoningLevelKey]=settings.reasoningLevel.wireName()
                     p[gpuBackendKey]=settings.gpuBackend.wireName()
-                    p[gpuOffloadKey]=settings.gpuOffload
+                    p[gpuOffloadKey]=settings.gpuBackend == GpuBackend.VULKAN
                     p[threadsInitializedKey]=true
                 }
                 success.run()

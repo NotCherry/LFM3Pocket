@@ -79,7 +79,9 @@ final class InferenceSettingsSection {
 
     void mount(LinearLayout configuration, int ink, int inkMuted) {
         InferenceSettings initial = currentSettings.get();
-        selectedGpuBackend = initial.gpuBackend;
+        boolean vulkanBuilt = safeIsVulkanBuildEnabled();
+        boolean openClBuilt = safeIsOpenClBuildEnabled();
+        selectedGpuBackend = normalizeDisplayGpuBackend(initial.gpuBackend, vulkanBuilt, openClBuilt);
         selectedReasoningLevel = initial.reasoningLevel;
         LinearLayout inferenceCard = StillwaterUi.settingsCard(configuration,
                 host.getString(R.string.inference_heading));
@@ -106,8 +108,6 @@ final class InferenceSettingsSection {
 
         StillwaterUi.settingsDivider(inferenceCard);
 
-        boolean vulkanBuilt = safeIsVulkanBuildEnabled();
-        boolean openClBuilt = safeIsOpenClBuildEnabled();
         if (vulkanBuilt || openClBuilt) {
             TextView gpuTitle = host.label(host.getString(R.string.gpu_offload_label), 16, ink);
             gpuTitle.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
@@ -214,7 +214,8 @@ final class InferenceSettingsSection {
             settingsThreadsField.setText(Integer.toString(settings.threads));
             settingsTokensField.setText(Integer.toString(settings.maxTokens));
             if (promptLookupBox != null) promptLookupBox.setChecked(settings.promptLookup);
-            selectedGpuBackend = settings.gpuBackend;
+            selectedGpuBackend = normalizeDisplayGpuBackend(
+                    settings.gpuBackend, gpuVulkanButton != null, gpuOpenClButton != null);
             highlightGpuBackend(selectedGpuBackend);
             selectedReasoningLevel = settings.reasoningLevel;
             highlightReasoning(selectedReasoningLevel);
@@ -222,6 +223,13 @@ final class InferenceSettingsSection {
         } finally {
             bindingFields = false;
         }
+    }
+
+    static GpuBackend normalizeDisplayGpuBackend(
+            GpuBackend persisted, boolean vulkanAvailable, boolean openClAvailable) {
+        if (persisted == GpuBackend.VULKAN && vulkanAvailable) return GpuBackend.VULKAN;
+        if (persisted == GpuBackend.OPENCL && openClAvailable) return GpuBackend.OPENCL;
+        return GpuBackend.OFF;
     }
 
     void focusContextField() {
