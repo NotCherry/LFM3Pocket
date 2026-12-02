@@ -360,12 +360,19 @@ inline const LoadedCpuBackendInfo & loaded_cpu_backend_info() {
 }
 
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-inline void probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
+inline bool probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
 #if defined(__unix__) || defined(__APPLE__)
     void * handle = dlopen("libvulkan.so", RTLD_LAZY | RTLD_LOCAL);
     if (!handle) {
         vk.last_error = "libvulkan-missing";
-        return;
+        return false;
+    }
+    // ggml-vulkan links against Android API 29+ Vulkan 1.1 core symbols (vkGetPhysicalDeviceFeatures2).
+    // Fail fast on Android 8-9 (API 26-28) with a clear diagnostic before attempting dlopen.
+    if (dlsym(handle, "vkGetPhysicalDeviceFeatures2") == nullptr) {
+        dlclose(handle);
+        vk.last_error = "vulkan-1.1-required";
+        return false;
     }
     auto p_get_inst_proc = reinterpret_cast<PFN_vkGetInstanceProcAddr>(
             dlsym(handle, "vkGetInstanceProcAddr"));
@@ -375,7 +382,7 @@ inline void probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
     if (!p_create_inst) {
         dlclose(handle);
         vk.last_error = "vkCreateInstance-missing";
-        return;
+        return false;
     }
 
     VkApplicationInfo app_info{};
@@ -391,7 +398,7 @@ inline void probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
     if (p_create_inst(&create_info, nullptr, &instance) != VK_SUCCESS || instance == VK_NULL_HANDLE) {
         dlclose(handle);
         vk.last_error = "vkCreateInstance-failed";
-        return;
+        return false;
     }
 
     auto p_enum_devs = p_get_inst_proc
@@ -432,6 +439,10 @@ inline void probe_vulkan_device_for_mali_guard(VulkanRuntimeInfo & vk) {
         setenv("GGML_VK_DISABLE_COOPMAT", "1", 0);
         vk.coopmat_disabled = true;
     }
+    return true;
+#else
+    (void) vk;
+    return true;
 #endif
 }
 #endif
@@ -446,30 +457,32 @@ inline VulkanRuntimeInfo ensure_vulkan_backend_loaded() {
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
         vk.compiled_in = true;
         vk.probed = true;
-        probe_vulkan_device_for_mali_guard(vk);
+        const bool vk_loader_ok = probe_vulkan_device_for_mali_guard(vk);
 #if defined(HANAMI_GGML_BACKEND_DL) && defined(__aarch64__)
-        const std::string & dir_prefix = loaded_cpu_backend_info().dir_prefix;
-        const bool dl_ok = probe_optional_backend(
-                [](const char * path) -> bool {
-                    return ggml_backend_load(path) != nullptr;
-                },
-                "libggml-vulkan.so",
-                dir_prefix);
-        if (dl_ok && llama_supports_gpu_offload()) {
-            vk.loaded = true;
-            if (vk.gpu_name.empty()) {
-                ggml_backend_dev_t gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
-                if (!gpu_dev) gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);
-                if (gpu_dev) {
-                    const char * desc = ggml_backend_dev_description(gpu_dev);
-                    if (desc) vk.gpu_name = desc;
+        if (vk_loader_ok) {
+            const std::string & dir_prefix = loaded_cpu_backend_info().dir_prefix;
+            const bool dl_ok = probe_optional_backend(
+                    [](const char * path) -> bool {
+                        return ggml_backend_load(path) != nullptr;
+                    },
+                    "libggml-vulkan.so",
+                    dir_prefix);
+            if (dl_ok && llama_supports_gpu_offload()) {
+                vk.loaded = true;
+                if (vk.gpu_name.empty()) {
+                    ggml_backend_dev_t gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU);
+                    if (!gpu_dev) gpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU);
+                    if (gpu_dev) {
+                        const char * desc = ggml_backend_dev_description(gpu_dev);
+                        if (desc) vk.gpu_name = desc;
+                    }
                 }
+            } else if (vk.last_error.empty()) {
+                vk.last_error = dl_ok ? "no-gpu-device" : "dlopen-failed";
             }
-        } else if (vk.last_error.empty()) {
-            vk.last_error = dl_ok ? "no-gpu-device" : "dlopen-failed";
         }
 #else
-        if (llama_supports_gpu_offload()) {
+        if (vk_loader_ok && llama_supports_gpu_offload()) {
             vk.loaded = true;
         } else if (vk.last_error.empty()) {
             vk.last_error = "no-gpu-device";

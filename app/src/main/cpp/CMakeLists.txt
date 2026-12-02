@@ -71,10 +71,20 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND (HANAMI_GGML_VULKAN OR GGML_VULKAN))
     endif()
     set(Vulkan_INCLUDE_DIR "${_hanami_vk_isolated}" CACHE PATH "" FORCE)
 
-    # Link strictly against Android NDK bionic libvulkan.so (API 26+).
+    # Link libggml-vulkan.so against Android NDK bionic libvulkan.so. ggml-vulkan calls Vulkan 1.1
+    # core functions (vkGetPhysicalDeviceFeatures2), exported by NDK libvulkan.so from API 29+
+    # (Android 10). Because libggml-vulkan.so is loaded strictly lazily via dlopen() (ADR 0051) and
+    # liblfm3pocket.so has zero DT_NEEDED on libvulkan.so, linking the plugin against the API 29
+    # stub keeps the app minSdk 26-compatible and falls back cleanly to CPU on Android 8-9.
     find_library(_hanami_ndk_vulkan_lib vulkan)
     if(NOT _hanami_ndk_vulkan_lib)
         message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON but NDK libvulkan.so was not found in sysroot")
+    endif()
+    get_filename_component(_hanami_vk_api_dir "${_hanami_ndk_vulkan_lib}" DIRECTORY)
+    get_filename_component(_hanami_vk_arch_dir "${_hanami_vk_api_dir}" DIRECTORY)
+    if(DEFINED ANDROID_PLATFORM_LEVEL AND ANDROID_PLATFORM_LEVEL LESS 29
+            AND EXISTS "${_hanami_vk_arch_dir}/29/libvulkan.so")
+        set(_hanami_ndk_vulkan_lib "${_hanami_vk_arch_dir}/29/libvulkan.so")
     endif()
     set(Vulkan_LIBRARY "${_hanami_ndk_vulkan_lib}" CACHE FILEPATH "" FORCE)
 
