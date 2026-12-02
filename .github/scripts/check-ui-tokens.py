@@ -104,10 +104,10 @@ def check_design_radius() -> list[str]:
     errors: list[str] = []
     if re.search(r"tool panel.*radius 6.?8", text, re.I):
         errors.append(
-            "DESIGN.md still documents tool panel radius 6–8dp; must match §4 / AtlasShapes (0–2dp)"
+            "DESIGN.md still documents tool panel radius 6–8dp; must match §4 / AtlasShapes (12–16dp)"
         )
-    if "Bordered panel:" in text and "0–2dp" not in text.split("Bordered panel:")[1][:160]:
-        errors.append("DESIGN.md §6.4 tool panel radius should state 0–2dp")
+    if "Bordered panel:" in text and "12–16dp" not in text.split("Bordered panel:")[1][:160]:
+        errors.append("DESIGN.md §6.4 tool panel radius should state 12–16dp")
     return errors
 
 

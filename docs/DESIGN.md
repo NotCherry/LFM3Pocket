@@ -107,7 +107,7 @@ Base unit **4dp**. Prefer this compact scale (`AtlasSpacing`):
 - Turn vertical padding: ~7dp; tighter than the first Atlas pass.
 - Composer inner padding: ~8dp; smaller top bar / chrome icons (~36dp visual) with a **48dp** touch floor.
 - Reasoning rail width (expanded): ~36–42% of chat width on phone landscape / large; on narrow portrait, rail becomes a top-of-turn collapsible strip still **leading** (start side) aligned.
-- Corner radius: **0–2dp** for inputs, buttons, and tool panels. Avoid pill chrome except tiny status dots.
+- Corner radius: **8–16dp** (Enhanced Stillwater soft architectural geometry: `8dp` chips/code, `12dp` controls/inputs, `16dp` cards/composer/tool panels).
 - View screens that pad for system bars draw **edge-to-edge** on every supported API (platform-enforced on API 35; opted in on API 26–34). The window leaves content under the status bar, navigation bar, and keyboard. Those insets are applied once on the screen root and then consumed, so a descendant does not add the same padding again ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 4.1 Interface size (Appearance)
@@ -158,7 +158,7 @@ Atlas prefers **borders over shadows**.
 
 ### 6.4 Tool panel (U11)
 
-- Bordered panel: `surfaceRaised` fill, `border` stroke, radius **0–2dp** (same as §4 / `AtlasShapes`; nearly square).
+- Bordered panel: `surfaceRaised` fill, `borderStrong` stroke, radius **12–16dp** (same as §4 / `AtlasShapes`).
 - Header: tool name in `mono` + optional risk tint (`warn` / `danger` / `ok`).
 - Body: arguments / details in `mono`, selectable where useful.
 - Actions, while a proposal is waiting: **Approve** / **Reject** as clear buttons; keep stable IDs `tool_approve`, `tool_reject`, `tool_details`, `tool_status` (add `tool_risk`, `tool_result` per U11).
@@ -174,10 +174,10 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 
 ### 6.5 Composer (U11)
 
-- Anchored bottom bar on `surfaceRaised` with top `border`.
+- Anchored bottom bar on `surfaceRaised` (`16dp` corners) with subtle `borderSubtle` stroke.
 - Multiline field: chalk caret, `ink` text, placeholder `inkDisabled`.
-- Send uses accent; Stop remains obvious during generation (`chat_send` / `chat_stop`).
-- Voice, camera, photo, and document actions sit in a dock under the composer and must not reclaim a third of the viewport. At default font on a typical phone the dock is two rows. At large font or on a narrow screen it is one horizontally scrollable row (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)).
+- Send uses accent; Stop (`chat_stop`), Compact (`chat_compact`), and Clear (`chat_clear`) appear contextually only when active or relevant rather than cluttering an idle/empty chat.
+- A quiet single-row utility bar sits under the composer with **Attach** (`chat_attach_toggle`), **Voice input** (`voice_record`), and contextual **Speak reply** (`voice_speak`). Photo, Camera, and Document live inside a collapsible attachment tray (`chat_attach_tray`) that expands on tap and auto-collapses when picking or opening the keyboard. At large font or on a narrow screen both rows scroll horizontally (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md)).
 - While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving inference settings dismisses the keyboard so send is not covered after the screen is recreated. Saving search settings leaves the keyboard as it is ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 6.6 Media chip
@@ -189,7 +189,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 
 ### 6.7 Settings row (U13)
 
-- Settings UI is built as section controllers behind a **settings section host**: each section owns its views, painting, and persistence and talks to that contract; the activity implements the host and keeps lifecycle and wiring. A section's own model or store stays on the section ([ADR 0024](adr/0024-settings-section-controllers.md)). Progress of the split is tracked in [#264](https://github.com/NotCherry/LFM3Pocket/issues/264). In this doc, **Settings host** means the on-screen settings panel, not that host contract.
+- Settings UI is built as section controllers behind a **settings section host** (`MainActivitySettingsHost`) and organized by **`SettingsModeController`** into **`Normal`** (everyday essentials: Model, Appearance, Web Search, Local Workspace, Default Assistant) and **`Advanced`** (Inference & Benchmark, Images, Background & Loopback, Tools & Speech, External Tools & MCP, Diagnostics) via a rounded segmented switcher (`settings_mode_normal` / `settings_mode_advanced`), showing a single contextual Save footer button per mode ([ADR 0024](adr/0024-settings-section-controllers.md)). Progress of the split is tracked in [#264](https://github.com/NotCherry/LFM3Pocket/issues/264). In this doc, **Settings host** means the on-screen settings panel, not that host contract.
 - Group on `surface` with optional section `headline`.
 - Row: `label` + control (stepper, switch, field) aligned; `mono` for numeric/endpoint values where appropriate.
 - Keep IDs: `settings_context`, `settings_threads`, `settings_tokens`, `search_*`, `import_*`.

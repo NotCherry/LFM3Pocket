@@ -408,4 +408,12 @@ com.whatsapp</string>
     <string name="tool_call_output">Output</string>
     <string name="tool_call_running">Running…</string>
     <string name="tool_call_pending">Awaiting approval</string>
+    <string name="attach_media">Attach</string>
+    <string name="attach_media_hide">Hide</string>
+    <string name="attach_media_cd">Show photo, camera, and document options</string>
+    <string name="settings_mode_normal">Normal</string>
+    <string name="settings_mode_advanced">Advanced</string>
+    <string name="settings_mode_normal_hint">Showing everyday essentials. Switch to Advanced for inference tuning, background runtime, MCP servers, and diagnostics.</string>
+    <string name="settings_mode_advanced_hint">Power-user controls for inference speed, vision images, background runtime, external tools, and diagnostics.</string>
+    <string name="settings_switch_to_advanced">Open Advanced settings</string>
 </resources>

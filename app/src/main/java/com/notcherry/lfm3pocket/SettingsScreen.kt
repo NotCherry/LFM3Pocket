@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -249,7 +248,7 @@ fun SettingsScreen(
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
                     .testTag(tag("settings_save")),
-                shape = RoundedCornerShape(0.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = StillwaterControls.buttonColors(),
             ) {
                 Text(stringResource(R.string.save))
@@ -261,7 +260,7 @@ fun SettingsScreen(
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 40.dp)
                     .testTag(tag("search_save")),
-                shape = RoundedCornerShape(0.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = StillwaterControls.buttonColors(),
             ) {
                 Text(stringResource(R.string.save_search))
@@ -281,7 +280,7 @@ private fun InterfacePresetChip(
         Button(
             onClick = onClick,
             modifier = modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp),
-            shape = RoundedCornerShape(0.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = StillwaterControls.buttonColors(),
         ) { Text(label) }
     } else {
@@ -319,7 +318,7 @@ private fun StepperField(
             value = value,
             onValueChange = onChange,
             singleLine = true,
-            shape = RoundedCornerShape(0.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = colors,
             modifier = modifier.weight(1f),
         )

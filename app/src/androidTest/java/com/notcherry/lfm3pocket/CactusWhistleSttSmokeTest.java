@@ -206,6 +206,7 @@ public class CactusWhistleSttSmokeTest {
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), UI_TIMEOUT_MS));
 
             // Attach the real-world PDF with graphics arrays + marked content outside BT..ET.
+            SettingsScrollHelper.openAttachTray(device, pkg, UI_TIMEOUT_MS);
             UiObject2 docButton = device.wait(Until.findObject(By.res(pkg, "chat_document").enabled(true)), UI_TIMEOUT_MS);
             assertNotNull(docButton);
             docButton.click();

@@ -22,7 +22,11 @@ data class AtlasColors(
     val inkDisabled: Color = Color(0xFFA39E92),
     val accent: Color = Color(0xFFE6C27A),
     val accentMuted: Color = Color(0xFF8C7340),
+    /** Subtle candle tint for active chips, pills, and highlighted banners. */
+    val accentSoft: Color = Color(0x24E6C27A),
     val border: Color = Color(0xFF2C2B28),
+    /** Whisper hairline for quiet containers and list dividers. */
+    val borderSubtle: Color = Color(0xFF23221F),
     val borderStrong: Color = Color(0xFF4A473F),
     val danger: Color = Color(0xFFE08A78),
     val ok: Color = Color(0xFF9DBEA4),

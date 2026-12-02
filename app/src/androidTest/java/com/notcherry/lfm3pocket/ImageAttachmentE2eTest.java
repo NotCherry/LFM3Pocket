@@ -163,6 +163,7 @@ public final class ImageAttachmentE2eTest {
     }
 
     private static void chooseDocument(UiDevice device, String packageName, String name) throws Exception {
+        SettingsScrollHelper.openAttachTray(device, packageName, WAIT);
         UiObject2 docButton = device.wait(Until.findObject(By.res(packageName, "chat_document").enabled(true)), WAIT);
         assertNotNull("Document picker button should be available", docButton);
         docButton.click();
@@ -170,6 +171,7 @@ public final class ImageAttachmentE2eTest {
     }
 
     private static void chooseImage(UiDevice device, String packageName, String name) throws Exception {
+        SettingsScrollHelper.openAttachTray(device, packageName, WAIT);
         UiObject2 photoButton = device.wait(Until.findObject(By.res(packageName, "chat_photo").enabled(true)), WAIT);
         assertNotNull("Photo picker button should be available", photoButton);
         photoButton.click();

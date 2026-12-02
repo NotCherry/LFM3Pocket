@@ -41,7 +41,43 @@ final class SettingsScrollHelper {
                 device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), timeoutMs));
     }
 
+    /** Expands the collapsible chat attachment tray (Photo, Camera, Document) if currently collapsed. */
+    static void openAttachTray(UiDevice device, String pkg, long timeoutMs) {
+        if (device.findObject(By.res(pkg, "chat_photo")) != null) return;
+        UiObject2 toggle = device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), timeoutMs);
+        assertNotNull("Expected chat_attach_toggle control", toggle);
+        toggle.click();
+        assertNotNull("Attachment tray did not expand",
+                device.wait(Until.findObject(By.res(pkg, "chat_photo")), timeoutMs));
+    }
+
+    /** Switches Settings between Normal and Advanced modes via the real segmented switcher. */
+    static void selectSettingsMode(UiDevice device, String pkg, boolean advanced, long timeoutMs) {
+        String id = advanced ? "settings_mode_advanced" : "settings_mode_normal";
+        UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
+        assertNotNull("Expected settings mode button: " + id, tab);
+        tab.click();
+        device.waitForIdle(250);
+    }
+
     static void scrollToViewId(ActivityScenario<MainActivity> scenario, UiDevice device, int viewId) {
+        final Boolean[] switchToAdvanced = { null };
+        final String[] pkgHolder = { null };
+        scenario.onActivity(activity -> {
+            pkgHolder[0] = activity.getPackageName();
+            View target = activity.findViewById(viewId);
+            if (target == null) return;
+            View normalGroup = activity.findViewById(R.id.settings_normal_group);
+            View advancedGroup = activity.findViewById(R.id.settings_advanced_group);
+            if (isDescendantOf(target, advancedGroup) && advancedGroup.getVisibility() != View.VISIBLE) {
+                switchToAdvanced[0] = Boolean.TRUE;
+            } else if (isDescendantOf(target, normalGroup) && normalGroup.getVisibility() != View.VISIBLE) {
+                switchToAdvanced[0] = Boolean.FALSE;
+            }
+        });
+        if (switchToAdvanced[0] != null && pkgHolder[0] != null) {
+            selectSettingsMode(device, pkgHolder[0], switchToAdvanced[0], 6000L);
+        }
         scenario.onActivity(activity -> {
             ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
             View target = activity.findViewById(viewId);
@@ -58,6 +94,16 @@ final class SettingsScrollHelper {
         device.waitForIdle(250);
     }
 
+    private static boolean isDescendantOf(View view, View ancestor) {
+        if (view == null || ancestor == null) return false;
+        android.view.ViewParent parent = view.getParent();
+        while (parent instanceof View) {
+            if (parent == ancestor) return true;
+            parent = parent.getParent();
+        }
+        return false;
+    }
+
     static UiObject2 scrollToText(
             ActivityScenario<MainActivity> scenario,
             UiDevice device,
@@ -68,33 +114,59 @@ final class SettingsScrollHelper {
         UiObject2 existing = findInsideScrollViewport(scenario, device, selector);
         if (existing != null) return existing;
 
+        UiObject2 inCurrentMode = scanScrollForSelector(scenario, device, selector);
+        if (inCurrentMode != null) return inCurrentMode;
+
+        // If the text lives in the other Settings mode (Normal vs. Advanced), switch via the real UI tab.
+        final boolean[] currentlyAdvanced = { false };
+        final String[] pkgHolder = { null };
+        scenario.onActivity(activity -> {
+            pkgHolder[0] = activity.getPackageName();
+            View adv = activity.findViewById(R.id.settings_advanced_group);
+            currentlyAdvanced[0] = adv != null && adv.getVisibility() == View.VISIBLE;
+        });
+        if (pkgHolder[0] != null) {
+            selectSettingsMode(device, pkgHolder[0], !currentlyAdvanced[0], Math.min(timeoutMs, 6000L));
+            UiObject2 inOtherMode = scanScrollForSelector(scenario, device, selector);
+            if (inOtherMode != null) return inOtherMode;
+        }
+
         long deadline = SystemClock.uptimeMillis() + Math.max(timeoutMs, 1000L);
         do {
-            final int[] metrics = new int[2];
-            scenario.onActivity(activity -> {
-                ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
-                if (scroll == null) return;
-                metrics[0] = scroll.getHeight();
-                View child = scroll.getChildCount() > 0 ? scroll.getChildAt(0) : null;
-                metrics[1] = child == null ? 0 : child.getHeight();
-            });
-            int viewHeight = Math.max(metrics[0], 200);
-            int maxScroll = Math.max(0, metrics[1] - viewHeight);
-            int step = Math.max(120, (viewHeight * 2) / 3);
-            for (int y = 0; ; y = Math.min(maxScroll, y + step)) {
-                final int scrollY = y;
-                scenario.onActivity(activity -> {
-                    ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
-                    if (scroll != null) scroll.scrollTo(0, scrollY);
-                });
-                device.waitForIdle(150);
-                UiObject2 found = findInsideScrollViewport(scenario, device, selector);
-                if (found != null) return found;
-                if (y >= maxScroll) break;
-            }
+            UiObject2 found = scanScrollForSelector(scenario, device, selector);
+            if (found != null) return found;
             SystemClock.sleep(150);
         } while (SystemClock.uptimeMillis() < deadline);
         return device.findObject(selector);
+    }
+
+    private static UiObject2 scanScrollForSelector(
+            ActivityScenario<MainActivity> scenario,
+            UiDevice device,
+            BySelector selector) {
+        final int[] metrics = new int[2];
+        scenario.onActivity(activity -> {
+            ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
+            if (scroll == null) return;
+            metrics[0] = scroll.getHeight();
+            View child = scroll.getChildCount() > 0 ? scroll.getChildAt(0) : null;
+            metrics[1] = child == null ? 0 : child.getHeight();
+        });
+        int viewHeight = Math.max(metrics[0], 200);
+        int maxScroll = Math.max(0, metrics[1] - viewHeight);
+        int step = Math.max(120, (viewHeight * 2) / 3);
+        for (int y = 0; ; y = Math.min(maxScroll, y + step)) {
+            final int scrollY = y;
+            scenario.onActivity(activity -> {
+                ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
+                if (scroll != null) scroll.scrollTo(0, scrollY);
+            });
+            device.waitForIdle(150);
+            UiObject2 found = findInsideScrollViewport(scenario, device, selector);
+            if (found != null) return found;
+            if (y >= maxScroll) break;
+        }
+        return null;
     }
 
     static UiObject2 scrollToTextContains(

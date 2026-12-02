@@ -77,6 +77,44 @@ public final class UiClarityContractTest {
         }
     }
 
+    @Test
+    public void chatDockUsesCollapsibleAttachTrayAndContextualComposerControls() throws Exception {
+        Path root = repoRoot();
+        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java"));
+        assertTrue("Attach toggle must exist on quiet chat dock", chatShell.contains("R.id.chat_attach_toggle"));
+        assertTrue("Collapsible attach tray must exist", chatShell.contains("R.id.chat_attach_tray"));
+        assertTrue("Attach tray must default collapsed (View.GONE)", chatShell.contains("attachTray.setVisibility(View.GONE)"));
+        assertTrue("Speak reply must start hidden until a reply exists or tray opens",
+                chatShell.contains("speakButton.setVisibility(View.GONE)"));
+
+        String chatPanel = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
+        assertTrue("Compact action must be gated on conversation content", chatPanel.contains("if (showCompact)"));
+        assertTrue("Clear action must be gated on clearable content", chatPanel.contains("if (hasClearableContent)"));
+        assertTrue("Stop action must only render while active", chatPanel.contains("if (controls.stop)"));
+    }
+
+    @Test
+    public void settingsUsesNormalAndAdvancedModesWithSingleContextualSave() throws Exception {
+        Path root = repoRoot();
+        String controller = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/SettingsModeController.java"));
+        assertTrue("SettingsModeController must expose Normal mode tab", controller.contains("R.id.settings_mode_normal"));
+        assertTrue("SettingsModeController must expose Advanced mode tab", controller.contains("R.id.settings_mode_advanced"));
+        assertTrue("SettingsModeController must default to Normal mode",
+                controller.contains("getBoolean(PREF_ADVANCED_MODE, false)"));
+        assertTrue("SettingsModeController must toggle save buttons per mode",
+                controller.contains("saveInferenceView.setVisibility(advancedMode ? View.VISIBLE : View.GONE)")
+                        && controller.contains("saveSearchView.setVisibility(advancedMode ? View.GONE : View.VISIBLE)"));
+
+        String main = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java"));
+        assertTrue("MainActivity must delegate Settings grouping to SettingsModeController",
+                main.contains("new SettingsModeController(this)"));
+        assertTrue("Model import must live in Normal group", main.contains("modelImportSection.mount(normalGroup"));
+        assertTrue("Inference tuning must live in Advanced group",
+                main.contains("inferenceSettingsSection.mount(advancedGroup"));
+        assertTrue("MCP/External tools must live in Advanced group",
+                main.contains("externalToolsSection.mount(advancedGroup"));
+    }
+
     private static String read(Path path) throws IOException {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(
