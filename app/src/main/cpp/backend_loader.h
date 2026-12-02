@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdlib>
 #include <string>
 
 #ifndef HANAMI_BACKEND_LOADER_HOST_TEST
@@ -15,6 +16,12 @@
 #endif
 #if defined(__linux__) && defined(__aarch64__)
 #include <sys/auxv.h>
+#ifndef HWCAP_ASIMDDP
+#define HWCAP_ASIMDDP (1ULL << 20)
+#endif
+#ifndef HWCAP2_I8MM
+#define HWCAP2_I8MM (1ULL << 13)
+#endif
 #ifndef HWCAP2_SME
 #define HWCAP2_SME (1ULL << 23)
 #endif
@@ -36,13 +43,12 @@ struct CpuBackendCandidate {
 // - Highest priority: ARMv8.6-A + fp16 + dotprod + i8mm (smmla / q4_K_8x8_q8_K) for
 //   POCO X8 Pro Max (MT6991Z), Snapdragon 8 Gen 1-3 / 8 Elite / 8 Elite Gen 5,
 //   Dimensity 8xxx/9xxx/9500, Exynos 2200-2500, Tensor G3-G5. On SME/SME2 SoCs,
-//   statically linked Arm KleidiAI dispatches SME/SME2 micro-kernels at runtime via
-//   AT_HWCAP2 inside android_armv8.6_1 without enabling 128-bit SVE.
+//   statically linked Arm KleidiAI detects AT_HWCAP2 at runtime inside android_armv8.6_1.
 // - Mid priority: ARMv8.2-A + fp16 + dotprod for RMX2170 (SD 720G) and SD 845-865.
 // - Baseline fallback: ARMv8.0-A NEON for older Nokia / Cortex-A53-A73 devices.
-// Deliberately excludes android_armv9.0_1 (SVE2) and android_armv9.2_1/9.2_2 (+sve):
-// on 128-bit VL ARMv9 SoCs (e.g. MT6991), SVE prefill is ~2x slower than i8mm NEON
-// (ggml-org/llama.cpp#29884) and ggml-cpu has no native SME kernels outside KleidiAI.
+// Deliberately excludes android_armv9.0_1 (SVE2 prefill regression, ggml-org/llama.cpp#29884)
+// and android_armv9.2_1/9.2_2 (zero native ggml-cpu SME kernels outside KleidiAI; compile +sve,
+// hypothesized to risk 128-bit SVE prefill overhead on mobile cores — see ADR 0048 & ADR 0050).
 inline constexpr CpuBackendCandidate kArm64CpuVariantLadder[] = {
     {"android_armv8.6_1", "libggml-cpu-android_armv8.6_1.so", "armv8.6-a+fp16+dotprod+i8mm"},
     {"android_armv8.2_2", "libggml-cpu-android_armv8.2_2.so", "armv8.2-a+fp16+dotprod"},
@@ -61,8 +67,12 @@ struct LoadedCpuBackendInfo {
     bool dynamic_loaded = false;
     bool used_dir_fallback = false;
     bool vulkan_loaded = false;
+    bool hwcap_probed = false;
+    bool has_dotprod = false;
+    bool has_i8mm = false;
     bool has_sme = false;
     bool has_sme2 = false;
+    bool kleidiai_sme_disabled_by_env = false;
     bool available = false;
 };
 
@@ -146,20 +156,44 @@ inline bool probe_optional_backend(
     return false;
 }
 
-// Formats unambiguous runtime KleidiAI status for nativeBuildInfo() / Diagnostics:
-// KleidiAI is statically compiled into all arm64 variants and runtime-gated on
-// SME2/SME/I8MM/DOTPROD via AT_HWCAP/AT_HWCAP2, so SME/SME2 SoCs report active(sme2)/active(sme)
-// inside android_armv8.6_1 and ARMv8.0 devices report compiled(inactive:armv8.0).
+// Mirrors kleidiai.cpp's GGML_KLEIDIAI_SME=0 kill-switch parsing (non-negative decimal integer == 0).
+inline bool is_kleidiai_sme_env_disabled(const char * env_val) {
+    if (!env_val || env_val[0] == '\0') return false;
+    char * end = nullptr;
+    const long v = std::strtol(env_val, &end, 10);
+    return end != env_val && *end == '\0' && v == 0;
+}
+
+// Formats unambiguous runtime KleidiAI NEON/DOTPROD/I8MM status for nativeBuildInfo() / Diagnostics.
+// KleidiAI in llama.cpp b12927 dispatches via runtime AT_HWCAP/AT_HWCAP2 (independent of variant
+// compile flags), so when hwcap_probed is true we reflect live DOTPROD/I8MM capabilities directly
+// (e.g. an asimddp-without-asimdhp CPU on android_armv8.0_1 still activates DOTPROD kernels).
+// Hardware SME/SME2 capability is reported separately by format_hw_sme_status() so base-SME SoCs
+// (where KleidiAI accelerates only Q8_0/F32, not Q4_K/Q4_0) are never mislabeled as running Q4_K SME.
 inline std::string format_kleidiai_status(const LoadedCpuBackendInfo & info, bool compiled_in) {
     if (!compiled_in) return "kleidiai=off";
     if (!info.available) return "kleidiai=compiled(unavailable)";
-    if (info.has_sme) {
-        return info.has_sme2 ? "kleidiai=active(sme2)" : "kleidiai=active(sme)";
+    if (info.hwcap_probed) {
+        if (info.has_i8mm) return "kleidiai=active(i8mm)";
+        if (info.has_dotprod) return "kleidiai=active(dotprod)";
+        if (info.variant_tag == "android_armv8.0_1") return "kleidiai=compiled(inactive:armv8.0)";
+        return "kleidiai=compiled(inactive)";
     }
     if (info.variant_tag == "android_armv8.6_1") return "kleidiai=active(i8mm)";
     if (info.variant_tag == "android_armv8.2_2") return "kleidiai=active(dotprod)";
     if (info.variant_tag == "android_armv8.0_1") return "kleidiai=compiled(inactive:armv8.0)";
     return "kleidiai=compiled";
+}
+
+// Separately reports hardware SME/SME2 capability and GGML_KLEIDIAI_SME=0 override state.
+// Base SME without SME2 only covers Q8_0/F32 in KleidiAI (Q4_K/Q4_0 require SME2), so it is
+// tagged explicitly as sme(q8+f32-only).
+inline std::string format_hw_sme_status(const LoadedCpuBackendInfo & info) {
+    if (!info.has_sme) return "hw_sme=none";
+    if (info.kleidiai_sme_disabled_by_env) {
+        return info.has_sme2 ? "hw_sme=sme2(disabled-by-env)" : "hw_sme=sme(disabled-by-env)";
+    }
+    return info.has_sme2 ? "hw_sme=sme2" : "hw_sme=sme(q8+f32-only)";
 }
 
 #ifndef HANAMI_BACKEND_LOADER_HOST_TEST
@@ -196,9 +230,15 @@ inline void ensure_backend_initialized() {
 #endif
                 });
 #if defined(__linux__) && defined(__aarch64__)
+        const unsigned long hwcap = getauxval(AT_HWCAP);
         const unsigned long hwcap2 = getauxval(AT_HWCAP2);
+        info.hwcap_probed = true;
+        info.has_dotprod = (hwcap & HWCAP_ASIMDDP) != 0;
+        info.has_i8mm = (hwcap2 & HWCAP2_I8MM) != 0;
         info.has_sme = (hwcap2 & HWCAP2_SME) != 0;
         info.has_sme2 = (hwcap2 & HWCAP2_SME2) != 0;
+        info.kleidiai_sme_disabled_by_env =
+                is_kleidiai_sme_env_disabled(std::getenv("GGML_KLEIDIAI_SME"));
 #endif
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
         // When built with HANAMI_GGML_VULKAN=ON + GGML_BACKEND_DL=ON, ggml-vulkan is a

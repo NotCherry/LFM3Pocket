@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Related: [#376](https://github.com/NotCherry/LFM3Pocket/pull/376), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0021](0021-optional-cactus-whistle-stt.md), [ADR 0048](0048-dynamic-arm64-cpu-variants.md), [`PERF_ARM64.md`](../PERF_ARM64.md), [`RELEASING.md`](../RELEASING.md)
+- Related: [#376](https://github.com/NotCherry/LFM3Pocket/pull/376), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0021](0021-optional-cactus-whistle-stt.md), [ADR 0048](0048-dynamic-arm64-cpu-variants.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [`PERF_ARM64.md`](../PERF_ARM64.md), [`RELEASING.md`](../RELEASING.md)
+- Amended: 2026-12-02 ([#378](https://github.com/NotCherry/LFM3Pocket/pull/378) separated `kleidiai=` runtime `AT_HWCAP` status from `hw_sme=` capability and documented `GGML_KLEIDIAI_SME=0` / `smidr_el1` thread-cap caveat)
 
 ## Context
 
@@ -21,8 +22,8 @@ With [ADR 0048](0048-dynamic-arm64-cpu-variants.md) shipping dynamic `arm64-v8a`
    - Run `bash ../scripts/fetch-kleidiai.sh` in `docs/fdroid/dev.notcherry.hanami.yml` `prebuild` (with `scandelete: third_party/kleidiai/third_party`) so F-Droid compiles KleidiAI from audited source alongside `llama.cpp`.
    - Bundle `licenses/kleidiai/KLEIDIAI-NOTICE.md` and `licenses/kleidiai/KLEIDIAI-Apache-2.0.txt` into APK assets (`app/build.gradle`, collision-free alongside `licenses/cactus/`).
 3. **Runtime feature gating & unambiguous diagnostics:**
-   - KleidiAI's `init_kleidiai_context()` detects `DOTPROD`, `I8MM`, `SME`, and `SME2` via `getauxval(AT_HWCAP)` / `AT_HWCAP2` at runtime (dispatching SME/SME2 `.S` micro-kernels directly inside `android_armv8.6_1` without needing `+sve`) and stays a no-op (`CPU_FEATURE_NONE`) on legacy ARMv8.0-A CPUs.
-   - `NativeBridge.nativeBuildInfo()` reports runtime-aware status via `format_kleidiai_status()` (`kleidiai=active(sme2)`, `kleidiai=active(sme)`, `kleidiai=active(i8mm)`, `kleidiai=active(dotprod)`, `kleidiai=compiled(inactive:armv8.0)`, or `kleidiai=off`) instead of a misleading compile-time flag on ARMv8.0.
+   - KleidiAI's `init_kleidiai_context()` detects `DOTPROD`, `I8MM`, `SME`, and `SME2` via `getauxval(AT_HWCAP)` / `AT_HWCAP2` at runtime (independent of CPU variant compile macros, so even an `asimddp`-without-`asimdhp` CPU running `android_armv8.0_1` activates `DOTPROD` kernels, while true ARMv8.0 CPUs stay `CPU_FEATURE_NONE`). Note that base `SME` without `SME2` only covers `Q8_0`/`F32` (`Q4_K`/`Q4_0` require `SME2`), and `GGML_KLEIDIAI_SME=0` disables SME dispatch (see [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md)).
+   - `NativeBridge.nativeBuildInfo()` reports KleidiAI NEON/DOTPROD/I8MM status (`format_kleidiai_status()`: `kleidiai=active(i8mm)`, `kleidiai=active(dotprod)`, `kleidiai=compiled(inactive:armv8.0)`, or `kleidiai=off`) separately from hardware SME capability (`format_hw_sme_status()`: `hw_sme=none`, `hw_sme=sme(q8+f32-only)`, `hw_sme=sme2`, or `*(disabled-by-env)`).
    - Enforce linking in CI and release APKs via `.github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai` (verifying `CPU_KLEIDIAI` in `libggml-cpu-android_armv8.2_2.so` and `libggml-cpu-android_armv8.6_1.so`).
 
 ## Consequences

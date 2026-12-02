@@ -136,8 +136,8 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
     endforeach()
 
     # Redirect excluded/regressive variants out of AGP's jniLibs staging dir so they are never
-    # packaged: android_armv9.0_1 (SVE2 #29884), android_armv9.2_1/9.2_2 (compile +sve with zero
-    # native ggml-cpu SME kernels; KleidiAI already dispatches SME/SME2 at runtime inside 8.6_1),
+    # packaged: android_armv9.0_1 (SVE2 #29884), android_armv9.2_1/9.2_2 (zero native ggml-cpu
+    # SME kernels outside KleidiAI; compile +sve — hypothesized SVE overhead on 128-bit cores),
     # and redundant android_armv8.2_1.
     set(_hanami_excluded_cpu_variants
         ggml-cpu-android_armv8.2_1
@@ -172,6 +172,23 @@ target_compile_options(lfm3pocket PRIVATE "$<$<CONFIG:Debug>:-O3>" "$<$<CONFIG:R
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_link_options(lfm3pocket PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 endif()
+set(_hanami_llama_rev "unknown")
+set(_hanami_llama_pin_file "${CMAKE_CURRENT_LIST_DIR}/../../../../vendor/LLAMA_CPP_COMMIT")
+if(EXISTS "${_hanami_llama_pin_file}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_hanami_llama_pin_file}")
+    file(STRINGS "${_hanami_llama_pin_file}" _hanami_llama_pin_lines LIMIT_COUNT 1)
+    if(_hanami_llama_pin_lines)
+        list(GET _hanami_llama_pin_lines 0 _hanami_llama_pin_raw)
+        string(STRIP "${_hanami_llama_pin_raw}" _hanami_llama_pin_raw)
+        string(LENGTH "${_hanami_llama_pin_raw}" _hanami_llama_pin_len)
+        if(_hanami_llama_pin_len GREATER 10)
+            string(SUBSTRING "${_hanami_llama_pin_raw}" 0 10 _hanami_llama_rev)
+        elseif(_hanami_llama_pin_len GREATER 0)
+            set(_hanami_llama_rev "${_hanami_llama_pin_raw}")
+        endif()
+    endif()
+endif()
+target_compile_definitions(lfm3pocket PRIVATE HANAMI_LLAMA_CPP_REV="${_hanami_llama_rev}")
 if(GGML_BACKEND_DL)
     target_compile_definitions(lfm3pocket PRIVATE HANAMI_GGML_BACKEND_DL=1)
 endif()

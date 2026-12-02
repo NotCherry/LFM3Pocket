@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md)
+- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md)
+- Amended: 2026-12-02 ([#378](https://github.com/NotCherry/LFM3Pocket/pull/378) recorded `android_armv9.2_1`/`9.2_2` exclusion findings on `llama.cpp b12927` and added `hasSme()`/`hasSme2()` diagnostics)
 
 ## Context
 
@@ -24,7 +25,7 @@ At the same time, blindly enabling all upstream Android CPU variants via `ggml_b
      1. `libggml-cpu-android_armv8.6_1.so` (`armv8.6-a+fp16+dotprod+i8mm`)
      2. `libggml-cpu-android_armv8.2_2.so` (`armv8.2-a+fp16+dotprod`)
      3. `libggml-cpu-android_armv8.0_1.so` (`armv8.0-a` NEON baseline)
-   - Explicitly exclude `libggml-cpu-android_armv9.0_1.so` (SVE2 regression `#29884`), `android_armv9.2_1` / `android_armv9.2_2` (upstream compiles them with `+sve` — re-triggering `#29884` on 128-bit SVE mobile cores — while `ggml-cpu` itself contains zero native SME kernels outside KleidiAI, which already dispatches SME/SME2 at runtime inside `android_armv8.6_1`; re-evaluate only if upstream adds a `NOSVE` SME Android variant with native `ggml-cpu` SME kernels), and redundant `android_armv8.2_1` from both CMake's staging directory and AGP `packaging.jniLibs.excludes`.
+   - Explicitly exclude `libggml-cpu-android_armv9.0_1.so` (SVE2 regression `#29884`), `android_armv9.2_1` / `android_armv9.2_2` (`ggml-cpu` itself contains zero native SME kernels outside KleidiAI, which already probes `AT_HWCAP2` at runtime inside `android_armv8.6_1`; moreover `9.2_1` compiles `+sve` — hypothesized to risk similar 128-bit SVE prefill overhead as `#29884`'s SVE2 finding, pending direct measurement on SME hardware — and would add a 4th CPU `.so`; re-evaluate if upstream adds native `ggml-cpu` SME kernels or a `NOSVE` Android variant), and redundant `android_armv8.2_1` from both CMake's staging directory and AGP `packaging.jniLibs.excludes`.
 2. **Explicit bare-soname priority loader (`app/src/main/cpp/backend_loader.h`):**
    - Load CPU backends once before `llama_backend_init()` via `ggml_backend_load(soname)` in strict descending order (`android_armv8.6_1` → `android_armv8.2_2` → `android_armv8.0_1`).
    - Android's bionic dynamic linker resolves bare sonames straight from the uncompressed 16 KB-aligned APK zip under `extractNativeLibs=false`. Each backend's `-fno-lto` `ggml_backend_score()` checks `getauxval(AT_HWCAP)` / `AT_HWCAP2` and cleanly returns `0` when unsupported.
@@ -33,13 +34,13 @@ At the same time, blindly enabling all upstream Android CPU variants via `ggml_b
 3. **Baseline `arm64-v8a` for `liblfm3pocket.so` and unversioned SONAMEs:**
    - Remove `-march=armv8.2-a+fp16+dotprod` from `lfm3pocket` so JNI glue runs cleanly on ARMv8.0-A phones without `SIGILL`. (Statically linked `libcactus.a` is independently gated behind `AT_HWCAP & HWCAP_ASIMDDP` in both `CactusWhistleBridge` and `cactus_whistle_jni.cpp` and carries its own internal `g_dotprod` runtime gate.)
    - Clear `VERSION` / `SOVERSION` on all shared targets (`ggml-base`, `ggml`, `llama`, `mtmd`, and backend modules) and apply global `-Wl,-z,max-page-size=16384` so every packaged `.so` has unversioned `DT_SONAME`/`DT_NEEDED` and 16 KB `PT_LOAD` alignment.
-   - Wire `NativeInferenceEngine.supportsPhoneNativeKernels()` to probe `NativeBridge.nativeBuildInfo()` for `cpu_backend=unavailable`, allowing all `arm64-v8a` devices when a backend loads while surfacing an actionable backend-load error if none loads. Wire `CpuTopology.hasI8mm()` / `hasSme()` / `hasSme2()` (via `CpuTopology.cpuIsaSummary()`) into `DiagnosticsReportBuilder` so hardware ISA flags can be compared directly against the selected `cpu_backend` and `kleidiai=active(...)`.
+   - Wire `NativeInferenceEngine.supportsPhoneNativeKernels()` to probe `NativeBridge.nativeBuildInfo()` for `cpu_backend=unavailable`, allowing all `arm64-v8a` devices when a backend loads while surfacing an actionable backend-load error if none loads. Wire `CpuTopology.hasI8mm()` / `hasSme()` / `hasSme2()` (via `CpuTopology.cpuIsaSummary()`) into `DiagnosticsReportBuilder` so hardware ISA flags can be compared directly against the selected `cpu_backend`, `kleidiai=...`, and `hw_sme=...`.
 4. **CI & Release APK guards:**
    - Enforce variant inventory, absence of `android_armv9.0_1` / `9.2_1` / `9.2_2`, unversioned `DT_NEEDED`, and per-library size telemetry via `.github/scripts/assert-cpu-variants-in-apk.py` (with `--self-test`), plus host C++ unit tests in `app/src/test/cpp/backend_loader_test.cpp`.
 
 ## Consequences
 
-- **Snapdragon 8 Elite Gen 5 (`HWCAP2_SME`) and Dimensity 9500 / Arm C1 (`HWCAP2_SME | HWCAP2_SME2`)** load `android_armv8.6_1` (fast NEON + `i8mm` without 128-bit SVE slowdown) while KleidiAI dispatches SME/SME2 micro-kernels at runtime (`kleidiai=active(sme)` / `kleidiai=active(sme2)`).
+- **Snapdragon 8 Elite Gen 5 (`HWCAP2_SME`) and Dimensity 9500 / Arm C1 (`HWCAP2_SME | HWCAP2_SME2`)** load `android_armv8.6_1` while KleidiAI probes `AT_HWCAP2` at runtime (`hw_sme=sme(q8+f32-only)` / `hw_sme=sme2`; on-device SME throughput vs `GGML_KLEIDIAI_SME=0` pending measurement, see [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md)).
 - **POCO X8 Pro Max (`MT6991Z`), Snapdragon 8 Gen 1–3 / 8 Elite, Dimensity 8xxx/9xxx, Exynos 2200–2500, Tensor G3–G5** dynamically load `android_armv8.6_1` (`i8mm`), unlocking `smmla` prefill acceleration while avoiding the SVE2 prefill trap.
 - **RMX2170 (`SD 720G`) and ARMv8.2-A devices** load `android_armv8.2_2` (`fp16+dotprod`), preserving existing performance.
 - **Legacy ARMv8.0-A devices (older Nokia / Cortex-A53–A73)** load `android_armv8.0_1` (now including `llama.cpp#32142` ARMv8.0 Q4_0/Q8_0 repack kernels in `b12927`) and can run models offline instead of hitting a load block.

@@ -227,6 +227,6 @@ A `vMAJOR.MINOR.PATCH` tag on `HEAD` sets `versionName` and `versionCode` automa
 | [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md) | Local-only diagnostics, crash log &amp; ARM64 benchmark protocol |
 | [`docs/RELEASE.md`](docs/RELEASE.md) &amp; [`docs/RELEASING.md`](docs/RELEASING.md) | Stage 1 CI release gates, APK signing, Obtainium, IzzyOnDroid &amp; F-Droid |
 | [`docs/UI_ACCEPTANCE_MATRIX.md`](docs/UI_ACCEPTANCE_MATRIX.md) &amp; [`docs/UI_E2E_CONTRACT.md`](docs/UI_E2E_CONTRACT.md) | UI acceptance criteria (`UT-01..UT-08`) and E2E selector contract |
-| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0049) |
+| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0050) |
 
 </details>
