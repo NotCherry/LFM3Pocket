@@ -68,7 +68,7 @@ final class SettingsScrollHelper {
                     Rect rect = new Rect(0, 0, target.getWidth(), target.getHeight());
                     try {
                         scroll.offsetDescendantRectToMyCoords(target, rect);
-                        scroll.scrollTo(0, Math.max(0, rect.top - 16));
+                        scroll.scrollTo(0, Math.max(0, rect.top - scroll.getPaddingTop()));
                         return;
                     } catch (IllegalArgumentException ignored) { }
                 }

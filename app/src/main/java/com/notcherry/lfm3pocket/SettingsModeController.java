@@ -2,6 +2,7 @@ package com.notcherry.lfm3pocket;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -43,6 +44,54 @@ final class SettingsModeController {
                 .edit()
                 .putBoolean(PREF_ADVANCED_MODE, advanced)
                 .apply();
+    }
+
+    /**
+     * Mounts the Settings title + Back header above the scrollable configuration area.
+     * Stacks vertically at large fontScale / narrow widths so the serif title gets full width
+     * instead of wrapping one character per line and crushing the ScrollView viewport.
+     */
+    void mountHeader(LinearLayout settingsRoot, int ink, Runnable onBack) {
+        boolean stacked = StillwaterReadable.shouldStack(ui.settingsActivity());
+        LinearLayout settingsHeader = new LinearLayout(ui.settingsActivity());
+        settingsHeader.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        settingsHeader.setGravity(stacked ? Gravity.START : Gravity.CENTER_VERTICAL);
+        settingsHeader.setPadding(0, ui.dp(4), 0, ui.dp(stacked ? 8 : 10));
+
+        TextView settingsHeading = ui.label(ui.getString(R.string.settings_title), 26, ink);
+        settingsHeading.setTypeface(StillwaterUi.serif(ui.settingsActivity()));
+        StillwaterReadable.prepareWrappingLabel(settingsHeading);
+        if (stacked) {
+            settingsHeader.addView(settingsHeading, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            settingsHeader.addView(settingsHeading, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+
+        Button settingsBack = ui.button(ui.getString(R.string.back_to_chat));
+        settingsBack.setId(R.id.settings_back);
+        StillwaterUi.accentOutlined(settingsBack);
+        StillwaterReadable.setTextSizeSp(settingsBack, 14f);
+        settingsBack.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8));
+        int backFloor = Math.max(ui.dp(48), InterfaceSize.minTouchPx(ui.settingsActivity()));
+        settingsBack.setMinimumHeight(backFloor);
+        settingsBack.setMinWidth(backFloor);
+        settingsBack.setOnClickListener(v -> onBack.run());
+        StillwaterReadable.prepareWrappingControl(settingsBack, backFloor);
+        LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (stacked) {
+            backParams.topMargin = ui.dp(6);
+        }
+        settingsHeader.addView(settingsBack, backParams);
+
+        settingsRoot.addView(settingsHeader, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        View settingsHeaderDivider = new View(ui.settingsActivity());
+        settingsHeaderDivider.setBackgroundColor(StillwaterUi.BORDER_SUBTLE);
+        settingsRoot.addView(settingsHeaderDivider, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1))));
     }
 
     /** Mounts the rounded [Normal | Advanced] segmented switcher at the top of Settings content. */
