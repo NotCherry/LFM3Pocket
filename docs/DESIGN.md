@@ -331,6 +331,13 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
+Phone arm64 builds ship several CPU backend variants and select one at runtime from the device's CPU
+features ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). Arm KleidiAI micro-kernels accelerate
+quantized matrix operations on CPUs with DOTPROD or I8MM and stay inactive on older ARMv8.0 CPUs
+([ADR 0049](adr/0049-offline-arm-kleidiai.md)). All native dependencies are built from pinned,
+checksum-verified sources with no network access during the build, so offline and F-Droid builds stay
+reproducible, and the licenses are bundled in the app.
+
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
 The warm-up waits briefly and runs only when the device has memory headroom, is not reporting low memory,
