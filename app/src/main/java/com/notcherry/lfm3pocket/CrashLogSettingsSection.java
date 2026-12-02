@@ -75,7 +75,7 @@ final class CrashLogSettingsSection {
         try {
             nativeBuild = NativeBridge.nativeBuildInfo();
         } catch (Throwable ignored) {}
-        String limitSummary = formatInferenceLimits(settings, CpuTopology.logicalProcessors());
+        String limitSummary = formatInferenceLimits(settings);
         String abis = Build.SUPPORTED_ABIS == null ? "" : String.join(", ", Arrays.asList(Build.SUPPORTED_ABIS));
         String modelLabel = Build.MANUFACTURER + " " + Build.MODEL;
         int pageSizeBytes = queryPageSizeBytes();
@@ -93,9 +93,18 @@ final class CrashLogSettingsSection {
                 DeviceResourceMonitor.sample(activity));
     }
 
+    static String formatInferenceLimits(InferenceSettings settings) {
+        InferenceSettings limits = settings == null ? InferenceSettings.DEFAULT : settings;
+        return formatInferenceLimitsWithBatch(limits, CpuTopology.recommendedBatchThreads(limits.threads));
+    }
+
     static String formatInferenceLimits(InferenceSettings settings, int logicalProcessors) {
         InferenceSettings limits = settings == null ? InferenceSettings.DEFAULT : settings;
         int batchThreads = CpuTopology.recommendedBatchThreads(limits.threads, logicalProcessors);
+        return formatInferenceLimitsWithBatch(limits, batchThreads);
+    }
+
+    private static String formatInferenceLimitsWithBatch(InferenceSettings limits, int batchThreads) {
         return "ctx=" + limits.contextTokens
                 + ", threads=" + limits.threads
                 + ", batchThreads(recommended)=" + batchThreads
