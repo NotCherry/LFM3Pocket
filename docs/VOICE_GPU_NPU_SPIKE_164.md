@@ -102,9 +102,20 @@ These changes are intended to be **safe by default**: no Vulkan compiled/enabled
 - **OpenCL:** defer unless a specific target device class justifies it.
 - **Hexagon/QNN:** pursue only as separate, device-specific, opt-in experiments; never as a universal/F-Droid hard dependency.
 
+## Post-ADR-0051 validation checklist
+
+With [ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md) (#379) merged, `libggml-vulkan.so` (25.07 MB uncompressed in `arm64-v8a` CI) ships as a lazy-loaded opt-in plugin behind **Settings → Advanced → GPU offload (Vulkan, experimental)** with automatic CPU fallback on both model load and context creation, and automatic `GGML_VK_DISABLE_COOPMAT=1` on Arm Mali/Immortalis GPUs with ≤32 KB compute shared memory (`llama.cpp#30006`).
+
+Before reconsidering Vulkan as a default on any SoC family, collect paired CPU (`8.6_1`/`8.2_2` + KleidiAI) vs Vulkan runs on physical devices (see [`docs/PERF_ARM64.md`](PERF_ARM64.md#on-device-benchmark-capture-protocol--tracking)):
+
+- **Arm Immortalis / Mali (e.g. POCO X8 Pro Max `MT6991Z` / Immortalis-G925, Pixel 9 Mali-G715):** confirm `coopmat=off` activates automatically, compare `pp512`/`tg128` and Omni TTFT against CPU `i8mm` + KleidiAI, and verify turning the toggle OFF returns to pure CPU on next reload without app restart.
+- **Qualcomm Adreno (7xx/8xx) & Samsung Xclipse:** compare Vulkan (`coopmat` enabled) against CPU `i8mm` + KleidiAI on `pp512`/`tg128`, peak RSS, and 3-run thermal stability.
+- **Fallback verification:** confirm context-allocation OOM or unsupported Vulkan 1.0 / Android 8–9 falls back to pure CPU without breaking inference.
+
 ## References
 
 - Issue: https://github.com/NotCherry/LFM3Pocket/issues/164
+- Architecture decision: [`docs/adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) ([#379](https://github.com/NotCherry/LFM3Pocket/pull/379))
+- Multi-SoC benchmark matrix: [`docs/PERF_ARM64.md`](PERF_ARM64.md)
 - Plan: [`docs/plans/voice-actions.md`](plans/voice-actions.md) (Voice next — #164)
-- Native load/build: `app/src/main/cpp/native.cpp`, `app/src/main/cpp/CMakeLists.txt`, `app/build.gradle`
-- `llama.cpp` Vulkan docs (upstream, v0.8.0 tree): `third_party/llama.cpp/docs/build.md` (`Vulkan` section), `third_party/llama.cpp/ggml/src/ggml-vulkan/CMakeLists.txt`
+- Native load/build: `app/src/main/cpp/native.cpp`, `app/src/main/cpp/backend_loader.h`, `app/src/main/cpp/CMakeLists.txt`, `app/build.gradle`
