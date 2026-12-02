@@ -1570,12 +1570,22 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
 
     std::string lang = jstring_or_empty(env, language);
     std::string spoken_voice = jstring_or_empty(env, voice);
+    std::unique_ptr<mtmd_bitmap, decltype(&mtmd_bitmap_free)> speaker_ref(
+            nullptr, mtmd_bitmap_free);
+    if (!spoken_voice.empty()) {
+        speaker_ref.reset(mtmd_gen_audio_get_voice(state->multimodal, spoken_voice.c_str()));
+    }
+    if (!speaker_ref && audio_info.n_voices > 0) {
+        if (const char * default_voice = mtmd_gen_audio_voice_name(state->multimodal, 0)) {
+            speaker_ref.reset(mtmd_gen_audio_get_voice(state->multimodal, default_voice));
+        }
+    }
     mtmd_helper_gen_audio_inp inp = mtmd_helper_gen_audio_inp_default();
     inp.seq_id = 0;
     inp.prompt = input.c_str();
     inp.prompt_len = input.size();
     inp.lang = lang.empty() ? nullptr : lang.c_str();
-    inp.voice = spoken_voice.empty() ? nullptr : spoken_voice.c_str();
+    inp.speaker_ref = speaker_ref.get();
     inp.out_type = MTMD_HELPER_GEN_AUDIO_OUTTYPE_PCM;
     inp.stream = true;
 
