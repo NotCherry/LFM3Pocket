@@ -285,6 +285,17 @@ jobs:
       - name: Fetch pinned Khronos Vulkan and SPIRV headers
         if: steps.meta.outputs.source == 'build'
         run: bash scripts/fetch-vulkan-headers.sh
+      - name: Cache pinned Khronos OpenCL headers and ICD loader
+        if: steps.meta.outputs.source == 'build'
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/opencl-headers
+            third_party/opencl-icd-loader
+          key: opencl-${{ hashFiles('vendor/OPENCL_TAG', 'vendor/OPENCL_SHA256', 'scripts/fetch-opencl.sh') }}
+      - name: Fetch pinned Khronos OpenCL headers and ICD loader
+        if: steps.meta.outputs.source == 'build'
+        run: bash scripts/fetch-opencl.sh
 
       - name: Set up ccache and glslc shader compiler
         if: steps.meta.outputs.source == 'build'
@@ -308,8 +319,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'vendor/VULKAN_HEADERS_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'vendor/VULKAN_HEADERS_SHA256', 'vendor/OPENCL_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-
             ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
             ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
             ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
@@ -340,6 +353,8 @@ jobs:
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
+          HANAMI_GGML_OPENCL: 'ON'
+          HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
@@ -348,7 +363,9 @@ jobs:
             -Phanami.requireCactus=ON \
             -Phanami.requireKleidiai=ON \
             -Phanami.ggmlVulkan=ON \
-            -Phanami.requirePinnedVulkanHeaders=ON
+            -Phanami.requirePinnedVulkanHeaders=ON \
+            -Phanami.ggmlOpencl=ON \
+            -Phanami.requirePinnedOpencl=ON
           ccache -s || true
 
       - name: Build unsigned ARM64 release APK
@@ -360,6 +377,8 @@ jobs:
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
+          HANAMI_GGML_OPENCL: 'ON'
+          HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
@@ -368,7 +387,9 @@ jobs:
             -Phanami.requireCactus=ON \
             -Phanami.requireKleidiai=ON \
             -Phanami.ggmlVulkan=ON \
-            -Phanami.requirePinnedVulkanHeaders=ON
+            -Phanami.requirePinnedVulkanHeaders=ON \
+            -Phanami.ggmlOpencl=ON \
+            -Phanami.requirePinnedOpencl=ON
           ccache -s || true
 
       - name: Build ARM64 debug APK
@@ -379,9 +400,11 @@ jobs:
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
+          HANAMI_GGML_OPENCL: 'ON'
+          HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON
+          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON -Phanami.ggmlOpencl=ON -Phanami.requirePinnedOpencl=ON
           ccache -s || true
 
       - name: Stage release APK
@@ -412,7 +435,7 @@ jobs:
           if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
-            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan "release-out/$ASSET"
+            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan --require-opencl "release-out/$ASSET"
             compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
             if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
               compat_args+=(--require-v2-v3)

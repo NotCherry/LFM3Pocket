@@ -22,6 +22,7 @@ class InferenceSettingsStore(context: Context) {
     private val promptLookupKey=booleanPreferencesKey("prompt_lookup")
     private val reasoningLevelKey=stringPreferencesKey("reasoning_level")
     private val gpuOffloadKey=booleanPreferencesKey("gpu_offload")
+    private val gpuBackendKey=stringPreferencesKey("gpu_backend")
     private val threadsInitializedKey=booleanPreferencesKey("threads_initialized")
     fun load(success: Consumer<InferenceSettings>,failure: Consumer<String>) {
         scope.launch {
@@ -33,6 +34,8 @@ class InferenceSettingsStore(context: Context) {
                     // First launch: detect big/mid cores (or PocketPal 80% fallback).
                     CpuTopology.recommendedDecodeThreads()
                 }
+                val gpuBackend = p[gpuBackendKey]?.let { GpuBackend.fromWire(it) }
+                    ?: GpuBackend.fromLegacyToggle(p[gpuOffloadKey] ?: InferenceSettings.DEFAULT.gpuOffload)
                 val settings=try {
                     InferenceSettings(
                         p[contextKey]?:InferenceSettings.DEFAULT.contextTokens,
@@ -40,7 +43,7 @@ class InferenceSettingsStore(context: Context) {
                         p[maxKey]?:InferenceSettings.DEFAULT.maxTokens,
                         p[promptLookupKey]?:InferenceSettings.DEFAULT.promptLookup,
                         ReasoningLevel.fromWire(p[reasoningLevelKey]),
-                        p[gpuOffloadKey]?:InferenceSettings.DEFAULT.gpuOffload,
+                        gpuBackend,
                     )
                 } catch(e: IllegalArgumentException) { InferenceSettings.DEFAULT }
                 if (p[threadsInitializedKey] != true) {
@@ -67,6 +70,7 @@ class InferenceSettingsStore(context: Context) {
                     p[maxKey]=settings.maxTokens
                     p[promptLookupKey]=settings.promptLookup
                     p[reasoningLevelKey]=settings.reasoningLevel.wireName()
+                    p[gpuBackendKey]=settings.gpuBackend.wireName()
                     p[gpuOffloadKey]=settings.gpuOffload
                     p[threadsInitializedKey]=true
                 }

@@ -50,6 +50,11 @@
         android:forceDarkAllowed="false"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config">
+        <!-- Opt-in Qualcomm Adreno OpenCL backend (ADR 0052): expose vendor libOpenCL.so on Android 12+
+             when present in /vendor/etc/public.libraries.txt; required="false" keeps installs universal. -->
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
         <activity
             android:name=".ComposeHostActivity"
             android:exported="true">

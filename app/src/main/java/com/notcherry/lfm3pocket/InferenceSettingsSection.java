@@ -42,7 +42,10 @@ final class InferenceSettingsSection {
     private EditText settingsThreadsField;
     private EditText settingsTokensField;
     private CheckBox promptLookupBox;
-    private CheckBox gpuOffloadBox;
+    private GpuBackend selectedGpuBackend = GpuBackend.OFF;
+    private Button gpuOffButton;
+    private Button gpuVulkanButton;
+    private Button gpuOpenClButton;
     private ReasoningLevel selectedReasoningLevel = ReasoningLevel.AUTO;
     private Button reasoningAutoButton;
     private Button reasoningOffButton;
@@ -76,6 +79,7 @@ final class InferenceSettingsSection {
 
     void mount(LinearLayout configuration, int ink, int inkMuted) {
         InferenceSettings initial = currentSettings.get();
+        selectedGpuBackend = initial.gpuBackend;
         selectedReasoningLevel = initial.reasoningLevel;
         LinearLayout inferenceCard = StillwaterUi.settingsCard(configuration,
                 host.getString(R.string.inference_heading));
@@ -102,19 +106,42 @@ final class InferenceSettingsSection {
 
         StillwaterUi.settingsDivider(inferenceCard);
 
-        if (safeIsVulkanBuildEnabled()) {
-            gpuOffloadBox = new CheckBox(host.settingsActivity());
-            gpuOffloadBox.setId(R.id.settings_gpu_offload);
-            gpuOffloadBox.setText(R.string.gpu_offload_label);
-            StillwaterUi.styleCheck(gpuOffloadBox);
-            gpuOffloadBox.setChecked(initial.gpuOffload);
-            gpuOffloadBox.setOnCheckedChangeListener((button, checked) -> saveGpuOffloadToggle(checked));
-            inferenceCard.addView(gpuOffloadBox, new LinearLayout.LayoutParams(-1, -2));
+        boolean vulkanBuilt = safeIsVulkanBuildEnabled();
+        boolean openClBuilt = safeIsOpenClBuildEnabled();
+        if (vulkanBuilt || openClBuilt) {
+            TextView gpuTitle = host.label(host.getString(R.string.gpu_offload_label), 16, ink);
+            gpuTitle.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
+            inferenceCard.addView(gpuTitle);
             StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.gpu_offload_hint));
+
+            java.util.List<Button> gpuButtons = new java.util.ArrayList<>(3);
+            gpuOffButton = gpuBackendChoice(GpuBackend.OFF, R.string.gpu_backend_off, R.id.settings_gpu_off);
+            gpuButtons.add(gpuOffButton);
+            if (vulkanBuilt) {
+                gpuVulkanButton = gpuBackendChoice(
+                        GpuBackend.VULKAN, R.string.gpu_backend_vulkan, R.id.settings_gpu_vulkan);
+                gpuButtons.add(gpuVulkanButton);
+            } else {
+                gpuVulkanButton = null;
+            }
+            if (openClBuilt) {
+                gpuOpenClButton = gpuBackendChoice(
+                        GpuBackend.OPENCL, R.string.gpu_backend_opencl, R.id.settings_gpu_opencl);
+                gpuButtons.add(gpuOpenClButton);
+            } else {
+                gpuOpenClButton = null;
+            }
+            LinearLayout gpuRow = StillwaterReadable.addFlexibleButtonRow(
+                    inferenceCard, host.settingsActivity(), 48,
+                    gpuButtons.toArray(new Button[0]));
+            gpuRow.setId(R.id.settings_gpu_offload);
+            highlightGpuBackend(selectedGpuBackend);
 
             StillwaterUi.settingsDivider(inferenceCard);
         } else {
-            gpuOffloadBox = null;
+            gpuOffButton = null;
+            gpuVulkanButton = null;
+            gpuOpenClButton = null;
         }
 
         TextView reasoningTitle = host.label(host.getString(R.string.reasoning_label), 16, ink);
@@ -187,7 +214,8 @@ final class InferenceSettingsSection {
             settingsThreadsField.setText(Integer.toString(settings.threads));
             settingsTokensField.setText(Integer.toString(settings.maxTokens));
             if (promptLookupBox != null) promptLookupBox.setChecked(settings.promptLookup);
-            if (gpuOffloadBox != null) gpuOffloadBox.setChecked(settings.gpuOffload);
+            selectedGpuBackend = settings.gpuBackend;
+            highlightGpuBackend(selectedGpuBackend);
             selectedReasoningLevel = settings.reasoningLevel;
             highlightReasoning(selectedReasoningLevel);
             if (settingsBuildInfo != null) settingsBuildInfo.setText(safeNativeBuildInfo());
@@ -335,7 +363,7 @@ final class InferenceSettingsSection {
                     s -> s.promptLookup,
                     (current, checked) -> new InferenceSettings(
                             current.contextTokens, current.threads, current.maxTokens,
-                            checked, current.reasoningLevel, current.gpuOffload),
+                            checked, current.reasoningLevel, current.gpuBackend),
                     activityBusy, settingsLoaded, hostFinishing,
                     saveStore::save, setCheckedQuietly, onSettingsSaved,
                     configureEngine, updateControls, chatStatus, inlineError);
@@ -346,17 +374,85 @@ final class InferenceSettingsSection {
         }
     }
 
+    /** Pure-Java serialized auto-save controller for the GPU backend selector (JVM-testable). */
+    static final class GpuBackendSelector {
+        private final Supplier<InferenceSettings> currentSettings;
+        private final BooleanSupplier activityBusy;
+        private final BooleanSupplier settingsLoaded;
+        private final BooleanSupplier hostFinishing;
+        private final BooleanSettingToggle.StoreSave saveStore;
+        private final Consumer<GpuBackend> setSelectionQuietly;
+        private final Consumer<InferenceSettings> onSettingsSaved;
+        private final Consumer<InferenceSettings> configureEngine;
+        private final Runnable updateControls;
+        private final Consumer<CharSequence> chatStatus;
+        private final Consumer<String> inlineError;
+        private long saveSeq;
+
+        GpuBackendSelector(Supplier<InferenceSettings> currentSettings,
+                BooleanSupplier activityBusy, BooleanSupplier settingsLoaded,
+                BooleanSupplier hostFinishing, BooleanSettingToggle.StoreSave saveStore,
+                Consumer<GpuBackend> setSelectionQuietly,
+                Consumer<InferenceSettings> onSettingsSaved,
+                Consumer<InferenceSettings> configureEngine,
+                Runnable updateControls,
+                Consumer<CharSequence> chatStatus,
+                Consumer<String> inlineError) {
+            this.currentSettings = currentSettings;
+            this.activityBusy = activityBusy;
+            this.settingsLoaded = settingsLoaded;
+            this.hostFinishing = hostFinishing;
+            this.saveStore = saveStore;
+            this.setSelectionQuietly = setSelectionQuietly;
+            this.onSettingsSaved = onSettingsSaved;
+            this.configureEngine = configureEngine;
+            this.updateControls = updateControls;
+            this.chatStatus = chatStatus;
+            this.inlineError = inlineError;
+        }
+
+        void onUserSelected(GpuBackend backend) {
+            GpuBackend chosen = backend == null ? GpuBackend.OFF : backend;
+            if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) {
+                setSelectionQuietly.accept(currentSettings.get().gpuBackend);
+                return;
+            }
+            inlineError.accept("");
+            setSelectionQuietly.accept(chosen);
+            InferenceSettings current = currentSettings.get();
+            final InferenceSettings toSave = new InferenceSettings(
+                    current.contextTokens, current.threads, current.maxTokens,
+                    current.promptLookup, current.reasoningLevel, chosen);
+            final long seq = ++saveSeq;
+            saveStore.save(toSave, () -> {
+                if (hostFinishing.getAsBoolean()) return;
+                onSettingsSaved.accept(toSave);
+                configureEngine.accept(toSave);
+                updateControls.run();
+                if (seq == saveSeq) {
+                    chatStatus.accept(toSave.summary());
+                }
+            }, failure -> {
+                if (hostFinishing.getAsBoolean()) return;
+                if (seq == saveSeq) {
+                    setSelectionQuietly.accept(currentSettings.get().gpuBackend);
+                    inlineError.accept("Settings were not saved: " + failure);
+                }
+            });
+        }
+    }
+
     private PromptLookupToggle promptLookupToggle;
-    private BooleanSettingToggle gpuOffloadToggle;
+    private GpuBackendSelector gpuBackendSelector;
 
     void paintControls(boolean busy) {
         boolean enabled = !busy && settingsLoaded.getAsBoolean();
         if (promptLookupBox != null) {
             promptLookupBox.setEnabled(enabled);
         }
-        if (gpuOffloadBox != null) {
-            gpuOffloadBox.setEnabled(enabled);
-        }
+        if (gpuOffButton != null) gpuOffButton.setEnabled(enabled);
+        if (gpuVulkanButton != null) gpuVulkanButton.setEnabled(enabled);
+        if (gpuOpenClButton != null) gpuOpenClButton.setEnabled(enabled);
     }
 
     private void setPromptLookupCheckedQuietly(boolean checked) {
@@ -369,14 +465,9 @@ final class InferenceSettingsSection {
         }
     }
 
-    private void setGpuOffloadCheckedQuietly(boolean checked) {
-        if (gpuOffloadBox == null) return;
-        bindingFields = true;
-        try {
-            gpuOffloadBox.setChecked(checked);
-        } finally {
-            bindingFields = false;
-        }
+    private void setGpuBackendQuietly(GpuBackend backend) {
+        selectedGpuBackend = backend == null ? GpuBackend.OFF : backend;
+        highlightGpuBackend(selectedGpuBackend);
     }
 
     private void savePromptLookupToggle(boolean checked) {
@@ -400,20 +491,24 @@ final class InferenceSettingsSection {
         promptLookupToggle.onUserToggled(checked);
     }
 
-    private void saveGpuOffloadToggle(boolean checked) {
+    private Button gpuBackendChoice(GpuBackend backend, int labelRes, int viewId) {
+        Button choice = host.button(host.getString(labelRes));
+        choice.setId(viewId);
+        StillwaterUi.outlined(choice);
+        choice.setOnClickListener(v -> selectGpuBackend(backend));
+        return choice;
+    }
+
+    private void selectGpuBackend(GpuBackend backend) {
         if (bindingFields) return;
-        if (gpuOffloadToggle == null) {
-            gpuOffloadToggle = new BooleanSettingToggle(
+        if (gpuBackendSelector == null) {
+            gpuBackendSelector = new GpuBackendSelector(
                     currentSettings,
-                    s -> s.gpuOffload,
-                    (current, enabled) -> new InferenceSettings(
-                            current.contextTokens, current.threads, current.maxTokens,
-                            current.promptLookup, current.reasoningLevel, enabled),
                     activityBusy,
                     settingsLoaded,
                     host::isHostFinishing,
                     store::save,
-                    this::setGpuOffloadCheckedQuietly,
+                    this::setGpuBackendQuietly,
                     onSettingsSaved,
                     configureEngine,
                     updateControls,
@@ -422,7 +517,13 @@ final class InferenceSettingsSection {
                         if (settingsInlineError != null) settingsInlineError.setText(message);
                     });
         }
-        gpuOffloadToggle.onUserToggled(checked);
+        gpuBackendSelector.onUserSelected(backend);
+    }
+
+    private void highlightGpuBackend(GpuBackend selected) {
+        if (gpuOffButton != null) StillwaterUi.segmented(gpuOffButton, selected == GpuBackend.OFF);
+        if (gpuVulkanButton != null) StillwaterUi.segmented(gpuVulkanButton, selected == GpuBackend.VULKAN);
+        if (gpuOpenClButton != null) StillwaterUi.segmented(gpuOpenClButton, selected == GpuBackend.OPENCL);
     }
 
     private Button reasoningChoice(ReasoningLevel level, int labelRes, int viewId) {
@@ -439,7 +540,7 @@ final class InferenceSettingsSection {
                 next = readFieldsFromUi();
             } catch (RuntimeException ignored) {
                 next = new InferenceSettings(current.contextTokens, current.threads,
-                        current.maxTokens, current.promptLookup, level, current.gpuOffload);
+                        current.maxTokens, current.promptLookup, level, current.gpuBackend);
             }
             final InferenceSettings toSave = next;
             store.save(toSave, () -> {
@@ -467,13 +568,14 @@ final class InferenceSettingsSection {
     }
 
     private InferenceSettings readFieldsFromUi() {
+        GpuBackend backend = gpuOffButton == null ? currentSettings.get().gpuBackend : selectedGpuBackend;
         return new InferenceSettings(
                 Integer.parseInt(settingsContextField.getText().toString()),
                 Integer.parseInt(settingsThreadsField.getText().toString()),
                 Integer.parseInt(settingsTokensField.getText().toString()),
                 promptLookupBox == null || promptLookupBox.isChecked(),
                 selectedReasoningLevel,
-                gpuOffloadBox == null ? currentSettings.get().gpuOffload : gpuOffloadBox.isChecked());
+                backend);
     }
 
     private void runInlineBenchmark() {
@@ -539,6 +641,14 @@ final class InferenceSettingsSection {
     private static boolean safeIsVulkanBuildEnabled() {
         try {
             return NativeBridge.isVulkanBuildEnabled();
+        } catch (UnsatisfiedLinkError | Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean safeIsOpenClBuildEnabled() {
+        try {
+            return NativeBridge.isOpenClBuildEnabled();
         } catch (UnsatisfiedLinkError | Exception ignored) {
             return false;
         }

@@ -506,8 +506,10 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         assertTrue("Failed disable must revert checkbox back to true", checkboxState[0]);
         assertTrue(lastError[0].contains("io error"));
 
-        // Verify NativeInferenceEngine routes loadModel -> loadCpu vs loadWithOptions(true).
+        // Verify NativeInferenceEngine routes loadModel -> loadCpu vs loadWithOptions(Vulkan) vs loadWithBackend(OpenCL).
         final List<String> calls = new ArrayList<>();
+        java.io.File tempCache = new java.io.File(System.getProperty("java.io.tmpdir"),
+                "hanami-opencl-cache-test-" + System.nanoTime());
         NativeInferenceEngine engine = new NativeInferenceEngine(new NativeInferenceEngine.ModelLoader() {
             @Override public boolean kernelsSupported() { return true; }
             @Override public long loadCpu(String modelPath, String projectorPath) {
@@ -518,14 +520,76 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 calls.add("opts:" + gpuOffload + ":" + modelPath);
                 return 22L;
             }
-        });
-        engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, false));
-        assertEquals(11L, engine.loadModel("/models/a.gguf", ""));
-        engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, true));
-        assertEquals(22L, engine.loadModel("/models/a.gguf", ""));
-        assertEquals(2, calls.size());
-        assertEquals("cpu:/models/a.gguf", calls.get(0));
-        assertEquals("opts:true:/models/a.gguf", calls.get(1));
+            @Override public long loadWithBackend(String modelPath, String projectorPath,
+                                                  GpuBackend backend, String openClCacheDir) {
+                calls.add("backend:" + backend.wireName() + ":" + modelPath + ":" + (openClCacheDir != null && !openClCacheDir.isEmpty()));
+                return 33L;
+            }
+        }, tempCache);
+        try {
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OFF));
+            assertEquals(11L, engine.loadModel("/models/a.gguf", ""));
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.VULKAN));
+            assertEquals(22L, engine.loadModel("/models/a.gguf", ""));
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL));
+            assertEquals(33L, engine.loadModel("/models/a.gguf", ""));
+            assertTrue("OpenCL load should create cache dir lazily", tempCache.isDirectory());
+            assertEquals(3, calls.size());
+            assertEquals("cpu:/models/a.gguf", calls.get(0));
+            assertEquals("opts:true:/models/a.gguf", calls.get(1));
+            assertEquals("backend:opencl:/models/a.gguf:true", calls.get(2));
+        } finally {
+            tempCache.delete();
+        }
+
+        // Verify GpuBackendSelector preserves validated fields, handles rapid switches, and rolls back on failure.
+        final InferenceSettings[] selCurrent = {
+                new InferenceSettings(8192, 4, 1024, true, ReasoningLevel.MEDIUM, GpuBackend.OFF)
+        };
+        final InferenceSettings[] selConfigured = { selCurrent[0] };
+        final GpuBackend[] uiSelection = { GpuBackend.OFF };
+        final String[] selError = { "" };
+        final List<String> selStatuses = new ArrayList<>();
+        final List<InferenceSettings> selSaves = new ArrayList<>();
+        final List<Runnable> selSuccess = new ArrayList<>();
+        final List<java.util.function.Consumer<String>> selFailure = new ArrayList<>();
+
+        InferenceSettingsSection.GpuBackendSelector selector = new InferenceSettingsSection.GpuBackendSelector(
+                () -> selCurrent[0],
+                () -> false,
+                () -> true,
+                () -> false,
+                (settings, onSuccess, onFailure) -> {
+                    selSaves.add(settings);
+                    selSuccess.add(onSuccess);
+                    selFailure.add(onFailure);
+                },
+                selected -> uiSelection[0] = selected,
+                saved -> selCurrent[0] = saved,
+                saved -> selConfigured[0] = saved,
+                () -> {},
+                status -> selStatuses.add(status.toString()),
+                err -> selError[0] = err);
+
+        selector.onUserSelected(GpuBackend.OPENCL);
+        assertEquals(GpuBackend.OPENCL, uiSelection[0]);
+        assertEquals(1, selSaves.size());
+        assertEquals(GpuBackend.OPENCL, selSaves.get(0).gpuBackend);
+        assertTrue(selSaves.get(0).gpuOffload);
+        assertEquals(8192, selSaves.get(0).contextTokens);
+        assertEquals(ReasoningLevel.MEDIUM, selSaves.get(0).reasoningLevel);
+        selSuccess.get(0).run();
+        assertEquals(GpuBackend.OPENCL, selCurrent[0].gpuBackend);
+        assertEquals(GpuBackend.OPENCL, selConfigured[0].gpuBackend);
+        assertEquals(1, selStatuses.size());
+        assertTrue(selStatuses.get(0).contains("GPU offload (Adreno OpenCL)"));
+
+        // Failure reverts UI selection back to persisted OPENCL without corrupting state.
+        selector.onUserSelected(GpuBackend.VULKAN);
+        assertEquals(GpuBackend.VULKAN, uiSelection[0]);
+        selFailure.get(1).accept("store error");
+        assertEquals(GpuBackend.OPENCL, uiSelection[0]);
+        assertTrue(selError[0].contains("store error"));
     }
 
     @Test public void backgroundPrewarmRespectsRamHeadroomTrimCooldownAndToolLikelihood() {

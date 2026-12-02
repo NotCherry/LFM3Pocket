@@ -68,9 +68,15 @@ KLEIDIAI_REQUIRED_VARIANTS = (
 )
 KLEIDIAI_MARKER = b"CPU_KLEIDIAI"
 VULKAN_BACKEND_LIB = "libggml-vulkan.so"
+OPENCL_BACKEND_LIB = "libggml-opencl.so"
+FORBIDDEN_VENDOR_STUB_LIBS = (
+    "libOpenCL.so",
+)
 FORBIDDEN_EAGER_DT_NEEDED = (
     "libvulkan.so",
     VULKAN_BACKEND_LIB,
+    "libOpenCL.so",
+    OPENCL_BACKEND_LIB,
 )
 
 
@@ -94,6 +100,7 @@ def verify_apk(
     check_readelf: bool = True,
     require_kleidiai: bool = False,
     require_vulkan: bool = False,
+    require_opencl: bool = False,
 ) -> list[str]:
     if not apk_path.is_file() or apk_path.stat().st_size <= 0:
         raise ValueError(f"APK missing or empty: {apk_path}")
@@ -118,6 +125,13 @@ def verify_apk(
             raise ValueError(
                 "APK contains forbidden ggml-cpu variant(s) (see ADR 0048 / llama.cpp#29884): "
                 + ", ".join(present_forbidden)
+            )
+        present_vendor_stubs = [lib for lib in FORBIDDEN_VENDOR_STUB_LIBS if lib in entries]
+        if present_vendor_stubs:
+            raise ValueError(
+                "APK must NEVER package vendor GPU stub library(ies) "
+                "(would shadow /vendor/lib64/ at runtime, ADR 0052): "
+                + ", ".join(present_vendor_stubs)
             )
         versioned_entries = sorted(name for name in entries if VERSIONED_SO_RE.search(name))
         if versioned_entries:
@@ -145,6 +159,13 @@ def verify_apk(
                     "Rebuild with HANAMI_GGML_VULKAN=ON."
                 )
 
+        if require_opencl:
+            if entries.get(OPENCL_BACKEND_LIB, 0) <= 0:
+                raise ValueError(
+                    f"APK lacks required opt-in Adreno OpenCL backend {OPENCL_BACKEND_LIB} (ADR 0052). "
+                    "Rebuild with HANAMI_GGML_OPENCL=ON."
+                )
+
         if check_readelf:
             readelf = shutil.which("readelf") or shutil.which("llvm-readelf")
             if readelf:
@@ -168,8 +189,25 @@ def verify_apk(
                         if eager_gpu:
                             raise ValueError(
                                 "liblfm3pocket.so eagerly links GPU library(ies) "
-                                "(must be lazy dlopen only, ADR 0051): " + ", ".join(eager_gpu)
+                                "(must be lazy dlopen only, ADR 0051/0052): " + ", ".join(eager_gpu)
                             )
+                    if OPENCL_BACKEND_LIB in entries:
+                        ocl_path = Path(tmp) / OPENCL_BACKEND_LIB
+                        ocl_path.write_bytes(archive.read(ABI_PREFIX + OPENCL_BACKEND_LIB))
+                        ocl_proc = subprocess.run(
+                            [readelf, "-d", str(ocl_path)],
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                        if ocl_proc.returncode == 0:
+                            ocl_bad = parse_versioned_dt_needed(ocl_proc.stdout)
+                            if ocl_bad:
+                                raise ValueError(
+                                    f"{OPENCL_BACKEND_LIB} has versioned DT_NEEDED entries "
+                                    "(must link unversioned libOpenCL.so, ADR 0052): "
+                                    + ", ".join(ocl_bad)
+                                )
 
         return sorted(lib for lib in REQUIRED_LIBS if lib.startswith("libggml-cpu-"))
 
@@ -186,6 +224,8 @@ def summarize_sizes(apk_path: Path) -> str:
     display_libs = list(REQUIRED_LIBS)
     if VULKAN_BACKEND_LIB in arm64_entries:
         display_libs.append(VULKAN_BACKEND_LIB)
+    if OPENCL_BACKEND_LIB in arm64_entries:
+        display_libs.append(OPENCL_BACKEND_LIB)
     parts = [
         f"{lib}={arm64_entries[lib] / (1024 * 1024):.2f}MB"
         for lib in display_libs
@@ -197,25 +237,36 @@ def summarize_sizes(apk_path: Path) -> str:
 def self_test() -> None:
     assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so]\n") == []
     assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so.0]\n") == ["libllama.so.0"]
+    assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libOpenCL.so.1]\n") == ["libOpenCL.so.1"]
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so]\n") == []
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libvulkan.so]\n") == ["libvulkan.so"]
     assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libggml-vulkan.so]\n") == ["libggml-vulkan.so"]
+    assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libOpenCL.so]\n") == ["libOpenCL.so"]
+    assert parse_forbidden_eager_dt_needed(" 0x01 (NEEDED) Shared library: [libggml-opencl.so]\n") == ["libggml-opencl.so"]
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
 
-        # Positive: all required shared libs + 3 curated CPU variants + KleidiAI + Vulkan plugin.
+        # Positive: all required shared libs + 3 curated CPU variants + KleidiAI + Vulkan + OpenCL plugins.
         good = tmp_path / "good.apk"
         with zipfile.ZipFile(good, "w") as zf:
             for lib in REQUIRED_LIBS:
                 payload = b"\x7fELF" + b"\x00" * 32 + (KLEIDIAI_MARKER if lib in KLEIDIAI_REQUIRED_VARIANTS else b"")
                 zf.writestr(ABI_PREFIX + lib, payload)
             zf.writestr(ABI_PREFIX + VULKAN_BACKEND_LIB, b"\x7fELF" + b"\x00" * 64)
-        found = verify_apk(good, check_readelf=False, require_kleidiai=True, require_vulkan=True)
+            zf.writestr(ABI_PREFIX + OPENCL_BACKEND_LIB, b"\x7fELF" + b"\x00" * 64)
+        found = verify_apk(
+            good,
+            check_readelf=False,
+            require_kleidiai=True,
+            require_vulkan=True,
+            require_opencl=True,
+        )
         assert len(found) == 3
         summary = summarize_sizes(good)
         assert "lib/arm64-v8a total=" in summary
         assert "libggml-vulkan.so=" in summary
+        assert "libggml-opencl.so=" in summary
 
         # Negative 0a: missing KleidiAI marker when --require-kleidiai is set must fail.
         no_kleidiai = tmp_path / "no_kleidiai.apk"
@@ -236,6 +287,27 @@ def self_test() -> None:
             assert VULKAN_BACKEND_LIB in str(exc)
         else:
             raise AssertionError("Accepted APK without libggml-vulkan.so when --require-vulkan was set")
+
+        # Negative 0c: missing libggml-opencl.so when --require-opencl is set must fail.
+        try:
+            verify_apk(no_kleidiai, check_readelf=False, require_opencl=True)
+        except ValueError as exc:
+            assert OPENCL_BACKEND_LIB in str(exc)
+        else:
+            raise AssertionError("Accepted APK without libggml-opencl.so when --require-opencl was set")
+
+        # Negative 0d: build-time libOpenCL.so stub leaked into APK must fail.
+        with_opencl_stub = tmp_path / "with_opencl_stub.apk"
+        with zipfile.ZipFile(with_opencl_stub, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+            zf.writestr(ABI_PREFIX + "libOpenCL.so", b"\x7fELF" + b"\x00" * 60)
+        try:
+            verify_apk(with_opencl_stub, check_readelf=False)
+        except ValueError as exc:
+            assert "libOpenCL.so" in str(exc)
+        else:
+            raise AssertionError("Accepted APK containing forbidden vendor stub libOpenCL.so")
 
         # Negative 1: missing i8mm variant must fail.
         missing_i8mm = tmp_path / "missing_i8mm.apk"
@@ -276,7 +348,7 @@ def self_test() -> None:
         else:
             raise AssertionError("Accepted APK containing versioned libllama.so.0")
 
-    print("CPU variant + KleidiAI + Vulkan APK positive/negative controls passed")
+    print("CPU variant + KleidiAI + Vulkan + OpenCL APK positive/negative controls passed")
 
 
 def main(argv: list[str]) -> int:
@@ -286,6 +358,8 @@ def main(argv: list[str]) -> int:
                         help="Fail if Arm KleidiAI (CPU_KLEIDIAI) is not linked into 8.2_2/8.6_1 variants")
     parser.add_argument("--require-vulkan", action="store_true",
                         help="Fail if opt-in Vulkan backend (libggml-vulkan.so) is absent or empty")
+    parser.add_argument("--require-opencl", action="store_true",
+                        help="Fail if opt-in Adreno OpenCL backend (libggml-opencl.so) is absent or empty")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -298,12 +372,15 @@ def main(argv: list[str]) -> int:
         apk_path,
         require_kleidiai=args.require_kleidiai,
         require_vulkan=args.require_vulkan,
+        require_opencl=args.require_opencl,
     )
     notes: list[str] = []
     if args.require_kleidiai:
         notes.append("KleidiAI")
     if args.require_vulkan:
         notes.append("Vulkan")
+    if args.require_opencl:
+        notes.append("OpenCL")
     verified_note = f" ({' + '.join(notes)} verified)" if notes else ""
     print(f"Curated ARM64 CPU backend variants verified{verified_note}: {', '.join(variants)}")
     print(f"Native size summary: {summarize_sizes(apk_path)}")

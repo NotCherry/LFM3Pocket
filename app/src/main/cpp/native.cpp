@@ -188,7 +188,8 @@ struct ModelHandle {
 std::mutex registry_mutex;
 std::unordered_map<jlong, std::shared_ptr<ModelHandle>> registry;
 jlong next_handle = 1;
-std::atomic<bool> last_model_used_gpu{false};
+std::atomic<int> last_model_requested_gpu_mode{static_cast<int>(hanami::backend::GpuBackendMode::CPU)};
+std::atomic<int> last_model_active_gpu_mode{static_cast<int>(hanami::backend::GpuBackendMode::CPU)};
 std::atomic<bool> last_model_gpu_fallback{false};
 
 int recommended_mm_threads() {
@@ -199,7 +200,7 @@ int recommended_mm_threads() {
 }
 
 // Restricts llama_model_load_from_file to CPU-only so neither CPU fallback nor turning GPU offload
-// OFF after an earlier Vulkan session touches the Vulkan driver or offloads matmuls to GPU.
+// OFF after an earlier GPU session touches Vulkan/OpenCL drivers or offloads matmuls to GPU.
 std::array<ggml_backend_dev_t, 2> cpu_only_device_list() {
     ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
     return { cpu_dev, nullptr };
@@ -266,7 +267,7 @@ llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, in
     ctx_params.n_ubatch = batch;
     ctx_params.n_rs_seq = static_cast<uint32_t>(std::max(0, n_rs_seq));
     // Explicitly disable KQV and compute-op GPU offload in CPU mode so a previously dlopen'd
-    // Vulkan backend in the same process never intercepts CPU prefill or KV allocations.
+    // Vulkan/OpenCL backend in the same process never intercepts CPU prefill or KV allocations.
     ctx_params.offload_kqv = use_gpu;
     ctx_params.op_offload = use_gpu;
     // flash_attn_type stays at llama.cpp default (AUTO); do not set it redundantly.
@@ -277,7 +278,7 @@ llama_context_params make_ctx_params(ModelHandle * state, int context_tokens, in
 }
 
 // Allocates a llama_context for state->model. If GPU offload is active and context allocation
-// fails (e.g. Vulkan KV/compute OOM or driver error), frees the GPU model first to reclaim
+// fails (e.g. Vulkan/OpenCL KV/compute OOM or driver error), frees the GPU model first to reclaim
 // unified mobile RAM, reloads strictly on CPU (devices={CPU}, n_gpu_layers=0), re-attaches
 // mmproj if present, and retries context allocation with offload_kqv=false and op_offload=false.
 llama_context * init_context_with_cpu_fallback(
@@ -290,7 +291,7 @@ llama_context * init_context_with_cpu_fallback(
         return state->model ? llama_init_from_model(state->model, out_ctx_params) : nullptr;
     };
     auto reload_cpu_model = [&]() -> bool {
-#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+#if defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD)
         if (state->model_path.empty()) return false;
         state->release_session();
         if (state->multimodal) {
@@ -301,7 +302,7 @@ llama_context * init_context_with_cpu_fallback(
             llama_model_free(state->model);
             state->model = nullptr;
         }
-        last_model_used_gpu.store(false);
+        last_model_active_gpu_mode.store(static_cast<int>(hanami::backend::GpuBackendMode::CPU));
         last_model_gpu_fallback.store(true);
 
         auto cpu_devs = cpu_only_device_list();
@@ -328,11 +329,11 @@ llama_context * init_context_with_cpu_fallback(
     const bool was_gpu = state->gpu_offload_active;
     llama_context * ctx = hanami::backend::try_context_with_cpu_fallback<llama_context *>(
             state->gpu_offload_active, state->gpu_fallback, create_ctx, reload_cpu_model);
-#if defined(__ANDROID__) && defined(HANAMI_ENABLE_VULKAN_OFFLOAD)
+#if defined(__ANDROID__) && (defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD))
     if (was_gpu && !state->gpu_offload_active) {
         __android_log_print(
                 ctx ? ANDROID_LOG_WARN : ANDROID_LOG_ERROR, "HanamiNative",
-                "Vulkan context allocation failed; CPU-only reload fallback %s",
+                "GPU context allocation failed; CPU-only reload fallback %s",
                 ctx ? "succeeded" : "failed");
     }
 #else
@@ -621,7 +622,23 @@ void deliver(JNIEnv * env, jobject sink, jmethodID method, const std::u16string 
     }
 }
 
-jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool request_gpu_offload) {
+hanami::backend::GpuBackendMode parse_gpu_backend_mode(jint raw_mode) {
+    if (raw_mode == static_cast<jint>(hanami::backend::GpuBackendMode::VULKAN)) {
+        return hanami::backend::GpuBackendMode::VULKAN;
+    }
+    if (raw_mode == static_cast<jint>(hanami::backend::GpuBackendMode::OPENCL)) {
+        return hanami::backend::GpuBackendMode::OPENCL;
+    }
+    return hanami::backend::GpuBackendMode::CPU;
+}
+
+jlong load_model_impl(
+        JNIEnv * env,
+        jstring path,
+        jstring mmproj_path,
+        hanami::backend::GpuBackendMode requested_mode,
+        jstring opencl_cache_dir) {
+    using hanami::backend::GpuBackendMode;
     hanami::backend::ensure_backend_initialized();
     if (!hanami::backend::loaded_cpu_backend_info().available) {
         return 0;
@@ -630,32 +647,70 @@ jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool requ
     if (!raw) return 0;
     std::string filename(raw);
     env->ReleaseStringUTFChars(path, raw);
+
+    std::string cache_dir;
+    if (opencl_cache_dir && env->GetStringLength(opencl_cache_dir) > 0) {
+        const char * raw_cache = env->GetStringUTFChars(opencl_cache_dir, nullptr);
+        if (raw_cache) {
+            cache_dir.assign(raw_cache);
+            env->ReleaseStringUTFChars(opencl_cache_dir, raw_cache);
+        }
+    }
+
     auto cpu_devs = cpu_only_device_list();
+    std::array<ggml_backend_dev_t, 2> selected_gpu_devs = { nullptr, nullptr };
     llama_model_params params = make_cpu_only_model_params(cpu_devs);
-    bool attempted_gpu = false;
+    GpuBackendMode active_mode = GpuBackendMode::CPU;
     bool gpu_fallback = false;
+
+    if (requested_mode == GpuBackendMode::VULKAN) {
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    if (request_gpu_offload) {
         const auto vk = hanami::backend::ensure_vulkan_backend_loaded();
-        if (vk.loaded && llama_supports_gpu_offload()) {
+        ggml_backend_dev_t vk_dev = vk.loaded
+                ? hanami::backend::find_gpu_backend_device("Vulkan")
+                : nullptr;
+        if (vk_dev != nullptr && llama_supports_gpu_offload()) {
+            selected_gpu_devs = { vk_dev, nullptr };
             params = llama_model_default_params();
+            params.devices = selected_gpu_devs.data();
             params.n_gpu_layers = -1; // all layers
             params.load_mode = LLAMA_LOAD_MODE_AUTO;
-            attempted_gpu = true;
+            active_mode = GpuBackendMode::VULKAN;
         } else {
             gpu_fallback = true;
         }
-    }
 #else
-    (void) request_gpu_offload;
+        gpu_fallback = true;
 #endif
+    } else if (requested_mode == GpuBackendMode::OPENCL) {
+#ifdef HANAMI_ENABLE_OPENCL_OFFLOAD
+        const auto ocl = hanami::backend::ensure_opencl_backend_loaded(cache_dir);
+        ggml_backend_dev_t ocl_dev = ocl.loaded
+                ? hanami::backend::find_gpu_backend_device("OpenCL")
+                : nullptr;
+        if (ocl_dev != nullptr && llama_supports_gpu_offload()) {
+            selected_gpu_devs = { ocl_dev, nullptr };
+            params = llama_model_default_params();
+            params.devices = selected_gpu_devs.data();
+            params.n_gpu_layers = -1; // all layers
+            params.load_mode = LLAMA_LOAD_MODE_AUTO;
+            active_mode = GpuBackendMode::OPENCL;
+        } else {
+            gpu_fallback = true;
+        }
+#else
+        (void) cache_dir;
+        gpu_fallback = true;
+#endif
+    }
+
     auto state = std::make_shared<ModelHandle>();
     state->model_path = filename;
     state->model = llama_model_load_from_file(filename.c_str(), params);
-#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    if (!state->model && attempted_gpu) {
+#if defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD)
+    if (!state->model && active_mode != GpuBackendMode::CPU) {
         gpu_fallback = true;
-        attempted_gpu = false;
+        active_mode = GpuBackendMode::CPU;
         llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
         state->model = llama_model_load_from_file(filename.c_str(), cpu_params);
     }
@@ -679,9 +734,10 @@ jlong load_model_impl(JNIEnv * env, jstring path, jstring mmproj_path, bool requ
         }
         state->mmproj_path = std::move(mmproj_str);
     }
-    state->gpu_offload_active = attempted_gpu;
+    state->gpu_offload_active = (active_mode != GpuBackendMode::CPU);
     state->gpu_fallback = gpu_fallback;
-    last_model_used_gpu.store(attempted_gpu);
+    last_model_requested_gpu_mode.store(static_cast<int>(requested_mode));
+    last_model_active_gpu_mode.store(static_cast<int>(active_mode));
     last_model_gpu_fallback.store(gpu_fallback);
     std::lock_guard<std::mutex> lock(registry_mutex);
     const jlong id = next_handle++;
@@ -699,16 +755,48 @@ Java_com_notcherry_lfm3pocket_NativeBridge_isVulkanBuildEnabled(JNIEnv *, jclass
 #endif
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_isOpenClBuildEnabled(JNIEnv *, jclass) {
+#ifdef HANAMI_ENABLE_OPENCL_OFFLOAD
+    return JNI_TRUE;
+#else
+    return JNI_FALSE;
+#endif
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
         JNIEnv * env, jclass, jstring path, jstring mmproj_path) {
-    return load_model_impl(env, path, mmproj_path, false);
+    return load_model_impl(env, path, mmproj_path, hanami::backend::GpuBackendMode::CPU, nullptr);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithOptions(
         JNIEnv * env, jclass, jstring path, jstring mmproj_path, jboolean gpu_offload) {
-    return load_model_impl(env, path, mmproj_path, gpu_offload == JNI_TRUE);
+    return load_model_impl(
+            env,
+            path,
+            mmproj_path,
+            gpu_offload == JNI_TRUE
+                    ? hanami::backend::GpuBackendMode::VULKAN
+                    : hanami::backend::GpuBackendMode::CPU,
+            nullptr);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithBackend(
+        JNIEnv * env,
+        jclass,
+        jstring path,
+        jstring mmproj_path,
+        jint gpu_backend_mode,
+        jstring opencl_cache_dir) {
+    return load_model_impl(
+            env,
+            path,
+            mmproj_path,
+            parse_gpu_backend_mode(gpu_backend_mode),
+            opencl_cache_dir);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -850,9 +938,15 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     } else {
         arch = backend.isa_label + " cpu_backend=" + backend.variant_tag;
     }
+    const auto requested_gpu = static_cast<hanami::backend::GpuBackendMode>(
+            last_model_requested_gpu_mode.load());
+    const auto active_gpu = static_cast<hanami::backend::GpuBackendMode>(
+            last_model_active_gpu_mode.load());
     const std::string gpu = " | " + hanami::backend::format_gpu_offload_status(
             hanami::backend::current_vulkan_info(),
-            last_model_used_gpu.load(),
+            hanami::backend::current_opencl_info(),
+            requested_gpu,
+            active_gpu,
             last_model_gpu_fallback.load());
 #ifdef HANAMI_GGML_CPU_KLEIDIAI
     constexpr bool kKleidiaiCompiled = true;

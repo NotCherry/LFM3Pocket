@@ -357,7 +357,7 @@ public class Lfm3PocketApplication extends Application {
     }
 
     protected InferenceEngine createInferenceEngine() {
-        return new NativeInferenceEngine();
+        return new NativeInferenceEngine(new java.io.File(getCacheDir(), "hanami-opencl-cache"));
     }
 
     protected CalendarGateway createCalendarGateway() {

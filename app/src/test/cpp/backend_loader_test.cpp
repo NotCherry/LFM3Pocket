@@ -382,12 +382,150 @@ void test_device_selection_scenarios() {
     }
 }
 
+void test_adreno_opencl_gate_and_status() {
+    const std::string kFullExts =
+            "cl_khr_fp16 cl_khr_subgroups cl_khr_subgroup_extended_types "
+            "cl_khr_subgroup_shuffle cl_qcom_recordable_queues";
+    const std::string kQcomShuffleExts =
+            "cl_khr_fp16\tcl_khr_subgroups cl_khr_subgroup_extended_types cl_qcom_subgroup_shuffle";
+    const std::string kVer30 = "OpenCL 3.0 QUALCOMM build: 0765.0";
+
+    // Model number extraction checks.
+    if (extract_adreno_model_number("QUALCOMM Adreno(TM) 750") != 750 ||
+        extract_adreno_model_number("Adreno (TM) 810") != 810 ||
+        extract_adreno_model_number("QUALCOMM Adreno(TM) 830") != 830 ||
+        extract_adreno_model_number("QUALCOMM Adreno(TM) 840") != 840 ||
+        extract_adreno_model_number("Adreno (TM) 618") != 618 ||
+        extract_adreno_model_number("Adreno(TM) 740") != 740 ||
+        extract_adreno_model_number("Mali-G925-Immortalis MC11") != 0 ||
+        extract_adreno_model_number("Qualcomm(R) Adreno(TM) X1-85 GPU") != 0) {
+        fail("extract_adreno_model_number mismatch");
+    }
+
+    // Exact extension token matching (including substring trap negative control).
+    if (!has_opencl_extension_token(kFullExts, "cl_khr_fp16") ||
+        !has_opencl_extension_token(kQcomShuffleExts, "cl_khr_subgroups") ||
+        has_opencl_extension_token("cl_khr_subgroup_shuffle_relative", "cl_khr_subgroup_shuffle") ||
+        has_opencl_extension_token("my_cl_khr_fp16", "cl_khr_fp16")) {
+        fail("has_opencl_extension_token must match exact whitespace-delimited tokens only");
+    }
+
+    // Verified Android Adreno GPUs MUST pass.
+    std::string reason;
+    for (const char * name : {
+            "QUALCOMM Adreno(TM) 750",
+            "QUALCOMM Adreno(TM) 810",
+            "QUALCOMM Adreno(TM) 830",
+            "QUALCOMM Adreno(TM) 840",
+            "QUALCOMM Adreno(TM) 850"}) {
+        if (!is_supported_adreno_opencl_device("QUALCOMM", name, kVer30, kFullExts, reason) || !reason.empty()) {
+            fail(std::string("Expected verified Adreno GPU to pass OpenCL gate: ") + name + " (" + reason + ")");
+        }
+    }
+    if (!is_supported_adreno_opencl_device("Qualcomm", "Adreno (TM) 830", kVer30, kQcomShuffleExts, reason)) {
+        fail("Expected cl_qcom_subgroup_shuffle to satisfy subgroup shuffle requirement");
+    }
+
+    // Unverified/older Adreno generations (A6x, 710-740, desktop X1-85) MUST be rejected.
+    for (const char * name : {
+            "QUALCOMM Adreno(TM) 618",
+            "QUALCOMM Adreno(TM) 650",
+            "QUALCOMM Adreno(TM) 730",
+            "QUALCOMM Adreno(TM) 740",
+            "Qualcomm(R) Adreno(TM) X1-85 GPU"}) {
+        if (is_supported_adreno_opencl_device("QUALCOMM", name, kVer30, kFullExts, reason) ||
+            reason != "unsupported-adreno-gen") {
+            fail(std::string("Expected unsupported-adreno-gen for ") + name + ", got: " + reason);
+        }
+    }
+
+    // Non-Adreno GPUs (POCO X8 Pro Max Mali-G925, Samsung Xclipse, Tensor Mali-G715) MUST be rejected.
+    if (is_supported_adreno_opencl_device("ARM", "Mali-G925-Immortalis MC11", kVer30, kFullExts, reason) ||
+        reason != "non-adreno-gpu") {
+        fail("Expected non-adreno-gpu for Arm Immortalis-G925");
+    }
+    if (is_supported_adreno_opencl_device("Samsung", "Xclipse 950", kVer30, kFullExts, reason) ||
+        reason != "non-adreno-gpu") {
+        fail("Expected non-adreno-gpu for Samsung Xclipse");
+    }
+    if (is_supported_adreno_opencl_device("ARM", "Mali-G715", kVer30, kFullExts, reason) ||
+        reason != "non-adreno-gpu") {
+        fail("Expected non-adreno-gpu for Google Tensor Mali-G715");
+    }
+
+    // OpenCL version < 3.0 MUST be rejected.
+    if (is_supported_adreno_opencl_device("QUALCOMM", "QUALCOMM Adreno(TM) 830", "OpenCL 2.0 QUALCOMM", kFullExts, reason) ||
+        reason != "opencl-3.0-required") {
+        fail("Expected opencl-3.0-required for OpenCL 2.0 driver");
+    }
+
+    // Missing required extensions MUST be rejected with specific reasons.
+    if (is_supported_adreno_opencl_device(
+            "QUALCOMM", "QUALCOMM Adreno(TM) 830", kVer30,
+            "cl_khr_subgroups cl_khr_subgroup_extended_types cl_khr_subgroup_shuffle", reason) ||
+        reason != "missing-cl-khr-fp16") {
+        fail("Expected missing-cl-khr-fp16");
+    }
+    if (is_supported_adreno_opencl_device(
+            "QUALCOMM", "QUALCOMM Adreno(TM) 830", kVer30,
+            "cl_khr_fp16 cl_khr_subgroup_extended_types cl_khr_subgroup_shuffle", reason) ||
+        reason != "missing-cl-khr-subgroups") {
+        fail("Expected missing-cl-khr-subgroups");
+    }
+    if (is_supported_adreno_opencl_device(
+            "QUALCOMM", "QUALCOMM Adreno(TM) 830", kVer30,
+            "cl_khr_fp16 cl_khr_subgroups cl_khr_subgroup_shuffle", reason) ||
+        reason != "missing-cl-khr-subgroup-extended-types") {
+        fail("Expected missing-cl-khr-subgroup-extended-types");
+    }
+    if (is_supported_adreno_opencl_device(
+            "QUALCOMM", "QUALCOMM Adreno(TM) 830", kVer30,
+            "cl_khr_fp16 cl_khr_subgroups cl_khr_subgroup_extended_types cl_khr_subgroup_shuffle_relative", reason) ||
+        reason != "missing-subgroup-shuffle") {
+        fail("Expected missing-subgroup-shuffle even with shuffle_relative substring trap");
+    }
+
+    // Dual-backend GPU status formatter checks.
+    VulkanRuntimeInfo vk;
+    OpenClRuntimeInfo ocl;
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::CPU, GpuBackendMode::CPU, false) != "gpu_offload=cpu-only") {
+        fail("expected gpu_offload=cpu-only when neither Vulkan nor OpenCL is compiled in");
+    }
+    vk.compiled_in = true;
+    ocl.compiled_in = true;
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::CPU, GpuBackendMode::CPU, false) !=
+            "gpu_offload=vulkan+opencl-ready(off)") {
+        fail("expected gpu_offload=vulkan+opencl-ready(off) before any GPU probe");
+    }
+    ocl.probed = true;
+    ocl.last_error = "non-adreno-gpu";
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::OPENCL, GpuBackendMode::CPU, true) !=
+            "gpu_offload=opencl-unavailable(non-adreno-gpu)") {
+        fail("expected gpu_offload=opencl-unavailable(non-adreno-gpu) on non-Adreno device");
+    }
+    ocl.loaded = true;
+    ocl.gpu_name = "QUALCOMM Adreno(TM) 830";
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::OPENCL, GpuBackendMode::OPENCL, false) !=
+            "gpu_offload=opencl(QUALCOMM Adreno(TM) 830)") {
+        fail("expected active OpenCL status");
+    }
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::OPENCL, GpuBackendMode::CPU, true) !=
+            "gpu_offload=opencl-fallback-cpu(QUALCOMM Adreno(TM) 830)") {
+        fail("expected OpenCL CPU fallback status");
+    }
+    if (format_gpu_offload_status(vk, ocl, GpuBackendMode::CPU, GpuBackendMode::CPU, false) !=
+            "gpu_offload=opencl-loaded(cpu-mode,QUALCOMM Adreno(TM) 830)") {
+        fail("expected OpenCL loaded cpu-mode status when switched back to CPU");
+    }
+}
+
 } // namespace
 
 int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, context fallback, KleidiAI/SME status checks PASSED\n";
+    test_adreno_opencl_gate_and_status();
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan/Mali guard, Adreno OpenCL gate, context fallback, KleidiAI/SME status checks PASSED\n";
     return 0;
 }
