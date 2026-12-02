@@ -86,8 +86,11 @@ void test_parsers() {
     if (!is_known_perf_core(0x41, 0xd8c) || !is_known_perf_core(0x41, 0xd90)) {
         fail("0xd8c (C1-Ultra) and 0xd90 (C1-Premium) must be perf");
     }
-    if (is_known_perf_core(0x51, 0x002)) {
-        fail("unverified Qualcomm 0x002 must not be classified as perf");
+    if (!is_known_perf_core(0x51, 0x002) || is_known_little_core(0x51, 0x002)) {
+        fail("0x51/0x002 (Qualcomm Oryon-2) must be perf");
+    }
+    if (is_known_perf_core(0x51, 0x999) || is_known_little_core(0x51, 0x999)) {
+        fail("unallocated Qualcomm 0x999 must not be classified");
     }
 }
 

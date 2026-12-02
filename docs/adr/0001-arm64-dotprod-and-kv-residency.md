@@ -148,6 +148,10 @@ Pinning and thread-count invariants:
     benchmarking). Tier 3 two-cluster fallbacks with `fast_cores <= 2` retain
     the `fast_cores` cap.
   - An explicit one-thread setting stays one thread for both phases.
+- **Multimodal projector (`mtmd`) threads:** `recommended_mm_threads()` uses
+  configured `total_cpus` with the same conservative 80% / max-6 headroom rule
+  (`min(6, hw * 4 / 5)` for `hw > 4`) so vision/audio encoding leaves UI
+  headroom on `ALL_BIG` and `UNIFORM` SoCs alike.
 
 ## Consequences
 

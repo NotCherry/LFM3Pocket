@@ -180,7 +180,10 @@ public class CpuTopologyTest {
         assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8b));     // C1-Pro
         assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8c));     // C1-Ultra
         assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd90));     // C1-Premium
-        assertFalse(CpuTopology.isKnownPerfCore(0x51, 0x002));    // Unverified Qualcomm ID
+        assertTrue(CpuTopology.isKnownPerfCore(0x51, 0x002));     // Qualcomm Oryon-2 (util-linux lscpu-arm.c)
+        assertFalse(CpuTopology.isKnownLittleCore(0x51, 0x002));
+        assertFalse(CpuTopology.isKnownPerfCore(0x51, 0x999));    // Unallocated Qualcomm ID
+        assertFalse(CpuTopology.isKnownLittleCore(0x51, 0x999));
     }
 
     private static List<String> readSharedParityVectors() throws Exception {

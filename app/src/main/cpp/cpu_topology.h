@@ -119,6 +119,7 @@ inline bool is_known_perf_core(int implementer, int part) {
     if (implementer == 0x51) { // Qualcomm Kryo / Oryon
         switch (part) {
             case 0x001: // Qualcomm Oryon (Snapdragon 8 Elite)
+            case 0x002: // Qualcomm Oryon-2 (util-linux lscpu-arm.c)
             case 0x201: // Kryo (1st-gen)
             case 0x205: // Kryo (1st-gen)
             case 0x211: // Kryo (1st-gen)
@@ -332,6 +333,7 @@ inline CpuClusterInfo classify_topology(const std::vector<CpuSample> & raw_cpus)
     };
 
     // Tier A: ARM/Qualcomm/HiSilicon/Samsung MIDR per CPU (tolerates offline CPU gaps).
+    bool has_unrecognized_midrs = false;
     {
         int valid_midrs = 0;
         int perf_midrs = 0;
@@ -362,6 +364,7 @@ inline CpuClusterInfo classify_topology(const std::vector<CpuSample> & raw_cpus)
             }
         }
 
+        has_unrecognized_midrs = (valid_midrs > 0 && perf_midrs == 0 && little_midrs == 0);
         if (valid_midrs > 0 && (perf_midrs > 0 || little_midrs > 0)) {
             std::vector<int> non_little_idxs;
             int total_little = 0;
@@ -436,7 +439,9 @@ inline CpuClusterInfo classify_topology(const std::vector<CpuSample> & raw_cpus)
     }
 
     // Tier C: Frequency-cluster fallback when MIDR and cpu_capacity are unavailable.
-    if (by_freq.size() >= 2) {
+    // Skip narrowing when MIDRs were readable but unrecognized (e.g. a future SoC) so a
+    // 2+6 all-big CPU without cpu_capacity falls back to UNIFORM (80%/max-6) rather than 2/2.
+    if (!has_unrecognized_midrs && by_freq.size() >= 2) {
         std::vector<int> fast_idxs;
         auto it = by_freq.rbegin();
         fast_idxs.insert(fast_idxs.end(), it->second.begin(), it->second.end());
@@ -479,6 +484,8 @@ inline int32_t choose_batch_threads(const CpuClusterInfo & topo, int32_t decode_
 // Returns the exact top-nth fastest CPU IDs to pin with strict_cpu=true, or empty when unpinned.
 // Because preferred/fallback lists are sorted descending by performance, selecting [0..nth-1]
 // guarantees Prime/Big cores are always chosen first even when nth < mask.size().
+// Note: live topology is cached once per process, so later hotplug transitions are not re-probed;
+// if a pinned perf core is offline, sched_setaffinity fails cleanly and ggml runs that thread unpinned.
 inline std::vector<int> select_pinned_cpus(const CpuClusterInfo & topo, int32_t nth, bool is_batch) {
     if (nth <= 0) return {};
     const std::vector<int> & preferred = is_batch ? topo.prefill_cpus : topo.decode_cpus;

@@ -45,12 +45,18 @@ python3 .github/scripts/check-acceptance-matrix.py
 python3 .github/scripts/check-ui-tokens.py
 python3 .github/scripts/assert-room-schemas.py
 if command -v g++ >/dev/null 2>&1; then
-  TOPO_BIN="$(mktemp)"
-  trap 'rm -f "$TOPO_BIN"' EXIT
-  g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
-    app/src/test/cpp/cpu_topology_test.cpp -o "$TOPO_BIN"
-  "$TOPO_BIN" app/src/test/resources/cpu_topology_parity_vectors.tsv
-  rm -f "$TOPO_BIN"
+  (
+    TOPO_BIN="$(mktemp)"
+    trap 'rm -f "$TOPO_BIN"' EXIT
+    g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+      app/src/test/cpp/cpu_topology_test.cpp -o "$TOPO_BIN"
+    "$TOPO_BIN" app/src/test/resources/cpu_topology_parity_vectors.tsv
+  )
+elif [ "${CI:-false}" = "true" ]; then
+  echo "ERROR: g++ is required in CI to run C++ cpu_topology_test" >&2
+  exit 1
+else
+  echo "WARN: g++ missing, skipping C++ topology parity test" >&2
 fi
 
 echo "==> 4/6 Antigravity deterministic PR invariant audit"

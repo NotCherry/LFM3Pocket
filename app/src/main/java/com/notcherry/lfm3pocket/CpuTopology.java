@@ -185,6 +185,7 @@ public final class CpuTopology {
                 recordHint(capClass, c.capacity, 1);
             }
         }
+        boolean hasUnrecognizedMidrs = validMidrs > 0 && perfMidrs == 0 && littleMidrs == 0;
         if (validMidrs > 0 && (perfMidrs > 0 || littleMidrs > 0)) {
             List<Integer> nonLittleIdxs = new ArrayList<>();
             int totalLittle = 0;
@@ -245,8 +246,10 @@ public final class CpuTopology {
             }
         }
 
-        // Tier C: Frequency-cluster fallback.
-        if (sortedUniqueFreqs.size() >= 2) {
+        // Tier C: Frequency-cluster fallback when MIDR and cpu_capacity are unavailable.
+        // Skip narrowing when MIDRs were readable but unrecognized (e.g. a future SoC) so a
+        // 2+6 all-big CPU without cpu_capacity falls back to UNIFORM (80%/max-6) rather than 2/2.
+        if (!hasUnrecognizedMidrs && sortedUniqueFreqs.size() >= 2) {
             List<Integer> fastIdxs = new ArrayList<>();
             fastIdxs.addAll(byFreq.get(sortedUniqueFreqs.get(sortedUniqueFreqs.size() - 1)));
             if (sortedUniqueFreqs.size() >= 3) {
@@ -390,6 +393,7 @@ public final class CpuTopology {
         if (implementer == 0x51) {
             switch (part) {
                 case 0x001: // Qualcomm Oryon (Snapdragon 8 Elite)
+                case 0x002: // Qualcomm Oryon-2 (util-linux lscpu-arm.c)
                 case 0x201: // Kryo (1st-gen)
                 case 0x205: // Kryo (1st-gen)
                 case 0x211: // Kryo (1st-gen)
