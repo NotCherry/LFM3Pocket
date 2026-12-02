@@ -57,11 +57,11 @@ Local log export/copy is separated from lightweight, multi-purpose GitHub issue 
 
 ## ARM64 benchmark report
 
-Physical-device timing still follows `docs/ARM64_OMNI_TEST_PROTOCOL.md` (RD-02 first-token latency, RD-03 stop latency, RD-07 speech). After a device run, attach:
+Physical-device Omni timing follows `docs/ARM64_OMNI_TEST_PROTOCOL.md` (RD-02 first-token latency, RD-03 stop latency, RD-07 speech), and multi-SoC CPU / KleidiAI / opt-in Vulkan throughput tracking follows [`docs/PERF_ARM64.md`](PERF_ARM64.md) ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)–[ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)). After a device run, attach:
 
-1. Device model + Android version
-2. GGUF / projector SHA256
-3. Pulled `diagnostics.ndjson`
-4. Stopwatch or probe JSON for Omni quality cases
+1. Device model, SoC, and Android version
+2. GGUF / projector base name & SHA-256
+3. **Settings → Advanced → Run speed test** output (`pp 512`, `tg 128 sequential`, `tg 128 ngram-mod`) and **Settings → Crash log → Copy** diagnostics (which includes active CPU backend variant, KleidiAI/SME status, opt-in Vulkan status, thread counts, and `gpuOffload` setting)
+4. Pulled `diagnostics.ndjson` (or Wi-Fi viewer export) plus stopwatch / probe JSON for Omni quality cases
 
-Emulator CI proves the recorder + unload/reload/stop/background-mic stress recovery (`DiagnosticsStressE2eTest`), not Omni throughput.
+Emulator CI proves the recorder + unload/reload/stop/background-mic stress recovery (`DiagnosticsStressE2eTest`), not physical ARM64 throughput.
