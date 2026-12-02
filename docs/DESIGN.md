@@ -332,12 +332,16 @@ memory cannot trim the prompt tail that lookup needs, that turn decodes sequenti
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
 Phone arm64 builds ship several CPU backend variants and select one at runtime from the device's CPU
-features ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). Arm KleidiAI micro-kernels accelerate
-quantized matrix operations on CPUs with DOTPROD or I8MM and stay inactive on older ARMv8.0 CPUs
-([ADR 0049](adr/0049-offline-arm-kleidiai.md)). Native dependencies are pinned and fetched before the
-build (llama.cpp by commit, KleidiAI by release tag and checksum, and the optional Cactus runtime as a
-checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0 notices for
-KleidiAI and Cactus ship in the app.
+features. Hanami does not ship separate ARMv9.2 variants: SME and SME2 kernels are already chosen
+through KleidiAI inside the variants that already ship. A dedicated SVE2 variant slowed prefill on
+128-bit mobile CPUs ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). KleidiAI micro-kernels are
+chosen at runtime from DOTPROD, I8MM, and, on newer CPUs, SME or SME2, and stay inactive on ARMv8.0
+CPUs ([ADR 0049](adr/0049-offline-arm-kleidiai.md)); Settings → Diagnostics shows which acceleration
+path is active. The Android NDK release and the pinned llama.cpp release are a recorded toolchain
+decision; upgrades go through an ADR ([ADR 0050](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md)).
+Native dependencies are pinned and fetched before the build (llama.cpp by commit, KleidiAI by release
+tag and checksum, and the optional Cactus runtime as a checksum-verified prebuilt), so CMake configure
+needs no network access. Apache-2.0 notices for KleidiAI and Cactus ship in the app.
 
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
