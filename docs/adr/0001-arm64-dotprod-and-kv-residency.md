@@ -6,6 +6,7 @@
 - Amended: 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347) decoupled `n_threads_batch` for prompt prefill while keeping single-token decode and `ngram-mod` draft verification on decode threads)
 - Amended: 2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365) raised phone `arm64-v8a` ISA to `armv8.2-a+fp16+dotprod` with `asimdhp` runtime gate; attached persistent big-core `ggml_threadpool`s; capped `n_batch`/`n_ubatch` at `512`; added single bounded SWA system-prompt KV checkpoint; refined 2-cluster prefill cap to `fast_cores <= 2`)
 - Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372): gated speculative background KV pre-warming behind memory headroom, trim cooldown, and active tool-mode likelihood; prioritized memory stability over cold Turn-1 TTFT on tight-RAM devices)
+- Amended: 2026-12-02 ([#374](https://github.com/NotCherry/LFM3Pocket/pull/374): upgraded topology detection to a 3-tier classifier — MIDR, EAS `cpu_capacity`, frequency fallback — over `/sys/devices/system/cpu/possible` with Java↔C++ parity tests; ordered affinity masks descending by core performance so `strict_cpu` always pins fastest cores first; pinned `MIXED` prefill exclusively to performance cores and kept `ALL_BIG` prefill at 80%/max-6 pinned to leave Android UI headroom)
 - Related: [ADR 0045](0045-background-system-prompt-kv-prewarm.md) ([#368](https://github.com/NotCherry/LFM3Pocket/pull/368) background system-prompt KV pre-warm after model load)
 
 ## Context
@@ -94,31 +95,63 @@ Idle residency and speculative pre-warming:
 
 ### 4. Persistent pinned threadpools and prefill thread policy
 
-Amended 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347)) and
-2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365)).
+Amended 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347)),
+2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365)), and
+2026-12-02 ([#374](https://github.com/NotCherry/LFM3Pocket/pull/374)).
 
 Native contexts attach persistent `ggml_threadpool` instances via
 `llama_attach_threadpool(...)` instead of spawning/joining a disposable pool on
-every token. Whenever a pool's thread count fits inside the detected fast cluster
-(`big` on 2-cluster SoCs, `big+mid` on ≥3-cluster SoCs), its `cpumask` and
-`strict_cpu` pin workers exclusively to those cores so Android EAS cannot place
-decode or `ngram-mod` verification workers on slow little cores behind busy-spin
-`ggml_barrier`s.
+every token. Both Java (`CpuTopology`) and C++ (`cpu_topology.h`) enumerate the
+same real CPU IDs from `/sys/devices/system/cpu/possible` (falling back to
+`present`, then configured CPU count — never mixing online vs configured counts
+under hotplug) and must remain in exact parity via shared test vectors verified
+in CI.
 
+Core classification follows a three-tier hierarchy:
+
+1. **MIDR identification** (`/proc/cpuinfo` per-CPU implementer + part,
+   tolerating offline CPU gaps via sibling frequency/capacity hints) to separate
+   efficiency/little cores from performance/big/prime cores.
+2. **Linux EAS `cpu_capacity`** (`0..1024`, Android 10+), treating cores below
+   50% of maximum capacity as little cores.
+3. **Frequency-cluster fallback** (`cpuinfo_max_freq`) when neither MIDR nor
+   capacity is readable.
+
+Pinning and thread-count invariants:
+
+- **Performance-descending `strict_cpu` masks:** Eligible CPU lists are ordered
+  descending by performance (`capacity` → `max_freq` → `cpu_id`), and
+  `attach_persistent_threadpools` sets only the top `nth` CPU bits in
+  `cpumask` with `strict_cpu = true`. This guarantees that whenever `nth` is
+  smaller than the cluster size (for example, 6-thread decode on an 8-core
+  Oryon SoC or manual thread overrides), Prime/Big cores are always assigned
+  first instead of the lowest CPU indices.
 - **Single-token decode and `ngram-mod` draft verification** always run on the
-  pinned decode threadpool (`ScopedVerifyThreadpool` temporarily binds
-  `threadpool_batch = decode_pool` during `ngram-mod` verification so 3-cluster
-  and 4+4 SoCs with a wider unpinned prefill pool still keep little cores idle
-  during verification).
+  pinned decode threadpool (`ScopedVerifyThreadpool` binds
+  `threadpool_batch = decode_pool` during `ngram-mod` verification). On
+  ≥3-cluster `ALL_BIG` SoCs (such as `1×X925 + 3×X4 + 4×A720`), decode pins to
+  the top two clusters (`4` cores); on 2-cluster `ALL_BIG` SoCs (such as
+  `2×Oryon-Prime + 6×Oryon-Perf`), decode uses ~80% of cores (`6` on 8-core)
+  pinned to the fastest CPUs.
 - **Batched prompt prefill** (`n_threads_batch`) when `n_threads >= 2`:
-  - On **2-cluster SoCs with ≤ 2 big cores** (e.g. RMX2170 `2×A76 + 6×A55`, where
-    a 3:1 little:big ratio stalls `ggml_barrier`s in prefill static ops), prefill
-    defaults to the big cluster (`max(decode_threads, fast_cores)`), while still
-    honoring higher explicit user thread counts.
-  - On **4+4 two-cluster**, **≥3-cluster**, and **homogeneous/unknown** SoCs,
-    prefill retains `#347`'s wider pool: every logical core if ≤ 4 cores,
-    otherwise about 80% of logical cores capped at 6 (never below decode threads).
+  - On **`MIXED` SoCs with confirmed little cores** (Tier 1 or Tier 2,
+    including `2+6` RMX2170, `1+3+4` / `1+4+3` / `1+3+2+2` Snapdragon, and
+    `1+2+3+4` Exynos), prefill pins exclusively to the performance cluster(s)
+    (`max(decode_threads, fast_cores)`), preventing slow little cores from
+    stalling busy-spin `ggml_barrier`s and leaving little cores free for OS/UI.
+    This holds even when `cpuinfo_max_freq` is unreadable.
+  - On **`ALL_BIG` SoCs** (zero little cores), **`UNIFORM`** SoCs, and Tier 3
+    multi-cluster frequency fallbacks, prefill retains the 80% / max-6 headroom
+    rule (`min(6, hw * 4 / 5)` for `hw > 4`, pinned to the fastest 6 cores on
+    `ALL_BIG`) so 2 cores remain free for Android UI/`system_server`, while
+    still honoring explicit higher user thread counts (e.g., 7–8 for A/B
+    benchmarking). Tier 3 two-cluster fallbacks with `fast_cores <= 2` retain
+    the `fast_cores` cap.
   - An explicit one-thread setting stays one thread for both phases.
+- **Multimodal projector (`mtmd`) threads:** `recommended_mm_threads()` uses
+  configured `total_cpus` with the same conservative 80% / max-6 headroom rule
+  (`min(6, hw * 4 / 5)` for `hw > 4`) so vision/audio encoding leaves UI
+  headroom on `ALL_BIG` and `UNIFORM` SoCs alike.
 
 ## Consequences
 

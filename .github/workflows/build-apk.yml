@@ -119,6 +119,12 @@ jobs:
         run: |
           bash -n .github/scripts/collect-arm64-omni-evidence.sh
           bash .github/scripts/collect-arm64-omni-evidence.sh --self-test
+      - name: Verify C++ cpu_topology.h host parity against shared test vectors
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+            app/src/test/cpp/cpu_topology_test.cpp -o /tmp/cpu_topology_test
+          /tmp/cpu_topology_test app/src/test/resources/cpu_topology_parity_vectors.tsv
+          rm -f /tmp/cpu_topology_test
       - name: Execute JVM JUnit tests
         # Hang diagnostics: background Gradle, periodic jstack every 90s while running.
         # Fail fast (~12m) instead of burning the full 30m job timeout when a unit test

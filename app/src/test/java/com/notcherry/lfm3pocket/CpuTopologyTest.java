@@ -2,6 +2,12 @@ package com.notcherry.lfm3pocket;
 
 import org.junit.Test;
 import static org.junit.Assert.*;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class CpuTopologyTest {
@@ -99,6 +105,121 @@ public class CpuTopologyTest {
         assertFalse(CpuTopology.hasFp16("fp asimdhp_custom not_asimdhp"));
         assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
         assertTrue(CpuTopology.hasDotProd("fp dotprod"));
+    }
+
+    @Test public void sharedParityVectorsMatchNativeCpuTopologyHeader() throws Exception {
+        List<String> lines = readSharedParityVectors();
+        int checked = 0;
+        for (String rawLine : lines) {
+            String line = rawLine.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String[] cols = line.split("\t", -1);
+            assertEquals("Malformed TSV line: " + line, 8, cols.length);
+            String name = cols[0];
+            List<CpuTopology.CpuSample> cpus = new ArrayList<>();
+            for (String item : cols[1].split(",")) {
+                String[] parts = item.split(":");
+                assertEquals("Malformed CPU spec in " + name, 5, parts.length);
+                cpus.add(new CpuTopology.CpuSample(
+                        Integer.decode(parts[0]),
+                        Long.decode(parts[1]),
+                        Integer.decode(parts[2]),
+                        Integer.decode(parts[3]),
+                        Integer.decode(parts[4])));
+            }
+            int reqDecode = Integer.parseInt(cols[2]);
+            String expKind = cols[3];
+            int expRecDecode = Integer.parseInt(cols[4]);
+            int expRecBatch = Integer.parseInt(cols[5]);
+            String expPinDecode = cols[6];
+            String expPinBatch = cols[7];
+
+            CpuTopology.TopologyInfo info = CpuTopology.classifyTopology(cpus);
+            int useDecode = reqDecode > 0 ? reqDecode : info.recommendedDecodeThreads;
+            int gotBatch = CpuTopology.recommendedBatchThreads(info, useDecode, info.totalCpus);
+            String gotPinDec = formatIds(CpuTopology.selectPinnedCpus(info, useDecode, false));
+            String gotPinBatch = formatIds(CpuTopology.selectPinnedCpus(info, gotBatch, true));
+
+            assertEquals(name + " kind", expKind, info.kind.name());
+            assertEquals(name + " recDecode", expRecDecode, info.recommendedDecodeThreads);
+            assertEquals(name + " recBatch", expRecBatch, gotBatch);
+            assertEquals(name + " pinDecode", expPinDecode, gotPinDec);
+            assertEquals(name + " pinBatch", expPinBatch, gotPinBatch);
+            checked++;
+        }
+        assertTrue("Expected >= 15 shared parity vectors, got " + checked, checked >= 15);
+    }
+
+    @Test public void parseCpuListAndCpuinfoMidrsHandleHotplugGaps() {
+        assertEquals(Arrays.asList(0, 1, 2, 3, 5, 7, 8),
+                CpuTopology.parseCpuList("0-3,5,7-8\n", 16));
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 5, 6, 7),
+                CpuTopology.parseCpuList("0-15", 8));
+
+        String cpuinfo = ""
+                + "processor\t: 0\nCPU implementer\t: 0x51\nCPU part\t: 0x805\n\n"
+                + "processor\t: 1\nCPU implementer\t: 0x51\nCPU part\t: 0x805\n\n"
+                + "processor\t: 6\nCPU implementer\t: 0x51\nCPU part\t: 0x804\n\n"
+                + "processor\t: 7\nCPU implementer\t: 0x51\nCPU part\t: 0x804\n\n"
+                + "processor\t: 99\nCPU implementer\t: 0x41\nCPU part\t: 0xd85\n";
+        Map<Integer, CpuTopology.CpuMidr> parsed = CpuTopology.parseCpuinfoMidrs(cpuinfo, 16);
+        assertEquals(4, parsed.size());
+        assertFalse(parsed.containsKey(2));
+        assertFalse(parsed.containsKey(99));
+        assertEquals(0x51, parsed.get(0).implementer);
+        assertEquals(0x805, parsed.get(0).part);
+        assertEquals(0x51, parsed.get(7).implementer);
+        assertEquals(0x804, parsed.get(7).part);
+    }
+
+    @Test public void correctedC1AndA720aeMidrClassifications() {
+        assertTrue(CpuTopology.isKnownLittleCore(0x41, 0xd8a));   // C1-Nano
+        assertFalse(CpuTopology.isKnownPerfCore(0x41, 0xd8a));
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd89));     // Cortex-A720AE
+        assertFalse(CpuTopology.isKnownLittleCore(0x41, 0xd89));
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8b));     // C1-Pro
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd8c));     // C1-Ultra
+        assertTrue(CpuTopology.isKnownPerfCore(0x41, 0xd90));     // C1-Premium
+        assertTrue(CpuTopology.isKnownPerfCore(0x51, 0x002));     // Qualcomm Oryon-2 (util-linux lscpu-arm.c)
+        assertFalse(CpuTopology.isKnownLittleCore(0x51, 0x002));
+        assertFalse(CpuTopology.isKnownPerfCore(0x51, 0x999));    // Unallocated Qualcomm ID
+        assertFalse(CpuTopology.isKnownLittleCore(0x51, 0x999));
+    }
+
+    private static List<String> readSharedParityVectors() throws Exception {
+        List<String> lines = new ArrayList<>();
+        InputStream stream = CpuTopologyTest.class.getResourceAsStream("/cpu_topology_parity_vectors.tsv");
+        if (stream != null) {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) lines.add(line);
+            }
+            return lines;
+        }
+        File[] candidates = new File[] {
+            new File("src/test/resources/cpu_topology_parity_vectors.tsv"),
+            new File("app/src/test/resources/cpu_topology_parity_vectors.tsv")
+        };
+        for (File f : candidates) {
+            if (f.isFile()) {
+                try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+                    String line;
+                    while ((line = br.readLine()) != null) lines.add(line);
+                }
+                return lines;
+            }
+        }
+        throw new AssertionError("Missing cpu_topology_parity_vectors.tsv");
+    }
+
+    private static String formatIds(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) return "none";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(ids.get(i));
+        }
+        return sb.toString();
     }
 
     private static List<Integer> freqs(int nHigh, int high, int nLow, int low) {
