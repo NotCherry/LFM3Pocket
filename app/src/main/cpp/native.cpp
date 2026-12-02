@@ -729,10 +729,11 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     const char * gpu = " | gpu_offload=cpu-only";
 #endif
 #ifdef HANAMI_GGML_CPU_KLEIDIAI
-    const char * kleidiai = " | GGML_CPU_KLEIDIAI=ON";
+    constexpr bool kKleidiaiCompiled = true;
 #else
-    const char * kleidiai = " | GGML_CPU_KLEIDIAI=OFF";
+    constexpr bool kKleidiaiCompiled = false;
 #endif
+    const std::string kleidiai = " | " + hanami::backend::format_kleidiai_status(backend, kKleidiaiCompiled);
     const CpuClusterInfo & topo = cached_cpu_clusters();
     const std::string topo_str = " | topo=" + hanami::topo::format_topology_tag(topo);
     std::string info = "Hanami native | " + arch +

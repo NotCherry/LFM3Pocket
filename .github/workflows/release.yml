@@ -270,7 +270,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: third_party/kleidiai
-          key: kleidiai-${{ hashFiles('vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256') }}
+          key: kleidiai-${{ hashFiles('vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'scripts/fetch-kleidiai.sh') }}
       - name: Fetch offline Arm KleidiAI sources (arm64-v8a)
         if: steps.meta.outputs.source == 'build'
         run: bash scripts/fetch-kleidiai.sh

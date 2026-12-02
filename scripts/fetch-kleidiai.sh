@@ -38,11 +38,14 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 echo "Fetching Arm KleidiAI ${TAG} from ${URL}"
-curl -fsSL -o "$tmp/$ARCHIVE_NAME" "$URL"
+curl -fsSL --retry 3 --retry-delay 2 -o "$tmp/$ARCHIVE_NAME" "$URL"
 (cd "$tmp" && sha256sum -c "$SUMS_FILE")
 
 mkdir -p "$tmp/extracted"
-tar -xzf "$tmp/$ARCHIVE_NAME" -C "$tmp/extracted" --strip-components=1
+# Exclude ~37 MB of bundled test/benchmark zips (KLEIDIAI_BUILD_TESTS/BENCHMARK=OFF)
+# so CI cache stays small and F-Droid's binary scanner stays clean.
+tar -xzf "$tmp/$ARCHIVE_NAME" -C "$tmp/extracted" --strip-components=1 --exclude='*/third_party/*.zip'
+rm -f "$tmp/extracted"/third_party/*.zip
 if [[ ! -f "$tmp/extracted/CMakeLists.txt" ]]; then
   echo "ERROR: extracted KleidiAI archive missing CMakeLists.txt" >&2
   exit 1
@@ -53,3 +56,6 @@ mkdir -p "$(dirname "$DEST")"
 mv "$tmp/extracted" "$DEST"
 printf '%s\n' "$EXPECTED_SUM" > "$MARKER"
 echo "KleidiAI ${TAG} verified and unpacked at $DEST"
+if [[ -d "$ROOT/app/.cxx" ]]; then
+  echo "Note: app/.cxx exists; run ':app:clean' or remove app/.cxx if CMake previously configured without KleidiAI."
+fi

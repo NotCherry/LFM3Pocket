@@ -143,6 +143,39 @@ void test_device_selection_scenarios() {
             fail("probe_optional_backend must return false cleanly when absent");
         }
     }
+
+    // 7. KleidiAI runtime status formatting avoids misleading ON on ARMv8.0.
+    {
+        LoadedCpuBackendInfo i8mm;
+        i8mm.available = true;
+        i8mm.variant_tag = "android_armv8.6_1";
+        if (format_kleidiai_status(i8mm, true) != "kleidiai=active(i8mm)") {
+            fail("expected kleidiai=active(i8mm) for android_armv8.6_1");
+        }
+        if (format_kleidiai_status(i8mm, false) != "kleidiai=off") {
+            fail("expected kleidiai=off when not compiled");
+        }
+
+        LoadedCpuBackendInfo dotprod;
+        dotprod.available = true;
+        dotprod.variant_tag = "android_armv8.2_2";
+        if (format_kleidiai_status(dotprod, true) != "kleidiai=active(dotprod)") {
+            fail("expected kleidiai=active(dotprod) for android_armv8.2_2");
+        }
+
+        LoadedCpuBackendInfo v80;
+        v80.available = true;
+        v80.variant_tag = "android_armv8.0_1";
+        if (format_kleidiai_status(v80, true) != "kleidiai=compiled(inactive:armv8.0)") {
+            fail("expected kleidiai=compiled(inactive:armv8.0) for android_armv8.0_1");
+        }
+
+        LoadedCpuBackendInfo unavail;
+        unavail.available = false;
+        if (format_kleidiai_status(unavail, true) != "kleidiai=compiled(unavailable)") {
+            fail("expected kleidiai=compiled(unavailable) when backend unavailable");
+        }
+    }
 }
 
 } // namespace
@@ -151,6 +184,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, KleidiAI status, and fallback checks PASSED\n";
     return 0;
 }
