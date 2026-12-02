@@ -59,16 +59,11 @@ final class SettingsModeController {
         advancedButton.setId(R.id.settings_mode_advanced);
         advancedButton.setOnClickListener(v -> setAdvancedMode(true, true));
 
-        if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
-            StillwaterReadable.addScrollableButtonRail(track, ui.settingsActivity(), 44, true,
-                    normalButton, advancedButton);
-        } else {
-            LinearLayout row = StillwaterReadable.addFlexibleButtonRow(track, ui.settingsActivity(), 44,
-                    new float[]{1f, 1f}, normalButton, advancedButton);
-            LinearLayout.LayoutParams rowLp = (LinearLayout.LayoutParams) row.getLayoutParams();
-            rowLp.topMargin = 0;
-            row.setLayoutParams(rowLp);
-        }
+        LinearLayout row = StillwaterReadable.addFlexibleButtonRow(track, ui.settingsActivity(), 44,
+                new float[]{1f, 1f}, normalButton, advancedButton);
+        LinearLayout.LayoutParams rowLp = (LinearLayout.LayoutParams) row.getLayoutParams();
+        rowLp.topMargin = 0;
+        row.setLayoutParams(rowLp);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);

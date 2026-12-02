@@ -191,8 +191,13 @@ public final class TextReadableAtScaleE2eTest {
                 try (ActivityScenario<MainActivity> scenario =
                              ActivityScenario.launch(new Intent(context, MainActivity.class)
                                      .putExtra(MainActivity.EXTRA_FRESH_CHAT, true))) {
-                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
-                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle")), WAIT));
+                    assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), WAIT));
+                    long loadDeadline = android.os.SystemClock.elapsedRealtime() + WAIT;
+                    while (app.modelRuntime().handle() == 0L
+                            && android.os.SystemClock.elapsedRealtime() < loadDeadline) {
+                        Thread.sleep(50);
+                    }
+                    assertTrue("Model did not load@" + scale + "/d" + densityMul, app.modelRuntime().handle() != 0L);
                     AtomicReference<String> failure = new AtomicReference<>();
                     String tag = scale + "/d" + densityMul;
                     scenario.onActivity(activity -> {
@@ -241,8 +246,18 @@ public final class TextReadableAtScaleE2eTest {
 
                     // Once an assistant reply exists, Speak reply appears contextually and stays readable.
                     scenario.onActivity(activity -> activity.sendForTest("Hello"));
-                    assertNotNull("Speak reply did not appear after assistant reply@" + tag,
-                            device.wait(Until.findObject(By.res(pkg, "voice_speak")), WAIT));
+                    long speakDeadline = android.os.SystemClock.elapsedRealtime() + WAIT;
+                    boolean speakVisible = false;
+                    while (!speakVisible && android.os.SystemClock.elapsedRealtime() < speakDeadline) {
+                        final boolean[] visible = { false };
+                        scenario.onActivity(activity -> {
+                            View speak = activity.findViewById(R.id.voice_speak);
+                            visible[0] = speak != null && speak.getVisibility() == View.VISIBLE;
+                        });
+                        speakVisible = visible[0];
+                        if (!speakVisible) Thread.sleep(50);
+                    }
+                    assertTrue("Speak reply did not appear after assistant reply@" + tag, speakVisible);
                     scenario.onActivity(activity -> {
                         try {
                             assertReadableAfterLayout(activity.findViewById(R.id.voice_speak), "speak@" + tag);

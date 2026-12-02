@@ -757,7 +757,7 @@ class ChatPanel @JvmOverloads constructor(
                         .padding(horizontal = space.composer, vertical = space.space2),
                 ) {
                     ChatLiveStatus(idleMode, liveStatus, context.packageName, snapshot.traceLines)
-                    Spacer(Modifier.height(space.space2))
+                    Spacer(Modifier.height(space.space1))
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
@@ -792,7 +792,7 @@ class ChatPanel @JvmOverloads constructor(
                             .fillMaxWidth()
                             .testTag(tag("chat_input")),
                     )
-                    Spacer(Modifier.height(space.space2))
+                    Spacer(Modifier.height(space.space1))
                     FlowRow(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
