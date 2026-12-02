@@ -109,11 +109,38 @@ void test_device_selection_scenarios() {
         }
     }
 
-    // 5. Total load failure returns available=false cleanly.
+    // 5. Total load failure returns available=false with dir_prefix and last_error diagnostics.
     {
-        auto info = select_cpu_backend_from_ladder([](const char *) { return false; }, "/tmp/");
-        if (info.available || info.dynamic_loaded) {
-            fail("total probe failure must report available=false");
+        auto info = select_cpu_backend_from_ladder(
+                [](const char *) { return false; },
+                "/data/app/base.apk!/lib/arm64-v8a/",
+                []() { return std::string("dlopen failed: synthetic"); });
+        if (info.available || info.dynamic_loaded ||
+            info.dir_prefix != "/data/app/base.apk!/lib/arm64-v8a/" ||
+            info.last_error != "dlopen failed: synthetic") {
+            fail("total probe failure must report available=false with dir_prefix and last_error");
+        }
+    }
+
+    // 6. Optional Vulkan plugin loader (HANAMI_GGML_VULKAN + GGML_BACKEND_DL): bare soname, dir fallback, silent miss.
+    {
+        if (!probe_optional_backend(
+                [](const char * p) { return std::string(p) == "libggml-vulkan.so"; },
+                "libggml-vulkan.so",
+                "/data/app/base.apk!/lib/arm64-v8a/")) {
+            fail("probe_optional_backend should load bare soname");
+        }
+        if (!probe_optional_backend(
+                [](const char * p) { return std::string(p) == "/lib/arm64/libggml-vulkan.so"; },
+                "libggml-vulkan.so",
+                "/lib/arm64/")) {
+            fail("probe_optional_backend should fall back to dir_prefix");
+        }
+        if (probe_optional_backend(
+                [](const char *) { return false; },
+                "libggml-vulkan.so",
+                "/lib/arm64/")) {
+            fail("probe_optional_backend must return false cleanly when absent");
         }
     }
 }
@@ -124,6 +151,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, and fallback checks PASSED\n";
     return 0;
 }

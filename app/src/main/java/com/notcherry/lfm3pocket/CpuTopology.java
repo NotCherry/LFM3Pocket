@@ -567,6 +567,17 @@ public final class CpuTopology {
         return hasFeatureToken(features, "i8mm");
     }
 
+    /** Human-readable ARM64 ISA feature summary for on-device diagnostics reports. */
+    public static String cpuIsaSummary() {
+        return cpuIsaSummary(cpuFeatures());
+    }
+
+    static String cpuIsaSummary(String features) {
+        return "dotprod=" + hasDotProd(features)
+                + ", fp16=" + hasFp16(features)
+                + ", i8mm=" + hasI8mm(features);
+    }
+
     static List<Integer> parseCpuList(String content, int maxCpus) {
         int cap = Math.max(0, maxCpus);
         List<Integer> ids = new ArrayList<>();

@@ -11,8 +11,8 @@ public final class NativeInferenceEngine implements InferenceEngine {
 
     @Override public long loadModel(String modelPath, String projectorPath) {
         if (!supportsPhoneNativeKernels()) {
-            // Refuse before DOTPROD kernels run — app stays usable with a clear error
-            // instead of SIGILL (docs/adr/0001-arm64-dotprod-and-kv-residency.md).
+            // Refuse when no dynamic CPU backend variant loaded (ADR 0048) so ModelRuntime
+            // surfaces a clear backend error instead of a generic RAM/GGUF failure.
             return 0;
         }
         long next = NativeBridge.loadModel(modelPath, projectorPath);
@@ -112,13 +112,23 @@ public final class NativeInferenceEngine implements InferenceEngine {
      * Phone arm64 builds ship dynamic CPU backend variants (android_armv8.6_1 i8mm,
      * android_armv8.2_2 fp16+dotprod, and baseline android_armv8.0_1 NEON fallback) so all
      * arm64-v8a devices — including legacy ARMv8.0-A phones — can load models without SIGILL
-     * (see docs/adr/0048-dynamic-arm64-cpu-variants.md).
+     * (see docs/adr/0048-dynamic-arm64-cpu-variants.md). Probes live native backend registration
+     * so load failures report an actionable backend error rather than a generic RAM/GGUF error.
      */
     static boolean supportsPhoneNativeKernels() {
-        return true;
+        try {
+            return supportsPhoneNativeKernels(NativeBridge.nativeBuildInfo());
+        } catch (UnsatisfiedLinkError | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    static boolean supportsPhoneNativeKernels(String nativeBuildInfo) {
+        return nativeBuildInfo == null || !nativeBuildInfo.contains("cpu_backend=unavailable");
     }
 
     static String unsupportedCpuMessage() {
-        return "This device CPU is not supported by Hanami's native inference backend.";
+        return "Native CPU inference backend could not be loaded on this device. "
+                + "Open Settings \u2192 Diagnostics for native load details.";
     }
 }

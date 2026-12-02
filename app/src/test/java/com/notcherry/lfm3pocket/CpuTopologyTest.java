@@ -102,6 +102,8 @@ public class CpuTopologyTest {
 
         String pocoX8ProMax = rmx720g + " i8mm bf16 sve sve2";
         assertTrue(CpuTopology.hasI8mm(pocoX8ProMax));
+        assertEquals("dotprod=true, fp16=true, i8mm=false", CpuTopology.cpuIsaSummary(rmx720g));
+        assertEquals("dotprod=true, fp16=true, i8mm=true", CpuTopology.cpuIsaSummary(pocoX8ProMax));
 
         // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
         assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
@@ -110,6 +112,14 @@ public class CpuTopologyTest {
         assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
         assertFalse(CpuTopology.hasI8mm("fp svei8mm i8mm2"));
         assertTrue(CpuTopology.hasDotProd("fp dotprod"));
+
+        // NativeInferenceEngine backend gate parses nativeBuildInfo() cleanly.
+        assertTrue(NativeInferenceEngine.supportsPhoneNativeKernels(
+                "Hanami native | arm64-v8a cpu_backend=android_armv8.6_1 (armv8.6-a+fp16+dotprod+i8mm)"));
+        assertTrue(NativeInferenceEngine.supportsPhoneNativeKernels(
+                "Hanami native | x86_64 cpu_backend=static"));
+        assertFalse(NativeInferenceEngine.supportsPhoneNativeKernels(
+                "Hanami native | cpu_backend=unavailable (dir=/data/app/; err=dlopen failed)"));
     }
 
     @Test public void sharedParityVectorsMatchNativeCpuTopologyHeader() throws Exception {

@@ -116,6 +116,23 @@ def verify_apk(apk_path: Path, *, check_readelf: bool = True) -> list[str]:
         return sorted(lib for lib in REQUIRED_LIBS if lib.startswith("libggml-cpu-"))
 
 
+def summarize_sizes(apk_path: Path) -> str:
+    apk_mb = apk_path.stat().st_size / (1024 * 1024)
+    with zipfile.ZipFile(apk_path) as archive:
+        arm64_entries = {
+            info.filename[len(ABI_PREFIX):]: info.file_size
+            for info in archive.infolist()
+            if info.filename.startswith(ABI_PREFIX)
+        }
+    total_arm64_mb = sum(arm64_entries.values()) / (1024 * 1024)
+    parts = [
+        f"{lib}={arm64_entries[lib] / (1024 * 1024):.2f}MB"
+        for lib in REQUIRED_LIBS
+        if lib in arm64_entries
+    ]
+    return f"APK={apk_mb:.2f}MB, lib/arm64-v8a total={total_arm64_mb:.2f}MB ({', '.join(parts)})"
+
+
 def self_test() -> None:
     assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so]\n") == []
     assert parse_versioned_dt_needed(" 0x01 (NEEDED) Shared library: [libllama.so.0]\n") == ["libllama.so.0"]
@@ -130,6 +147,7 @@ def self_test() -> None:
                 zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
         found = verify_apk(good, check_readelf=False)
         assert len(found) == 3
+        assert "lib/arm64-v8a total=" in summarize_sizes(good)
 
         # Negative 1: missing i8mm variant must fail.
         missing_i8mm = tmp_path / "missing_i8mm.apk"
@@ -183,8 +201,10 @@ def main(argv: list[str]) -> int:
         return 0
     if not args.apk:
         parser.error("apk path is required unless --self-test is set")
-    variants = verify_apk(Path(args.apk))
+    apk_path = Path(args.apk)
+    variants = verify_apk(apk_path)
     print(f"Curated ARM64 CPU backend variants verified: {', '.join(variants)}")
+    print(f"Native size summary: {summarize_sizes(apk_path)}")
     return 0
 
 

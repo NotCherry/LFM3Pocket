@@ -28,21 +28,23 @@ At the same time, blindly enabling all upstream Android CPU variants via `ggml_b
 2. **Explicit bare-soname priority loader (`app/src/main/cpp/backend_loader.h`):**
    - Load CPU backends once before `llama_backend_init()` via `ggml_backend_load(soname)` in strict descending order (`android_armv8.6_1` → `android_armv8.2_2` → `android_armv8.0_1`).
    - Android's bionic dynamic linker resolves bare sonames straight from the uncompressed 16 KB-aligned APK zip under `extractNativeLibs=false`. Each backend's `-fno-lto` `ggml_backend_score()` checks `getauxval(AT_HWCAP)` / `AT_HWCAP2` and cleanly returns `0` when unsupported.
-   - Only if every bare soname fails (e.g., an OEM linker namespace quirk) does the loader retry the same priority order prefixed with `dladdr` directory of `liblfm3pocket.so`.
+   - Only if every bare soname fails (e.g., an OEM linker namespace quirk) does the loader retry the same priority order prefixed with `dladdr` directory of `liblfm3pocket.so`, recording `dir_prefix` and `dlerror()` for `Settings → Diagnostics`.
+   - When built with opt-in `HANAMI_GGML_VULKAN=ON` under `GGML_BACKEND_DL=ON`, `backend_loader.h` also probes optional `libggml-vulkan.so` (bare soname then `dir_prefix`) before `llama_backend_init()`, falling back silently to CPU if unavailable, and `nativeBuildInfo()` reports `vulkan-optin(active)` vs `vulkan-optin(cpu-fallback)` from `llama_supports_gpu_offload()`.
 3. **Baseline `arm64-v8a` for `liblfm3pocket.so` and unversioned SONAMEs:**
-   - Remove `-march=armv8.2-a+fp16+dotprod` from `lfm3pocket` so JNI glue runs cleanly on ARMv8.0-A phones without `SIGILL`.
+   - Remove `-march=armv8.2-a+fp16+dotprod` from `lfm3pocket` so JNI glue runs cleanly on ARMv8.0-A phones without `SIGILL`. (Statically linked `libcactus.a` is independently gated behind `AT_HWCAP & HWCAP_ASIMDDP` in both `CactusWhistleBridge` and `cactus_whistle_jni.cpp` and carries its own internal `g_dotprod` runtime gate.)
    - Clear `VERSION` / `SOVERSION` on all shared targets (`ggml-base`, `ggml`, `llama`, `mtmd`, and backend modules) and apply global `-Wl,-z,max-page-size=16384` so every packaged `.so` has unversioned `DT_SONAME`/`DT_NEEDED` and 16 KB `PT_LOAD` alignment.
-   - Remove the ARMv8.2 hard load block in `NativeInferenceEngine.supportsPhoneNativeKernels()` (keeping `CpuTopology.hasDotProd()` for Cactus Whistle STT and adding `CpuTopology.hasI8mm()` for diagnostics).
+   - Wire `NativeInferenceEngine.supportsPhoneNativeKernels()` to probe `NativeBridge.nativeBuildInfo()` for `cpu_backend=unavailable`, allowing all `arm64-v8a` devices when a backend loads while surfacing an actionable backend-load error if none loads. Wire `CpuTopology.hasI8mm()` (via `CpuTopology.cpuIsaSummary()`) into `DiagnosticsReportBuilder` so hardware ISA flags can be compared directly against the selected `cpu_backend`.
 4. **CI & Release APK guards:**
-   - Enforce variant inventory, absence of `android_armv9.0_1`, and unversioned `DT_NEEDED` via `.github/scripts/assert-cpu-variants-in-apk.py` (with `--self-test`), plus host C++ unit tests in `app/src/test/cpp/backend_loader_test.cpp`.
+   - Enforce variant inventory, absence of `android_armv9.0_1`, unversioned `DT_NEEDED`, and per-library size telemetry via `.github/scripts/assert-cpu-variants-in-apk.py` (with `--self-test`), plus host C++ unit tests in `app/src/test/cpp/backend_loader_test.cpp`.
 
 ## Consequences
 
 - **POCO X8 Pro Max (`MT6991Z`), Snapdragon 8 Gen 1–3 / 8 Elite, Dimensity 8xxx/9xxx, Exynos 2200–2500, Tensor G3–G5** dynamically load `android_armv8.6_1` (`i8mm`), unlocking `smmla` prefill acceleration while avoiding the SVE2 prefill trap.
 - **RMX2170 (`SD 720G`) and ARMv8.2-A devices** load `android_armv8.2_2` (`fp16+dotprod`), preserving existing performance.
 - **Legacy ARMv8.0-A devices (older Nokia / Cortex-A53–A73)** load `android_armv8.0_1` and can run models offline instead of hitting a load block.
-- **APK size** increases modestly (three `libggml-cpu-android_*.so` plugins + shared `libllama`/`libmtmd`/`libggml`/`libggml-base`), while remaining 100% offline/F-Droid reproducible and 16 KB page-size compliant.
-- `NativeBridge.nativeBuildInfo()` and `Settings → Run speed test` report the exact runtime-selected CPU backend variant (`cpu_backend=android_armv8.6_1`, `android_armv8.2_2`, or `android_armv8.0_1`).
+- **Intentional `android_armv8.2_1` omission trade-off:** Any hypothetical ARMv8.2 CPU exposing `asimddp` without vector `asimdhp` falls back to `android_armv8.0_1` (losing `sdot`). This is accepted to avoid shipping a 4th CPU `.so` because mainstream Android ARMv8.2+DOTPROD SoCs (Cortex-A55/A75/A76 and newer) implement both `asimddp` and `asimdhp`.
+- **CI build time & APK size trade-off:** Using upstream `GGML_CPU_ALL_VARIANTS=ON` compiles all 7 upstream Android targets on `arm64-v8a` (packaging only the 3 curated `.so` files), raising cold-ccache `Build ARM64 debug APK` CI time from `5m34s` to `7m34s` (`+2m00s`). Baseline `v0.25.0` release APK was `34.0 MB`; `BUILD_SHARED_LIBS=ON` disables cross-library `--gc-sections` and adds 3 `libggml-cpu-android_*.so` plugins (exact measured `APK` and `lib/arm64-v8a/` breakdown is logged on every CI/release run by `assert-cpu-variants-in-apk.py`), while staying 100% offline/F-Droid reproducible and 16 KB page-size compliant.
+- `NativeBridge.nativeBuildInfo()`, `Settings → Diagnostics` (`CPU ISA` + `Native build`), and `Settings → Run speed test` report both hardware ISA flags and the exact runtime-selected CPU backend variant (`cpu_backend=android_armv8.6_1`, `android_armv8.2_2`, or `android_armv8.0_1`).
 
 ## Alternatives considered
 

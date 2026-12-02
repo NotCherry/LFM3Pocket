@@ -716,12 +716,15 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
     if (backend.dynamic_loaded) {
         arch = "arm64-v8a cpu_backend=" + backend.variant_tag + " (" + backend.isa_label + ")";
     } else if (!backend.available) {
-        arch = "cpu_backend=unavailable";
+        arch = "cpu_backend=unavailable (dir=" + (backend.dir_prefix.empty() ? "none" : backend.dir_prefix) +
+                "; err=" + (backend.last_error.empty() ? "unknown" : backend.last_error) + ")";
     } else {
         arch = backend.isa_label + " cpu_backend=" + backend.variant_tag;
     }
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
-    const char * gpu = " | gpu_offload=vulkan-optin(cpu-fallback)";
+    const char * gpu = llama_supports_gpu_offload()
+            ? " | gpu_offload=vulkan-optin(active)"
+            : " | gpu_offload=vulkan-optin(cpu-fallback)";
 #else
     const char * gpu = " | gpu_offload=cpu-only";
 #endif

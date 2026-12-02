@@ -44,8 +44,11 @@ struct LoadedCpuBackendInfo {
     std::string variant_tag;
     std::string isa_label;
     std::string device_desc;
+    std::string dir_prefix;
+    std::string last_error;
     bool dynamic_loaded = false;
     bool used_dir_fallback = false;
+    bool vulkan_loaded = false;
     bool available = false;
 };
 
@@ -63,11 +66,14 @@ inline std::string extract_library_dir(const std::string & path) {
 //    16 KB-aligned APK zip under extractNativeLibs=false on Android API 26+).
 // 2. Only if EVERY bare soname fails (even baseline android_armv8.0_1), retries the exact
 //    same priority order with `dir_prefix + soname` as a defensive OEM namespace fallback.
-template <typename ProbeFn>
+template <typename ProbeFn, typename ErrorFn>
 inline LoadedCpuBackendInfo select_cpu_backend_from_ladder(
         ProbeFn && probe,
-        const std::string & dir_prefix) {
+        const std::string & dir_prefix,
+        ErrorFn && error_fn) {
     LoadedCpuBackendInfo info;
+    info.dir_prefix = dir_prefix;
+    std::string last_err;
     for (std::size_t i = 0; i < kArm64CpuVariantCount; ++i) {
         const auto & c = kArm64CpuVariantLadder[i];
         if (probe(c.soname)) {
@@ -77,6 +83,8 @@ inline LoadedCpuBackendInfo select_cpu_backend_from_ladder(
             info.available = true;
             return info;
         }
+        std::string err = error_fn();
+        if (!err.empty()) last_err = err;
     }
     if (!dir_prefix.empty()) {
         for (std::size_t i = 0; i < kArm64CpuVariantCount; ++i) {
@@ -90,9 +98,38 @@ inline LoadedCpuBackendInfo select_cpu_backend_from_ladder(
                 info.available = true;
                 return info;
             }
+            std::string err = error_fn();
+            if (!err.empty()) last_err = err;
         }
     }
+    info.last_error = last_err.empty() ? "no variant accepted" : last_err;
     return info;
+}
+
+template <typename ProbeFn>
+inline LoadedCpuBackendInfo select_cpu_backend_from_ladder(
+        ProbeFn && probe,
+        const std::string & dir_prefix) {
+    return select_cpu_backend_from_ladder(
+            std::forward<ProbeFn>(probe),
+            dir_prefix,
+            []() { return std::string(); });
+}
+
+// Loads an optional dynamic backend plugin (e.g. libggml-vulkan.so when HANAMI_GGML_VULKAN=ON)
+// using bare soname first, then dir_prefix + soname, with silent fallback on failure.
+template <typename ProbeFn>
+inline bool probe_optional_backend(
+        ProbeFn && probe,
+        const char * soname,
+        const std::string & dir_prefix) {
+    if (!soname || soname[0] == '\0') return false;
+    if (probe(soname)) return true;
+    if (!dir_prefix.empty()) {
+        const std::string full_path = dir_prefix + soname;
+        if (probe(full_path.c_str())) return true;
+    }
+    return false;
 }
 
 #ifndef HANAMI_BACKEND_LOADER_HOST_TEST
@@ -119,20 +156,40 @@ inline void ensure_backend_initialized() {
                 [](const char * path) -> bool {
                     return ggml_backend_load(path) != nullptr;
                 },
+                dir_prefix,
+                []() -> std::string {
+#if defined(__unix__) || defined(__APPLE__)
+                    const char * err = dlerror();
+                    return err ? std::string(err) : std::string();
+#else
+                    return {};
+#endif
+                });
+#ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
+        // When built with HANAMI_GGML_VULKAN=ON + GGML_BACKEND_DL=ON, ggml-vulkan is a
+        // separate MODULE library (libggml-vulkan.so); load it optionally with CPU fallback.
+        info.vulkan_loaded = probe_optional_backend(
+                [](const char * path) -> bool {
+                    return ggml_backend_load(path) != nullptr;
+                },
+                "libggml-vulkan.so",
                 dir_prefix);
+#endif
 #if defined(__ANDROID__)
         if (info.dynamic_loaded) {
             __android_log_print(
                     ANDROID_LOG_INFO, "HanamiNative",
-                    "Loaded ggml CPU backend variant: %s (%s)%s",
+                    "Loaded ggml CPU backend variant: %s (%s)%s%s",
                     info.variant_tag.c_str(),
                     info.isa_label.c_str(),
-                    info.used_dir_fallback ? " [dir-fallback]" : "");
+                    info.used_dir_fallback ? " [dir-fallback]" : "",
+                    info.vulkan_loaded ? " +vulkan" : "");
         } else {
             __android_log_print(
                     ANDROID_LOG_ERROR, "HanamiNative",
-                    "Failed to load any ggml CPU backend variant (dir_prefix=%s)",
-                    dir_prefix.c_str());
+                    "Failed to load any ggml CPU backend variant (dir_prefix=%s, err=%s)",
+                    info.dir_prefix.c_str(),
+                    info.last_error.c_str());
         }
 #endif
 #else
@@ -156,6 +213,9 @@ inline void ensure_backend_initialized() {
             }
         } else {
             info.available = false;
+            if (info.last_error.empty()) {
+                info.last_error = "no CPU device registered";
+            }
         }
         mutable_backend_info() = std::move(info);
     });

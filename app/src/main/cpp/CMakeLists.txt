@@ -117,6 +117,12 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
                 LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/excluded-backends")
         endif()
     endforeach()
+
+    if(GGML_VULKAN AND TARGET ggml-vulkan
+            AND DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY STREQUAL "")
+        set_target_properties(ggml-vulkan PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+    endif()
 endif()
 
 # Compile only llama.cpp's self-contained 65-line ngram-mod table directly rather than
