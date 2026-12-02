@@ -36,6 +36,7 @@ python3 .github/scripts/antigravity-pr-review.py --self-test
 
 echo "==> 2/6 Shell syntax checks"
 bash -n scripts/fetch-cactus.sh
+bash -n scripts/fetch-kleidiai.sh
 bash -n scripts/build-dizione-jni.sh
 bash -n .github/scripts/run-jni-smoke.sh
 bash -n .github/scripts/collect-arm64-omni-evidence.sh

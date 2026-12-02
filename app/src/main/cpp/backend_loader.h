@@ -132,6 +132,18 @@ inline bool probe_optional_backend(
     return false;
 }
 
+// Formats unambiguous runtime KleidiAI status for nativeBuildInfo() / Diagnostics:
+// KleidiAI is statically compiled into all arm64 variants but runtime-gated on DOTPROD/I8MM,
+// so ARMv8.0 devices report compiled(inactive:armv8.0) instead of a misleading ON.
+inline std::string format_kleidiai_status(const LoadedCpuBackendInfo & info, bool compiled_in) {
+    if (!compiled_in) return "kleidiai=off";
+    if (!info.available) return "kleidiai=compiled(unavailable)";
+    if (info.variant_tag == "android_armv8.6_1") return "kleidiai=active(i8mm)";
+    if (info.variant_tag == "android_armv8.2_2") return "kleidiai=active(dotprod)";
+    if (info.variant_tag == "android_armv8.0_1") return "kleidiai=compiled(inactive:armv8.0)";
+    return "kleidiai=compiled";
+}
+
 #ifndef HANAMI_BACKEND_LOADER_HOST_TEST
 
 inline LoadedCpuBackendInfo & mutable_backend_info() {

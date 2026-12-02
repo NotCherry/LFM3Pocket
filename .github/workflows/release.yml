@@ -265,6 +265,15 @@ jobs:
       - name: Fetch Cactus Whistle runtime (arm64-v8a)
         if: steps.meta.outputs.source == 'build'
         run: bash scripts/fetch-cactus.sh
+      - name: Cache Arm KleidiAI sources
+        if: steps.meta.outputs.source == 'build'
+        uses: actions/cache@v4
+        with:
+          path: third_party/kleidiai
+          key: kleidiai-${{ hashFiles('vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'scripts/fetch-kleidiai.sh') }}
+      - name: Fetch offline Arm KleidiAI sources (arm64-v8a)
+        if: steps.meta.outputs.source == 'build'
+        run: bash scripts/fetch-kleidiai.sh
 
       - name: Set up ccache
         if: steps.meta.outputs.source == 'build'
@@ -290,7 +299,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-release-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-release-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
             ccache-release-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
             ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
@@ -318,12 +327,14 @@ jobs:
           HANAMI_KEY_PASSWORD: ${{ secrets.HANAMI_KEY_PASSWORD }}
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_KLEIDIAI: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
             -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
             -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
-            -Phanami.requireCactus=ON
+            -Phanami.requireCactus=ON \
+            -Phanami.requireKleidiai=ON
           ccache -s || true
 
       - name: Build unsigned ARM64 release APK
@@ -332,12 +343,14 @@ jobs:
           HANAMI_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_KLEIDIAI: 'ON'
         run: |
           ccache -z || true
           gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
             -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
             -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
-            -Phanami.requireCactus=ON
+            -Phanami.requireCactus=ON \
+            -Phanami.requireKleidiai=ON
           ccache -s || true
 
       - name: Build ARM64 debug APK
@@ -345,9 +358,10 @@ jobs:
         env:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_KLEIDIAI: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON
+          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON
           ccache -s || true
 
       - name: Stage release APK
@@ -378,7 +392,7 @@ jobs:
           if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
-            python3 .github/scripts/assert-cpu-variants-in-apk.py "release-out/$ASSET"
+            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai "release-out/$ASSET"
             compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
             if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
               compat_args+=(--require-v2-v3)

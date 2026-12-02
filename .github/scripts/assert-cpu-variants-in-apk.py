@@ -61,7 +61,14 @@ def parse_versioned_dt_needed(readelf_output: str) -> list[str]:
     return bad
 
 
-def verify_apk(apk_path: Path, *, check_readelf: bool = True) -> list[str]:
+KLEIDIAI_REQUIRED_VARIANTS = (
+    "libggml-cpu-android_armv8.2_2.so",
+    "libggml-cpu-android_armv8.6_1.so",
+)
+KLEIDIAI_MARKER = b"CPU_KLEIDIAI"
+
+
+def verify_apk(apk_path: Path, *, check_readelf: bool = True, require_kleidiai: bool = False) -> list[str]:
     if not apk_path.is_file() or apk_path.stat().st_size <= 0:
         raise ValueError(f"APK missing or empty: {apk_path}")
     try:
@@ -92,6 +99,18 @@ def verify_apk(apk_path: Path, *, check_readelf: bool = True) -> list[str]:
                 "APK contains versioned .so.* entries in lib/arm64-v8a/: "
                 + ", ".join(versioned_entries)
             )
+
+        if require_kleidiai:
+            missing_kleidiai = [
+                lib for lib in KLEIDIAI_REQUIRED_VARIANTS
+                if KLEIDIAI_MARKER not in archive.read(ABI_PREFIX + lib)
+            ]
+            if missing_kleidiai:
+                raise ValueError(
+                    "Arm KleidiAI (CPU_KLEIDIAI) not linked into required CPU variant(s): "
+                    + ", ".join(missing_kleidiai)
+                    + ". Run scripts/fetch-kleidiai.sh and rebuild with HANAMI_REQUIRE_KLEIDIAI=ON."
+                )
 
         if check_readelf:
             readelf = shutil.which("readelf") or shutil.which("llvm-readelf")
@@ -140,14 +159,27 @@ def self_test() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
 
-        # Positive: all required shared libs + 3 curated CPU variants, zero forbidden.
+        # Positive: all required shared libs + 3 curated CPU variants + KleidiAI marker.
         good = tmp_path / "good.apk"
         with zipfile.ZipFile(good, "w") as zf:
             for lib in REQUIRED_LIBS:
-                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
-        found = verify_apk(good, check_readelf=False)
+                payload = b"\x7fELF" + b"\x00" * 32 + (KLEIDIAI_MARKER if lib in KLEIDIAI_REQUIRED_VARIANTS else b"")
+                zf.writestr(ABI_PREFIX + lib, payload)
+        found = verify_apk(good, check_readelf=False, require_kleidiai=True)
         assert len(found) == 3
         assert "lib/arm64-v8a total=" in summarize_sizes(good)
+
+        # Negative 0: missing KleidiAI marker when --require-kleidiai is set must fail.
+        no_kleidiai = tmp_path / "no_kleidiai.apk"
+        with zipfile.ZipFile(no_kleidiai, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 60)
+        try:
+            verify_apk(no_kleidiai, check_readelf=False, require_kleidiai=True)
+        except ValueError as exc:
+            assert "CPU_KLEIDIAI" in str(exc)
+        else:
+            raise AssertionError("Accepted APK without KleidiAI when --require-kleidiai was set")
 
         # Negative 1: missing i8mm variant must fail.
         missing_i8mm = tmp_path / "missing_i8mm.apk"
@@ -188,12 +220,14 @@ def self_test() -> None:
         else:
             raise AssertionError("Accepted APK containing versioned libllama.so.0")
 
-    print("CPU variant APK positive/negative controls passed")
+    print("CPU variant + KleidiAI APK positive/negative controls passed")
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", nargs="?", help="Path to phone ARM64 APK")
+    parser.add_argument("--require-kleidiai", action="store_true",
+                        help="Fail if Arm KleidiAI (CPU_KLEIDIAI) is not linked into 8.2_2/8.6_1 variants")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -202,8 +236,9 @@ def main(argv: list[str]) -> int:
     if not args.apk:
         parser.error("apk path is required unless --self-test is set")
     apk_path = Path(args.apk)
-    variants = verify_apk(apk_path)
-    print(f"Curated ARM64 CPU backend variants verified: {', '.join(variants)}")
+    variants = verify_apk(apk_path, require_kleidiai=args.require_kleidiai)
+    kleidiai_note = " (KleidiAI verified)" if args.require_kleidiai else ""
+    print(f"Curated ARM64 CPU backend variants verified{kleidiai_note}: {', '.join(variants)}")
     print(f"Native size summary: {summarize_sizes(apk_path)}")
     return 0
 

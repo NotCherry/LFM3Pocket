@@ -41,7 +41,7 @@ Builds:
     subdir: app
     sudo:
       - apt-get update
-      - apt-get install -y openjdk-17-jdk-headless git
+      - apt-get install -y openjdk-17-jdk-headless git curl
     gradle:
       - phone
     output: build/outputs/apk/phone/release/app-phone-release-unsigned.apk
@@ -51,8 +51,10 @@ Builds:
       - git clone --depth 1 --branch v0.8.0 https://github.com/ggml-org/llama.cpp.git ../third_party/llama.cpp
       - git -C ../third_party/llama.cpp checkout 8642541b255bfb5dc39cd351a178be09013a55d6
       - rm -f ../third_party/llama.cpp/examples/llama.android/gradle/wrapper/gradle-wrapper.jar
+      - bash ../scripts/fetch-kleidiai.sh
     scandelete:
       - third_party/llama.cpp/examples/llama.android/gradle/wrapper/gradle-wrapper.jar
+      - third_party/kleidiai/third_party
     ndk: 27.2.12479018
 
 # versionName/versionCode are computed from the git tag at build time, so a

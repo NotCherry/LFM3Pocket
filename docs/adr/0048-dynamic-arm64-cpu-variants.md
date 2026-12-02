@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md)
+- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md)
 
 ## Context
 

@@ -179,6 +179,7 @@ Model weights are **never bundled** in the APK so the installer stays small and 
 - **Licenses:**
   - Source code: **MIT License** ([`LICENSE`](LICENSE))
   - Bundled fonts (`Noto Serif Display`, `Inter`, `JetBrains Mono`): **SIL OFL 1.1** ([`licenses/fonts/`](licenses/fonts/))
+  - Arm KleidiAI CPU micro-kernels: **Apache-2.0** ([`licenses/kleidiai/`](licenses/kleidiai/))
   - Optional Cactus Whistle runtime: **Apache-2.0** ([`licenses/cactus/`](licenses/cactus/))
   - Model weights: governed by each model's respective Liquid AI license.
 
@@ -201,10 +202,14 @@ Model weights are **never bundled** in the APK so the installer stays small and 
 # 1. Fetch pinned llama.cpp (v0.8.0 / 8642541b255bfb5dc39cd351a178be09013a55d6)
 bash scripts/fetch-llama.sh
 
-# 2. Fetch pinned Cactus Whistle ARM64 runtime (optional for smoke builds, required for release)
+# 2. Fetch pinned offline Arm KleidiAI sources (required for phone release / CI;
+#    if app/.cxx already exists from an earlier build, run :app:clean first)
+bash scripts/fetch-kleidiai.sh
+
+# 3. Fetch pinned Cactus Whistle ARM64 runtime (optional for smoke builds, required for release)
 bash scripts/fetch-cactus.sh
 
-# 3. Assemble phone ARM64 APK
+# 4. Assemble phone ARM64 APK
 gradle :app:assemblePhoneDebug
 ```
 
@@ -216,12 +221,12 @@ A `vMAJOR.MINOR.PATCH` tag on `HEAD` sets `versionName` and `versionCode` automa
 | [`docs/DESIGN.md`](docs/DESIGN.md) | Stillwater / Atlas design system, color tokens, typography &amp; component specs |
 | [`docs/ANDROID_TOOLS.md`](docs/ANDROID_TOOLS.md) | Validated Android tool protocol, XML/JSON schemas &amp; one-shot consent |
 | [`docs/MCP_AND_WORKSPACE.md`](docs/MCP_AND_WORKSPACE.md) | Offline SAF workspace vault, contacts, custom shortcuts &amp; open MCP client |
-| [`docs/PERF_ARM64.md`](docs/PERF_ARM64.md) | ARM64 `armv8.2-a+dotprod`, `-O3`, KV reuse &amp; `ngram-mod` performance notes |
+| [`docs/PERF_ARM64.md`](docs/PERF_ARM64.md) | ARM64 dynamic CPU variants, KleidiAI, `-O3`, KV reuse &amp; `ngram-mod` performance notes |
 | [`docs/CACTUS_WHISTLE_STT.md`](docs/CACTUS_WHISTLE_STT.md) | Optional on-device Cactus Whistle speech-to-text integration |
 | [`docs/VOICE_OUTPUT.md`](docs/VOICE_OUTPUT.md) | Local LFM3-Omni, `tiny-voca`, and system TTS speech output |
 | [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md) | Local-only diagnostics, crash log &amp; ARM64 benchmark protocol |
 | [`docs/RELEASE.md`](docs/RELEASE.md) &amp; [`docs/RELEASING.md`](docs/RELEASING.md) | Stage 1 CI release gates, APK signing, Obtainium, IzzyOnDroid &amp; F-Droid |
 | [`docs/UI_ACCEPTANCE_MATRIX.md`](docs/UI_ACCEPTANCE_MATRIX.md) &amp; [`docs/UI_E2E_CONTRACT.md`](docs/UI_E2E_CONTRACT.md) | UI acceptance criteria (`UT-01..UT-08`) and E2E selector contract |
-| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0025) |
+| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0049) |
 
 </details>
