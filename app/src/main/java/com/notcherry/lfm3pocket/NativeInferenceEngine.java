@@ -1,7 +1,5 @@
 package com.notcherry.lfm3pocket;
 
-import android.os.Build;
-
 /** Production adapter; native library remains an implementation detail. */
 public final class NativeInferenceEngine implements InferenceEngine {
     private volatile long ownedHandle;
@@ -110,19 +108,17 @@ public final class NativeInferenceEngine implements InferenceEngine {
         return handle != 0L && NativeBridge.modelSupportsAudioIn(handle);
     }
 
-    /** Phone arm64 builds need FP16 + DOTPROD; x86_64 smoke/emulator does not. */
+    /**
+     * Phone arm64 builds ship dynamic CPU backend variants (android_armv8.6_1 i8mm,
+     * android_armv8.2_2 fp16+dotprod, and baseline android_armv8.0_1 NEON fallback) so all
+     * arm64-v8a devices — including legacy ARMv8.0-A phones — can load models without SIGILL
+     * (see docs/adr/0048-dynamic-arm64-cpu-variants.md).
+     */
     static boolean supportsPhoneNativeKernels() {
-        boolean arm64 = false;
-        for (String abi : Build.SUPPORTED_ABIS) {
-            if ("arm64-v8a".equalsIgnoreCase(abi)) arm64 = true;
-        }
-        if (!arm64) return true;
-        return CpuTopology.hasDotProd() && CpuTopology.hasFp16();
+        return true;
     }
 
     static String unsupportedCpuMessage() {
-        return "This phone CPU lacks ARM FP16/DotProd. Hanami’s arm64 build needs them "
-                + "(Snapdragon 845 / Cortex-A76 class or newer). The app still runs; "
-                + "model load is blocked to avoid a crash. See docs/adr/0001.";
+        return "This device CPU is not supported by Hanami's native inference backend.";
     }
 }

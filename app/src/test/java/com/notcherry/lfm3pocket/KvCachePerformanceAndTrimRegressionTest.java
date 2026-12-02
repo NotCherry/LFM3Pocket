@@ -330,8 +330,19 @@ public final class KvCachePerformanceAndTrimRegressionTest {
 
         String cmake = new String(Files.readAllBytes(root.resolve("app/src/main/cpp/CMakeLists.txt")),
                 StandardCharsets.UTF_8);
-        assertTrue("CMakeLists.txt must enable ARMv8.2 FP16 + DOTPROD on arm64-v8a",
-                cmake.contains("armv8.2-a+fp16+dotprod"));
+        assertTrue("CMakeLists.txt must enable GGML_BACKEND_DL + curated ARM64 variants (ADR 0048)",
+                cmake.contains("set(GGML_BACKEND_DL ON")
+                        && cmake.contains("ggml-cpu-android_armv8.6_1")
+                        && cmake.contains("ggml-cpu-android_armv8.2_2")
+                        && cmake.contains("ggml-cpu-android_armv8.0_1"));
+        String loader = new String(Files.readAllBytes(root.resolve("app/src/main/cpp/backend_loader.h")),
+                StandardCharsets.UTF_8);
+        assertTrue("backend_loader.h must probe i8mm -> dotprod+fp16 -> v8.0 in priority order",
+                loader.contains("libggml-cpu-android_armv8.6_1.so")
+                        && loader.contains("libggml-cpu-android_armv8.2_2.so")
+                        && loader.contains("libggml-cpu-android_armv8.0_1.so"));
+        assertFalse("backend_loader.h must never load regressive SVE2 android_armv9.0_1 (llama.cpp#29884)",
+                loader.contains("libggml-cpu-android_armv9.0_1.so"));
     }
 
     @Test public void unconstrainedToolCallOutputAfterGrammarHandoffFallbackStillParsesCleanly() {

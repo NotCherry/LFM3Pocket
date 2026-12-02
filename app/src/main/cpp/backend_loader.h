@@ -1,0 +1,171 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+
+#ifndef HANAMI_BACKEND_LOADER_HOST_TEST
+#include "ggml-backend.h"
+#include "llama.h"
+#include <mutex>
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
+#if defined(__unix__) || defined(__APPLE__)
+#include <dlfcn.h>
+#endif
+#endif
+
+namespace hanami::backend {
+
+struct CpuBackendCandidate {
+    const char * tag;
+    const char * soname;
+    const char * isa_label;
+};
+
+// Curated ARM64 Android CPU backend priority ladder (ADR 0048):
+// - Highest priority: ARMv8.6-A + fp16 + dotprod + i8mm (smmla / q4_K_8x8_q8_K) for
+//   POCO X8 Pro Max (MT6991Z), Snapdragon 8 Gen 1-3 / 8 Elite, Dimensity 8xxx/9xxx,
+//   Exynos 2200-2500, Tensor G3-G5.
+// - Mid priority: ARMv8.2-A + fp16 + dotprod for RMX2170 (SD 720G) and SD 845-865.
+// - Baseline fallback: ARMv8.0-A NEON for older Nokia / Cortex-A53-A73 devices.
+// Deliberately excludes android_armv9.0_1 (SVE2): on 128-bit VL ARMv9 SoCs (e.g. MT6991),
+// SVE2 prefill is ~2x slower than i8mm NEON (ggml-org/llama.cpp#29884).
+inline constexpr CpuBackendCandidate kArm64CpuVariantLadder[] = {
+    {"android_armv8.6_1", "libggml-cpu-android_armv8.6_1.so", "armv8.6-a+fp16+dotprod+i8mm"},
+    {"android_armv8.2_2", "libggml-cpu-android_armv8.2_2.so", "armv8.2-a+fp16+dotprod"},
+    {"android_armv8.0_1", "libggml-cpu-android_armv8.0_1.so", "armv8.0-a"},
+};
+
+inline constexpr std::size_t kArm64CpuVariantCount =
+        sizeof(kArm64CpuVariantLadder) / sizeof(kArm64CpuVariantLadder[0]);
+
+struct LoadedCpuBackendInfo {
+    std::string variant_tag;
+    std::string isa_label;
+    std::string device_desc;
+    bool dynamic_loaded = false;
+    bool used_dir_fallback = false;
+    bool available = false;
+};
+
+// Extracts the directory prefix (including trailing '/') from a dladdr dli_fname path.
+// Handles both filesystem paths ("/data/app/.../lib/arm64/liblfm3pocket.so") and
+// Android extractNativeLibs=false zip paths ("/data/app/.../base.apk!/lib/arm64-v8a/liblfm3pocket.so").
+inline std::string extract_library_dir(const std::string & path) {
+    const std::size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos) return {};
+    return path.substr(0, slash + 1);
+}
+
+// Pure host-testable selection state machine:
+// 1. Probes bare sonames in strict priority order (resolved straight from the uncompressed
+//    16 KB-aligned APK zip under extractNativeLibs=false on Android API 26+).
+// 2. Only if EVERY bare soname fails (even baseline android_armv8.0_1), retries the exact
+//    same priority order with `dir_prefix + soname` as a defensive OEM namespace fallback.
+template <typename ProbeFn>
+inline LoadedCpuBackendInfo select_cpu_backend_from_ladder(
+        ProbeFn && probe,
+        const std::string & dir_prefix) {
+    LoadedCpuBackendInfo info;
+    for (std::size_t i = 0; i < kArm64CpuVariantCount; ++i) {
+        const auto & c = kArm64CpuVariantLadder[i];
+        if (probe(c.soname)) {
+            info.variant_tag = c.tag;
+            info.isa_label = c.isa_label;
+            info.dynamic_loaded = true;
+            info.available = true;
+            return info;
+        }
+    }
+    if (!dir_prefix.empty()) {
+        for (std::size_t i = 0; i < kArm64CpuVariantCount; ++i) {
+            const auto & c = kArm64CpuVariantLadder[i];
+            const std::string full_path = dir_prefix + c.soname;
+            if (probe(full_path.c_str())) {
+                info.variant_tag = c.tag;
+                info.isa_label = c.isa_label;
+                info.dynamic_loaded = true;
+                info.used_dir_fallback = true;
+                info.available = true;
+                return info;
+            }
+        }
+    }
+    return info;
+}
+
+#ifndef HANAMI_BACKEND_LOADER_HOST_TEST
+
+inline LoadedCpuBackendInfo & mutable_backend_info() {
+    static LoadedCpuBackendInfo info;
+    return info;
+}
+
+inline void ensure_backend_initialized() {
+    static std::once_flag init_once;
+    std::call_once(init_once, [] {
+        LoadedCpuBackendInfo info;
+#if defined(HANAMI_GGML_BACKEND_DL) && defined(__aarch64__)
+        std::string dir_prefix;
+#if defined(__unix__) || defined(__APPLE__)
+        Dl_info dl_info{};
+        if (dladdr(reinterpret_cast<const void *>(&ensure_backend_initialized), &dl_info) != 0
+                && dl_info.dli_fname != nullptr) {
+            dir_prefix = extract_library_dir(dl_info.dli_fname);
+        }
+#endif
+        info = select_cpu_backend_from_ladder(
+                [](const char * path) -> bool {
+                    return ggml_backend_load(path) != nullptr;
+                },
+                dir_prefix);
+#if defined(__ANDROID__)
+        if (info.dynamic_loaded) {
+            __android_log_print(
+                    ANDROID_LOG_INFO, "HanamiNative",
+                    "Loaded ggml CPU backend variant: %s (%s)%s",
+                    info.variant_tag.c_str(),
+                    info.isa_label.c_str(),
+                    info.used_dir_fallback ? " [dir-fallback]" : "");
+        } else {
+            __android_log_print(
+                    ANDROID_LOG_ERROR, "HanamiNative",
+                    "Failed to load any ggml CPU backend variant (dir_prefix=%s)",
+                    dir_prefix.c_str());
+        }
+#endif
+#else
+        info.variant_tag = "static";
+#if defined(__x86_64__)
+        info.isa_label = "x86_64";
+#elif defined(__aarch64__)
+        info.isa_label = "arm64-v8a";
+#else
+        info.isa_label = "native";
+#endif
+#endif
+        llama_backend_init();
+
+        ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        if (cpu_dev != nullptr) {
+            info.available = true;
+            const char * desc = ggml_backend_dev_description(cpu_dev);
+            if (desc != nullptr) {
+                info.device_desc = desc;
+            }
+        } else {
+            info.available = false;
+        }
+        mutable_backend_info() = std::move(info);
+    });
+}
+
+inline const LoadedCpuBackendInfo & loaded_cpu_backend_info() {
+    ensure_backend_initialized();
+    return mutable_backend_info();
+}
+
+#endif // HANAMI_BACKEND_LOADER_HOST_TEST
+
+} // namespace hanami::backend

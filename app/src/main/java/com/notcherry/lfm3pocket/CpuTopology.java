@@ -558,6 +558,15 @@ public final class CpuTopology {
         return hasFeatureToken(features, "asimdhp");
     }
 
+    /** Checks for ARMv8.6-A Int8 Matrix Multiply ({@code i8mm}, {@code smmla}) in cpuinfo features. */
+    public static boolean hasI8mm() {
+        return hasI8mm(cpuFeatures());
+    }
+
+    static boolean hasI8mm(String features) {
+        return hasFeatureToken(features, "i8mm");
+    }
+
     static List<Integer> parseCpuList(String content, int maxCpus) {
         int cap = Math.max(0, maxCpus);
         List<Integer> ids = new ArrayList<>();

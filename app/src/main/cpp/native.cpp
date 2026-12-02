@@ -7,6 +7,7 @@
 #include "repetition_guard.h"
 #include "speculative_decode.h"
 #include "cpu_topology.h"
+#include "backend_loader.h"
 
 #include <algorithm>
 #include <atomic>
@@ -21,8 +22,6 @@
 #include <vector>
 
 namespace {
-std::once_flag backend_once;
-
 using hanami::topo::CpuClusterInfo;
 
 const CpuClusterInfo & cached_cpu_clusters() {
@@ -529,7 +528,10 @@ int recommended_mm_threads() {
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
         JNIEnv * env, jclass, jstring path, jstring mmproj_path) {
-    std::call_once(backend_once, [] { llama_backend_init(); });
+    hanami::backend::ensure_backend_initialized();
+    if (!hanami::backend::loaded_cpu_backend_info().available) {
+        return 0;
+    }
     const char * raw = env->GetStringUTFChars(path, nullptr);
     if (!raw) return 0;
     std::string filename(raw);
@@ -709,17 +711,15 @@ Java_com_notcherry_lfm3pocket_NativeBridge_resetStop(JNIEnv *, jclass) {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass) {
-#if (defined(HANAMI_ARM_FP16) || defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)) && (defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD))
-    const char * arch = "arm64-v8a march=armv8.2-a+fp16+dotprod";
-#elif defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD)
-    const char * arch = "arm64-v8a march=armv8.2-a+dotprod";
-#elif defined(__aarch64__)
-    const char * arch = "arm64-v8a (baseline; FP16+DOTPROD expected on phone flavor)";
-#elif defined(__x86_64__)
-    const char * arch = "x86_64";
-#else
-    const char * arch = "unknown";
-#endif
+    const auto & backend = hanami::backend::loaded_cpu_backend_info();
+    std::string arch;
+    if (backend.dynamic_loaded) {
+        arch = "arm64-v8a cpu_backend=" + backend.variant_tag + " (" + backend.isa_label + ")";
+    } else if (!backend.available) {
+        arch = "cpu_backend=unavailable";
+    } else {
+        arch = backend.isa_label + " cpu_backend=" + backend.variant_tag;
+    }
 #ifdef HANAMI_ENABLE_VULKAN_OFFLOAD
     const char * gpu = " | gpu_offload=vulkan-optin(cpu-fallback)";
 #else
@@ -727,7 +727,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
 #endif
     const CpuClusterInfo & topo = cached_cpu_clusters();
     const std::string topo_str = " | topo=" + hanami::topo::format_topology_tag(topo);
-    std::string info = std::string("Hanami native | ") + arch +
+    std::string info = "Hanami native | " + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF | GGML_CPU_KLEIDIAI=OFF"
             " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
             " | KV reuse=on | ngram-mod prompt lookup (llama.cpp v0.8.0)" + gpu;
@@ -1426,15 +1426,13 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
 
 #if defined(__x86_64__)
-    const char * arch_note = "note: x86_64 emulator is not arm64 FP16+DOTPROD; use a phone for representative tg.";
-#elif (defined(HANAMI_ARM_FP16) || defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)) && (defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD))
-    const char * arch_note = "arch: arm64-v8a +fp16+dotprod (synthetic BOS prompt; real chat/edits show higher ngram accept)";
-#elif defined(HANAMI_ARM_DOTPROD) || defined(__ARM_FEATURE_DOTPROD)
-    const char * arch_note = "arch: arm64-v8a +dotprod (synthetic BOS prompt; real chat/edits show higher ngram accept)";
-#elif defined(__aarch64__)
-    const char * arch_note = "arch: arm64-v8a baseline";
+    const std::string arch_note = "note: x86_64 emulator is not arm64; use a phone for representative tg.";
 #else
-    const char * arch_note = "arch: native";
+    const auto & bench_backend = hanami::backend::loaded_cpu_backend_info();
+    const std::string arch_note = bench_backend.dynamic_loaded
+            ? ("arch: arm64-v8a " + bench_backend.variant_tag + " (" + bench_backend.isa_label
+               + "; synthetic BOS prompt; real chat/edits show higher ngram accept)")
+            : ("arch: " + bench_backend.isa_label + " (" + bench_backend.variant_tag + ")");
 #endif
     char line[768];
     const int32_t bench_decode_threads = ctx_params.n_threads;
@@ -1451,7 +1449,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
                 spec_error.c_str(),
                 context_tokens, bench_decode_threads, bench_batch_threads,
                 choose_batch_size(context_tokens),
-                arch_note);
+                arch_note.c_str());
         return make_string(env, line);
     }
 
@@ -1467,7 +1465,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
             spec_decoded, tg_spec_tps, tg_spec_ms, accept_pct, spec_stats.n_accept, spec_stats.n_drafted,
             context_tokens, bench_decode_threads, bench_batch_threads,
             choose_batch_size(context_tokens),
-            arch_note);
+            arch_note.c_str());
     return make_string(env, line);
 }
 

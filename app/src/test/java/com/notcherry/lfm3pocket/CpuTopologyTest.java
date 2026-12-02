@@ -98,12 +98,17 @@ public class CpuTopologyTest {
         String rmx720g = "fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp";
         assertTrue(CpuTopology.hasDotProd(rmx720g));
         assertTrue(CpuTopology.hasFp16(rmx720g));
+        assertFalse(CpuTopology.hasI8mm(rmx720g));
+
+        String pocoX8ProMax = rmx720g + " i8mm bf16 sve sve2";
+        assertTrue(CpuTopology.hasI8mm(pocoX8ProMax));
 
         // Scalar fphp without vector asimdhp must NOT satisfy FP16 vector arithmetic gate.
         assertFalse(CpuTopology.hasFp16("fp asimd fphp asimddp"));
         // Substring false-positives must not match whole tokens.
         assertFalse(CpuTopology.hasFp16("fp asimdhp_custom not_asimdhp"));
         assertFalse(CpuTopology.hasDotProd("fp asimddp2 mydotprod"));
+        assertFalse(CpuTopology.hasI8mm("fp svei8mm i8mm2"));
         assertTrue(CpuTopology.hasDotProd("fp dotprod"));
     }
 

@@ -67,6 +67,7 @@ jobs:
           python3 .github/scripts/prune-old-releases.py --self-test
           python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+          python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
           python3 .github/scripts/assert-apk-android-compat.py --self-test
           python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
 
@@ -377,6 +378,7 @@ jobs:
           if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
+            python3 .github/scripts/assert-cpu-variants-in-apk.py "release-out/$ASSET"
             compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
             if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
               compat_args+=(--require-v2-v3)

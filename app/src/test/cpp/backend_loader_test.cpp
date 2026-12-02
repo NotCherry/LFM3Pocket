@@ -1,0 +1,129 @@
+#define HANAMI_BACKEND_LOADER_HOST_TEST 1
+#include "backend_loader.h"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace hanami::backend;
+
+namespace {
+
+void fail(const std::string & msg) {
+    std::cerr << "FAIL: " << msg << "\n";
+    std::exit(1);
+}
+
+void test_ladder_excludes_sve2_and_preserves_order() {
+    if (kArm64CpuVariantCount != 3) {
+        fail("expected exactly 3 curated ARM64 variants");
+    }
+    if (std::string(kArm64CpuVariantLadder[0].tag) != "android_armv8.6_1" ||
+        std::string(kArm64CpuVariantLadder[1].tag) != "android_armv8.2_2" ||
+        std::string(kArm64CpuVariantLadder[2].tag) != "android_armv8.0_1") {
+        fail("unexpected ARM64 variant priority order");
+    }
+    for (std::size_t i = 0; i < kArm64CpuVariantCount; ++i) {
+        const std::string tag = kArm64CpuVariantLadder[i].tag;
+        const std::string soname = kArm64CpuVariantLadder[i].soname;
+        if (tag.find("armv9.0") != std::string::npos || soname.find("armv9.0") != std::string::npos) {
+            fail("SVE2 variant android_armv9.0_1 must never be in the loader ladder (llama.cpp#29884)");
+        }
+    }
+}
+
+void test_extract_library_dir() {
+    if (extract_library_dir("/data/app/~~abc/dev.notcherry.hanami/base.apk!/lib/arm64-v8a/liblfm3pocket.so") !=
+        "/data/app/~~abc/dev.notcherry.hanami/base.apk!/lib/arm64-v8a/") {
+        fail("extract_library_dir failed for extractNativeLibs=false APK path");
+    }
+    if (extract_library_dir("/data/app/dev.notcherry.hanami/lib/arm64/liblfm3pocket.so") !=
+        "/data/app/dev.notcherry.hanami/lib/arm64/") {
+        fail("extract_library_dir failed for extracted filesystem path");
+    }
+    if (!extract_library_dir("liblfm3pocket.so").empty()) {
+        fail("extract_library_dir must return empty for bare filename");
+    }
+}
+
+void test_device_selection_scenarios() {
+    // 1. POCO X8 Pro Max / SD 8 Elite / Tensor G3+: picks android_armv8.6_1 on first probe.
+    {
+        std::vector<std::string> probed;
+        auto info = select_cpu_backend_from_ladder(
+                [&](const char * p) {
+                    probed.emplace_back(p);
+                    return std::string(p) == "libggml-cpu-android_armv8.6_1.so";
+                },
+                "/data/app/base.apk!/lib/arm64-v8a/");
+        if (!info.available || !info.dynamic_loaded || info.used_dir_fallback ||
+            info.variant_tag != "android_armv8.6_1" || probed.size() != 1) {
+            fail("i8mm device should load android_armv8.6_1 on first bare-soname probe");
+        }
+    }
+
+    // 2. RMX2170 (SD 720G, fp16+dotprod, no i8mm): rejects 8.6_1, loads 8.2_2.
+    {
+        std::vector<std::string> probed;
+        auto info = select_cpu_backend_from_ladder(
+                [&](const char * p) {
+                    probed.emplace_back(p);
+                    return std::string(p) == "libggml-cpu-android_armv8.2_2.so";
+                },
+                "/data/app/base.apk!/lib/arm64-v8a/");
+        if (!info.available || info.used_dir_fallback ||
+            info.variant_tag != "android_armv8.2_2" || probed.size() != 2) {
+            fail("ARMv8.2 device should fall through 8.6_1 to android_armv8.2_2");
+        }
+    }
+
+    // 3. Legacy Nokia / Cortex-A53/A73 (ARMv8.0-A): rejects 8.6_1 and 8.2_2, loads 8.0_1.
+    {
+        std::vector<std::string> probed;
+        auto info = select_cpu_backend_from_ladder(
+                [&](const char * p) {
+                    probed.emplace_back(p);
+                    return std::string(p) == "libggml-cpu-android_armv8.0_1.so";
+                },
+                "/data/app/base.apk!/lib/arm64-v8a/");
+        if (!info.available || info.used_dir_fallback ||
+            info.variant_tag != "android_armv8.0_1" || probed.size() != 3) {
+            fail("Legacy ARMv8.0 device should fall back to android_armv8.0_1");
+        }
+    }
+
+    // 4. OEM linker namespace quirk where bare soname fails: falls back to dir_prefix + soname.
+    {
+        std::vector<std::string> probed;
+        const std::string dir = "/data/app/base.apk!/lib/arm64-v8a/";
+        auto info = select_cpu_backend_from_ladder(
+                [&](const char * p) {
+                    probed.emplace_back(p);
+                    return std::string(p) == dir + "libggml-cpu-android_armv8.6_1.so";
+                },
+                dir);
+        if (!info.available || !info.used_dir_fallback ||
+            info.variant_tag != "android_armv8.6_1" || probed.size() != 4) {
+            fail("dir_prefix fallback should retry priority ladder when bare sonames fail");
+        }
+    }
+
+    // 5. Total load failure returns available=false cleanly.
+    {
+        auto info = select_cpu_backend_from_ladder([](const char *) { return false; }, "/tmp/");
+        if (info.available || info.dynamic_loaded) {
+            fail("total probe failure must report available=false");
+        }
+    }
+}
+
+} // namespace
+
+int main() {
+    test_ladder_excludes_sve2_and_preserves_order();
+    test_extract_library_dir();
+    test_device_selection_scenarios();
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, and fallback checks PASSED\n";
+    return 0;
+}
