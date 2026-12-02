@@ -25,6 +25,10 @@ def hanamiRequireDizioneProp = (project.findProperty('hanami.requireDizione')
 def hanamiRequireCactus = (project.findProperty('hanami.requireCactus')
         ?: System.getenv('HANAMI_REQUIRE_CACTUS')
         ?: 'OFF').toString()
+// Phone release / ARM64 CI require offline-vendored Arm KleidiAI sources (scripts/fetch-kleidiai.sh).
+def hanamiRequireKleidiai = (project.findProperty('hanami.requireKleidiai')
+        ?: System.getenv('HANAMI_REQUIRE_KLEIDIAI')
+        ?: 'OFF').toString()
 // Skip NDK/CMake/Rust work when running pure JVM unit tests or when -Phanami.skipNative=true
 // is passed, preventing Gradle from auto-downloading the NDK or compiling .so files unused by JVM tests.
 def hanamiSkipNativeProp = (project.findProperty('hanami.skipNative')
@@ -73,8 +77,8 @@ android {
                     // GGML_NATIVE=OFF required for cross-compile (F-Droid / CI).
                     // GGML_OPENMP=OFF: Android NDK OpenMP is not supported by llama.cpp yet
                     // (same as llama.cpp docs/android.md and PocketPal/llama.rn).
-                    // GGML_BACKEND_DL and curated CPU variants (android_armv8.6_1/8.2_2/8.0_1)
-                    // are configured per ANDROID_ABI in CMakeLists.txt (see ADR 0048).
+                    // GGML_BACKEND_DL, curated CPU variants (android_armv8.6_1/8.2_2/8.0_1), and
+                    // offline KleidiAI are configured per ANDROID_ABI in CMakeLists.txt (ADR 0048).
                     def cmakeArgs = [
                               '-DANDROID_STL=c++_shared',
                               '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
@@ -83,7 +87,6 @@ android {
                               '-DGGML_LLAMAFILE=OFF',
                               '-DLLAMA_CURL=OFF',
                               '-DLLAMA_OPENSSL=OFF',
-                              '-DGGML_CPU_KLEIDIAI=OFF',
                               '-DLLAMA_BUILD_COMMON=OFF',
                               '-DLLAMA_BUILD_TESTS=OFF',
                               '-DLLAMA_BUILD_EXAMPLES=OFF',
@@ -92,7 +95,8 @@ android {
                               '-DLLAMA_SUBPROCESS=OFF',
                               '-DMTMD_VIDEO=OFF',
                               "-DHANAMI_GGML_VULKAN=${hanamiGgmlVulkan}",
-                              "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}"
+                              "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}",
+                              "-DHANAMI_REQUIRE_KLEIDIAI=${hanamiRequireKleidiai}"
                     ]
                     if (hanamiUseCcache) {
                         cmakeArgs.add('-DCMAKE_C_COMPILER_LAUNCHER=ccache')
@@ -276,8 +280,9 @@ afterEvaluate {
     }
 }
 android.sourceSets.androidTest.assets.srcDirs += files("$projectDir/schemas")
-// Apache-2.0 NOTICE/LICENSE for the optional Cactus runtime redistributed in phone ARM64 builds.
+// Apache-2.0 NOTICE/LICENSE for optional Cactus runtime and Arm KleidiAI micro-kernels in phone ARM64 builds.
 android.sourceSets.main.assets.srcDirs += file("${rootProject.projectDir}/licenses/cactus")
+android.sourceSets.main.assets.srcDirs += file("${rootProject.projectDir}/licenses/kleidiai")
 
 // Per-task ceilings so one hung suite cannot block CI indefinitely (see docs/TESTING.md).
 tasks.withType(Test).configureEach { task ->

@@ -109,6 +109,7 @@ jobs:
           python3 .github/scripts/assert-room-schemas.py --self-test
           python3 .github/scripts/antigravity-pr-review.py --self-test
           bash -n scripts/fetch-cactus.sh
+          bash -n scripts/fetch-kleidiai.sh
           bash -n scripts/build-dizione-jni.sh
           bash -n scripts/verify-fast.sh
           bash -n .github/scripts/run-jni-smoke.sh
@@ -555,6 +556,13 @@ jobs:
           key: cactus-android-arm64-${{ hashFiles('vendor/CACTUS_RELEASE', 'vendor/CACTUS_HF_REVISION', 'vendor/CACTUS_ANDROID_ARM64.sha256') }}
       - name: Fetch Cactus Whistle runtime (arm64-v8a)
         run: bash scripts/fetch-cactus.sh
+      - name: Cache Arm KleidiAI sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/kleidiai
+          key: kleidiai-${{ hashFiles('vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256') }}
+      - name: Fetch offline Arm KleidiAI sources (arm64-v8a)
+        run: bash scripts/fetch-kleidiai.sh
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -596,7 +604,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
             ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
       - name: Cache Cargo (dizione JNI)
@@ -614,9 +622,10 @@ jobs:
         env:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_KLEIDIAI: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.deviceCheckAbis=arm64-v8a
+          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.deviceCheckAbis=arm64-v8a
           ccache -s || true
       - name: Assert ARM64 APK exists
         run: test -s app/build/outputs/apk/phone/debug/app-phone-debug.apk
@@ -629,7 +638,7 @@ jobs:
       - name: Assert curated ARM64 CPU backend variants in phone APK (ADR 0048)
         run: |
           python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
-          python3 .github/scripts/assert-cpu-variants-in-apk.py app/build/outputs/apk/phone/debug/app-phone-debug.apk
+          python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Assert phone APK Android 15-17 compatibility (16 KB ELF + ZIP + manifest)
         run: python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Verify effective native CPU optimization
