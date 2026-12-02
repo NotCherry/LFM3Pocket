@@ -352,12 +352,12 @@ notices for KleidiAI and Cactus ship in the app.
 Phone arm64 builds also ship an experimental Vulkan GPU backend as a separately loaded plugin.
 GPU offload is off by default. The user turns it on in Advanced Settings, and the choice takes effect
 the next time a model loads. While it stays off, nothing GPU-related is loaded. On opt-in, Hanami
-requires Android 10 or newer and probes the device for Vulkan 1.1 first. If that probe fails, Hanami
+requires Android 10+ (API 29) and probes the device for Vulkan 1.1 first. If that probe fails, Hanami
 stays on the CPU until the app is started again. If the GPU load fails, or the device runs out of
 memory, that load falls back to CPU-only. Arm Mali and Immortalis GPUs with small shared memory have
-cooperative matrix disabled automatically. The multimodal projector stays on the CPU. Emulator builds and default
-F-Droid builds have no GPU backend, and the control is hidden there. No performance claim is made
-until it is measured on a device ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
+cooperative matrix disabled automatically. The multimodal projector stays on the CPU. Emulator builds
+and default F-Droid builds have no GPU backend, and the control is hidden there. No performance claim
+is made until it is measured on a device ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
 
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
