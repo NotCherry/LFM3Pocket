@@ -34,7 +34,7 @@ hybrid memory for shared prompt prefixes. That conflicts with the Phase-1 note i
 | `GGML_CPU_ARM_ARCH` | `armv8.2-a+fp16+dotprod` | Enables both DOTPROD (`sdot`) and 8-wide vector FP16 (`fmla v0.8h`, `__ARM_FEATURE_FP16_VECTOR_ARITHMETIC`) on ARMv8.2-A SoCs; matches llama.rn `v8_2_dotprod` + FP16 vector kernels |
 | `+i8mm` | **Omitted** | Snapdragon 720G (RMX2170) has DOTPROD + FP16 (`asimddp` + `asimdhp`), not i8mm |
 | `GGML_OPENMP` | `OFF` | llama.cpp Android NDK limitation |
-| `GGML_CPU_KLEIDIAI` | ~~OFF~~ | ~~FetchContent breaks offline / reproducible builds~~ — superseded by [ADR 0049](0049-offline-arm-kleidiai.md) ([#376](https://github.com/NotCherry/LFM3Pocket/pull/376)): phone `arm64-v8a` enables KleidiAI from a pinned, checksum-verified offline source |
+| `GGML_CPU_KLEIDIAI` | ~~OFF~~ → `ON` (`arm64-v8a` when `third_party/kleidiai` is present; `x86_64` smoke stays `OFF`) | ~~FetchContent breaks offline / reproducible builds~~ — superseded by [ADR 0049](0049-offline-arm-kleidiai.md) ([#376](https://github.com/NotCherry/LFM3Pocket/pull/376)): phone `arm64-v8a` enables KleidiAI from a pinned, checksum-verified offline source |
 | Debug/Release `-O3` | Via `add_compile_options` on Debug, Release, and RelWithDebInfo (not `CACHE FORCE`) | Applies to ggml-cpu as well as JNI; keep NDK flags and asserts (`-DNDEBUG` not forced in Debug) |
 | `n_batch` / `n_ubatch` | `<= 512` (`kMaxUbatchTokens`) | Keeps prefill activation scratch in mobile L2/L3 cache and curbs prefill RSS spikes (`trim=5/10`) |
 
