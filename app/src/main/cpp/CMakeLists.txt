@@ -106,12 +106,21 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND (HANAMI_GGML_VULKAN OR GGML_VULKAN))
     list(APPEND CMAKE_FIND_ROOT_PATH "${_hanami_spirv_cmake_dir}")
 
     # Generate host toolchain file for vulkan-shaders-gen ExternalProject_Add so nested Ninja
-    # inherits Android SDK's CMAKE_MAKE_PROGRAM and compiles with the host C/C++ compiler.
+    # (including CMakeTestCCompiler try_compile sub-invocations) inherits the Ninja executable
+    # and compiles with the host C/C++ compiler.
     if(CMAKE_CROSSCOMPILING AND NOT GGML_VULKAN_SHADERS_GEN_TOOLCHAIN)
         find_program(_hanami_host_cc NAMES gcc clang NO_CMAKE_FIND_ROOT_PATH)
         find_program(_hanami_host_cxx NAMES g++ clang++ NO_CMAKE_FIND_ROOT_PATH)
         if(NOT _hanami_host_cc OR NOT _hanami_host_cxx)
             message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON requires host gcc/g++ or clang/clang++ for vulkan-shaders-gen")
+        endif()
+        set(_hanami_host_ninja "${CMAKE_MAKE_PROGRAM}")
+        if(NOT _hanami_host_ninja OR NOT EXISTS "${_hanami_host_ninja}")
+            get_filename_component(_hanami_cmake_bin_dir "${CMAKE_COMMAND}" DIRECTORY)
+            find_program(_hanami_host_ninja NAMES ninja PATHS "${_hanami_cmake_bin_dir}" NO_CMAKE_FIND_ROOT_PATH)
+        endif()
+        if(NOT _hanami_host_ninja)
+            message(FATAL_ERROR "HANAMI_GGML_VULKAN=ON requires ninja for vulkan-shaders-gen host build")
         endif()
         set(_hanami_vk_host_tc "${CMAKE_CURRENT_BINARY_DIR}/hanami-vk-host-toolchain.cmake")
         file(WRITE "${_hanami_vk_host_tc}"
@@ -122,9 +131,9 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND (HANAMI_GGML_VULKAN OR GGML_VULKAN))
             "set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY NEVER)\n"
             "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE NEVER)\n"
             "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE NEVER)\n"
-            "set(CMAKE_C_COMPILER \"${_hanami_host_cc}\")\n"
-            "set(CMAKE_CXX_COMPILER \"${_hanami_host_cxx}\")\n"
-            "set(CMAKE_MAKE_PROGRAM \"${CMAKE_MAKE_PROGRAM}\")\n")
+            "set(CMAKE_C_COMPILER \"${_hanami_host_cc}\" CACHE FILEPATH \"Host C compiler\" FORCE)\n"
+            "set(CMAKE_CXX_COMPILER \"${_hanami_host_cxx}\" CACHE FILEPATH \"Host CXX compiler\" FORCE)\n"
+            "set(CMAKE_MAKE_PROGRAM \"${_hanami_host_ninja}\" CACHE FILEPATH \"Ninja\" FORCE)\n")
         set(GGML_VULKAN_SHADERS_GEN_TOOLCHAIN "${_hanami_vk_host_tc}" CACHE FILEPATH "" FORCE)
     endif()
     message(STATUS "Hanami: arm64-v8a Vulkan backend enabled (glslc=${Vulkan_GLSLC_EXECUTABLE}, lib=${Vulkan_LIBRARY})")
