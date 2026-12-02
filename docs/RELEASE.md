@@ -6,7 +6,7 @@ This document is the reproducible APK / model-import / test-gate recipe for Hana
 
 1. Install JDK 17, Android SDK + NDK, and Gradle 8.13.
 2. Clone this repository.
-3. Check out the pinned llama.cpp tree (not bundled in git). The pin is the commit named in `vendor/LLAMA_CPP_COMMIT` (a `v0.8.0` revision; the file is the source of truth, not the branch tip):
+3. Check out the pinned llama.cpp tree (not bundled in git). The pin is the commit named in `vendor/LLAMA_CPP_COMMIT` (a `b12927` revision; the file is the source of truth, not the branch tip):
 
 ```bash
 bash scripts/fetch-llama.sh
@@ -79,7 +79,7 @@ Notes:
 | Component | License |
 | --- | --- |
 | Hanami application source | MIT (`LICENSE`) |
-| llama.cpp (commit pinned in `vendor/LLAMA_CPP_COMMIT`, from `v0.8.0`) | MIT (upstream) |
+| llama.cpp (commit pinned in `vendor/LLAMA_CPP_COMMIT`, from `b12927`) | MIT (upstream) |
 | Liquid AI LFM3 / LFM3-Omni GGUF weights | Liquid AI model license (not redistributed in the APK) |
 
 Publishers must keep model license notices with any redistributed weights; this project never embeds those weights in CI APKs.

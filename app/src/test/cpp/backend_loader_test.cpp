@@ -144,34 +144,114 @@ void test_device_selection_scenarios() {
         }
     }
 
-    // 7. KleidiAI runtime status formatting avoids misleading ON on ARMv8.0.
+    // 7. KleidiAI runtime status is separated from hardware SME capability (honoring AT_HWCAP & GGML_KLEIDIAI_SME=0).
     {
+        // Dimensity 9500 / Arm C1 (SME2): i8mm KleidiAI + separate hw_sme=sme2.
+        LoadedCpuBackendInfo sme2;
+        sme2.available = true;
+        sme2.variant_tag = "android_armv8.6_1";
+        sme2.hwcap_probed = true;
+        sme2.has_dotprod = true;
+        sme2.has_i8mm = true;
+        sme2.has_sme = true;
+        sme2.has_sme2 = true;
+        if (format_kleidiai_status(sme2, true) != "kleidiai=active(i8mm)") {
+            fail("expected kleidiai=active(i8mm) for SME2 SoC (SME reported separately)");
+        }
+        if (format_hw_sme_status(sme2) != "hw_sme=sme2") {
+            fail("expected hw_sme=sme2 when has_sme && has_sme2");
+        }
+        sme2.kleidiai_sme_disabled_by_env = true;
+        if (format_hw_sme_status(sme2) != "hw_sme=sme2(disabled-by-env)") {
+            fail("expected hw_sme=sme2(disabled-by-env) when GGML_KLEIDIAI_SME=0");
+        }
+
+        // Snapdragon 8 Elite Gen 5 (base SME without SME2): Q4_K does NOT use SME, only Q8_0/F32.
+        LoadedCpuBackendInfo sme;
+        sme.available = true;
+        sme.variant_tag = "android_armv8.6_1";
+        sme.hwcap_probed = true;
+        sme.has_dotprod = true;
+        sme.has_i8mm = true;
+        sme.has_sme = true;
+        sme.has_sme2 = false;
+        if (format_kleidiai_status(sme, true) != "kleidiai=active(i8mm)") {
+            fail("expected kleidiai=active(i8mm) on base-SME SoC");
+        }
+        if (format_hw_sme_status(sme) != "hw_sme=sme(q8+f32-only)") {
+            fail("expected hw_sme=sme(q8+f32-only) on base-SME SoC without SME2");
+        }
+        sme.kleidiai_sme_disabled_by_env = true;
+        if (format_hw_sme_status(sme) != "hw_sme=sme(disabled-by-env)") {
+            fail("expected hw_sme=sme(disabled-by-env) when GGML_KLEIDIAI_SME=0");
+        }
+
+        // Non-8.6_1 variant with synthetic has_sme=true still reports its real KleidiAI tier cleanly.
+        LoadedCpuBackendInfo dotprod_with_sme;
+        dotprod_with_sme.available = true;
+        dotprod_with_sme.variant_tag = "android_armv8.2_2";
+        dotprod_with_sme.hwcap_probed = true;
+        dotprod_with_sme.has_dotprod = true;
+        dotprod_with_sme.has_i8mm = false;
+        dotprod_with_sme.has_sme = true;
+        if (format_kleidiai_status(dotprod_with_sme, true) != "kleidiai=active(dotprod)") {
+            fail("expected kleidiai=active(dotprod) for 8.2_2 even when has_sme=true");
+        }
+        if (format_hw_sme_status(dotprod_with_sme) != "hw_sme=sme(q8+f32-only)") {
+            fail("expected hw_sme=sme(q8+f32-only) for 8.2_2 with has_sme=true");
+        }
+
+        // Hypothetical asimddp-without-asimdhp CPU falling back to android_armv8.0_1:
+        // KleidiAI in b12927 uses runtime AT_HWCAP and still activates DOTPROD.
+        LoadedCpuBackendInfo v80_with_dotprod;
+        v80_with_dotprod.available = true;
+        v80_with_dotprod.variant_tag = "android_armv8.0_1";
+        v80_with_dotprod.hwcap_probed = true;
+        v80_with_dotprod.has_dotprod = true;
+        if (format_kleidiai_status(v80_with_dotprod, true) != "kleidiai=active(dotprod)") {
+            fail("expected kleidiai=active(dotprod) when AT_HWCAP advertises dotprod on 8.0_1");
+        }
+
+        // True legacy ARMv8.0 device (no dotprod, no i8mm): KleidiAI stays inactive.
+        LoadedCpuBackendInfo v80;
+        v80.available = true;
+        v80.variant_tag = "android_armv8.0_1";
+        v80.hwcap_probed = true;
+        if (format_kleidiai_status(v80, true) != "kleidiai=compiled(inactive:armv8.0)") {
+            fail("expected kleidiai=compiled(inactive:armv8.0) for true ARMv8.0");
+        }
+        if (format_hw_sme_status(v80) != "hw_sme=none") {
+            fail("expected hw_sme=none when has_sme=false");
+        }
+
+        // Defensive: sme2 without base sme should report hw_sme=none (matching kleidiai.cpp).
         LoadedCpuBackendInfo i8mm;
         i8mm.available = true;
         i8mm.variant_tag = "android_armv8.6_1";
+        i8mm.has_sme = false;
+        i8mm.has_sme2 = true;
         if (format_kleidiai_status(i8mm, true) != "kleidiai=active(i8mm)") {
-            fail("expected kleidiai=active(i8mm) for android_armv8.6_1");
+            fail("expected kleidiai=active(i8mm) fallback when hwcap_probed=false");
+        }
+        if (format_hw_sme_status(i8mm) != "hw_sme=none") {
+            fail("expected hw_sme=none when has_sme=false even if has_sme2=true");
         }
         if (format_kleidiai_status(i8mm, false) != "kleidiai=off") {
             fail("expected kleidiai=off when not compiled");
         }
 
-        LoadedCpuBackendInfo dotprod;
-        dotprod.available = true;
-        dotprod.variant_tag = "android_armv8.2_2";
-        if (format_kleidiai_status(dotprod, true) != "kleidiai=active(dotprod)") {
-            fail("expected kleidiai=active(dotprod) for android_armv8.2_2");
-        }
-
-        LoadedCpuBackendInfo v80;
-        v80.available = true;
-        v80.variant_tag = "android_armv8.0_1";
-        if (format_kleidiai_status(v80, true) != "kleidiai=compiled(inactive:armv8.0)") {
-            fail("expected kleidiai=compiled(inactive:armv8.0) for android_armv8.0_1");
+        // Env kill-switch parser checks.
+        if (!is_kleidiai_sme_env_disabled("0") || !is_kleidiai_sme_env_disabled("00") ||
+            is_kleidiai_sme_env_disabled("1") || is_kleidiai_sme_env_disabled("2") ||
+            is_kleidiai_sme_env_disabled("") || is_kleidiai_sme_env_disabled(nullptr) ||
+            is_kleidiai_sme_env_disabled("0abc")) {
+            fail("is_kleidiai_sme_env_disabled parsing mismatch");
         }
 
         LoadedCpuBackendInfo unavail;
         unavail.available = false;
+        unavail.has_sme = true;
+        unavail.has_sme2 = true;
         if (format_kleidiai_status(unavail, true) != "kleidiai=compiled(unavailable)") {
             fail("expected kleidiai=compiled(unavailable) when backend unavailable");
         }
@@ -184,6 +264,6 @@ int main() {
     test_ladder_excludes_sve2_and_preserves_order();
     test_extract_library_dir();
     test_device_selection_scenarios();
-    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, KleidiAI status, and fallback checks PASSED\n";
+    std::cout << "C++ backend_loader_test: ladder, dir-extract, Vulkan optional, KleidiAI/SME status, and fallback checks PASSED\n";
     return 0;
 }

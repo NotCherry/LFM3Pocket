@@ -250,7 +250,7 @@ jobs:
       - name: Install emulator-build SDK packages
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
       - name: Set up Rust for dizione JNI
         run: rustup target add x86_64-linux-android
       - name: Set up Gradle
@@ -269,7 +269,7 @@ jobs:
             echo "CCACHE_DIR=$HOME/.ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
             echo "CCACHE_NOHASHDIR=true"
-            echo "CCACHE_COMPILERCHECK=string:ndk-27.2.12479018"
+            echo "CCACHE_COMPILERCHECK=string:ndk-29.0.14206865"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             echo "CCACHE_COMPRESS=true"
             echo "CCACHE_MAXSIZE=500M"
@@ -278,9 +278,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-smoke-${{ runner.os }}-ndk27.2.12479018-x86_64-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-smoke-${{ runner.os }}-ndk29.0.14206865-x86_64-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
-            ccache-smoke-${{ runner.os }}-ndk27.2.12479018-x86_64-vulkan-off-
+            ccache-smoke-${{ runner.os }}-ndk29.0.14206865-x86_64-vulkan-off-
       - name: Cache checksum-verified smoke GGUF
         uses: actions/cache@v4
         with:
@@ -576,7 +576,7 @@ jobs:
       - name: Install phone-build SDK packages
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
       - name: Set up Rust for dizione JNI
         run: rustup target add aarch64-linux-android
       - name: Set up Gradle
@@ -595,7 +595,7 @@ jobs:
             echo "CCACHE_DIR=$HOME/.ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
             echo "CCACHE_NOHASHDIR=true"
-            echo "CCACHE_COMPILERCHECK=string:ndk-27.2.12479018"
+            echo "CCACHE_COMPILERCHECK=string:ndk-29.0.14206865"
             echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
             echo "CCACHE_COMPRESS=true"
             echo "CCACHE_MAXSIZE=500M"
@@ -604,9 +604,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ccache
-          key: ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          key: ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
           restore-keys: |
-            ccache-phone-${{ runner.os }}-ndk27.2.12479018-arm64-v8a-vulkan-off-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
       - name: Cache Cargo (dizione JNI)
         uses: actions/cache@v4
         with:

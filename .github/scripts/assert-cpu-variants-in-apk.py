@@ -9,7 +9,8 @@ Enforces:
    - libggml-cpu-android_armv8.6_1.so (fp16 + dotprod + i8mm for POCO X8 Pro Max / SD 8xx / Dimensity)
 2. Regressive / excluded CPU variants are ABSENT:
    - libggml-cpu-android_armv9.0_1.so (SVE2 prefill regression, ggml-org/llama.cpp#29884)
-   - libggml-cpu-android_armv9.2_1.so, libggml-cpu-android_armv9.2_2.so, libggml-cpu-android_armv8.2_1.so
+   - libggml-cpu-android_armv9.2_1.so, libggml-cpu-android_armv9.2_2.so (zero native ggml-cpu SME kernels outside KleidiAI; compile +sve — hypothesized 128-bit SVE overhead)
+   - libggml-cpu-android_armv8.2_1.so (redundant dotprod-only)
 3. No versioned shared-library filenames (*.so.*) leak into lib/arm64-v8a/, and (when readelf
    is available) liblfm3pocket.so has no versioned DT_NEEDED entries (e.g. libllama.so.0).
 """

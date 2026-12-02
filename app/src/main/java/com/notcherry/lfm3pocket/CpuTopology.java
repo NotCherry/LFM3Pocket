@@ -567,6 +567,24 @@ public final class CpuTopology {
         return hasFeatureToken(features, "i8mm");
     }
 
+    /** Checks for ARMv9.2-A Scalable Matrix Extension ({@code sme}) in cpuinfo features. */
+    public static boolean hasSme() {
+        return hasSme(cpuFeatures());
+    }
+
+    static boolean hasSme(String features) {
+        return hasFeatureToken(features, "sme");
+    }
+
+    /** Checks for ARMv9.2-A Scalable Matrix Extension 2 ({@code sme2}) in cpuinfo features. */
+    public static boolean hasSme2() {
+        return hasSme2(cpuFeatures());
+    }
+
+    static boolean hasSme2(String features) {
+        return hasFeatureToken(features, "sme2");
+    }
+
     /** Human-readable ARM64 ISA feature summary for on-device diagnostics reports. */
     public static String cpuIsaSummary() {
         return cpuIsaSummary(cpuFeatures());
@@ -575,7 +593,9 @@ public final class CpuTopology {
     static String cpuIsaSummary(String features) {
         return "dotprod=" + hasDotProd(features)
                 + ", fp16=" + hasFp16(features)
-                + ", i8mm=" + hasI8mm(features);
+                + ", i8mm=" + hasI8mm(features)
+                + ", sme=" + hasSme(features)
+                + ", sme2=" + hasSme2(features);
     }
 
     static List<Integer> parseCpuList(String content, int maxCpus) {

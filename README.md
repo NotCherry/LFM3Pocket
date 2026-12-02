@@ -194,12 +194,12 @@ Model weights are **never bundled** in the APK so the installer stays small and 
 
 ### Prerequisites
 - **JDK 17**
-- **Android SDK** (compileSdk 35) &amp; **NDK 27** (`27.2.12479018`)
+- **Android SDK** (compileSdk 35) &amp; **NDK 29** (`29.0.14206865`)
 - **Gradle 8.13**
 
 ### Build the ARM64 Phone APK
 ```bash
-# 1. Fetch pinned llama.cpp (v0.8.0 / 8642541b255bfb5dc39cd351a178be09013a55d6)
+# 1. Fetch pinned llama.cpp (b12927 / 76500211950d5337bc5750df4dd98e8584ed1384)
 bash scripts/fetch-llama.sh
 
 # 2. Fetch pinned offline Arm KleidiAI sources (required for phone release / CI;
@@ -227,6 +227,6 @@ A `vMAJOR.MINOR.PATCH` tag on `HEAD` sets `versionName` and `versionCode` automa
 | [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md) | Local-only diagnostics, crash log &amp; ARM64 benchmark protocol |
 | [`docs/RELEASE.md`](docs/RELEASE.md) &amp; [`docs/RELEASING.md`](docs/RELEASING.md) | Stage 1 CI release gates, APK signing, Obtainium, IzzyOnDroid &amp; F-Droid |
 | [`docs/UI_ACCEPTANCE_MATRIX.md`](docs/UI_ACCEPTANCE_MATRIX.md) &amp; [`docs/UI_E2E_CONTRACT.md`](docs/UI_E2E_CONTRACT.md) | UI acceptance criteria (`UT-01..UT-08`) and E2E selector contract |
-| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0049) |
+| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0050) |
 
 </details>
