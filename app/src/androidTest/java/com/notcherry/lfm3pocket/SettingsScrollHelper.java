@@ -58,12 +58,23 @@ final class SettingsScrollHelper {
             String pkg,
             boolean advanced,
             long timeoutMs) {
+        int viewId = advanced ? R.id.settings_mode_advanced : R.id.settings_mode_normal;
         if (scenario != null) {
             scenario.onActivity(activity -> {
                 ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
-                if (scroll != null) scroll.scrollTo(0, 0);
+                View target = activity.findViewById(viewId);
+                if (scroll == null) return;
+                if (target != null) {
+                    Rect rect = new Rect(0, 0, target.getWidth(), target.getHeight());
+                    try {
+                        scroll.offsetDescendantRectToMyCoords(target, rect);
+                        scroll.scrollTo(0, Math.max(0, rect.top - 16));
+                        return;
+                    } catch (IllegalArgumentException ignored) { }
+                }
+                scroll.scrollTo(0, 0);
             });
-            device.waitForIdle(200);
+            device.waitForIdle(250);
         }
         String id = advanced ? "settings_mode_advanced" : "settings_mode_normal";
         UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
