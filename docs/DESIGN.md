@@ -331,6 +331,14 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
+Phone arm64 builds ship several CPU backend variants and select one at runtime from the device's CPU
+features ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). Arm KleidiAI micro-kernels accelerate
+quantized matrix operations on CPUs with DOTPROD or I8MM and stay inactive on older ARMv8.0 CPUs
+([ADR 0049](adr/0049-offline-arm-kleidiai.md)). Native dependencies are pinned and fetched before the
+build (llama.cpp by commit, KleidiAI by release tag and checksum, and the optional Cactus runtime as a
+checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0 notices for
+KleidiAI and Cactus ship in the app.
+
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
 The warm-up waits briefly and runs only when the device has memory headroom, is not reporting low memory,
