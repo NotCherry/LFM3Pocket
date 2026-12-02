@@ -200,7 +200,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
 - **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
-- **GPU offload (experimental):** Off by default, and shown only in Advanced mode. English and Polish labels are both present (`GPU offload (Vulkan, experimental)` / `Akceleracja GPU (Vulkan, eksperymentalna)`). The choice applies the next time a model loads. Builds with no GPU backend hide the control ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
+- **GPU offload (experimental):** Off by default, and shown only in Advanced mode. English and Polish labels are both present. The choice applies the next time a model loads. Builds with no GPU backend hide the control ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 - **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
@@ -351,10 +351,11 @@ notices for KleidiAI and Cactus ship in the app.
 
 Phone arm64 builds also ship an experimental Vulkan GPU backend as a separately loaded plugin.
 GPU offload is off by default. The user turns it on in Advanced Settings, and the choice takes effect
-the next time a model loads. While it stays off, nothing GPU-related is loaded. On opt-in, the device
-is probed for Vulkan 1.1 first. If the probe fails, the GPU load fails, or the device runs out of
-memory, Hanami falls back to CPU-only. Arm Mali and Immortalis GPUs with small shared memory have
-cooperative matrix disabled automatically. The multimodal projector stays on the CPU. Emulator and
+the next time a model loads. While it stays off, nothing GPU-related is loaded. On opt-in, Hanami
+requires Android 10 or newer and probes the device for Vulkan 1.1 first. If that probe fails, Hanami
+stays on the CPU until the app is started again. If the GPU load fails, or the device runs out of
+memory, that load falls back to CPU-only. Arm Mali and Immortalis GPUs with small shared memory have
+cooperative matrix disabled automatically. The multimodal projector stays on the CPU. Emulator builds and default
 F-Droid builds have no GPU backend, and the control is hidden there. No performance claim is made
 until it is measured on a device ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
 
