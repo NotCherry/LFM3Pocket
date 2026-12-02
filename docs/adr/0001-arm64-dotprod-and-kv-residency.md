@@ -7,7 +7,8 @@
 - Amended: 2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365) raised phone `arm64-v8a` ISA to `armv8.2-a+fp16+dotprod` with `asimdhp` runtime gate; attached persistent big-core `ggml_threadpool`s; capped `n_batch`/`n_ubatch` at `512`; added single bounded SWA system-prompt KV checkpoint; refined 2-cluster prefill cap to `fast_cores <= 2`)
 - Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372): gated speculative background KV pre-warming behind memory headroom, trim cooldown, and active tool-mode likelihood; prioritized memory stability over cold Turn-1 TTFT on tight-RAM devices)
 - Amended: 2026-12-02 ([#374](https://github.com/NotCherry/LFM3Pocket/pull/374): upgraded topology detection to a 3-tier classifier — MIDR, EAS `cpu_capacity`, frequency fallback — over `/sys/devices/system/cpu/possible` with Java↔C++ parity tests; ordered affinity masks descending by core performance so `strict_cpu` always pins fastest cores first; pinned `MIXED` prefill exclusively to performance cores and kept `ALL_BIG` prefill at 80%/max-6 pinned to leave Android UI headroom)
-- Related: [ADR 0045](0045-background-system-prompt-kv-prewarm.md) ([#368](https://github.com/NotCherry/LFM3Pocket/pull/368) background system-prompt KV pre-warm after model load), [ADR 0048](0048-dynamic-arm64-cpu-variants.md) (supersedes §1–§2 static arm64 ISA gate with dynamic `GGML_BACKEND_DL` variants `android_armv8.6_1` / `8.2_2` / `8.0_1`)
+- Amended: 2026-12-02 ([#376](https://github.com/NotCherry/LFM3Pocket/pull/376), [ADR 0049](0049-offline-arm-kleidiai.md): the `GGML_CPU_KLEIDIAI` `OFF` row in §1 is superseded; phone `arm64-v8a` builds enable Arm KleidiAI from a pinned, checksum-verified offline source)
+- Related: [ADR 0045](0045-background-system-prompt-kv-prewarm.md) ([#368](https://github.com/NotCherry/LFM3Pocket/pull/368) background system-prompt KV pre-warm after model load), [ADR 0048](0048-dynamic-arm64-cpu-variants.md) (supersedes §1–§2 static arm64 ISA gate with dynamic `GGML_BACKEND_DL` variants `android_armv8.6_1` / `8.2_2` / `8.0_1`), [ADR 0049](0049-offline-arm-kleidiai.md) (supersedes the `GGML_CPU_KLEIDIAI` row in §1)
 
 ## Context
 
@@ -33,7 +34,7 @@ hybrid memory for shared prompt prefixes. That conflicts with the Phase-1 note i
 | `GGML_CPU_ARM_ARCH` | `armv8.2-a+fp16+dotprod` | Enables both DOTPROD (`sdot`) and 8-wide vector FP16 (`fmla v0.8h`, `__ARM_FEATURE_FP16_VECTOR_ARITHMETIC`) on ARMv8.2-A SoCs; matches llama.rn `v8_2_dotprod` + FP16 vector kernels |
 | `+i8mm` | **Omitted** | Snapdragon 720G (RMX2170) has DOTPROD + FP16 (`asimddp` + `asimdhp`), not i8mm |
 | `GGML_OPENMP` | `OFF` | llama.cpp Android NDK limitation |
-| `GGML_CPU_KLEIDIAI` | `OFF` | FetchContent breaks offline / reproducible builds |
+| `GGML_CPU_KLEIDIAI` | ~~OFF~~ | ~~FetchContent breaks offline / reproducible builds~~ — superseded by [ADR 0049](0049-offline-arm-kleidiai.md) ([#376](https://github.com/NotCherry/LFM3Pocket/pull/376)): phone `arm64-v8a` enables KleidiAI from a pinned, checksum-verified offline source |
 | Debug/Release `-O3` | Via `add_compile_options` on Debug, Release, and RelWithDebInfo (not `CACHE FORCE`) | Applies to ggml-cpu as well as JNI; keep NDK flags and asserts (`-DNDEBUG` not forced in Debug) |
 | `n_batch` / `n_ubatch` | `<= 512` (`kMaxUbatchTokens`) | Keeps prefill activation scratch in mobile L2/L3 cache and curbs prefill RSS spikes (`trim=5/10`) |
 
