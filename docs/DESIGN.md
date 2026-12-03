@@ -200,7 +200,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
 - **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
-- **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL, and it applies the next time a model loads. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
+- **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL. The choice saves on tap and applies the next time a model loads. It stays unchanged while a reply is generating. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 - **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
@@ -353,7 +353,8 @@ Phone arm64 builds ship two experimental GPU backends as separately loaded plugi
 variants: Vulkan, and Qualcomm Adreno OpenCL. GPU offload is off by default. In Advanced Settings the
 user chooses Off (CPU), Vulkan, or Adreno OpenCL, and the choice takes effect the next time a model
 loads. Each model load binds only the selected backend, including after a switch in the same session.
-Hanami opens a GPU plugin only for the backend selected for that load.
+With Off selected, no GPU plugin or vendor driver is opened. Hanami opens a GPU plugin only for the
+backend selected for that load.
 
 Vulkan requires Android 10+ (API 29). Hanami probes the device for Vulkan 1.1 first. If that probe
 fails, Hanami stays on the CPU until the app is started again. If the Vulkan load fails, or the device
@@ -362,9 +363,9 @@ memory have cooperative matrix disabled automatically
 ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
 
 Adreno OpenCL runs only on recent verified Qualcomm Adreno GPUs (750, 810, 830, 840, and 850) that
-expose the vendor OpenCL library with OpenCL 3.0 and the subgroup features the open-source kernels
-need. Older Adreno GPUs and other vendors (Mali, Immortalis, Xclipse, Tensor) stay on the CPU, and the
-OpenCL plugin stays unloaded. If that check fails, or the plugin cannot be loaded, Hanami stays on the
+expose the vendor OpenCL library and OpenCL 3.0 with FP16 and the subgroup features the open-source
+kernels need. Older Adreno GPUs and other vendors (Mali, Immortalis, Xclipse, Tensor) stay on the CPU,
+and the OpenCL plugin stays unloaded. If that check fails, or the plugin cannot be loaded, Hanami stays on the
 CPU until the app is started again. If the model load fails, or the device runs out of memory, that
 load falls back to CPU-only. Compiled kernels are cached in the app's private cache and stay on the
 device. Hanami declares the vendor OpenCL library as optional, so the app still installs on every
