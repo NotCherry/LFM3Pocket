@@ -84,6 +84,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
 | [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
+| [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
 
 ## Numbering gaps
 

@@ -10,12 +10,27 @@ public class InferenceSettingsTest {
         assertEquals(512, InferenceSettings.DEFAULT.maxTokens);
         assertFalse(InferenceSettings.DEFAULT.promptLookup);
         assertFalse(InferenceSettings.DEFAULT.gpuOffload);
+        assertEquals(GpuBackend.OFF, InferenceSettings.DEFAULT.gpuBackend);
+        assertEquals(GpuBackend.OFF, GpuBackend.fromWire(null));
+        assertEquals(GpuBackend.OFF, GpuBackend.fromWire("unknown"));
+        assertEquals(GpuBackend.VULKAN, GpuBackend.fromWire("VULKAN"));
+        assertEquals(GpuBackend.OPENCL, GpuBackend.fromWire(" opencl "));
+        assertEquals(GpuBackend.VULKAN, GpuBackend.fromLegacyToggle(true));
+        assertEquals(GpuBackend.OFF, GpuBackend.fromLegacyToggle(false));
+        assertEquals(0, GpuBackend.OFF.nativeMode());
+        assertEquals(1, GpuBackend.VULKAN.nativeMode());
+        assertEquals(2, GpuBackend.OPENCL.nativeMode());
         assertEquals("Context 2048 • Threads 2 • Max 128 • Prompt lookup off",
                 new InferenceSettings(2048, 2, 128).summary());
         assertEquals("Context 2048 • Threads 2 • Max 128 • Prompt lookup off • GPU offload on",
                 new InferenceSettings(2048, 2, 128, false, ReasoningLevel.AUTO, true).summary());
         assertEquals("Context 4096 • Threads 4 • Max 512 • Prompt lookup on • Reasoning low • GPU offload on",
                 new InferenceSettings(4096, 4, 512, true, ReasoningLevel.LOW, true).summary());
+        InferenceSettings opencl = new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL);
+        assertTrue(opencl.gpuOffload);
+        assertEquals(GpuBackend.OPENCL, opencl.gpuBackend);
+        assertEquals("Context 4096 • Threads 4 • Max 512 • Prompt lookup off • GPU offload (Adreno OpenCL)",
+                opencl.summary());
         new InferenceSettings(8192, 8, 2048);
         new InferenceSettings(512, 1, 1);
     }

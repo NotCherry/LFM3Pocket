@@ -224,9 +224,12 @@ public final class DiagnosticsAndTelemetryTest {
     @Test
     public void diagnosticsLimitsIncludeBatchThreadsAndReasoningLevel() {
         InferenceSettings settings = new InferenceSettings(8192, 2, 512, true, ReasoningLevel.LOW, true);
-        assertEquals("ctx=8192, threads=2, batchThreads(recommended)=6, maxTokens=512, promptLookup=true, reasoning=low, gpuOffload=true",
+        assertEquals("ctx=8192, threads=2, batchThreads(recommended)=6, maxTokens=512, promptLookup=true, reasoning=low, gpuOffload=true, gpuBackend=vulkan",
                 CrashLogSettingsSection.formatInferenceLimits(settings, 8));
-        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto, gpuOffload=false",
+        InferenceSettings opencl = new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL);
+        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto, gpuOffload=true, gpuBackend=opencl",
+                CrashLogSettingsSection.formatInferenceLimits(opencl, 8));
+        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto, gpuOffload=false, gpuBackend=off",
                 CrashLogSettingsSection.formatInferenceLimits(null, 8));
     }
 

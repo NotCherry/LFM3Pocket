@@ -83,8 +83,11 @@
     <string name="response_tokens_hint">1–2048, poniżej kontekstu</string>
     <string name="prompt_lookup_label">Szukanie w prompcie (ngram-mod)</string>
     <string name="prompt_lookup_hint">Szybszy czat, gdy model powtarza frazy z promptu lub wcześniejszych wiadomości. Bez drugiego modelu. Każdy token nadal weryfikuje model docelowy.</string>
-    <string name="gpu_offload_label">Akceleracja GPU (Vulkan, eksperymentalna)</string>
-    <string name="gpu_offload_hint">Przenosi warstwy modelu na GPU Vulkan przy kolejnym wczytaniu modelu (Android 10+ / Vulkan 1.1+). Domyślnie wyłączona; automatycznie wraca na CPU przy błędzie wczytania modelu lub kontekstu (błąd inicjalizacji sterownika pozostaje na CPU do restartu aplikacji). Cooperative matrix jest dostrajane automatycznie na GPU Arm Mali/Immortalis.</string>
+    <string name="gpu_offload_label">Akceleracja GPU (eksperymentalna)</string>
+    <string name="gpu_offload_hint">Przenosi warstwy modelu na GPU przy kolejnym wczytaniu modelu. Domyślnie wyłączona (CPU). Vulkan obsługuje Androida 10+ (Vulkan 1.1+, cooperative matrix dostrajane automatycznie na Arm Mali/Immortalis). Adreno OpenCL działa wyłącznie na zweryfikowanych GPU Qualcomm Adreno 750/810/830/840/850 (OpenCL 3.0+) i bezpiecznie wraca na CPU na pozostałych urządzeniach lub przy błędzie alokacji.</string>
+    <string name="gpu_backend_off">Wył.</string>
+    <string name="gpu_backend_vulkan">Vulkan</string>
+    <string name="gpu_backend_opencl">Adreno OpenCL</string>
     <string name="reasoning_label">Rozumowanie</string>
     <string name="reasoning_hint">Steruje blokiem &lt;think&gt; w modelach z rozumowaniem, takich jak LFM3-1.7B i LFM3-VL (LFM3-Omni nie używa rozumowania). Auto pozostawia decyzję modelowi; Wył. pomija rozumowanie; Niski, Średni i Wysoki włączają rozumowanie z rosnącym limitem tokenów (192 / 512 / 1536, z rezerwą na odpowiedź). Zwiększ Tokeny odpowiedzi do 1024–2048 dla głębszego rozumowania.</string>
     <string name="reasoning_auto">Auto</string>

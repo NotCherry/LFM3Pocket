@@ -1,11 +1,20 @@
 package com.notcherry.lfm3pocket;
 
+import java.io.File;
+
 /** Production adapter; native library remains an implementation detail. */
 public final class NativeInferenceEngine implements InferenceEngine {
     interface ModelLoader {
         boolean kernelsSupported();
         long loadCpu(String modelPath, String projectorPath);
         long loadWithOptions(String modelPath, String projectorPath, boolean gpuOffload);
+        default long loadWithBackend(String modelPath, String projectorPath,
+                                     GpuBackend backend, String openClCacheDir) {
+            if (backend == GpuBackend.VULKAN) {
+                return loadWithOptions(modelPath, projectorPath, true);
+            }
+            return loadCpu(modelPath, projectorPath);
+        }
     }
 
     private static final ModelLoader DEFAULT_LOADER = new ModelLoader() {
@@ -18,18 +27,33 @@ public final class NativeInferenceEngine implements InferenceEngine {
         @Override public long loadWithOptions(String modelPath, String projectorPath, boolean gpuOffload) {
             return NativeBridge.loadModelWithOptions(modelPath, projectorPath, gpuOffload);
         }
+        @Override public long loadWithBackend(String modelPath, String projectorPath,
+                                              GpuBackend backend, String openClCacheDir) {
+            return NativeBridge.loadModelWithBackend(
+                    modelPath, projectorPath, backend.nativeMode(), openClCacheDir);
+        }
     };
 
     private final ModelLoader loader;
+    private final File openClCacheDir;
     private volatile long ownedHandle;
     private volatile InferenceSettings settings = InferenceSettings.DEFAULT;
 
     public NativeInferenceEngine() {
-        this(DEFAULT_LOADER);
+        this(DEFAULT_LOADER, null);
+    }
+
+    public NativeInferenceEngine(File openClCacheDir) {
+        this(DEFAULT_LOADER, openClCacheDir);
     }
 
     NativeInferenceEngine(ModelLoader loader) {
+        this(loader, null);
+    }
+
+    NativeInferenceEngine(ModelLoader loader, File openClCacheDir) {
         this.loader = loader == null ? DEFAULT_LOADER : loader;
+        this.openClCacheDir = openClCacheDir;
     }
 
     @Override public void configure(InferenceSettings settings) {
@@ -43,11 +67,30 @@ public final class NativeInferenceEngine implements InferenceEngine {
             return 0;
         }
         InferenceSettings current = settings;
-        long next = current.gpuOffload
-                ? loader.loadWithOptions(modelPath, projectorPath, true)
-                : loader.loadCpu(modelPath, projectorPath);
+        final long next;
+        if (current.gpuBackend == GpuBackend.OPENCL) {
+            String cachePath = ensureOpenClCacheDir();
+            next = loader.loadWithBackend(modelPath, projectorPath, GpuBackend.OPENCL, cachePath);
+        } else if (current.gpuBackend == GpuBackend.VULKAN) {
+            next = loader.loadWithOptions(modelPath, projectorPath, true);
+        } else {
+            next = loader.loadCpu(modelPath, projectorPath);
+        }
         if (next != 0) ownedHandle = next;
         return next;
+    }
+
+    private String ensureOpenClCacheDir() {
+        if (openClCacheDir == null) return "";
+        try {
+            if (!openClCacheDir.exists()) {
+                // Best-effort creation; OpenCL still runs without disk cache if mkdirs fails.
+                openClCacheDir.mkdirs();
+            }
+            return openClCacheDir.getAbsolutePath();
+        } catch (SecurityException ignored) {
+            return "";
+        }
     }
 
     @Override public void unloadModel(long handle) {
@@ -88,7 +131,7 @@ public final class NativeInferenceEngine implements InferenceEngine {
             return NativeBridge.generateWithMediaSettingsAndGrammar(handle, prompt, mediaPaths,
                     new InferenceSettings(current.contextTokens, current.threads,
                             Math.min(maxTokens, current.maxTokens), current.promptLookup,
-                            current.reasoningLevel, current.gpuOffload),
+                            current.reasoningLevel, current.gpuBackend),
                     grammar, grammarTrigger, new NativeBridge.TokenSink() {
                         @Override public void onToken(String piece) {
                             sink.onToken(piece);

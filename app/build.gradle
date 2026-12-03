@@ -21,6 +21,15 @@ def hanamiGgmlVulkan = (project.findProperty('hanami.ggmlVulkan')
 def hanamiRequirePinnedVulkanHeaders = (project.findProperty('hanami.requirePinnedVulkanHeaders')
         ?: System.getenv('HANAMI_REQUIRE_PINNED_VULKAN_HEADERS')
         ?: 'OFF').toString()
+// Opt-in experimental Qualcomm Adreno OpenCL backend plugin (libggml-opencl.so on arm64-v8a; ADR 0052).
+// Uses SHA-256 pinned Khronos OpenCL headers + build-time link stub (scripts/fetch-opencl.sh) with
+// GGML_OPENCL_USE_ADRENO_BIN_KERNELS=OFF (FOSS/F-Droid safe); smoke/x86_64 stays OFF.
+def hanamiGgmlOpencl = (project.findProperty('hanami.ggmlOpencl')
+        ?: System.getenv('HANAMI_GGML_OPENCL')
+        ?: 'OFF').toString()
+def hanamiRequirePinnedOpencl = (project.findProperty('hanami.requirePinnedOpencl')
+        ?: System.getenv('HANAMI_REQUIRE_PINNED_OPENCL')
+        ?: 'OFF').toString()
 // Release / CI opt in: HANAMI_REQUIRE_DIZIONE or -Phanami.requireDizione=1 (-Phanami.requireDizione=0 to skip; F-Droid/default off).
 def hanamiRequireDizioneProp = (project.findProperty('hanami.requireDizione')
         ?: System.getenv('HANAMI_REQUIRE_DIZIONE'))
@@ -100,6 +109,8 @@ android {
                               '-DMTMD_VIDEO=OFF',
                               "-DHANAMI_GGML_VULKAN=${hanamiGgmlVulkan}",
                               "-DHANAMI_REQUIRE_PINNED_VULKAN_HEADERS=${hanamiRequirePinnedVulkanHeaders}",
+                              "-DHANAMI_GGML_OPENCL=${hanamiGgmlOpencl}",
+                              "-DHANAMI_REQUIRE_PINNED_OPENCL=${hanamiRequirePinnedOpencl}",
                               "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}",
                               "-DHANAMI_REQUIRE_KLEIDIAI=${hanamiRequireKleidiai}"
                     ]
@@ -182,16 +193,19 @@ android {
         jniLibs {
             // Uncompressed 16 KB-aligned native libraries (extractNativeLibs=false) for Android 15-17 (ADR 0026).
             useLegacyPackaging false
-            // Defense-in-depth exclusion of regressive/redundant ggml-cpu variants (ADR 0048):
+            // Defense-in-depth exclusion of regressive/redundant ggml-cpu variants (ADR 0048)
+            // and the build-time-only OpenCL ICD link stub (ADR 0052):
             // - android_armv9.0_1 (SVE2): ~2x slower prefill on 128-bit VL ARMv9 SoCs (llama.cpp#29884)
             // - android_armv9.2_1 / 9.2_2: zero native ggml-cpu SME kernels outside KleidiAI;
             //   compile +sve (hypothesized 128-bit SVE overhead; KleidiAI probes AT_HWCAP2 inside 8.6_1)
             // - android_armv8.2_1 (dotprod without fp16): covered by 8.2_2 and 8.0_1
+            // - libOpenCL.so: build-time link stub ONLY; must never shadow /vendor/lib64/libOpenCL.so
             excludes += [
                 '**/libggml-cpu-android_armv8.2_1.so',
                 '**/libggml-cpu-android_armv9.0_1.so',
                 '**/libggml-cpu-android_armv9.2_1.so',
-                '**/libggml-cpu-android_armv9.2_2.so'
+                '**/libggml-cpu-android_armv9.2_2.so',
+                '**/libOpenCL.so'
             ]
         }
         resources {

@@ -7,31 +7,39 @@ public final class InferenceSettings {
      * threads via {@link InferenceSettingsStore}; do not read sysfs here.
      */
     public static final InferenceSettings DEFAULT = new InferenceSettings(
-            4096, 4, 512, false, ReasoningLevel.AUTO, false);
+            4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OFF);
 
     public final int contextTokens, threads, maxTokens;
     /** llama.cpp ngram-mod prompt lookup (no draft GGUF). */
     public final boolean promptLookup;
     /** Chain-of-thought (<think>) prompting mode and token budget level. */
     public final ReasoningLevel reasoningLevel;
-    /** Opt-in experimental Vulkan GPU layer offload (ADR 0051, default off, CPU fallback). */
+    /** Opt-in experimental GPU offload backend (ADR 0051 Vulkan, ADR 0052 Adreno OpenCL; default OFF). */
+    public final GpuBackend gpuBackend;
+    /** Convenience flag: {@code true} whenever {@link #gpuBackend} is not {@link GpuBackend#OFF}. */
     public final boolean gpuOffload;
 
     public InferenceSettings(int contextTokens, int threads, int maxTokens) {
-        this(contextTokens, threads, maxTokens, false, ReasoningLevel.AUTO, false);
+        this(contextTokens, threads, maxTokens, false, ReasoningLevel.AUTO, GpuBackend.OFF);
     }
 
     public InferenceSettings(int contextTokens, int threads, int maxTokens, boolean promptLookup) {
-        this(contextTokens, threads, maxTokens, promptLookup, ReasoningLevel.AUTO, false);
+        this(contextTokens, threads, maxTokens, promptLookup, ReasoningLevel.AUTO, GpuBackend.OFF);
     }
 
     public InferenceSettings(int contextTokens, int threads, int maxTokens, boolean promptLookup,
                              ReasoningLevel reasoningLevel) {
-        this(contextTokens, threads, maxTokens, promptLookup, reasoningLevel, false);
+        this(contextTokens, threads, maxTokens, promptLookup, reasoningLevel, GpuBackend.OFF);
     }
 
     public InferenceSettings(int contextTokens, int threads, int maxTokens, boolean promptLookup,
                              ReasoningLevel reasoningLevel, boolean gpuOffload) {
+        this(contextTokens, threads, maxTokens, promptLookup, reasoningLevel,
+                GpuBackend.fromLegacyToggle(gpuOffload));
+    }
+
+    public InferenceSettings(int contextTokens, int threads, int maxTokens, boolean promptLookup,
+                             ReasoningLevel reasoningLevel, GpuBackend gpuBackend) {
         if (contextTokens < 512 || contextTokens > 8192 || contextTokens % 256 != 0)
             throw new IllegalArgumentException("Context must be 512–8192 tokens in steps of 256");
         if (threads < CpuTopology.MIN_THREADS || threads > CpuTopology.MAX_THREADS)
@@ -43,7 +51,8 @@ public final class InferenceSettings {
         this.maxTokens = maxTokens;
         this.promptLookup = promptLookup;
         this.reasoningLevel = reasoningLevel == null ? ReasoningLevel.AUTO : reasoningLevel;
-        this.gpuOffload = gpuOffload;
+        this.gpuBackend = gpuBackend == null ? GpuBackend.OFF : gpuBackend;
+        this.gpuOffload = this.gpuBackend.isEnabled();
     }
 
     public int effectiveReasoningBudget() {
@@ -55,6 +64,9 @@ public final class InferenceSettings {
                 + " • Prompt lookup " + (promptLookup ? "on" : "off");
         if (reasoningLevel != ReasoningLevel.AUTO) {
             base = base + " • Reasoning " + reasoningLevel.wireName();
+        }
+        if (gpuBackend == GpuBackend.OPENCL) {
+            return base + " • GPU offload (Adreno OpenCL)";
         }
         return gpuOffload ? base + " • GPU offload on" : base;
     }

@@ -177,6 +177,80 @@ else()
     set(GGML_VULKAN OFF CACHE BOOL "" FORCE)
 endif()
 
+# Opt-in experimental Qualcomm Adreno OpenCL backend plugin (arm64-v8a only; ADR 0052).
+# Uses SHA-256 pinned Khronos OpenCL-Headers + OpenCL-ICD-Loader (build-time link stub ONLY;
+# libOpenCL.so is redirected outside AGP jniLibs so it never shadows /vendor/lib64/libOpenCL.so).
+# Proprietary Qualcomm binary kernels stay strictly OFF for F-Droid/FOSS parity.
+option(HANAMI_GGML_OPENCL "Build opt-in dynamic libggml-opencl.so plugin on arm64-v8a" OFF)
+option(HANAMI_REQUIRE_PINNED_OPENCL "Fail if pinned third_party OpenCL headers/ICD-loader are missing" OFF)
+set(_hanami_opencl_enabled OFF)
+if(HANAMI_GGML_OPENCL AND ANDROID_ABI STREQUAL "arm64-v8a")
+    get_filename_component(_hanami_ocl_hdr_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/opencl-headers" ABSOLUTE)
+    get_filename_component(_hanami_ocl_icd_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/opencl-icd-loader" ABSOLUTE)
+    if(EXISTS "${_hanami_ocl_hdr_dir}/CL/cl.h" AND EXISTS "${_hanami_ocl_icd_dir}/CMakeLists.txt")
+        find_program(_hanami_host_python3 NAMES python3 python NO_CMAKE_FIND_ROOT_PATH)
+        if(NOT _hanami_host_python3)
+            message(FATAL_ERROR "HANAMI_GGML_OPENCL=ON requires host python3 to embed OpenCL kernels")
+        endif()
+        set(Python3_EXECUTABLE "${_hanami_host_python3}" CACHE FILEPATH "" FORCE)
+
+        set(OPENCL_ICD_LOADER_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+        set(ENABLE_OPENCL_LAYERS OFF CACHE BOOL "" FORCE)
+        set(ENABLE_OPENCL_LAYERINFO OFF CACHE BOOL "" FORCE)
+        set(OPENCL_ICD_LOADER_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+        set(OPENCL_ICD_LOADER_HEADERS_DIR "${_hanami_ocl_hdr_dir}" CACHE PATH "" FORCE)
+        set(_hanami_saved_build_testing_defined FALSE)
+        if(DEFINED BUILD_TESTING)
+            set(_hanami_saved_build_testing_defined TRUE)
+            set(_hanami_saved_build_testing "${BUILD_TESTING}")
+        endif()
+        set(BUILD_TESTING OFF)
+        add_subdirectory("${_hanami_ocl_icd_dir}" "${CMAKE_CURRENT_BINARY_DIR}/opencl-icd-build" EXCLUDE_FROM_ALL)
+        if(_hanami_saved_build_testing_defined)
+            set(BUILD_TESTING "${_hanami_saved_build_testing}")
+        else()
+            unset(BUILD_TESTING)
+        endif()
+        # Keep the stub unversioned (DT_SONAME: libOpenCL.so, no Linux symbol version script) and
+        # outside CMAKE_LIBRARY_OUTPUT_DIRECTORY so AGP never packages libOpenCL.so into the APK.
+        set_target_properties(OpenCL PROPERTIES
+            VERSION ""
+            SOVERSION ""
+            LINK_FLAGS ""
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/opencl-stub"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/opencl-stub")
+
+        set(_hanami_ocl_cmake_dir "${CMAKE_CURRENT_BINARY_DIR}/opencl-cmake")
+        file(MAKE_DIRECTORY "${_hanami_ocl_cmake_dir}")
+        file(WRITE "${_hanami_ocl_cmake_dir}/FindOpenCL.cmake"
+            "set(OpenCL_FOUND TRUE)\n"
+            "set(OpenCL_INCLUDE_DIRS \"${_hanami_ocl_hdr_dir}\")\n"
+            "set(OpenCL_INCLUDE_DIR \"${_hanami_ocl_hdr_dir}\")\n"
+            "set(OpenCL_LIBRARIES OpenCL)\n")
+        file(WRITE "${_hanami_ocl_cmake_dir}/FindPython3.cmake"
+            "set(Python3_FOUND TRUE)\n"
+            "set(Python3_Interpreter_FOUND TRUE)\n"
+            "set(Python3_EXECUTABLE \"${_hanami_host_python3}\")\n")
+
+        set(GGML_OPENCL ON CACHE BOOL "" FORCE)
+        set(GGML_OPENCL_EMBED_KERNELS ON CACHE BOOL "" FORCE)
+        set(GGML_OPENCL_USE_ADRENO_KERNELS ON CACHE BOOL "" FORCE)
+        set(GGML_OPENCL_USE_ADRENO_BIN_KERNELS OFF CACHE BOOL "" FORCE)
+        set(GGML_OPENCL_ADRENO_BIN_KERNELS_FETCH OFF CACHE BOOL "" FORCE)
+        set(_hanami_opencl_enabled ON)
+        message(STATUS "Hanami: arm64-v8a Adreno OpenCL backend enabled (headers=${_hanami_ocl_hdr_dir}, bin_kernels=OFF)")
+    else()
+        set(GGML_OPENCL OFF CACHE BOOL "" FORCE)
+        if(HANAMI_REQUIRE_PINNED_OPENCL)
+            message(FATAL_ERROR
+                "HANAMI_REQUIRE_PINNED_OPENCL=ON but third_party/opencl-headers or opencl-icd-loader is missing. "
+                "Run scripts/fetch-opencl.sh before assembling the phone APK.")
+        endif()
+    endif()
+else()
+    set(GGML_OPENCL OFF CACHE BOOL "" FORCE)
+endif()
+
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -238,7 +312,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
                 "Run scripts/fetch-kleidiai.sh (pinned in vendor/KLEIDIAI_TAG) before assembling the phone APK.")
         endif()
     endif()
-    message(STATUS "Hanami: arm64-v8a dynamic CPU variants enabled (GGML_BACKEND_DL=ON, KLEIDIAI=${_hanami_kleidiai_enabled}, VULKAN=${_hanami_vulkan_enabled}, see ADR 0048/0051)")
+    message(STATUS "Hanami: arm64-v8a dynamic CPU variants enabled (GGML_BACKEND_DL=ON, KLEIDIAI=${_hanami_kleidiai_enabled}, VULKAN=${_hanami_vulkan_enabled}, OPENCL=${_hanami_opencl_enabled}, see ADR 0048/0051/0052)")
 else()
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
     set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
@@ -250,7 +324,12 @@ get_filename_component(LLAMA_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_pa
 if(NOT EXISTS "${LLAMA_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Missing llama.cpp in third_party/llama.cpp: see README")
 endif()
+set(_hanami_saved_module_path "${CMAKE_MODULE_PATH}")
+if(_hanami_opencl_enabled)
+    list(PREPEND CMAKE_MODULE_PATH "${_hanami_ocl_cmake_dir}")
+endif()
 add_subdirectory("${LLAMA_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/llama-build" EXCLUDE_FROM_ALL)
+set(CMAKE_MODULE_PATH "${_hanami_saved_module_path}")
 
 if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
     # Android bionic + AGP require unversioned lib*.so filenames and DT_SONAME/DT_NEEDED.
@@ -299,6 +378,11 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
         set_target_properties(ggml-vulkan PROPERTIES
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
     endif()
+    if(GGML_OPENCL AND TARGET ggml-opencl
+            AND DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY AND NOT CMAKE_LIBRARY_OUTPUT_DIRECTORY STREQUAL "")
+        set_target_properties(ggml-opencl PROPERTIES
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
+    endif()
 endif()
 
 # Compile only llama.cpp's self-contained 65-line ngram-mod table directly rather than
@@ -340,7 +424,13 @@ if(_hanami_kleidiai_enabled)
 endif()
 if(GGML_VULKAN)
     target_compile_definitions(lfm3pocket PRIVATE HANAMI_ENABLE_VULKAN_OFFLOAD=1)
-    message(STATUS "Hanami: experimental GGML_VULKAN enabled (spike #164); runtime will attempt GPU offload with CPU fallback")
+    message(STATUS "Hanami: experimental GGML_VULKAN enabled (ADR 0051); runtime will attempt GPU offload with CPU fallback")
+endif()
+if(GGML_OPENCL)
+    target_compile_definitions(lfm3pocket PRIVATE HANAMI_ENABLE_OPENCL_OFFLOAD=1)
+    # Headers only (lfm3pocket probes libOpenCL.so lazily via dlopen/dlsym and never links OpenCL).
+    target_include_directories(lfm3pocket PRIVATE "${_hanami_ocl_hdr_dir}")
+    message(STATUS "Hanami: experimental GGML_OPENCL enabled (ADR 0052); runtime strictly gated to verified Adreno GPUs")
 endif()
 target_include_directories(lfm3pocket PRIVATE
     "${LLAMA_DIR}/common"
