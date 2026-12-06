@@ -336,12 +336,13 @@ paying. Users on higher-RAM devices may optionally import a separate compatible 
 for vocabulary and architecture compatibility before it is stored. That model runs stacked behind the
 suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
 4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
-multimodal, or grammar-constrained turns. If hybrid memory cannot trim the prompt tail that lookup
-needs, that turn decodes sequentially. CPU-only inference uses the context's own persistent
-threadpool, with no explicitly listed CPU device. Opt-in GPU backends
+multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
+tail that lookup needs, that turn decodes sequentially. CPU-only inference uses the context's own
+persistent threadpool, with no explicitly listed CPU device. Opt-in GPU backends
 ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))
-may also host the draft model, with CPU fallback. Measured results are in
-[`PERF_ARM64.md`](PERF_ARM64.md).
+may also host the draft model, with CPU fallback. The built-in speed test reports sequential and
+speculative tok/s, and separates prompt processing with and without a draft model. Measured results
+are in [`PERF_ARM64.md`](PERF_ARM64.md).
 
 Each versioned release publishes four arm64 APK targets from one signing identity
 ([ADR 0053](adr/0053-targeted-arm64-release-apks.md), [`RELEASING.md`](RELEASING.md)).
