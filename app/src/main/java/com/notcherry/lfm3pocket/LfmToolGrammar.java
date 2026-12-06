@@ -73,7 +73,7 @@ public final class LfmToolGrammar {
         if (idx == 0) return "";
         out.append("root ::= \"<tool_call>\" ws ( ").append(rootAlts).append(" ) ws \"</tool_call>\"\n");
         out.append(rules);
-        out.append("param-value ::= ( [^<] | \"<\" [^/] | \"</\" [^p] )*\n");
+        out.append("param-value ::= ( [^<] | \"<\" [^/] | \"</\" [^p] | \"</p\" [^a] | \"</pa\" [^r] | \"</par\" [^a] | \"</para\" [^m] | \"</param\" [^e] | \"</parame\" [^t] | \"</paramet\" [^e] | \"</paramete\" [^r] | \"</parameter\" [^>] )*\n");
         out.append("ws ::= [ \\t\\n\\r]*\n");
         return out.toString();
     }

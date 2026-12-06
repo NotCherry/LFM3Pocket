@@ -2,6 +2,7 @@ package com.notcherry.lfm3pocket;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -164,11 +165,137 @@ public final class McpToolProvider implements ExternalToolProvider {
                     "That MCP server or tool is disabled or no longer synced.");
         }
         try {
-            return caller.callTool(resolved.server, resolved.tool.name, arguments);
+            Map<String, Object> coerced = coerceArgumentsForSchema(resolved.tool.inputSchemaJson, arguments);
+            return caller.callTool(resolved.server, resolved.tool.name, coerced);
         } catch (IOException e) {
             String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             return new AndroidActionExecutor.ActionResult(false, "MCP_CALL_FAILED",
                     "MCP call failed (" + resolved.server.label + "): " + msg);
         }
+    }
+
+    /**
+     * Coerces string values produced by LFM3 XML tool calls ({@code <parameter=n>5</parameter>})
+     * into the JSON types declared by the MCP tool's {@code inputSchema} ({@code integer},
+     * {@code number}, {@code boolean}, {@code array}, {@code object}) so strict MCP servers
+     * (FastMCP/Pydantic/Zod) accept typed arguments. Unparseable values are kept as-is.
+     */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> coerceArgumentsForSchema(
+            String inputSchemaJson, Map<String, Object> arguments) {
+        if (arguments == null || arguments.isEmpty()) return Collections.emptyMap();
+        Map<String, Object> props = extractSchemaProperties(inputSchemaJson);
+        if (props.isEmpty()) return arguments;
+        Map<String, Object> out = new java.util.LinkedHashMap<>(arguments.size());
+        for (Map.Entry<String, Object> entry : arguments.entrySet()) {
+            String key = entry.getKey();
+            Object val = entry.getValue();
+            if (val instanceof String) {
+                Object propSpec = props.get(key);
+                if (propSpec instanceof Map) {
+                    val = coerceStringForProperty((String) val, (Map<String, Object>) propSpec);
+                }
+            }
+            out.put(key, val);
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> extractSchemaProperties(String inputSchemaJson) {
+        if (inputSchemaJson == null || inputSchemaJson.trim().isEmpty()) return Collections.emptyMap();
+        try {
+            Object parsed = StrictToolJson.parseBounded(inputSchemaJson, 32_768, 8, 256);
+            if (!(parsed instanceof Map)) return Collections.emptyMap();
+            Object props = ((Map<String, Object>) parsed).get("properties");
+            if (props instanceof Map) return (Map<String, Object>) props;
+        } catch (IllegalArgumentException ignored) {
+            // Malformed cached schema — leave raw arguments untouched.
+        }
+        return Collections.emptyMap();
+    }
+
+    private static Object coerceStringForProperty(String raw, Map<String, Object> propSpec) {
+        String type = primarySchemaType(propSpec);
+        if (type == null || "string".equals(type)) return raw;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return raw;
+        if ("boolean".equals(type)) {
+            if ("true".equalsIgnoreCase(trimmed)) return Boolean.TRUE;
+            if ("false".equalsIgnoreCase(trimmed)) return Boolean.FALSE;
+            return raw;
+        }
+        if ("integer".equals(type)) {
+            // Intentionally rejects fractional strings (e.g. "5.0") rather than silently truncating.
+            try {
+                return Long.parseLong(trimmed);
+            } catch (NumberFormatException ignored) {
+                return raw;
+            }
+        }
+        if ("number".equals(type)) {
+            try {
+                if (trimmed.indexOf('.') >= 0 || trimmed.indexOf('e') >= 0 || trimmed.indexOf('E') >= 0) {
+                    double d = Double.parseDouble(trimmed);
+                    return Double.isFinite(d) ? d : raw;
+                }
+                return Long.parseLong(trimmed);
+            } catch (NumberFormatException ignored) {
+                return raw;
+            }
+        }
+        if ("array".equals(type) && trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            try {
+                Object parsed = StrictToolJson.parseBounded(trimmed, 65_536, 8, 128);
+                if (parsed instanceof List) return parsed;
+            } catch (IllegalArgumentException ignored) {
+                return raw;
+            }
+        }
+        if ("object".equals(type) && trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            try {
+                Object parsed = StrictToolJson.parseBounded(trimmed, 65_536, 8, 128);
+                if (parsed instanceof Map) return parsed;
+            } catch (IllegalArgumentException ignored) {
+                return raw;
+            }
+        }
+        return raw;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String primarySchemaType(Map<String, Object> propSpec) {
+        if (propSpec == null) return null;
+        String direct = primaryTypeValue(propSpec.get("type"));
+        if (direct != null) return direct;
+        // Pydantic v2 / FastMCP emits Optional[T] as {"anyOf":[{"type":"integer"},{"type":"null"}]}
+        // (or "oneOf") without a top-level "type"; pick the first non-null branch type.
+        for (String unionKey : new String[] { "anyOf", "oneOf" }) {
+            Object unionObj = propSpec.get(unionKey);
+            if (!(unionObj instanceof List)) continue;
+            for (Object branch : (List<?>) unionObj) {
+                if (branch instanceof Map) {
+                    String branchType = primaryTypeValue(((Map<String, Object>) branch).get("type"));
+                    if (branchType != null) return branchType;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String primaryTypeValue(Object typeObj) {
+        if (typeObj instanceof String) {
+            String s = ((String) typeObj).trim().toLowerCase(java.util.Locale.ROOT);
+            return s.isEmpty() || "null".equals(s) ? null : s;
+        }
+        if (typeObj instanceof List) {
+            for (Object item : (List<?>) typeObj) {
+                if (item instanceof String) {
+                    String s = ((String) item).trim().toLowerCase(java.util.Locale.ROOT);
+                    if (!s.isEmpty() && !"null".equals(s)) return s;
+                }
+            }
+        }
+        return null;
     }
 }

@@ -87,6 +87,19 @@ public class Lfm3PocketApplication extends Application {
     private MessageDraftStore messageDraftStore;
     private CustomShortcutStore customShortcutStore;
     private McpToolProvider mcpToolProvider;
+    private java.util.concurrent.ExecutorService toolIoExecutor;
+
+    /** Shared background I/O pool for off-main-thread tool confirmation approvals (never inference worker). */
+    public final synchronized java.util.concurrent.ExecutorService toolIoExecutor() {
+        if (toolIoExecutor == null) {
+            toolIoExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "hanami-tool-io");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        return toolIoExecutor;
+    }
     public final synchronized MessageDraftStore messageDraftStore() {
         if (messageDraftStore == null) messageDraftStore = new MessageDraftStore();
         return messageDraftStore;
@@ -241,8 +254,8 @@ public class Lfm3PocketApplication extends Application {
                 }
                 if (request.tool == ToolRegistry.Tool.FS_LIST || request.tool == ToolRegistry.Tool.FS_SEARCH
                         || request.tool == ToolRegistry.Tool.FS_READ || request.tool == ToolRegistry.Tool.NOTE_CREATE
-                        || request.tool == ToolRegistry.Tool.FS_APPEND || request.tool == ToolRegistry.Tool.FS_EDIT
-                        || request.tool == ToolRegistry.Tool.FS_DELETE) {
+                        || request.tool == ToolRegistry.Tool.FS_WRITE || request.tool == ToolRegistry.Tool.FS_APPEND
+                        || request.tool == ToolRegistry.Tool.FS_EDIT || request.tool == ToolRegistry.Tool.FS_DELETE) {
                     String uri = new RuntimePreferences(Lfm3PocketApplication.this).workspaceTreeUri();
                     return uri != null && !uri.trim().isEmpty();
                 }
@@ -267,8 +280,8 @@ public class Lfm3PocketApplication extends Application {
                 }
                 if (request.tool == ToolRegistry.Tool.FS_LIST || request.tool == ToolRegistry.Tool.FS_SEARCH
                         || request.tool == ToolRegistry.Tool.FS_READ || request.tool == ToolRegistry.Tool.NOTE_CREATE
-                        || request.tool == ToolRegistry.Tool.FS_APPEND || request.tool == ToolRegistry.Tool.FS_EDIT
-                        || request.tool == ToolRegistry.Tool.FS_DELETE) {
+                        || request.tool == ToolRegistry.Tool.FS_WRITE || request.tool == ToolRegistry.Tool.FS_APPEND
+                        || request.tool == ToolRegistry.Tool.FS_EDIT || request.tool == ToolRegistry.Tool.FS_DELETE) {
                     return "Pick a Local Workspace folder in Settings before accessing files or notes.";
                 }
                 if (request.tool == ToolRegistry.Tool.LOOKUP_CONTACT) {

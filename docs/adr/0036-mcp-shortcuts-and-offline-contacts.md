@@ -3,7 +3,7 @@
 - Status: Accepted (reconstructed retrospectively)
 - Date: 2026-11-25
 - Related: [#327](https://github.com/NotCherry/LFM3Pocket/pull/327), [ADR 0015](0015-loopback-api-local-only.md), [ADR 0017](0017-message-tools-open-composer.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0035](0035-local-workspace-deferred-tools-pdf.md), [`MCP_AND_WORKSPACE.md`](../MCP_AND_WORKSPACE.md)
-- Amended by: [ADR 0044](0044-mcp-protocol-version-negotiation.md) (2026-11-29, [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) — protocol version negotiation and Streamable HTTP only)
+- Amended by: [ADR 0044](0044-mcp-protocol-version-negotiation.md) (2026-11-29, [#350](https://github.com/NotCherry/LFM3Pocket/pull/350) — protocol version negotiation and Streamable HTTP only); [ADR 0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) (2026-12-06, [#388](https://github.com/NotCherry/LFM3Pocket/pull/388) — bounded direct promotion of `<= 4` enabled MCP/shortcut tools within a 4,096-byte schema budget, typed schema coercion including `anyOf`/`oneOf`, and loopback-only cleartext network security config)
 
 ## Context
 

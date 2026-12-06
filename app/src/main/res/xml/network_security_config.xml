@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Deny all cleartext HTTP by default (public endpoints require HTTPS). -->
+    <!-- Deny all cleartext HTTP by default (public and LAN endpoints require HTTPS; ADR 0036 / ADR 0055). -->
     <base-config cleartextTrafficPermitted="false" />
-    <!-- Allow offline loopback HTTP for local Termux / on-device MCP servers. -->
+    <!-- Allow offline loopback HTTP only for on-device Termux / adb-reverse MCP servers (never LAN). -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>

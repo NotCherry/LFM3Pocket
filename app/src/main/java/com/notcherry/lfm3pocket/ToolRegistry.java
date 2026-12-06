@@ -13,7 +13,7 @@ public final class ToolRegistry {
         LIST_EVENTS("list_events"),CREATE_EVENT("create_event"),UPDATE_EVENT("update_event"),DELETE_EVENT("delete_event"),
         WEB_SEARCH("web_search"),SEARCH_TOOLS("search_tools"),
         FS_LIST("fs_list"),FS_SEARCH("fs_search"),FS_READ("fs_read"),
-        NOTE_CREATE("note_create"),FS_APPEND("fs_append"),FS_EDIT("fs_edit"),FS_DELETE("fs_delete"),
+        NOTE_CREATE("note_create"),FS_WRITE("fs_write"),FS_APPEND("fs_append"),FS_EDIT("fs_edit"),FS_DELETE("fs_delete"),
         LOOKUP_CONTACT("lookup_contact"),EXTERNAL("external");
         public final String wireName;Tool(String name){wireName=name;}
     }
@@ -195,6 +195,14 @@ public final class ToolRegistry {
             tags=(String)a.get("tags");
         }
     }
+    public static final class FsWriteRequest extends Request {
+        public final String path,content;
+        private FsWriteRequest(Map<String,Object> a){
+            super(Tool.FS_WRITE,a);
+            path=(String)a.get("path");
+            content=(String)a.get("content");
+        }
+    }
     public static final class FsAppendRequest extends Request {
         public final String path,content;
         private FsAppendRequest(Map<String,Object> a){
@@ -268,6 +276,7 @@ public final class ToolRegistry {
             case FS_SEARCH:return new FsSearchRequest(args);
             case FS_READ:return new FsReadRequest(args);
             case NOTE_CREATE:return new NoteCreateRequest(args);
+            case FS_WRITE:return new FsWriteRequest(args);
             case FS_APPEND:return new FsAppendRequest(args);
             case FS_EDIT:return new FsEditRequest(args);
             case FS_DELETE:return new FsDeleteRequest(args);
@@ -497,6 +506,16 @@ public final class ToolRegistry {
                         args.put("tags",joined.toString());
                     }
                     textBounded(args,"tags",0,300,true);
+                    break;
+                case FS_WRITE:keys(args,"path","content");
+                    String writePath = WorkspacePath.normalize(text(args,"path",1,512),false);
+                    for (String seg : WorkspacePath.parseSegments(writePath, false)) {
+                        if (seg.startsWith(".")) {
+                            bad("fs_write cannot create hidden dot-prefixed paths (" + seg + ")");
+                        }
+                    }
+                    args.put("path", writePath);
+                    textBounded(args,"content",0,16000,false);
                     break;
                 case FS_APPEND:keys(args,"path","content");
                     args.put("path",WorkspacePath.normalize(text(args,"path",1,512),false));

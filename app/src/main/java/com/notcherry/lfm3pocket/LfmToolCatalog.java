@@ -144,9 +144,13 @@ public final class LfmToolCatalog {
                     Arrays.asList("path", "start_line", "max_lines"),
                     "read file note open markdown workspace vault obsidian czytaj plik notatka", false, c -> c.workspaceReady),
             new ToolSpec("note_create",
-                    "{\"name\":\"note_create\",\"description\":\"Create a new Markdown note in the user's local workspace folder\",\"parameters\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"folder\":{\"type\":\"string\"},\"tags\":{\"type\":\"string\",\"description\":\"Comma-separated tags\"}},\"required\":[\"title\",\"content\"]}}",
+                    "{\"name\":\"note_create\",\"description\":\"Create a Markdown note in local workspace\",\"parameters\":{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},\"folder\":{\"type\":\"string\"},\"tags\":{\"type\":\"string\",\"description\":\"Comma-separated tags\"}},\"required\":[\"title\",\"content\"]}}",
                     Arrays.asList("title", "content", "folder", "tags"),
-                    "note create markdown write save file vault obsidian notatka utworz zapisz plik", false, c -> c.workspaceReady),
+                    "note create markdown write save vault obsidian notatka utworz zapisz", false, c -> c.workspaceReady),
+            new ToolSpec("fs_write",
+                    "{\"name\":\"fs_write\",\"description\":\"Create a new file at a relative workspace path (no overwrite)\",\"parameters\":{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"}},\"required\":[\"path\",\"content\"]}}",
+                    Arrays.asList("path", "content"),
+                    "create write save file text code json script txt csv markdown utworz zapisz plik kod", false, c -> c.workspaceReady),
 
             // --- Deferred tools (discoverable via search_tools -> <additional_tools>) ---
             new ToolSpec("fs_append",
@@ -241,6 +245,62 @@ public final class LfmToolCatalog {
 
     private LfmToolCatalog() {}
 
+    /** Maximum user-configured external/MCP tools promoted directly into core <tools> for 1-turn calls (ADR 0055). */
+    static final int MAX_DIRECT_EXTRA_TOOLS = 4;
+    /** Total serialized UTF-8 byte budget for promoted external/MCP schemas to protect mobile KV prefill (ADR 0055). */
+    static final int MAX_DIRECT_EXTRA_SCHEMA_BYTES = 4096;
+
+    private static final class ExtraPartition {
+        final List<ToolSpec> promoted;
+        final List<ToolSpec> deferred;
+        ExtraPartition(List<ToolSpec> promoted, List<ToolSpec> deferred) {
+            this.promoted = promoted;
+            this.deferred = deferred;
+        }
+    }
+
+    private static ToolSpec withoutDeferLoading(ToolSpec spec) {
+        if (!spec.deferred) return spec;
+        String stripped = spec.schemaJson
+                .replace("\"defer_loading\":true,", "")
+                .replace(",\"defer_loading\":true", "")
+                .replace("\"defer_loading\": true,", "")
+                .replace(", \"defer_loading\": true", "");
+        return new ToolSpec(spec.name, stripped, spec.parameterKeys, spec.keywords, false, c -> true);
+    }
+
+    /**
+     * Single source of truth partitioning enabled external/MCP tools between core {@code <tools>}
+     * and deferred {@code search_tools} discovery (ADR 0055).
+     */
+    private static ExtraPartition partitionExtras(Capabilities c) {
+        List<ToolSpec> enabledExtras = new ArrayList<>();
+        for (ToolSpec extra : c.extraTools) {
+            if (extra != null && extra.isEnabled(c)) enabledExtras.add(extra);
+        }
+        List<ToolSpec> promoted = new ArrayList<>();
+        List<ToolSpec> deferred = new ArrayList<>();
+        boolean eligibleCount = enabledExtras.size() <= MAX_DIRECT_EXTRA_TOOLS;
+        int usedBytes = 0;
+        for (ToolSpec extra : enabledExtras) {
+            if (!extra.deferred) {
+                promoted.add(extra);
+                continue;
+            }
+            if (eligibleCount) {
+                ToolSpec direct = withoutDeferLoading(extra);
+                int bytes = direct.schemaJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (usedBytes + bytes <= MAX_DIRECT_EXTRA_SCHEMA_BYTES) {
+                    promoted.add(direct);
+                    usedBytes += bytes;
+                    continue;
+                }
+            }
+            deferred.add(extra);
+        }
+        return new ExtraPartition(promoted, deferred);
+    }
+
     /** Returns always-loaded core tools enabled for the given capabilities. */
     public static List<ToolSpec> coreTools(Capabilities caps) {
         Capabilities c = caps == null ? Capabilities.offlineDefaults() : caps;
@@ -248,9 +308,7 @@ public final class LfmToolCatalog {
         for (ToolSpec spec : BUILTIN_SPECS) {
             if (!spec.deferred && spec.isEnabled(c)) out.add(spec);
         }
-        for (ToolSpec extra : c.extraTools) {
-            if (extra != null && !extra.deferred && extra.isEnabled(c)) out.add(extra);
-        }
+        out.addAll(partitionExtras(c).promoted);
         return out;
     }
 
@@ -354,9 +412,28 @@ public final class LfmToolCatalog {
         }
         if (c.workspaceReady) {
             String wsName = c.workspaceLabel.isEmpty() ? "the user's folder" : "\"" + sanitizeInline(c.workspaceLabel) + "\"";
-            out.append("Local workspace is MOUNTED (root folder: ").append(wsName)
-                    .append("). Use path=\"\" (or \"/\") to list the root of ").append(wsName)
-                    .append("; all paths are relative to it. Call fs_list, fs_search, or fs_read directly for file/folder questions (writes require user approval).\n");
+            out.append("Local workspace is MOUNTED (root: ").append(wsName)
+                    .append("). Use path=\"\" for root; paths are relative. Call fs_list/fs_search/fs_read directly; use fs_write for files or note_create for notes (writes need approval).\n");
+        }
+        List<ToolSpec> deferredExtras = partitionExtras(c).deferred;
+        List<String> deferredExtraNames = new ArrayList<>();
+        for (ToolSpec extra : deferredExtras) {
+            if (extra.name != null && !extra.name.isEmpty()) {
+                deferredExtraNames.add(extra.name);
+            }
+        }
+        if (!deferredExtraNames.isEmpty()) {
+            out.append("Connected external/MCP tools (call search_tools to load schema): ");
+            int shown = 0;
+            for (int i = 0; i < deferredExtraNames.size() && shown < 16; i++) {
+                if (shown > 0) out.append(", ");
+                out.append(sanitizeInline(deferredExtraNames.get(i)));
+                shown++;
+            }
+            if (deferredExtraNames.size() > shown) {
+                out.append(", +").append(deferredExtraNames.size() - shown).append(" more");
+            }
+            out.append(".\n");
         }
         if (locale != null && "pl".equals(locale.getLanguage())) {
             out.append("Reply in Polish when appropriate.\n");

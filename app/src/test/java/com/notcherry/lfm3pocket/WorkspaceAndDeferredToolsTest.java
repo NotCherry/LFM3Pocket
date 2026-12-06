@@ -443,5 +443,136 @@ public final class WorkspaceAndDeferredToolsTest {
         assertEquals("PENDING_CONFIRMATION", out.status);
         assertTrue(out.proposal.tainted);
         assertEquals(ToolCoordinator.Risk.CONFIRM, out.proposal.risk);
+        assertTrue("Tainted proposal display must include taint warning",
+                ToolCoordinator.formatForDisplay(out.proposal.request, "", out.proposal.tainted)
+                        .contains("Verify details before approving"));
+    }
+
+    @Test public void noteFilenamePreservesExistingMdExtension() {
+        assertEquals("todo.md", WorkspacePath.noteFilename("todo.md"));
+        assertEquals("Project-Plan.md", WorkspacePath.noteFilename("Project Plan.MD"));
+        assertEquals("Meeting-Notes.md", WorkspacePath.noteFilename("Meeting Notes.markdown"));
+        assertTrue(AndroidWorkspaceGateway.hasExplicitExtension("data.json"));
+        assertTrue(AndroidWorkspaceGateway.hasExplicitExtension("note.md"));
+        assertFalse(AndroidWorkspaceGateway.hasExplicitExtension("README"));
+        assertFalse(AndroidWorkspaceGateway.hasExplicitExtension(".hidden"));
+        assertEquals("text/markdown", AndroidWorkspaceGateway.resolveMimeType("note.md"));
+        assertEquals("application/json", AndroidWorkspaceGateway.resolveMimeType("data.json"));
+        assertEquals("text/csv", AndroidWorkspaceGateway.resolveMimeType("rows.csv"));
+        assertEquals("text/plain", AndroidWorkspaceGateway.resolveMimeType("README"));
+        assertEquals("application/octet-stream", AndroidWorkspaceGateway.resolveMimeType("custom.unknownext"));
+    }
+
+    @Test public void fsWriteValidatesRequiresConfirmationBlocksDotPathsAndShowsFullPreview() {
+        ToolRegistry registry = new ToolRegistry();
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("path", "scripts/hello.py");
+        args.put("content", "print('hello')\n");
+        ToolRegistry.Parsed parsed = registry.parseCall("fs_write", args);
+        assertTrue(parsed.message, parsed.isValid());
+        assertEquals(ToolRegistry.Tool.FS_WRITE, parsed.request.tool);
+        assertEquals(ToolCoordinator.Risk.CONFIRM, ToolCoordinator.risk(parsed.request));
+        assertEquals("scripts/hello.py", ToolCoordinator.compactSummary(parsed.request));
+        String display = ToolCoordinator.formatForDisplay(parsed.request, "");
+        assertTrue(display.contains("scripts/hello.py"));
+        assertTrue(display.contains("Size: 15 chars · 2 lines"));
+        assertTrue(display.contains("print('hello')"));
+
+        // Long file (>4000 chars) shows explicit truncation warning with exact char/line counts.
+        StringBuilder longBody = new StringBuilder();
+        for (int i = 0; i < 4500; i++) longBody.append('a');
+        Map<String, Object> longArgs = new LinkedHashMap<>();
+        longArgs.put("path", "scripts/big.txt");
+        longArgs.put("content", longBody.toString());
+        ToolRegistry.Parsed longParsed = registry.parseCall("fs_write", longArgs);
+        assertTrue(longParsed.message, longParsed.isValid());
+        String longDisplay = ToolCoordinator.formatForDisplay(longParsed.request, "");
+        assertTrue(longDisplay.contains("Size: 4500 chars · 1 lines"));
+        assertTrue(longDisplay.contains("Preview truncated — showing 4000 of 4500 chars / 1 lines"));
+
+        // Hidden dot-prefixed segments (.obsidian, .git, .hanami-trash) must be rejected by fs_write.
+        for (String hidden : Arrays.asList(".obsidian/plugins/x/main.js", ".git/config", "sub/.env")) {
+            Map<String, Object> badArgs = new LinkedHashMap<>();
+            badArgs.put("path", hidden);
+            badArgs.put("content", "bad");
+            ToolRegistry.Parsed rejected = registry.parseCall("fs_write", badArgs);
+            assertFalse("Hidden dot-path must be rejected: " + hidden, rejected.isValid());
+        }
+
+        Map<String, String> files = new LinkedHashMap<>();
+        WorkspaceGateway fakeGateway = new WorkspaceGateway() {
+            @Override public List<Entry> list(String p, int d, int m) { return Collections.emptyList(); }
+            @Override public List<SearchMatch> search(String q, String p, int m) { return Collections.emptyList(); }
+            @Override public ReadResult read(String p, int s, int m) throws IOException { throw new IOException("not found"); }
+            @Override public String createFile(String p, String c) throws IOException {
+                if (files.containsKey(p)) throw new IOException("File already exists: " + p);
+                files.put(p, c);
+                return p;
+            }
+            @Override public String appendFile(String p, String c) throws IOException { throw new IOException("unsupported"); }
+            @Override public EditResult editFile(String p, String o, String n) throws IOException { throw new IOException("unsupported"); }
+            @Override public String deleteFile(String p) throws IOException { throw new IOException("unsupported"); }
+        };
+        WorkspaceActionExecutor exec = new WorkspaceActionExecutor(
+                () -> true, () -> fakeGateway, java.time.ZonedDateTime::now, () -> "Vault");
+        Map<String, String> execArgs = new LinkedHashMap<>();
+        execArgs.put("path", "scripts/hello.py");
+        execArgs.put("content", "print('hello')\n");
+        AndroidActionExecutor.ActionResult ok = exec.execute("fs_write", execArgs);
+        assertTrue(ok.message, ok.succeeded);
+        assertEquals("FS_WRITTEN", ok.status);
+        assertEquals("print('hello')\n", files.get("scripts/hello.py"));
+
+        // Exact-path fidelity: Vault/scripts/hello.py writes Vault/scripts/hello.py (no silent strip).
+        Map<String, String> nestedArgs = new LinkedHashMap<>();
+        nestedArgs.put("path", "Vault/scripts/hello.py");
+        nestedArgs.put("content", "nested\n");
+        AndroidActionExecutor.ActionResult nestedOk = exec.execute("fs_write", nestedArgs);
+        assertTrue(nestedOk.message, nestedOk.succeeded);
+        assertEquals("nested\n", files.get("Vault/scripts/hello.py"));
+
+        AndroidActionExecutor.ActionResult dup = exec.execute("fs_write", execArgs);
+        assertFalse("fs_write must not silently overwrite an existing file", dup.succeeded);
+        assertEquals("FS_WRITE_FAILED", dup.status);
+    }
+
+    @Test public void toolCoordinatorApproveRunsHandlerOutsideMonitorWithoutBlockingLookup() throws Exception {
+        java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        ToolCoordinator coordinator = new ToolCoordinator(
+                request -> {
+                    started.countDown();
+                    try {
+                        release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                    return new AndroidActionExecutor.ActionResult(true, "EXECUTED", "done");
+                },
+                req -> true,
+                () -> 1_000L);
+        ToolRegistry.Parsed parsed = new ToolRegistry().parseCall("fs_write",
+                new LinkedHashMap<String, Object>() {{ put("path", "a.txt"); put("content", "hi"); }});
+        ToolCoordinator.Outcome pending = coordinator.propose(parsed.request, ToolCoordinator.Source.MODEL_PROPOSAL);
+        assertEquals("PENDING_CONFIRMATION", pending.status);
+        String id = pending.proposal.id;
+
+        java.util.concurrent.atomic.AtomicReference<ToolCoordinator.Outcome> approvedRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread bg = new Thread(() -> approvedRef.set(coordinator.approve(id)));
+        bg.start();
+        assertTrue("Handler should start promptly", started.await(3, java.util.concurrent.TimeUnit.SECONDS));
+
+        // While handler is blocked on release, lookup() must return immediately (no monitor deadlock/ANR).
+        ToolCoordinator.Outcome mid = coordinator.lookup(id);
+        assertEquals("EXECUTING", mid.status);
+        // Duplicate approve while in-flight must also return immediately as ALREADY_RESOLVED.
+        assertEquals("ALREADY_RESOLVED", coordinator.approve(id).status);
+
+        release.countDown();
+        bg.join(3_000L);
+        assertNotNull(approvedRef.get());
+        assertEquals("EXECUTED", approvedRef.get().status);
+        assertEquals("EXECUTED", coordinator.lookup(id).status);
     }
 }

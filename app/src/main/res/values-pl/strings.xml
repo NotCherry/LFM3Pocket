@@ -122,7 +122,7 @@
     <string name="photo">Zdjęcie</string>
     <string name="camera">Aparat</string>
     <string name="voice_input">Wejście głosowe</string>
-    <string name="speak_reply">Przeczytaj odpowiedź</string>
+    <string name="speak_reply">Odsłuchaj</string>
     <string name="stop_recording">Zatrzymaj nagrywanie</string>
     <string name="finishing">Kończenie…</string>
     <string name="stop_speech">Zatrzymaj mowę</string>
@@ -337,6 +337,9 @@ com.whatsapp</string>
     <string name="camera_permission_needed">Do zrobienia zdjęcia potrzebny jest dostęp do aparatu.</string>
     <string name="tool_not_pending">Ta akcja nie oczekuje już na decyzję.</string>
     <string name="tool_confirm_prompt">Zatwierdź tylko wtedy, gdy chcesz wykonać dokładnie powyższą akcję i jej argumenty.</string>
+    <string name="tool_executing">Wykonywanie akcji…</string>
+    <string name="tool_declining">Odrzucanie akcji…</string>
+    <string name="tool_failed_status">BŁĄD</string>
     <string name="tool_action_result_format">Wynik akcji: %1$s — %2$s</string>
 
     <!-- Local Workspace (Offline Vault / Notes) -->

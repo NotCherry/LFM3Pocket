@@ -34,6 +34,7 @@ public final class ToolCoordinator {
     }
     private final Handler handler;private final PermissionPolicy permission;private final LongSupplier clock;
     private final Map<String,Proposal> pending=new LinkedHashMap<>();
+    private final Map<String,Proposal> inFlight=new LinkedHashMap<>();
     private final Map<String,Outcome> completed=new LinkedHashMap<>();
     public ToolCoordinator(Handler handler,Predicate<ToolRegistry.Request> permission,LongSupplier clock){
         this(handler, PermissionPolicy.fromPredicate(permission), clock);
@@ -78,19 +79,59 @@ public final class ToolCoordinator {
         return new Outcome("PENDING_CONFIRMATION",proposal,null);
     }
     public synchronized Outcome lookup(String id){
-        expire();Proposal p=pending.get(id);
-        return p!=null?new Outcome("PENDING_CONFIRMATION",p,null):completed.containsKey(id)?completed.get(id):denied("UNKNOWN_PROPOSAL","Action is no longer pending");
+        expire();
+        Proposal p=pending.get(id);
+        if (p!=null) return new Outcome("PENDING_CONFIRMATION",p,null);
+        Proposal running=inFlight.get(id);
+        if (running!=null) return new Outcome("EXECUTING",running,null);
+        return completed.containsKey(id)?completed.get(id):denied("UNKNOWN_PROPOSAL","Action is no longer pending");
     }
-    public synchronized Outcome approve(String id){
-        Proposal p=pending.remove(id);
-        if(p==null)return denied(completed.containsKey(id)?"ALREADY_RESOLVED":"UNKNOWN_PROPOSAL","Approval cannot be reused");
-        Outcome result=clock.getAsLong()>=p.expires?denied("EXPIRED","Action approval expired")
-                :!permitted(p.request)?permissionDenied(p.request):execute(p.request);
-        remember(id,result);return result;
+    /**
+     * Atomically removes {@code id} from pending under the monitor, then runs {@link Handler#execute}
+     * <em>outside</em> the monitor so blocking external/MCP HTTP calls never block UI-thread
+     * {@link #lookup(String)} or {@link #propose} calls (preventing ANRs; ADR 0055).
+     */
+    public Outcome approve(String id){
+        Proposal p;
+        Outcome early = null;
+        synchronized (this) {
+            p = pending.remove(id);
+            if (p == null) {
+                if (inFlight.containsKey(id) || completed.containsKey(id)) {
+                    return denied("ALREADY_RESOLVED", "Approval cannot be reused");
+                }
+                return denied("UNKNOWN_PROPOSAL", "Approval cannot be reused");
+            }
+            if (clock.getAsLong() >= p.expires) {
+                early = denied("EXPIRED", "Action approval expired");
+                remember(id, early);
+                return early;
+            }
+            if (!permitted(p.request)) {
+                early = permissionDenied(p.request);
+                remember(id, early);
+                return early;
+            }
+            inFlight.put(id, p);
+        }
+        Outcome result = null;
+        try {
+            result = execute(p.request);
+            return result;
+        } finally {
+            synchronized (this) {
+                inFlight.remove(id);
+                if (result != null) {
+                    remember(id, result);
+                } else {
+                    remember(id, denied("FAILED", "Action execution aborted"));
+                }
+            }
+        }
     }
     public synchronized Outcome reject(String id){
         Proposal p=pending.remove(id);
-        if(p==null)return denied(completed.containsKey(id)?"ALREADY_RESOLVED":"UNKNOWN_PROPOSAL","Action is no longer pending");
+        if(p==null)return denied(inFlight.containsKey(id)||completed.containsKey(id)?"ALREADY_RESOLVED":"UNKNOWN_PROPOSAL","Action is no longer pending");
         Outcome result=denied("DECLINED","Action was not executed");remember(id,result);return result;
     }
     private boolean permitted(ToolRegistry.Request request){try{return permission.allowed(request);}catch(RuntimeException e){return false;}}
@@ -130,8 +171,8 @@ public final class ToolCoordinator {
     private static boolean isWorkspaceTool(ToolRegistry.Tool tool) {
         return tool == ToolRegistry.Tool.FS_LIST || tool == ToolRegistry.Tool.FS_SEARCH
                 || tool == ToolRegistry.Tool.FS_READ || tool == ToolRegistry.Tool.NOTE_CREATE
-                || tool == ToolRegistry.Tool.FS_APPEND || tool == ToolRegistry.Tool.FS_EDIT
-                || tool == ToolRegistry.Tool.FS_DELETE;
+                || tool == ToolRegistry.Tool.FS_WRITE || tool == ToolRegistry.Tool.FS_APPEND
+                || tool == ToolRegistry.Tool.FS_EDIT || tool == ToolRegistry.Tool.FS_DELETE;
     }
     private void remember(String id,Outcome outcome){completed.put(id,outcome);while(completed.size()>64)completed.remove(completed.keySet().iterator().next());}
     private void expire(){for(Proposal p:new ArrayList<>(pending.values()))if(clock.getAsLong()>=p.expires){pending.remove(p.id);remember(p.id,denied("EXPIRED","Action approval expired"));}}
@@ -155,6 +196,7 @@ public final class ToolCoordinator {
             case FS_SEARCH:return "Search workspace";
             case FS_READ:return "Read workspace file";
             case NOTE_CREATE:return "Create Markdown note";
+            case FS_WRITE:return "Create workspace file";
             case FS_APPEND:return "Append to file";
             case FS_EDIT:return "Edit workspace file";
             case FS_DELETE:return "Delete workspace file";
@@ -284,6 +326,10 @@ public final class ToolCoordinator {
             out.append("\nPreview:\n").append(truncatePreview(r.content, 240));
             return out.toString();
         }
+        if (request instanceof ToolRegistry.FsWriteRequest) {
+            ToolRegistry.FsWriteRequest r = (ToolRegistry.FsWriteRequest) request;
+            return title(request) + "\nFile: " + r.path + "\n" + formatWritePreview(r.content);
+        }
         if (request instanceof ToolRegistry.FsAppendRequest) {
             ToolRegistry.FsAppendRequest r = (ToolRegistry.FsAppendRequest) request;
             return title(request) + "\nFile: " + r.path + "\nAppend:\n" + truncatePreview(r.content, 240);
@@ -299,6 +345,30 @@ public final class ToolCoordinator {
             return title(request) + "\nFile: " + r.path;
         }
         return describe(request);
+    }
+
+    private static final int FS_WRITE_INLINE_PREVIEW_CHARS = 4000;
+
+    private static String formatWritePreview(String content) {
+        String clean = content == null ? "" : content.replace("\r\n", "\n");
+        int chars = clean.length();
+        int lines = chars == 0 ? 0 : 1;
+        for (int i = 0; i < chars; i++) {
+            if (clean.charAt(i) == '\n') lines++;
+        }
+        StringBuilder out = new StringBuilder();
+        out.append("Size: ").append(chars).append(" chars · ").append(lines).append(" lines\n");
+        out.append("Content:\n");
+        if (chars <= FS_WRITE_INLINE_PREVIEW_CHARS) {
+            out.append(clean);
+        } else {
+            out.append(clean, 0, FS_WRITE_INLINE_PREVIEW_CHARS);
+            out.append("\n[Preview truncated — showing ")
+                    .append(FS_WRITE_INLINE_PREVIEW_CHARS)
+                    .append(" of ").append(chars).append(" chars / ")
+                    .append(lines).append(" lines]");
+        }
+        return out.toString();
     }
 
     private static String truncatePreview(String text, int max) {
@@ -356,6 +426,7 @@ public final class ToolCoordinator {
             case "fs_search": return "Search workspace";
             case "fs_read": return "Read workspace file";
             case "note_create": return "Create Markdown note";
+            case "fs_write": return "Create workspace file";
             case "fs_append": return "Append to file";
             case "fs_edit": return "Edit workspace file";
             case "fs_delete": return "Delete workspace file";
@@ -388,6 +459,9 @@ public final class ToolCoordinator {
         }
         if (request instanceof ToolRegistry.NoteCreateRequest) {
             return truncateInline(((ToolRegistry.NoteCreateRequest) request).title, 64);
+        }
+        if (request instanceof ToolRegistry.FsWriteRequest) {
+            return truncateInline(((ToolRegistry.FsWriteRequest) request).path, 64);
         }
         if (request instanceof ToolRegistry.FsAppendRequest) {
             return truncateInline(((ToolRegistry.FsAppendRequest) request).path, 64);

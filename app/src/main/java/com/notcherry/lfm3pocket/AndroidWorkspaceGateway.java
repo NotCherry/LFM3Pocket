@@ -190,14 +190,81 @@ public final class AndroidWorkspaceGateway implements WorkspaceGateway {
         }
         String parentDocId = ensureParentDirectories(segments);
         String filename = segments.get(segments.size() - 1);
-        String mime = filename.toLowerCase(Locale.ROOT).endsWith(".md") ? "text/markdown" : "text/plain";
+        String mime = resolveMimeType(filename);
         Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId);
         Uri createdUri = DocumentsContract.createDocument(resolver, parentUri, mime, filename);
         if (createdUri == null) {
             throw new IOException("Android SAF refused to create file: " + relativePath);
         }
         writeDocumentText(createdUri, content);
+        String actualName = queryDisplayName(createdUri);
+        if (actualName != null && !actualName.trim().isEmpty() && !actualName.equals(filename)) {
+            List<String> actualSegments = new ArrayList<>(segments);
+            actualSegments.set(actualSegments.size() - 1, actualName.trim());
+            return String.join("/", actualSegments);
+        }
         return WorkspacePath.normalize(relativePath, false);
+    }
+
+    static boolean hasExplicitExtension(String filename) {
+        if (filename == null) return false;
+        int dot = filename.lastIndexOf('.');
+        return dot > 0 && dot < filename.length() - 1;
+    }
+
+    /**
+     * Resolves an accurate MIME type for SAF providers (Drive, Nextcloud, OEM files) using
+     * {@link android.webkit.MimeTypeMap} with common text/code defaults, falling back to
+     * {@code application/octet-stream} only for unknown explicit extensions so Android does
+     * not append a spurious {@code .txt} suffix.
+     */
+    static String resolveMimeType(String filename) {
+        if (!hasExplicitExtension(filename)) return "text/plain";
+        String ext = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        switch (ext) {
+            case "md":
+            case "markdown":
+                return "text/markdown";
+            case "txt":
+                return "text/plain";
+            case "json":
+                return "application/json";
+            case "csv":
+                return "text/csv";
+            case "xml":
+                return "application/xml";
+            case "html":
+            case "htm":
+                return "text/html";
+            default:
+                break;
+        }
+        try {
+            android.webkit.MimeTypeMap map = android.webkit.MimeTypeMap.getSingleton();
+            if (map != null) {
+                String detected = map.getMimeTypeFromExtension(ext);
+                if (detected != null && !detected.trim().isEmpty()) {
+                    return detected;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Host JVM unit tests stub MimeTypeMap.
+        }
+        return "application/octet-stream";
+    }
+
+    private String queryDisplayName(Uri docUri) {
+        try (Cursor c = resolver.query(
+                docUri,
+                new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME },
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getString(0);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to requested path if provider rejects projection.
+        }
+        return null;
     }
 
     @Override public String appendFile(String relativePath, String content) throws IOException {

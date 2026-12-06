@@ -275,7 +275,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                     if (integrationsSettingsSection != null) integrationsSettingsSection.paintSpeechInputControls();
                 }));
         toolOutcomePresenter = new ToolOutcomePresenter(new ToolOutcomePresenter.Deps(
-                this, runtime, historyRepository, worker, mainHandler, () -> chatPanel,
+                this, runtime, historyRepository, ioWorker, mainHandler, () -> chatPanel,
                 () -> historyConversationId, () -> historyTitle, () -> destroyed));
         calendarPickerHelper = new CalendarPickerHelper(new CalendarPickerHelper.Deps(
                 this, () -> requestPermissions(new String[] {

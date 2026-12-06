@@ -65,6 +65,7 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
         if ("fs_search".equals(approvedToolName)) return fsSearch(gateway, arguments);
         if ("fs_read".equals(approvedToolName)) return fsRead(gateway, arguments);
         if ("note_create".equals(approvedToolName)) return noteCreate(gateway, arguments);
+        if ("fs_write".equals(approvedToolName)) return fsWrite(gateway, arguments);
         if ("fs_append".equals(approvedToolName)) return fsAppend(gateway, arguments);
         if ("fs_edit".equals(approvedToolName)) return fsEdit(gateway, arguments);
         if ("fs_delete".equals(approvedToolName)) return fsDelete(gateway, arguments);
@@ -205,6 +206,28 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
             return new ActionResult(false, "INVALID_ARGUMENTS", e.getMessage());
         } catch (IOException | SecurityException e) {
             return new ActionResult(false, "NOTE_CREATE_FAILED", "Could not create note: " + safeMessage(e));
+        }
+    }
+
+    private ActionResult fsWrite(WorkspaceGateway gateway, Map<String, String> args) {
+        String path = args == null ? "" : nonNull(args.get("path"));
+        String content = args == null ? "" : nonNull(args.get("content"));
+        try {
+            String normalized = WorkspacePath.normalize(path, false);
+            for (String seg : WorkspacePath.parseSegments(normalized, false)) {
+                if (seg.startsWith(".")) {
+                    throw new IllegalArgumentException(
+                            "fs_write cannot create hidden dot-prefixed paths (" + seg + ")");
+                }
+            }
+            // Write the exact normalized relative path approved on the confirmation card (no silent
+            // root-label stripping after confirmation; ADR 0055).
+            String created = gateway.createFile(normalized, content);
+            return new ActionResult(true, "FS_WRITTEN", "UNTRUSTED_WORKSPACE Created file " + created);
+        } catch (IllegalArgumentException e) {
+            return new ActionResult(false, "INVALID_ARGUMENTS", e.getMessage());
+        } catch (IOException | SecurityException e) {
+            return new ActionResult(false, "FS_WRITE_FAILED", "Could not create file: " + safeMessage(e));
         }
     }
 

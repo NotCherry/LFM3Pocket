@@ -133,8 +133,8 @@ final class AndroidToolsExecutor implements AndroidActionExecutor {
             return calendar.execute(approvedToolName, arguments);
         if ("fs_list".equals(approvedToolName) || "fs_search".equals(approvedToolName)
                 || "fs_read".equals(approvedToolName) || "note_create".equals(approvedToolName)
-                || "fs_append".equals(approvedToolName) || "fs_edit".equals(approvedToolName)
-                || "fs_delete".equals(approvedToolName))
+                || "fs_write".equals(approvedToolName) || "fs_append".equals(approvedToolName)
+                || "fs_edit".equals(approvedToolName) || "fs_delete".equals(approvedToolName))
             return workspace.execute(approvedToolName, arguments);
         if ("lookup_contact".equals(approvedToolName))
             return contacts.execute(approvedToolName, arguments);
