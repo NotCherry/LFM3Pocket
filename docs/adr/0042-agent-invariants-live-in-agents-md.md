@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-30
 - Related: [#358](https://github.com/NotCherry/LFM3Pocket/pull/358), [`AGENTS.md`](../../AGENTS.md), [`DESIGN.md`](../DESIGN.md), [ADR 0040](0040-full-inventory-emulator-gate-before-merge.md), [ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)
-- Amended: 2026-12-06 ([ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) — the local pre-PR check mirrors Android Stage 1 CI, including the static invariant audit; there is no separate automated pull-request review)
+- Amended: 2026-12-06 ([#393](https://github.com/NotCherry/LFM3Pocket/pull/393), [#395](https://github.com/NotCherry/LFM3Pocket/pull/395), [ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) — the separate automated pull-request review is gone; the local script runs the same invariant audit as the unit job, which a documentation-only pull request skips)
 
 ## Context
 
@@ -13,7 +13,7 @@ Durable product and architecture choices live in ADRs and, for screen rules, in 
 
 [`AGENTS.md`](../../AGENTS.md) is the machine-readable contract for coding agents and for contributors. The always-applied Cursor rule under `.cursor/rules/` points at that contract and matches it. Where a rule also lives in an ADR or in [`DESIGN.md`](../DESIGN.md), those records are the decision, and `AGENTS.md` states the rule agents follow. A change to such a rule updates the ADR or [`DESIGN.md`](../DESIGN.md) and `AGENTS.md` together. `AGENTS.md` may also state engineering contracts that CI and review enforce, such as pull-request size. Thresholds and the current file list stay in `AGENTS.md`. This record does not copy them.
 
-`scripts/verify-fast.sh` is the local pre-PR check. ~~It mirrors the deterministic unit-job checks and the automated pull-request review.~~ It mirrors the deterministic checks in Android Stage 1 CI, including the static invariant audit ([ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)). Agents run it before opening or updating a pull request. The emulator gate in [ADR 0040](0040-full-inventory-emulator-gate-before-merge.md), and the arm64 release build, stay on CI.
+`scripts/verify-fast.sh` is the local pre-PR check. ~~It mirrors the deterministic unit-job checks and the automated pull-request review.~~ It runs the static invariant audit that the unit job runs when that job runs ([ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)). It does not duplicate every check in that job, and there is no separate automated pull-request review. Agents run it before opening or updating a pull request. The emulator gate in [ADR 0040](0040-full-inventory-emulator-gate-before-merge.md), and the arm64 release build, stay on CI.
 
 ## Consequences
 
