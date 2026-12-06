@@ -88,6 +88,16 @@ public final class RuntimePreferences {
         return prefs.getString("cactus_whistle_model", "");
     }
 
+    /** Optional speculative draft GGUF path (DSpark / DFlash / Draft-Simple). Empty means disabled. */
+    public String draftModelPath() {
+        return prefs.getString("draft_model_path", "");
+    }
+
+    /** Display filename for the configured speculative draft GGUF. */
+    public String draftModelName() {
+        return prefs.getString("draft_model_name", "");
+    }
+
     /** Target calendar for write tools; empty means no calendar picked (writes blocked). */
     public String calendarWriteId() { return prefs.getString("calendar_write_id", ""); }
 
@@ -153,6 +163,17 @@ public final class RuntimePreferences {
 
     public void setCactusWhistleModelPath(String path) {
         prefs.edit().putString("cactus_whistle_model", path == null ? "" : path.trim()).apply();
+    }
+
+    public void setDraftModel(String path, String name) {
+        prefs.edit()
+                .putString("draft_model_path", path == null ? "" : path.trim())
+                .putString("draft_model_name", name == null ? "" : name.trim())
+                .apply();
+    }
+
+    public void clearDraftModel() {
+        prefs.edit().remove("draft_model_path").remove("draft_model_name").apply();
     }
 
     public void setCalendarWriteTarget(String id, String label) {

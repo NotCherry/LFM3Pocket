@@ -50,13 +50,17 @@ if command -v g++ >/dev/null 2>&1; then
   (
     TOPO_BIN="$(mktemp)"
     LOADER_BIN="$(mktemp)"
-    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN"' EXIT
+    SUFFIX_BIN="$(mktemp)"
+    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN" "$SUFFIX_BIN"' EXIT
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/cpu_topology_test.cpp -o "$TOPO_BIN"
     "$TOPO_BIN" app/src/test/resources/cpu_topology_parity_vectors.tsv
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/backend_loader_test.cpp -o "$LOADER_BIN"
     "$LOADER_BIN"
+    g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+      app/src/test/cpp/suffix_drafter_test.cpp -o "$SUFFIX_BIN"
+    "$SUFFIX_BIN"
   )
 elif [ "${CI:-false}" = "true" ]; then
   echo "ERROR: g++ is required in CI to run C++ host tests" >&2

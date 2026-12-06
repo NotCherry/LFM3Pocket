@@ -222,6 +222,94 @@ final class ModelImportCoordinator {
         });
     }
 
+    void importDraftGguf(Uri uri) {
+        if (deps.isBusy.getAsBoolean() || uri == null) return;
+        beginOp();
+        deps.updateControls.run();
+        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_importing));
+        AtomicBoolean cancellation = new AtomicBoolean();
+        importCancellation = cancellation;
+        deps.updateControls.run();
+        deps.worker.execute(() -> {
+            File imported = null;
+            try {
+                RuntimePreferences rp = new RuntimePreferences(deps.activity);
+                String previousDraft = rp.draftModelPath();
+                long expected = -1;
+                String importedName = "Draft GGUF";
+                try (Cursor cursor = deps.activity.getContentResolver().query(uri,
+                        new String[] { OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME },
+                        null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        if (!cursor.isNull(0)) expected = cursor.getLong(0);
+                        if (!cursor.isNull(1)) importedName = cursor.getString(1);
+                    }
+                }
+                imported = new ModelImporter(new File(deps.activity.getFilesDir(), "models")).importFile(
+                        () -> deps.activity.getContentResolver().openInputStream(uri), expected, cancellation,
+                        bytes -> deps.activity.runOnUiThread(() -> {
+                            if (!deps.isDestroyed.getAsBoolean() && !cancellation.get()) {
+                                deps.setChatStatus.accept("Importing draft GGUF: " + (bytes / 1024 / 1024)
+                                        + " MiB. Stop to cancel.");
+                            }
+                        }));
+                if (cancellation.get()) throw new IOException("Import cancelled");
+                String newPath = imported.getAbsolutePath();
+                rp.setDraftModel(newPath, importedName);
+                String activeLabel = "";
+                boolean modelLoaded = deps.runtime.handle() != 0L;
+                if (modelLoaded) {
+                    activeLabel = deps.runtime.attachDraftModelBlocking(newPath);
+                }
+                deleteImportedModel(previousDraft);
+                imported = null;
+                final String finalName = importedName;
+                final String finalLabel = activeLabel;
+                final boolean wasLoaded = modelLoaded;
+                deps.activity.runOnUiThread(() -> {
+                    if (deps.isDestroyed.getAsBoolean()) return;
+                    if (!wasLoaded) {
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_saved_pending, finalName));
+                    } else if (!finalLabel.isEmpty()) {
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_loaded, finalName, finalLabel));
+                    } else {
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_incompatible));
+                    }
+                });
+            } catch (Throwable e) {
+                final String message = e.getMessage() == null ? e.toString() : e.getMessage();
+                deps.activity.runOnUiThread(() -> {
+                    if (!deps.isDestroyed.getAsBoolean()) {
+                        deps.setChatStatus.accept("Draft import failed: " + message);
+                    }
+                });
+            } finally {
+                if (imported != null) imported.delete();
+                importCancellation = null;
+                deps.activity.runOnUiThread(() -> {
+                    endOp();
+                    if (!deps.isDestroyed.getAsBoolean()) {
+                        deps.updateControls.run();
+                        deps.onModelOperationFinished.run();
+                    }
+                });
+            }
+        });
+    }
+
+    void clearDraftModel() {
+        if (deps.isBusy.getAsBoolean()) return;
+        RuntimePreferences rp = new RuntimePreferences(deps.activity);
+        String previousDraft = rp.draftModelPath();
+        rp.clearDraftModel();
+        deleteImportedModel(previousDraft);
+        deps.runtime.detachDraftModel(() -> {
+            if (deps.isDestroyed.getAsBoolean()) return;
+            deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_cleared));
+            deps.updateControls.run();
+        });
+    }
+
     void openExternalDocument(Uri uri, boolean projector) {
         beginLoad();
         deps.updateControls.run();

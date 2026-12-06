@@ -1,17 +1,19 @@
 #include "speculative_decode.h"
 #include "repetition_guard.h"
-#include "ngram-mod.h"
+#include "suffix_drafter.h"
+#include "neural_drafter.h"
 
 #include <jni.h>
 #include <algorithm>
 #include <memory>
+#if defined(__ANDROID__)
+#include <android/log.h>
+#endif
 
 namespace {
-// Phone-tuned ngram-mod parameters (see docs/adr/0011-ngram-mod-prompt-lookup.md).
-constexpr uint16_t kNgramMatch = 16;
+// Phone-tuned speculative decode parameters (ADR 0011 + Multi-Scale Adaptive Suffix + DSpark/DFlash).
 constexpr int kNgramMaxDraft = hanami::kNgramMaxDraft;
 constexpr int kNgramMinDraft = 2;
-constexpr size_t kNgramTableEntries = 1024 * 1024; // 4 MB open-address table (int32_t entries)
 
 // Liquid AI LFM3 llama.cpp chat sampling defaults (docs.liquid.ai/deployment/on-device/llama-cpp/chat).
 constexpr int32_t kChatTopK = 50;
@@ -19,95 +21,8 @@ constexpr int32_t kChatPenaltyLastN = 64;
 constexpr float kChatRepeatPenalty = 1.1f;
 constexpr float kChatTemp = 0.1f;
 
-static_assert(sizeof(llama_token) == sizeof(common_ngram_mod::entry_t),
-              "llama_token must match common_ngram_mod::entry_t");
 static_assert(sizeof(llama_token) == sizeof(int32_t),
-              "llama_token must match int32_t for repetition_guard");
-
-class NgramModDrafter {
-public:
-    NgramModDrafter() : mod_(kNgramMatch, kNgramTableEntries) {}
-
-    void begin(const std::vector<llama_token> & prompt) {
-        i_last_ = 0;
-        n_draft_last_ = 0;
-        n_low_ = 0;
-        const size_t n = mod_.get_n();
-        if (prompt.size() < n) return;
-        for (size_t i = 0; i < prompt.size() - n; ++i) {
-            mod_.add(prompt.data() + i);
-        }
-        i_last_ = prompt.size() - n;
-        const double occupancy = static_cast<double>(mod_.get_used()) / static_cast<double>(mod_.size());
-        if (occupancy > 0.25) {
-            mod_.reset();
-        }
-    }
-
-    void draft(llama_token id_last, const std::vector<llama_token> & prompt,
-               int max_draft, std::vector<llama_token> & result) {
-        result.clear();
-        n_draft_last_ = 0;
-        const size_t n = mod_.get_n();
-        const size_t cur_len = prompt.size();
-        const int limit = std::min(max_draft, kNgramMaxDraft);
-        if (cur_len < n || limit < kNgramMinDraft) return;
-
-        // Add new n-grams in chunks matching upstream common_speculative_impl_ngram_mod.
-        if (i_last_ + 32 < cur_len) {
-            for (size_t i = i_last_; i < cur_len - n; ++i) {
-                mod_.add(prompt.data() + i);
-            }
-            i_last_ = cur_len - n;
-        }
-
-        result.resize(n + static_cast<size_t>(limit));
-        for (size_t i = 0; i < n - 1; ++i) {
-            result[i] = prompt[cur_len - n + 1 + i];
-        }
-        result[n - 1] = id_last;
-
-        for (int i = 0; i < limit; ++i) {
-            const llama_token token = mod_.get(result.data() + i);
-            if (token == common_ngram_mod::EMPTY) {
-                if (i < kNgramMinDraft) {
-                    result.clear();
-                    return;
-                }
-                result.resize(n + static_cast<size_t>(i));
-                break;
-            }
-            result[n + static_cast<size_t>(i)] = token;
-        }
-
-        for (size_t i = 0; n + i < result.size(); ++i) {
-            result[i] = result[n + i];
-        }
-        result.resize(result.size() - n);
-        n_draft_last_ = result.size();
-    }
-
-    void accept(size_t n_accepted) {
-        if (n_draft_last_ == 0) return;
-        const double ratio = static_cast<double>(n_accepted) / static_cast<double>(n_draft_last_);
-        if (ratio < 0.25) {
-            n_low_++;
-            if (n_low_ >= 5) {
-                mod_.reset();
-                n_low_ = 0;
-                i_last_ = 0;
-            }
-        } else {
-            n_low_ = 0;
-        }
-    }
-
-private:
-    common_ngram_mod mod_;
-    size_t i_last_ = 0;
-    size_t n_draft_last_ = 0;
-    int n_low_ = 0;
-};
+              "llama_token must match int32_t for AdaptiveSuffixDrafter and repetition_guard");
 
 struct SamplerDeleter {
     void operator()(llama_sampler * s) const {
@@ -394,7 +309,9 @@ bool generate_ngram_mod(
         std::string & error,
         const std::string & stop_trigger,
         bool * hit_stop_trigger,
-        bool * handoff_needs_reprefill) {
+        bool * handoff_needs_reprefill,
+        const std::vector<llama_token> * session_prior,
+        spec::NeuralDrafter * neural_drafter) {
     if (hit_stop_trigger) *hit_stop_trigger = false;
     if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
     if (prompt_tokens.empty()) {
@@ -412,6 +329,10 @@ bool generate_ngram_mod(
 
     if (!drop_last_prompt_token_from_kv(ctx, 0, prompt_tokens.size(), error)) {
         return false;
+    }
+    if (neural_drafter) {
+        neural_drafter->trim_kv(static_cast<llama_pos>(prompt_tokens.size() - 1));
+        neural_drafter->reset_turn_stats();
     }
     if (stats) {
         stats->n_prompt_tail_duplicate = 0;
@@ -474,10 +395,20 @@ bool generate_ngram_mod(
     llama_token id_last = prompt_tokens.back();
     int n_past = static_cast<int>(prompt_tokens.size()) - 1;
 
-    NgramModDrafter drafter;
-    drafter.begin(prompt_tgt);
+    spec::AdaptiveSuffixDrafter suffix_drafter;
+    if (session_prior && !session_prior->empty()) {
+        suffix_drafter.begin(prompt_tgt, *session_prior);
+    } else {
+        suffix_drafter.begin(prompt_tgt);
+    }
 
     std::vector<llama_token> draft;
+    std::vector<llama_token> committed_inputs;
+    committed_inputs.reserve(static_cast<size_t>(kNgramMaxDraft) + 2u);
+    int dbg_rounds = 0, dbg_neural_calls = 0, dbg_neural_empty = 0;
+    int dbg_neural_drafted = 0, dbg_neural_accepted = 0;
+    int dbg_suffix_calls = 0, dbg_suffix_drafted = 0, dbg_suffix_accepted = 0;
+    int dbg_inject_fail = 0;
     bool has_eos = false;
     const bool watch_trigger = !stop_trigger.empty();
     std::string trigger_tail;
@@ -485,6 +416,9 @@ bool generate_ngram_mod(
     llama_memory_t mem = llama_get_memory(ctx);
 
     auto trim_kv_tail = [&](int from_pos) -> bool {
+        if (neural_drafter) {
+            neural_drafter->trim_kv(static_cast<llama_pos>(from_pos));
+        }
         if (!mem) return false;
         const size_t cur_kv = kv_token_count(ctx, seq_id);
         if (from_pos >= 0 && static_cast<size_t>(from_pos) >= cur_kv) {
@@ -539,10 +473,24 @@ bool generate_ngram_mod(
         int n_draft_max = context_tokens - n_past - 2;
         n_draft_max = std::min(n_draft_max, max_new_tokens - static_cast<int>(generated.size()) - 1);
         n_draft_max = std::max(0, std::min(n_draft_max, max_batch_draft));
-        drafter.draft(id_last, prompt_tgt, n_draft_max, draft);
+        const int batch_id_last_pos = n_past;
+
+        // Hybrid stacked drafting:
+        // 1. Try zero-cost multi-scale suffix lookup first (high-confidence n>=6 when neural
+        //    drafter is loaded; all 4 tiers n=12/6/4/3 when standalone).
+        // 2. If no suffix match, invoke loaded NeuralDrafter (DSpark / DFlash / Draft-Simple).
+        bool used_suffix = false;
+        bool used_neural = false;
+        const bool neural_active = neural_drafter && !neural_drafter->is_backed_off();
+        suffix_drafter.draft(id_last, n_draft_max, draft, neural_active ? 6 : 3);
+        if (!draft.empty()) {
+            used_suffix = true;
+        } else if (neural_active && n_draft_max >= 1) {
+            neural_drafter->draft(id_last, static_cast<llama_pos>(batch_id_last_pos), n_draft_max, draft);
+            used_neural = true;
+        }
 
         llama_batch_ext_clear(batch_tgt.get());
-        const int batch_id_last_pos = n_past;
         add_token(id_last, batch_id_last_pos);
         if (stats) stats->n_eval_tokens += 1;
         n_past += 1;
@@ -569,9 +517,37 @@ bool generate_ngram_mod(
             stats->n_accept += static_cast<int>(n_accepted);
         }
 
-        drafter.accept(n_accepted);
+        ++dbg_rounds;
+        if (used_suffix) {
+            ++dbg_suffix_calls;
+            dbg_suffix_drafted += static_cast<int>(n_draft);
+            dbg_suffix_accepted += static_cast<int>(n_accepted);
+            suffix_drafter.accept(n_accepted);
+        } else if (used_neural && neural_drafter) {
+            ++dbg_neural_calls;
+            if (n_draft == 0) ++dbg_neural_empty;
+            dbg_neural_drafted += static_cast<int>(n_draft);
+            dbg_neural_accepted += static_cast<int>(n_accepted);
+            neural_drafter->on_draft_call(n_draft, n_accepted);
+        }
 
         const int n_committed = static_cast<int>(ids.size());
+        if (neural_drafter && n_committed > 0) {
+            committed_inputs.clear();
+            committed_inputs.push_back(id_last);
+            for (int i = 0; i + 1 < n_committed && static_cast<size_t>(i) < draft.size(); ++i) {
+                committed_inputs.push_back(draft[static_cast<size_t>(i)]);
+            }
+            if (!neural_drafter->on_target_decoded(
+                    committed_inputs.data(),
+                    static_cast<llama_pos>(batch_id_last_pos),
+                    static_cast<int32_t>(committed_inputs.size()))) {
+                ++dbg_inject_fail;
+                // Non-fatal: reset draft KV if feature injection ever fails; suffix drafter continues.
+                neural_drafter->reset_kv();
+            }
+        }
+
         int n_output = 0;
         for (int i = 0; i < n_committed; ++i) {
             const llama_token t = ids[static_cast<size_t>(i)];
@@ -582,6 +558,7 @@ bool generate_ngram_mod(
                 break;
             }
             prompt_tgt.push_back(id_last);
+            suffix_drafter.observe_token(id_last);
             id_last = t;
             generated.push_back(t);
             n_output += 1;
@@ -652,6 +629,15 @@ bool generate_ngram_mod(
     }
 
     if (stats) stats->n_predict = static_cast<int>(generated.size());
+
+#if defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_DEBUG, "HanamiSpec",
+            "done gen=%zu rounds=%d neural(calls=%d empty=%d acc=%d/%d backed_off=%d inj_fail=%d) suffix(calls=%d acc=%d/%d)",
+            generated.size(), dbg_rounds, dbg_neural_calls, dbg_neural_empty,
+            dbg_neural_accepted, dbg_neural_drafted,
+            (neural_drafter && neural_drafter->is_backed_off()) ? 1 : 0,
+            dbg_inject_fail, dbg_suffix_calls, dbg_suffix_accepted, dbg_suffix_drafted);
+#endif
 
     finish_session();
 

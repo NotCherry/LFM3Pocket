@@ -98,6 +98,24 @@ public final class NativeInferenceEngine implements InferenceEngine {
         if (ownedHandle == handle) ownedHandle = 0;
     }
 
+    @Override public String loadDraftModel(long handle, String draftPath) {
+        if (handle == 0L || draftPath == null || draftPath.isEmpty()) return "";
+        try {
+            String label = NativeBridge.loadDraftModel(handle, draftPath);
+            return label == null ? "" : label;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    @Override public void unloadDraftModel(long handle) {
+        if (handle == 0L) return;
+        try {
+            NativeBridge.unloadDraftModel(handle);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Drop KV/hybrid session while keeping weights mapped. */
     @Override public void releaseSession(long handle) {
         if (handle != 0) NativeBridge.releaseSession(handle);
