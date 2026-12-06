@@ -216,7 +216,7 @@ public final class McpToolProvider implements ExternalToolProvider {
     }
 
     private static Object coerceStringForProperty(String raw, Map<String, Object> propSpec) {
-        String type = primarySchemaType(propSpec.get("type"));
+        String type = primarySchemaType(propSpec);
         if (type == null || "string".equals(type)) return raw;
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) return raw;
@@ -226,6 +226,7 @@ public final class McpToolProvider implements ExternalToolProvider {
             return raw;
         }
         if ("integer".equals(type)) {
+            // Intentionally rejects fractional strings (e.g. "5.0") rather than silently truncating.
             try {
                 return Long.parseLong(trimmed);
             } catch (NumberFormatException ignored) {
@@ -262,9 +263,30 @@ public final class McpToolProvider implements ExternalToolProvider {
         return raw;
     }
 
-    private static String primarySchemaType(Object typeObj) {
+    @SuppressWarnings("unchecked")
+    private static String primarySchemaType(Map<String, Object> propSpec) {
+        if (propSpec == null) return null;
+        String direct = primaryTypeValue(propSpec.get("type"));
+        if (direct != null) return direct;
+        // Pydantic v2 / FastMCP emits Optional[T] as {"anyOf":[{"type":"integer"},{"type":"null"}]}
+        // (or "oneOf") without a top-level "type"; pick the first non-null branch type.
+        for (String unionKey : new String[] { "anyOf", "oneOf" }) {
+            Object unionObj = propSpec.get(unionKey);
+            if (!(unionObj instanceof List)) continue;
+            for (Object branch : (List<?>) unionObj) {
+                if (branch instanceof Map) {
+                    String branchType = primaryTypeValue(((Map<String, Object>) branch).get("type"));
+                    if (branchType != null) return branchType;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String primaryTypeValue(Object typeObj) {
         if (typeObj instanceof String) {
-            return ((String) typeObj).trim().toLowerCase(java.util.Locale.ROOT);
+            String s = ((String) typeObj).trim().toLowerCase(java.util.Locale.ROOT);
+            return s.isEmpty() || "null".equals(s) ? null : s;
         }
         if (typeObj instanceof List) {
             for (Object item : (List<?>) typeObj) {

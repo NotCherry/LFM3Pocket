@@ -329,11 +329,9 @@ class ChatPanel @JvmOverloads constructor(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
                             .padding(horizontal = space.space3, vertical = space.space2)
                             .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
                             .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
-                            .verticalScroll(rememberScrollState())
                             .padding(space.space4),
                     ) {
                         Row(
@@ -360,39 +358,48 @@ class ChatPanel @JvmOverloads constructor(
                             }
                         }
                         Spacer(Modifier.height(space.space1))
-                        Text(
-                            card.details,
-                            style = type.mono,
-                            color = atlas.ink,
-                            modifier = Modifier.testTag(tag("tool_details")),
-                        )
-                        if (card.risk.isNotBlank()) {
+                        // Scroll ONLY the details/preview body so Approve/Decline buttons remain
+                        // permanently visible and unclipped even at fontScale = 2.0 (AGENTS.md §2.6).
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 220.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
                             Text(
-                                card.risk,
-                                style = type.mono,
-                                color = riskColor(card.risk, atlas),
-                                modifier = Modifier
-                                    .padding(top = space.space1)
-                                    .testTag(tag("tool_risk")),
-                            )
-                        }
-                        Text(
-                            card.status,
-                            style = type.bodySmall,
-                            color = atlas.inkMuted,
-                            modifier = Modifier
-                                .padding(top = space.space1)
-                                .testTag(tag("tool_status")),
-                        )
-                        if (card.result.isNotBlank()) {
-                            Text(
-                                card.result,
+                                card.details,
                                 style = type.mono,
                                 color = atlas.ink,
+                                modifier = Modifier.testTag(tag("tool_details")),
+                            )
+                            if (card.risk.isNotBlank()) {
+                                Text(
+                                    card.risk,
+                                    style = type.mono,
+                                    color = riskColor(card.risk, atlas),
+                                    modifier = Modifier
+                                        .padding(top = space.space1)
+                                        .testTag(tag("tool_risk")),
+                                )
+                            }
+                            Text(
+                                card.status,
+                                style = type.bodySmall,
+                                color = atlas.inkMuted,
                                 modifier = Modifier
                                     .padding(top = space.space1)
-                                    .testTag(tag("tool_result")),
+                                    .testTag(tag("tool_status")),
                             )
+                            if (card.result.isNotBlank()) {
+                                Text(
+                                    card.result,
+                                    style = type.mono,
+                                    color = atlas.ink,
+                                    modifier = Modifier
+                                        .padding(top = space.space1)
+                                        .testTag(tag("tool_result")),
+                                )
+                            }
                         }
                         if (card.pending) {
                             Row(

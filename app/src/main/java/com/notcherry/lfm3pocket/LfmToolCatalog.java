@@ -245,8 +245,61 @@ public final class LfmToolCatalog {
 
     private LfmToolCatalog() {}
 
-    /** Maximum user-configured external/MCP tools promoted directly into core <tools> for 1-turn calls. */
-    private static final int MAX_DIRECT_EXTRA_TOOLS = 4;
+    /** Maximum user-configured external/MCP tools promoted directly into core <tools> for 1-turn calls (ADR 0055). */
+    static final int MAX_DIRECT_EXTRA_TOOLS = 4;
+    /** Total serialized UTF-8 byte budget for promoted external/MCP schemas to protect mobile KV prefill (ADR 0055). */
+    static final int MAX_DIRECT_EXTRA_SCHEMA_BYTES = 4096;
+
+    private static final class ExtraPartition {
+        final List<ToolSpec> promoted;
+        final List<ToolSpec> deferred;
+        ExtraPartition(List<ToolSpec> promoted, List<ToolSpec> deferred) {
+            this.promoted = promoted;
+            this.deferred = deferred;
+        }
+    }
+
+    private static ToolSpec withoutDeferLoading(ToolSpec spec) {
+        if (!spec.deferred) return spec;
+        String stripped = spec.schemaJson
+                .replace("\"defer_loading\":true,", "")
+                .replace(",\"defer_loading\":true", "")
+                .replace("\"defer_loading\": true,", "")
+                .replace(", \"defer_loading\": true", "");
+        return new ToolSpec(spec.name, stripped, spec.parameterKeys, spec.keywords, false, c -> true);
+    }
+
+    /**
+     * Single source of truth partitioning enabled external/MCP tools between core {@code <tools>}
+     * and deferred {@code search_tools} discovery (ADR 0055).
+     */
+    private static ExtraPartition partitionExtras(Capabilities c) {
+        List<ToolSpec> enabledExtras = new ArrayList<>();
+        for (ToolSpec extra : c.extraTools) {
+            if (extra != null && extra.isEnabled(c)) enabledExtras.add(extra);
+        }
+        List<ToolSpec> promoted = new ArrayList<>();
+        List<ToolSpec> deferred = new ArrayList<>();
+        boolean eligibleCount = enabledExtras.size() <= MAX_DIRECT_EXTRA_TOOLS;
+        int usedBytes = 0;
+        for (ToolSpec extra : enabledExtras) {
+            if (!extra.deferred) {
+                promoted.add(extra);
+                continue;
+            }
+            if (eligibleCount) {
+                ToolSpec direct = withoutDeferLoading(extra);
+                int bytes = direct.schemaJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+                if (usedBytes + bytes <= MAX_DIRECT_EXTRA_SCHEMA_BYTES) {
+                    promoted.add(direct);
+                    usedBytes += bytes;
+                    continue;
+                }
+            }
+            deferred.add(extra);
+        }
+        return new ExtraPartition(promoted, deferred);
+    }
 
     /** Returns always-loaded core tools enabled for the given capabilities. */
     public static List<ToolSpec> coreTools(Capabilities caps) {
@@ -255,14 +308,7 @@ public final class LfmToolCatalog {
         for (ToolSpec spec : BUILTIN_SPECS) {
             if (!spec.deferred && spec.isEnabled(c)) out.add(spec);
         }
-        List<ToolSpec> enabledExtras = new ArrayList<>();
-        for (ToolSpec extra : c.extraTools) {
-            if (extra != null && extra.isEnabled(c)) enabledExtras.add(extra);
-        }
-        boolean promoteAllExtras = enabledExtras.size() <= MAX_DIRECT_EXTRA_TOOLS;
-        for (ToolSpec extra : enabledExtras) {
-            if (!extra.deferred || promoteAllExtras) out.add(extra);
-        }
+        out.addAll(partitionExtras(c).promoted);
         return out;
     }
 
@@ -369,12 +415,11 @@ public final class LfmToolCatalog {
             out.append("Local workspace is MOUNTED (root: ").append(wsName)
                     .append("). Use path=\"\" for root; paths are relative. Call fs_list/fs_search/fs_read directly; use fs_write for files or note_create for notes (writes need approval).\n");
         }
+        List<ToolSpec> deferredExtras = partitionExtras(c).deferred;
         List<String> deferredExtraNames = new ArrayList<>();
-        if (c.extraTools.size() > MAX_DIRECT_EXTRA_TOOLS) {
-            for (ToolSpec extra : c.extraTools) {
-                if (extra != null && extra.deferred && extra.isEnabled(c) && extra.name != null && !extra.name.isEmpty()) {
-                    deferredExtraNames.add(extra.name);
-                }
+        for (ToolSpec extra : deferredExtras) {
+            if (extra.name != null && !extra.name.isEmpty()) {
+                deferredExtraNames.add(extra.name);
             }
         }
         if (!deferredExtraNames.isEmpty()) {

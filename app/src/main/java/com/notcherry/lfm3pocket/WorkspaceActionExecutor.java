@@ -214,8 +214,14 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
         String content = args == null ? "" : nonNull(args.get("content"));
         try {
             String normalized = WorkspacePath.normalize(path, false);
-            String stripped = fallbackStrippingRootLabel(normalized, false);
-            if (stripped != null) normalized = stripped;
+            for (String seg : WorkspacePath.parseSegments(normalized, false)) {
+                if (seg.startsWith(".")) {
+                    throw new IllegalArgumentException(
+                            "fs_write cannot create hidden dot-prefixed paths (" + seg + ")");
+                }
+            }
+            // Write the exact normalized relative path approved on the confirmation card (no silent
+            // root-label stripping after confirmation; ADR 0055).
             String created = gateway.createFile(normalized, content);
             return new ActionResult(true, "FS_WRITTEN", "UNTRUSTED_WORKSPACE Created file " + created);
         } catch (IllegalArgumentException e) {

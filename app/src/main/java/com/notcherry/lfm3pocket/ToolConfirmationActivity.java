@@ -142,19 +142,22 @@ public final class ToolConfirmationActivity extends Activity {
     private void executeAsync(boolean approved) {
         approve.setEnabled(false);
         reject.setEnabled(false);
-        status.setText(approved ? "Executing action…" : "Declining action…");
+        status.setText(approved ? R.string.tool_executing : R.string.tool_declining);
         status.setTextColor(StillwaterUi.MUTED);
-        Thread worker = new Thread(() -> {
+        Lfm3PocketApplication app = (Lfm3PocketApplication) getApplication();
+        app.toolIoExecutor().execute(() -> {
             ToolCoordinator.Outcome outcome;
             try {
                 outcome = approved ? coordinator.approve(id) : coordinator.reject(id);
             } catch (Throwable t) {
-                String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
-                outcome = coordinator.lookup(id);
-                final String errMsg = msg;
+                final String errMsg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
                 runOnUiThread(() -> {
+                    app.modelRuntime().clearConsent();
                     if (isFinishing() || isDestroyed()) return;
-                    status.setText(getString(R.string.tool_action_result_format, "FAILED", errMsg));
+                    status.setText(getString(
+                            R.string.tool_action_result_format,
+                            getString(R.string.tool_failed_status),
+                            errMsg));
                     status.setTextColor(StillwaterUi.DANGER);
                     done.setVisibility(View.VISIBLE);
                     setResult(RESULT_OK, new Intent().putExtra("proposal_id", id));
@@ -163,12 +166,11 @@ public final class ToolConfirmationActivity extends Activity {
             }
             final ToolCoordinator.Outcome finalOutcome = outcome;
             runOnUiThread(() -> {
+                app.modelRuntime().clearConsent();
                 if (isFinishing() || isDestroyed()) return;
                 resolve(finalOutcome);
             });
-        }, "hanami-tool-confirm");
-        worker.setDaemon(true);
-        worker.start();
+        });
     }
 
     private void show(ToolCoordinator.Outcome outcome) {

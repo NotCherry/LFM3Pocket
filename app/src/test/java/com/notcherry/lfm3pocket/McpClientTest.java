@@ -445,6 +445,9 @@ public final class McpClientTest {
                 + "\"tags\":{\"type\":\"array\"},"
                 + "\"meta\":{\"type\":\"object\"},"
                 + "\"optional_count\":{\"type\":[\"integer\",\"null\"]},"
+                + "\"pydantic_opt_int\":{\"anyOf\":[{\"type\":\"integer\"},{\"type\":\"null\"}]},"
+                + "\"oneof_opt_bool\":{\"oneOf\":[{\"type\":\"null\"},{\"type\":\"boolean\"}]},"
+                + "\"fractional_int\":{\"type\":\"integer\"},"
                 + "\"title\":{\"type\":\"string\"}"
                 + "}}";
         Map<String, Object> raw = new java.util.LinkedHashMap<>();
@@ -454,6 +457,9 @@ public final class McpClientTest {
         raw.put("tags", "[\"a\", \"b\"]");
         raw.put("meta", "{\"k\": 1}");
         raw.put("optional_count", "42");
+        raw.put("pydantic_opt_int", "17");
+        raw.put("oneof_opt_bool", "false");
+        raw.put("fractional_int", "5.0");
         raw.put("title", "123");
 
         Map<String, Object> coerced = McpToolProvider.coerceArgumentsForSchema(schema, raw);
@@ -463,6 +469,9 @@ public final class McpClientTest {
         assertEquals(java.util.Arrays.asList("a", "b"), coerced.get("tags"));
         assertTrue(coerced.get("meta") instanceof Map);
         assertEquals(Long.valueOf(42L), coerced.get("optional_count"));
+        assertEquals(Long.valueOf(17L), coerced.get("pydantic_opt_int"));
+        assertEquals(Boolean.FALSE, coerced.get("oneof_opt_bool"));
+        assertEquals("5.0", coerced.get("fractional_int"));
         assertEquals("123", coerced.get("title"));
     }
 
@@ -479,6 +488,42 @@ public final class McpClientTest {
         String smallPrompt = LfmToolCatalog.systemPrompt(smallCaps, java.util.Locale.US);
         assertTrue("Small MCP tool set (<=4) must be promoted directly into <tools>",
                 smallPrompt.contains("\"name\":\"mcp_poco_create_report\""));
+        assertFalse("Promoted schemas must strip defer_loading:true so model gets consistent metadata",
+                smallPrompt.contains("\"name\":\"mcp_poco_create_report\",\"defer_loading\":true"));
+        assertFalse("Promoted tools must not also emit a deferred search_tools hint",
+                smallPrompt.contains("Connected external/MCP tools"));
+
+        // Six configured tools, but only 3 enabled -> all 3 enabled must be promoted with NO deferred hint!
+        List<LfmToolCatalog.ToolSpec> sixWithThreeEnabled = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            final boolean enabled = i < 3;
+            String n = "mcp_mix_" + i;
+            sixWithThreeEnabled.add(new LfmToolCatalog.ToolSpec(n,
+                    "{\"name\":\"" + n + "\",\"defer_loading\":true,\"description\":\"Tool " + i + "\",\"parameters\":{\"type\":\"object\"}}",
+                    Collections.emptyList(), "mcp mix", true, c -> enabled));
+        }
+        LfmToolCatalog.Capabilities mixedCaps = new LfmToolCatalog.Capabilities(
+                false, false, false, false, "", false, false, "", sixWithThreeEnabled);
+        String mixedPrompt = LfmToolCatalog.systemPrompt(mixedCaps, java.util.Locale.US);
+        assertTrue(mixedPrompt.contains("\"name\":\"mcp_mix_0\""));
+        assertTrue(mixedPrompt.contains("\"name\":\"mcp_mix_2\""));
+        assertFalse(mixedPrompt.contains("mcp_mix_3"));
+        assertFalse("3 enabled out of 6 configured must not emit deferred search_tools hint",
+                mixedPrompt.contains("Connected external/MCP tools"));
+
+        // Oversized schema (> 4096 bytes) must NOT be promoted into core <tools>, staying deferred with hint.
+        StringBuilder hugeDesc = new StringBuilder();
+        for (int i = 0; i < 4500; i++) hugeDesc.append('x');
+        LfmToolCatalog.ToolSpec hugeTool = new LfmToolCatalog.ToolSpec("mcp_huge_schema",
+                "{\"name\":\"mcp_huge_schema\",\"defer_loading\":true,\"description\":\"" + hugeDesc + "\",\"parameters\":{\"type\":\"object\"}}",
+                Collections.emptyList(), "mcp huge", true, c -> true);
+        LfmToolCatalog.Capabilities hugeCaps = new LfmToolCatalog.Capabilities(
+                false, false, false, false, "", false, false, "", Collections.singletonList(hugeTool));
+        String hugePrompt = LfmToolCatalog.systemPrompt(hugeCaps, java.util.Locale.US);
+        assertFalse("Oversized MCP schema (>4 KB) must stay out of core <tools>",
+                hugePrompt.contains("\"name\":\"mcp_huge_schema\""));
+        assertTrue("Oversized MCP schema must be advertised in deferred hint",
+                hugePrompt.contains("Connected external/MCP tools") && hugePrompt.contains("mcp_huge_schema"));
 
         List<LfmToolCatalog.ToolSpec> sixTools = new java.util.ArrayList<>();
         for (int i = 0; i < 6; i++) {

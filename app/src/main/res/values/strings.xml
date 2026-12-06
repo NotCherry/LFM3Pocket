@@ -326,6 +326,9 @@ com.whatsapp</string>
     <string name="camera_permission_needed">Camera access is needed to take a photo.</string>
     <string name="tool_not_pending">This action is no longer pending.</string>
     <string name="tool_confirm_prompt">Approve only if you want the exact action and arguments shown above.</string>
+    <string name="tool_executing">Executing action…</string>
+    <string name="tool_declining">Declining action…</string>
+    <string name="tool_failed_status">FAILED</string>
     <string name="tool_action_result_format">Action result: %1$s — %2$s</string>
 
     <!-- Local Workspace (Offline Vault / Notes) -->

@@ -508,8 +508,14 @@ public final class ToolRegistry {
                     textBounded(args,"tags",0,300,true);
                     break;
                 case FS_WRITE:keys(args,"path","content");
-                    args.put("path",WorkspacePath.normalize(text(args,"path",1,512),false));
-                    textBounded(args,"content",0,64000,false);
+                    String writePath = WorkspacePath.normalize(text(args,"path",1,512),false);
+                    for (String seg : WorkspacePath.parseSegments(writePath, false)) {
+                        if (seg.startsWith(".")) {
+                            bad("fs_write cannot create hidden dot-prefixed paths (" + seg + ")");
+                        }
+                    }
+                    args.put("path", writePath);
+                    textBounded(args,"content",0,16000,false);
                     break;
                 case FS_APPEND:keys(args,"path","content");
                     args.put("path",WorkspacePath.normalize(text(args,"path",1,512),false));

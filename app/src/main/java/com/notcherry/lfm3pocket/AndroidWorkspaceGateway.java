@@ -190,11 +190,7 @@ public final class AndroidWorkspaceGateway implements WorkspaceGateway {
         }
         String parentDocId = ensureParentDirectories(segments);
         String filename = segments.get(segments.size() - 1);
-        // Android's ExternalStorageProvider appends ".txt" when MIME is text/plain or text/markdown
-        // on some OEM builds (e.g. "data.json" -> "data.json.txt" or "note.md" -> "note.md.txt").
-        // Passing application/octet-stream when the filename already carries an explicit extension
-        // preserves the exact filename requested by the user.
-        String mime = hasExplicitExtension(filename) ? "application/octet-stream" : "text/plain";
+        String mime = resolveMimeType(filename);
         Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId);
         Uri createdUri = DocumentsContract.createDocument(resolver, parentUri, mime, filename);
         if (createdUri == null) {
@@ -214,6 +210,47 @@ public final class AndroidWorkspaceGateway implements WorkspaceGateway {
         if (filename == null) return false;
         int dot = filename.lastIndexOf('.');
         return dot > 0 && dot < filename.length() - 1;
+    }
+
+    /**
+     * Resolves an accurate MIME type for SAF providers (Drive, Nextcloud, OEM files) using
+     * {@link android.webkit.MimeTypeMap} with common text/code defaults, falling back to
+     * {@code application/octet-stream} only for unknown explicit extensions so Android does
+     * not append a spurious {@code .txt} suffix.
+     */
+    static String resolveMimeType(String filename) {
+        if (!hasExplicitExtension(filename)) return "text/plain";
+        String ext = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        switch (ext) {
+            case "md":
+            case "markdown":
+                return "text/markdown";
+            case "txt":
+                return "text/plain";
+            case "json":
+                return "application/json";
+            case "csv":
+                return "text/csv";
+            case "xml":
+                return "application/xml";
+            case "html":
+            case "htm":
+                return "text/html";
+            default:
+                break;
+        }
+        try {
+            android.webkit.MimeTypeMap map = android.webkit.MimeTypeMap.getSingleton();
+            if (map != null) {
+                String detected = map.getMimeTypeFromExtension(ext);
+                if (detected != null && !detected.trim().isEmpty()) {
+                    return detected;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Host JVM unit tests stub MimeTypeMap.
+        }
+        return "application/octet-stream";
     }
 
     private String queryDisplayName(Uri docUri) {

@@ -87,6 +87,19 @@ public class Lfm3PocketApplication extends Application {
     private MessageDraftStore messageDraftStore;
     private CustomShortcutStore customShortcutStore;
     private McpToolProvider mcpToolProvider;
+    private java.util.concurrent.ExecutorService toolIoExecutor;
+
+    /** Shared background I/O pool for off-main-thread tool confirmation approvals (never inference worker). */
+    public final synchronized java.util.concurrent.ExecutorService toolIoExecutor() {
+        if (toolIoExecutor == null) {
+            toolIoExecutor = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+                Thread t = new Thread(r, "hanami-tool-io");
+                t.setDaemon(true);
+                return t;
+            });
+        }
+        return toolIoExecutor;
+    }
     public final synchronized MessageDraftStore messageDraftStore() {
         if (messageDraftStore == null) messageDraftStore = new MessageDraftStore();
         return messageDraftStore;
