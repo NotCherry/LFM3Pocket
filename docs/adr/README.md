@@ -43,7 +43,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | 0008 | — | Unused. See below. |
 | 0009 | — | Unused. See below. |
 | [0010](0010-tiny-voca-english-tts.md) | Optional English tiny-voca TTS | Accepted |
-| [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted |
+| [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted (amended by [0054](0054-stacked-lossless-speculative-decoding.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
 | [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0030](0030-retire-deep-tier-flake-triage-stress-gate.md); pull-request smoke superseded by [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
 | [0013](0013-atlas-color-tokens-ci-hex-guard.md) | Atlas color tokens and the CI hex guard | Accepted |
 | [0014](0014-calendar-tools-picked-calendar.md) | Calendar tools and the picked calendar | Accepted (reconstructed retrospectively) |
@@ -86,6 +86,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
 | [0053](0053-targeted-arm64-release-apks.md) | Targeted 4-APK ARM64 GitHub Releases with baseline CPU fallback | Accepted (amends [0048](0048-dynamic-arm64-cpu-variants.md): target variant(s) plus mandatory `android_armv8.0_1`; fail-closed release vs [0037](0037-release-on-merge-keep-five.md)) |
+| [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
 
 ## Numbering gaps
 

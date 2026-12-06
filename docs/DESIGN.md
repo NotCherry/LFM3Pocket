@@ -327,10 +327,22 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 ## 13. Inference performance (concept)
 
 Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides DOTPROD
-kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt lookup** on text turns
-(ADR 0011): a Settings checkbox, default off until arm64 measurement, no extra model download. If hybrid
-memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
-existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
+kernels and KV reuse ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
+is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
+([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
+The default drafter is a small in-memory multi-length suffix matcher over the current conversation:
+no extra download, its history is cleared on a conversation switch, and it backs off when it stops
+paying. Users on higher-RAM devices may optionally import a separate compatible draft GGUF, validated
+for vocabulary and architecture compatibility before it is stored. That model runs stacked behind the
+suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
+4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
+multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
+tail that lookup needs, that turn decodes sequentially. CPU-only inference uses the context's own
+persistent threadpool, with no explicitly listed CPU device. Opt-in GPU backends
+([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))
+may also host the draft model, with CPU fallback. The built-in speed test reports sequential and
+speculative tok/s, and separates prompt processing with and without a draft model. Measured results
+are in [`PERF_ARM64.md`](PERF_ARM64.md).
 
 Each versioned release publishes four arm64 APK targets from one signing identity
 ([ADR 0053](adr/0053-targeted-arm64-release-apks.md), [`RELEASING.md`](RELEASING.md)).
@@ -445,3 +457,4 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend, loaded only when Vulkan is selected (the settings choice is amended by [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)) |
 | [`adr/0052-opt-in-adreno-opencl-backend.md`](adr/0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend, loaded only when that choice is selected on a verified Adreno GPU |
 | [`adr/0053-targeted-arm64-release-apks.md`](adr/0053-targeted-arm64-release-apks.md) | Four arm64 release APKs from one signing identity, with an ARMv8.0 baseline CPU fallback |
+| [`adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding: in-memory suffix drafter and an opt-in draft model (amends [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)) |
