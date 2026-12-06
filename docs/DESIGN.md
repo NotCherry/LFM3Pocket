@@ -200,9 +200,10 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
 - **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL. The choice saves on tap and applies the next time a model loads. It stays unchanged while a reply is generating. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
-- **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
-- **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
+- **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. The workspace can also create a new file of any type (for example a script, JSON, or CSV) after confirmation, never overwriting an existing file and never into a hidden dot-folder. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md), [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)).
+- **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). Cleartext HTTP is allowed only to loopback; private-LAN HTTP is not supported, and a LAN host uses HTTPS ([ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)). A few enabled MCP or shortcut tools, within a small schema budget, are offered to the model directly; a larger set stays discoverable on demand ([ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
 
 ### 6.8 History list + reader (U12)
 
@@ -301,7 +302,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | --- | --- |
 | Text size unit | Use **sp** for readable copy (View `setTextSize` / Compose `.sp`). Never size body or labels in **dp**. |
 | Control height | Prefer `WRAP_CONTENT` with a **`minHeight`** floor. Do not hard-code fixed `dp` heights on buttons that can wrap. |
-| Side-by-side rows | Keep import / open / idle / Settings mode switcher and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
+| Side-by-side rows | Keep import / open / idle / Settings mode switcher / GPU offload and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
 | Docks and footers | At that same threshold (`fontScale ≥ 1.3` or width &lt; `320dp`), multi-button chat docks use **horizontally scrollable rows** (`addScrollableButtonRail`) so labels stay one line without ellipsizing and the transcript keeps its height. At rest on every font scale, the chat dock is a single quiet row (**Attach**, **Voice input**, plus contextual **Speak reply** once a reply exists); **Photo**, **Camera**, and **Document** expand on demand in a collapsible tray above it (auto-collapsing on pick or IME open). Settings shows a single full-width Save button per mode ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
 | Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
@@ -326,10 +327,78 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 ## 13. Inference performance (concept)
 
 Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides DOTPROD
-kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt lookup** on text turns
-(ADR 0011): a Settings checkbox, default off until arm64 measurement, no extra model download. If hybrid
-memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
-existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
+kernels and KV reuse ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
+is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
+([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
+The default drafter is a small in-memory multi-length suffix matcher over the current conversation:
+no extra download, its history is cleared on a conversation switch, and it backs off when it stops
+paying. Users on higher-RAM devices may optionally import a separate compatible draft GGUF, validated
+for vocabulary and architecture compatibility before it is stored. That model runs stacked behind the
+suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
+4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
+multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
+tail that lookup needs, that turn decodes sequentially. CPU-only inference uses the context's own
+persistent threadpool, with no explicitly listed CPU device. Opt-in GPU backends
+([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))
+may also host the draft model, with CPU fallback. The built-in speed test reports sequential and
+speculative tok/s, and separates prompt processing with and without a draft model. Measured results
+are in [`PERF_ARM64.md`](PERF_ARM64.md).
+
+Each versioned release publishes four arm64 APK targets from one signing identity
+([ADR 0053](adr/0053-targeted-arm64-release-apks.md), [`RELEASING.md`](RELEASING.md)).
+The universal default carries all CPU variants and both opt-in GPU plugins. A lean universal
+carries the same CPU variants and no GPU plugins. A flagship build carries the ARMv8.6 variant
+and both GPU plugins. A midrange build carries the ARMv8.2 variant and no GPU plugins. Targeted
+builds always keep the ARMv8.0 baseline CPU variant, so a wrongly chosen APK degrades to slower
+CPU inference rather than failing to load. CPU-only targets hide the GPU control. The release is
+fail-closed: every target must pass verification before that version is published. Asset names
+are a stable public contract for sideload updaters.
+
+Phone arm64 builds select one CPU backend at runtime from the variants packaged in that APK and the
+device's CPU features. Hanami does not ship separate ARMv9.2 variants: SME and SME2 kernels are
+selected at runtime by KleidiAI inside `android_armv8.6_1`. A dedicated SVE2 variant slowed prefill
+on 128-bit mobile CPUs ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). KleidiAI micro-kernels
+are chosen at runtime from DOTPROD, I8MM, and, on newer CPUs, SME or SME2, and stay inactive on ARMv8.0 CPUs
+([ADR 0049](adr/0049-offline-arm-kleidiai.md)). Base SME without SME2 covers only `Q8_0`/`F32`
+(`Q4_K`/`Q4_0` need SME2). On-device SME gain has not been measured. On Android, an unreadable
+`smidr_el1` falls back to an SME thread cap of 1, and `GGML_KLEIDIAI_SME=0` is the kill switch
+([ADR 0050](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md)). Settings → Diagnostics shows the
+selected CPU variant, the KleidiAI status, and the SME/SME2 hardware capability. `kleidiai=` reports
+DOTPROD or I8MM, or that KleidiAI is off or inactive; `hw_sme=` reports hardware SME/SME2 capability,
+not whether SME kernels are running. ADR 0050 records the current toolchain decision:
+Android NDK r29, and llama.cpp `b12927` pinned by commit. Native dependencies are pinned and fetched
+before the build (llama.cpp by commit, KleidiAI by release tag and checksum, and the optional Cactus
+runtime as a checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0
+notices for KleidiAI and Cactus ship in the app.
+
+Where a phone arm64 build includes GPU support, it ships two experimental GPU backends as separately
+loaded plugins, next to the CPU variants: Vulkan, and Qualcomm Adreno OpenCL. GPU offload is off by
+default. In Advanced Settings the user chooses Off (CPU), Vulkan, or Adreno OpenCL, and the choice
+takes effect the next time a model loads. Each model load binds only the selected backend, including
+after a switch in the same session.
+With Off selected, no GPU plugin or vendor driver is opened. Hanami opens a GPU plugin only for the
+backend selected for that load.
+
+Vulkan requires Android 10+ (API 29). Hanami probes the device for Vulkan 1.1 first. If that probe
+fails, Hanami stays on the CPU until the app is started again. If the Vulkan load fails, or the device
+runs out of memory, that load falls back to CPU-only. Arm Mali and Immortalis GPUs with small shared
+memory have cooperative matrix disabled automatically
+([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
+
+Adreno OpenCL runs only on recent verified Qualcomm Adreno GPUs (750, 810, 830, 840, and 850) that
+expose the vendor OpenCL library and OpenCL 3.0 with FP16 and the subgroup features the open-source
+kernels need. Older Adreno GPUs and other vendors (Mali, Immortalis, Xclipse, Tensor) stay on the CPU,
+and the OpenCL plugin stays unloaded. If that check fails, or the plugin cannot be loaded, Hanami stays on the
+CPU until the app is started again. If the model load fails, or the device runs out of memory, that
+load falls back to CPU-only. Compiled kernels are cached in the app's private cache and stay on the
+device. Hanami declares the vendor OpenCL library as optional, so the app still installs on every
+phone. Only open-source kernels ship. Qualcomm's proprietary binary kernels stay disabled. The OpenCL
+headers and the build-time loader are pinned by release tag and checksum, and the loader stays out of
+the app package ([ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
+
+The multimodal projector stays on the CPU. Emulator builds and default F-Droid builds include neither
+GPU plugin, and the control is hidden there. No performance claim is made until Vulkan and Adreno
+OpenCL are measured on a device.
 
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
@@ -376,9 +445,17 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0024-settings-section-controllers.md`](adr/0024-settings-section-controllers.md) | Settings sections behind a settings section host |
 | [`adr/0033-opt-in-multi-provider-web-search.md`](adr/0033-opt-in-multi-provider-web-search.md) | Opt-in web search providers |
 | [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces |
-| [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text |
-| [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts |
+| [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text (amended by [ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
+| [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts (amended by [ADR 0044](adr/0044-mcp-protocol-version-negotiation.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
 | [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally (partially superseded by [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)) |
 | [`adr/0039-edge-to-edge-insets-and-ime.md`](adr/0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets, and the media dock while the keyboard is open |
 | [`adr/0047-quiet-chat-dock-and-normal-advanced-settings.md`](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry |
+| [`adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md) | Dynamic ARM64 CPU backend variants, selected at runtime (amended by [ADR 0053](adr/0053-targeted-arm64-release-apks.md)) |
+| [`adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels |
+| [`adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 and llama.cpp b12927 toolchain |
+| [`adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend, loaded only when Vulkan is selected (the settings choice is amended by [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)) |
+| [`adr/0052-opt-in-adreno-opencl-backend.md`](adr/0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend, loaded only when that choice is selected on a verified Adreno GPU |
+| [`adr/0053-targeted-arm64-release-apks.md`](adr/0053-targeted-arm64-release-apks.md) | Four arm64 release APKs from one signing identity, with an ARMv8.0 baseline CPU fallback |
+| [`adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding: in-memory suffix drafter and an opt-in draft model (amends [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)) |
+| [`adr/0055-workspace-fs-write-and-mcp-tool-promotion.md`](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed creation of any new workspace file, bounded direct MCP tool promotion, and loopback-only cleartext HTTP (amends [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md), including the private-LAN HTTP opt-in) |
