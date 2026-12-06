@@ -18,6 +18,7 @@ def hanamiSigningReady = hanamiKeystore && hanamiStorePassword && hanamiKeyAlias
 def hanamiGgmlVulkan = (project.findProperty('hanami.ggmlVulkan')
         ?: System.getenv('HANAMI_GGML_VULKAN')
         ?: 'OFF').toString()
+def hanamiGgmlVulkanEnabled = hanamiGgmlVulkan in ['1', 'true', 'TRUE', 'ON', 'on', 'yes', 'YES']
 def hanamiRequirePinnedVulkanHeaders = (project.findProperty('hanami.requirePinnedVulkanHeaders')
         ?: System.getenv('HANAMI_REQUIRE_PINNED_VULKAN_HEADERS')
         ?: 'OFF').toString()
@@ -27,9 +28,31 @@ def hanamiRequirePinnedVulkanHeaders = (project.findProperty('hanami.requirePinn
 def hanamiGgmlOpencl = (project.findProperty('hanami.ggmlOpencl')
         ?: System.getenv('HANAMI_GGML_OPENCL')
         ?: 'OFF').toString()
+def hanamiGgmlOpenclEnabled = hanamiGgmlOpencl in ['1', 'true', 'TRUE', 'ON', 'on', 'yes', 'YES']
 def hanamiRequirePinnedOpencl = (project.findProperty('hanami.requirePinnedOpencl')
         ?: System.getenv('HANAMI_REQUIRE_PINNED_OPENCL')
         ?: 'OFF').toString()
+// Curated ARM64 CPU backend variants to package into phone APKs (ADR 0048).
+// Default 'all' packages all 3 curated variants (universal APK). Targeted release builds
+// pass e.g. -Phanami.arm64CpuVariants=android_armv8.6_1 or android_armv8.2_2 to trim
+// unused backend .so files without recompiling native objects.
+def allCuratedArm64CpuVariants = ['android_armv8.0_1', 'android_armv8.2_2', 'android_armv8.6_1']
+def hanamiArm64CpuVariantsRaw = (project.findProperty('hanami.arm64CpuVariants')
+        ?: System.getenv('HANAMI_ARM64_CPU_VARIANTS')
+        ?: 'all').toString().trim()
+def selectedArm64CpuVariants = (hanamiArm64CpuVariantsRaw.isEmpty() || hanamiArm64CpuVariantsRaw.equalsIgnoreCase('all'))
+        ? allCuratedArm64CpuVariants
+        : hanamiArm64CpuVariantsRaw.split(',').collect { it.trim() }.findAll { !it.isEmpty() }.unique()
+if (selectedArm64CpuVariants.isEmpty()) {
+    throw new GradleException("hanami.arm64CpuVariants must not be empty (allowed: 'all' or subset of ${allCuratedArm64CpuVariants})")
+}
+def invalidArm64CpuVariants = selectedArm64CpuVariants.findAll { !(it in allCuratedArm64CpuVariants) }
+if (!invalidArm64CpuVariants.isEmpty()) {
+    throw new GradleException("Unsupported hanami.arm64CpuVariants: ${invalidArm64CpuVariants} (allowed: ${allCuratedArm64CpuVariants})")
+}
+def excludedArm64CpuVariantGlobs = allCuratedArm64CpuVariants
+        .findAll { !(it in selectedArm64CpuVariants) }
+        .collect { "**/libggml-cpu-${it}.so".toString() }
 // Release / CI opt in: HANAMI_REQUIRE_DIZIONE or -Phanami.requireDizione=1 (-Phanami.requireDizione=0 to skip; F-Droid/default off).
 def hanamiRequireDizioneProp = (project.findProperty('hanami.requireDizione')
         ?: System.getenv('HANAMI_REQUIRE_DIZIONE'))
@@ -108,8 +131,10 @@ android {
                               '-DLLAMA_SUBPROCESS=OFF',
                               '-DMTMD_VIDEO=OFF',
                               "-DHANAMI_GGML_VULKAN=${hanamiGgmlVulkan}",
+                              "-DGGML_VULKAN=${hanamiGgmlVulkanEnabled ? 'ON' : 'OFF'}",
                               "-DHANAMI_REQUIRE_PINNED_VULKAN_HEADERS=${hanamiRequirePinnedVulkanHeaders}",
                               "-DHANAMI_GGML_OPENCL=${hanamiGgmlOpencl}",
+                              "-DGGML_OPENCL=${hanamiGgmlOpenclEnabled ? 'ON' : 'OFF'}",
                               "-DHANAMI_REQUIRE_PINNED_OPENCL=${hanamiRequirePinnedOpencl}",
                               "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}",
                               "-DHANAMI_REQUIRE_KLEIDIAI=${hanamiRequireKleidiai}"
@@ -207,6 +232,13 @@ android {
                 '**/libggml-cpu-android_armv9.2_2.so',
                 '**/libOpenCL.so'
             ]
+            excludes += excludedArm64CpuVariantGlobs
+            if (!hanamiGgmlVulkanEnabled) {
+                excludes += ['**/libggml-vulkan.so']
+            }
+            if (!hanamiGgmlOpenclEnabled) {
+                excludes += ['**/libggml-opencl.so']
+            }
         }
         resources {
             excludes += [
