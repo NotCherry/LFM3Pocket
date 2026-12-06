@@ -58,6 +58,10 @@ public final class UiClarityContractTest {
         assertTrue("ModelManagerPanel Load button must show loading_model while loading", modelManager.contains("R.string.loading_model"));
         assertTrue("ModelManagerPanel Unload button must explain why it is disabled while loading",
                 modelManager.contains("R.string.unload_model_loading"));
+        assertTrue("ModelManagerPanel must expose startup default mode selector",
+                modelManager.contains("R.string.startup_mode_pinned") && modelManager.contains("R.string.startup_mode_last_loaded"));
+        assertTrue("ModelManagerPanel must expose saved models and projectors sections",
+                modelManager.contains("R.string.saved_models_heading") && modelManager.contains("R.string.saved_projectors_heading"));
 
         String enStrings = read(root.resolve("app/src/main/res/values/strings.xml"));
         String plStrings = read(root.resolve("app/src/main/res/values-pl/strings.xml"));
@@ -69,6 +73,32 @@ public final class UiClarityContractTest {
                 "unloading_model",
                 "unload_model_loading",
                 "loading_short",
+                "model_status_loaded",
+                "model_status_unloaded",
+                "model_status_failed",
+                "model_badge_loaded",
+                "model_badge_default",
+                "model_badge_auto_matched",
+                "model_source_link",
+                "model_source_copy",
+                "model_modality_text",
+                "model_modality_vision",
+                "model_modality_audio",
+                "model_modality_omni",
+                "startup_default_heading",
+                "startup_default_summary",
+                "startup_default_none",
+                "startup_mode_pinned",
+                "startup_mode_last_loaded",
+                "saved_models_heading",
+                "saved_projectors_heading",
+                "switch_model_menu",
+                "model_switcher_title",
+                "model_switcher_manage",
+                "projector_picker_title",
+                "projector_picker_none",
+                "remove_model_title",
+                "remove_projector_title",
         };
         for (String key : requiredKeys) {
             String attr = "name=\"" + key + "\"";

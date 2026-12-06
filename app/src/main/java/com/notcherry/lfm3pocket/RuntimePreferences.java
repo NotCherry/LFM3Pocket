@@ -204,6 +204,20 @@ public final class RuntimePreferences {
         prefs.edit().putString("mcp_servers_json", json == null ? "[]" : json).apply();
     }
 
+    /** Unified JSON library of saved GGUF models, reusable projectors, and default selection. */
+    public String modelLibraryJson() { return prefs.getString("model_library_json", ""); }
+
+    public void setModelLibraryJson(String json) {
+        prefs.edit().putString("model_library_json", json == null ? "" : json).apply();
+    }
+
+    /** Startup default behavior ("PINNED" or "LAST_LOADED"). */
+    public String startupDefaultMode() { return prefs.getString("startup_default_mode", "PINNED"); }
+
+    public void setStartupDefaultMode(String mode) {
+        prefs.edit().putString("startup_default_mode", mode == null ? "PINNED" : mode).apply();
+    }
+
     /** Per-install secret required by the opt-in localhost prompt API. Never logged. */
     public synchronized String loopbackToken() {
         String token = prefs.getString("loopback_token", "");

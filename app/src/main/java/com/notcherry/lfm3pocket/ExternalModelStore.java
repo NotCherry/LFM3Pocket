@@ -141,9 +141,37 @@ public final class ExternalModelStore {
             if (!entry.uri.equals(uriString)) next.add(entry);
         }
         next.add(0, new Entry(uriString, name, projector));
-        while (next.size() > 16) next.remove(next.size() - 1);
+        while (next.size() > 16) {
+            int evictIndex = -1;
+            for (int i = next.size() - 1; i >= 1; i--) {
+                if (protectedUris == null || !protectedUris.contains(next.get(i).uri)) {
+                    evictIndex = i;
+                    break;
+                }
+            }
+            if (evictIndex < 0) break;
+            next.remove(evictIndex);
+        }
         save(next);
         revokeEvicted(previous, next, protectedUris);
+    }
+
+    /** Removes a URI from remembered external entries, closes any open descriptor, and releases permission. */
+    public synchronized void forget(String uriString) {
+        if (uriString == null || uriString.isEmpty()) return;
+        release(uriString);
+        List<Entry> previous = list();
+        ArrayList<Entry> next = new ArrayList<>();
+        boolean changed = false;
+        for (Entry entry : previous) {
+            if (entry.uri.equals(uriString)) {
+                changed = true;
+            } else {
+                next.add(entry);
+            }
+        }
+        if (changed) save(next);
+        releasePersistablePermission(uriString);
     }
 
     private void revokeEvicted(List<Entry> previous, List<Entry> next, java.util.Set<String> protectedUris) {

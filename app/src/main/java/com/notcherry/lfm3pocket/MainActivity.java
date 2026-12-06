@@ -118,7 +118,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private SearchConfig searchConfig = new SearchConfig(SearchProvider.SEARXNG, "", "", false);
     private boolean searchEnabled = false;
     private String searchEndpoint = "";
-    private String mmprojPath = "";
+    private String pendingProjectorTargetModelId = "";
     private String voiceUiStatus = "";
 
     private final List<Runnable> pendingResumeRestores = new ArrayList<>();
@@ -319,8 +319,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     }
 
     private void restoreModelAndStartupFlow(Intent intent) {
-        String previous = pocketPreferences().getString("model", "");
-        mmprojPath = pocketPreferences().getString("mmproj", "");
         searchConfig = SearchConfig.fromPreferences(pocketPreferences());
         searchEndpoint = searchConfig.endpoint;
         searchEnabled = searchConfig.isReady();
@@ -329,11 +327,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         syncBackgroundControls();
         final boolean launchNewChat = shouldDeferNewChat(intent);
         consumeAssistantVoiceSessionIntent(intent);
-        final boolean modelInMemory = runtime.handle() != 0L && !runtime.isUnloading()
-                && (previous.equals(runtime.loadedPath()) || ModelImportCoordinator.isContentUri(previous));
+        final boolean modelInMemory = runtime.handle() != 0L && !runtime.isUnloading();
         if (modelInMemory) {
             if (!launchNewChat && !runtime.isGenerating()) {
-                setChatStatus(mmprojPath == null || mmprojPath.isEmpty()
+                String activeProj = runtime.loadedProjectorKey();
+                setChatStatus(activeProj == null || activeProj.isEmpty()
                         ? getString(R.string.status_text_model_ready)
                         : getString(R.string.status_omni_model_ready));
             }
@@ -341,10 +339,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
             modelBusy = true;
             setChatStatus(R.string.loading_model);
             updateControls();
-        } else if (!previous.isEmpty()
-                && (ModelImportCoordinator.isContentUri(previous) || new File(previous).isFile())) {
-            modelImportCoordinator.loadSelectedModel(previous, mmprojPath);
-        } else if (runtime.handle() == 0L) {
+        } else if (!modelImportCoordinator.loadDefaultOnStartup() && runtime.handle() == 0L) {
             setChatStatus(R.string.status_no_model_loaded);
         }
         if (launchNewChat) {
@@ -542,6 +537,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         chatShellSection = new ChatShellSection(this, new ChatShellSection.Deps(
                 () -> historyTitle, () -> searchEnabled, () -> requestNewChat(false),
                 () -> setSettingsOpen(true), this::showSearchSettings,
+                () -> ModelQuickSwitcherDialog.showForActivity(this, modelImportCoordinator,
+                        runtime, isBusy(), () -> setSettingsOpen(true)),
                 new ChatShellSection.ChatPanelDeps(this::send, this::stopActiveWork, this::onChatPanelNewChat,
                         this::onChatPanelRetryTurn, this::requestCompact,
                         ref -> {
@@ -603,10 +600,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         modelImportSection = new ModelImportSettingsSection(this, new ModelImportSettingsSection.Deps(
                 this::pickModel, this::pickMmproj,
                 () -> pickExternalModel(OPEN_MODEL_URI),
-                () -> pickExternalModel(OPEN_MMPROJ_URI),
+                () -> { pendingProjectorTargetModelId = ""; pickExternalModel(OPEN_MMPROJ_URI); },
                 modelImportCoordinator::reloadSelectedModel,
                 modelImportCoordinator::unloadSelectedModel,
-                this::showInferenceSettings));
+                this::showInferenceSettings,
+                ModelQuickSwitcherDialog.createHubCallbacks(this, modelImportCoordinator,
+                        (externalUri, targetModelId) -> {
+                            pendingProjectorTargetModelId = targetModelId;
+                            if (externalUri) pickExternalModel(OPEN_MMPROJ_URI);
+                            else pickModel(PICK_MMPROJ);
+                        })));
         modelImportSection.mount(normalGroup, accent);
 
         appearanceSettings = new AppearanceSettingsSection(this);
@@ -679,7 +682,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         crashLogSettingsSection = new CrashLogSettingsSection(this, new CrashLogSettingsSection.Deps(
                 this::setChatStatus,
                 () -> CrashLogSettingsSection.collectDeviceInfo(this, runtime.loadedPath(),
-                        !mmprojPath.isEmpty(), inferenceSettings),
+                        !runtime.loadedProjectorKey().isEmpty(), inferenceSettings),
                 app::processingTelemetry, app::diagnostics, ioWorker, this::runOnUiThread));
         crashLogSettingsSection.mount(advancedGroup, ink, inkMuted);
 
@@ -734,8 +737,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         boolean modelUnloading = (runtime != null && runtime.isUnloading())
                 || (modelImportCoordinator != null && modelImportCoordinator.isUnloadingModel());
         boolean modelReady = modelHandle() != 0L && !modelLoading && !modelUnloading;
-        String model = pocketPreferences().getString("model", "");
-        String modelLabel = model.isEmpty() ? "" : pocketPreferences().getString("model_name", new File(model).getName());
+        ModelImportCoordinator.UiState modelState = modelImportCoordinator.currentUiState(modelReady, modelLoading);
 
         if (searchSettingsSection != null) searchSettingsSection.paintWebSearchControl(busyNow);
         if (inferenceSettingsSection != null) inferenceSettingsSection.paintControls(busyNow);
@@ -756,22 +758,19 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         boolean importingAttachment = attachmentCoordinator != null && attachmentCoordinator.isImporting();
         boolean canCompact = !busyNow && !speaking && !recording && !playback
                 && !importing && !importingAttachment && modelReady && settingsLoaded;
-        chatPanel.setModelState(modelReady, modelLoading, modelLabel);
+        chatPanel.setModelState(modelReady, modelLoading, modelState.modelLabel);
         chatPanel.updateControls(!busyNow && modelReady && settingsLoaded,
                 generating || speaking || recording || playback || transcribing || importing || importingAttachment,
                 !busyNow || generating || transcribing || importingAttachment,
                 canCompact);
 
         if (modelImportSection != null) {
-            String projector = pocketPreferences().getString("mmproj", "");
             String description = currentChatStatus().toString();
             modelImportSection.paintModelManager(
                     settingsLoaded ? inferenceSettings.summary() : "Loading inference settings...",
-                    modelLabel,
-                    projector.isEmpty() ? "" : pocketPreferences().getString("projector_name", new File(projector).getName()),
-                    busyNow, modelReady,
+                    modelState.modelLabel, modelState.projectorLabel, busyNow, modelReady,
                     description.startsWith("Model error") || description.startsWith("Import failed"),
-                    modelLoading, modelUnloading);
+                    modelLoading, modelUnloading, modelState.snapshot, modelState.activeModelKey);
         }
     }
 
@@ -862,7 +861,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     private void pickModel() { pickModel(PICK_MODEL); }
 
-    private void pickMmproj() { pickModel(PICK_MMPROJ); }
+    private void pickMmproj() {
+        pendingProjectorTargetModelId = "";
+        pickModel(PICK_MMPROJ);
+    }
 
     private void pickModel(int requestCode) {
         if (isBusy()) return;
@@ -983,7 +985,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
         if ((code == OPEN_MODEL_URI || code == OPEN_MMPROJ_URI)
                 && result == RESULT_OK && data != null && data.getData() != null) {
-            modelImportCoordinator.openExternalDocument(data.getData(), code == OPEN_MMPROJ_URI);
+            String targetId = code == OPEN_MMPROJ_URI ? pendingProjectorTargetModelId : "";
+            if (code == OPEN_MMPROJ_URI) pendingProjectorTargetModelId = "";
+            modelImportCoordinator.openExternalDocument(data.getData(), code == OPEN_MMPROJ_URI, targetId);
             return;
         }
         if (code == PICK_WHISTLE_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
@@ -996,7 +1000,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
         if ((code == PICK_MODEL || code == PICK_MMPROJ)
                 && result == RESULT_OK && data != null && data.getData() != null) {
-            modelImportCoordinator.importPickedGguf(data.getData(), code == PICK_MMPROJ);
+            String targetId = code == PICK_MMPROJ ? pendingProjectorTargetModelId : "";
+            if (code == PICK_MMPROJ) pendingProjectorTargetModelId = "";
+            modelImportCoordinator.importPickedGguf(data.getData(), code == PICK_MMPROJ, targetId);
         }
     }
 

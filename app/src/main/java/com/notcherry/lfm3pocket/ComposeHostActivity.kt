@@ -367,18 +367,69 @@ private fun StillwaterHome(
     val space = MaterialTheme.atlasSpacing
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val app = context.applicationContext as? Lfm3PocketApplication
+    val runtime = app?.modelRuntime()
     var modelName by remember { mutableStateOf("") }
-    DisposableEffect(lifecycleOwner, context) {
-        fun refreshModel() {
-            val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
-            val storedName = prefs.getString("model_name", "").orEmpty()
-            val storedPath = prefs.getString("model", "").orEmpty()
-            modelName = when {
-                storedName.isNotBlank() -> storedName
-                storedPath.isNotBlank() -> java.io.File(storedPath).name
-                else -> ""
-            }
+    var modelSubtitle by remember { mutableStateOf("") }
+    var isModelLoaded by remember { mutableStateOf(false) }
+    var isModelLoading by remember { mutableStateOf(false) }
+    var librarySnapshot by remember {
+        mutableStateOf(
+            ModelLibraryStore.Snapshot(
+                emptyList(),
+                emptyList(),
+                "",
+                ModelLibraryStore.StartupDefaultMode.PINNED,
+            ),
+        )
+    }
+
+    fun refreshModel() {
+        val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
+        val snap = ModelLibraryStore(prefs).reconcile(app?.externalModels())
+        librarySnapshot = snap
+        val loadedNow = runtime != null && runtime.handle() != 0L && !runtime.isUnloading
+        val loadingNow = runtime != null && runtime.isLoading
+        isModelLoaded = loadedNow
+        isModelLoading = loadingNow
+        val activeKey = runtime?.loadedModelKey().orEmpty()
+        val activeSaved = if (activeKey.isNotEmpty()) snap.findModelByPathOrUri(activeKey) else null
+        val displaySaved = activeSaved ?: snap.defaultModel()
+        val storedName = prefs.getString("model_name", "").orEmpty()
+        val storedPath = prefs.getString("model", "").orEmpty()
+        modelName = when {
+            loadedNow && runtime?.loadedModelName().orEmpty().isNotBlank() ->
+                runtime?.loadedModelName().orEmpty()
+            displaySaved != null -> displaySaved.displayName
+            storedName.isNotBlank() -> storedName
+            storedPath.isNotBlank() -> java.io.File(storedPath).name
+            else -> ""
         }
+        val projName = when {
+            loadedNow -> runtime?.loadedProjectorName().orEmpty()
+            displaySaved != null -> snap.resolveEffectiveProjector(displaySaved)?.displayName.orEmpty()
+            else -> prefs.getString("projector_name", "").orEmpty()
+        }
+        val stateWord = when {
+            loadingNow -> context.getString(R.string.loading_short)
+            loadedNow -> context.getString(R.string.model_badge_loaded)
+            displaySaved != null -> context.getString(R.string.model_badge_default)
+            else -> ""
+        }
+        val parts = ArrayList<String>()
+        if (stateWord.isNotEmpty()) parts.add(stateWord)
+        if (projName.isNotEmpty()) {
+            parts.add(projName)
+        } else if (modelName.isNotEmpty()) {
+            parts.add(context.getString(R.string.home_model_ready_suffix))
+        }
+        if (snap.models.size > 1) {
+            parts.add(context.getString(R.string.home_model_saved_count, snap.models.size))
+        }
+        modelSubtitle = parts.joinToString(" · ")
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
         refreshModel()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refreshModel()
@@ -433,13 +484,43 @@ private fun StillwaterHome(
 
             Column(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.height(space.space8))
-                // Model readiness strip: guides first-run setup when empty, confirms active GGUF when ready.
+                // Model readiness strip: opens quick switcher when models exist, or Settings on first run.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
                         .border(1.dp, if (hasModel) atlas.borderSubtle else atlas.borderStrong, MaterialTheme.shapes.large)
-                        .clickable { onOpenSettings() }
+                        .clickable {
+                            val activity = context as? android.app.Activity
+                            if (activity != null && librarySnapshot.models.isNotEmpty()) {
+                                ModelQuickSwitcherDialog.showModelSwitcher(
+                                    activity,
+                                    librarySnapshot,
+                                    runtime?.loadedModelKey().orEmpty(),
+                                    isModelLoading || runtime?.isUnloading == true,
+                                    object : ModelQuickSwitcherDialog.SwitcherCallbacks {
+                                        override fun onLoadModel(modelId: String) {
+                                            runtime?.loadSavedModelAsync(modelId) { refreshModel() }
+                                        }
+
+                                        override fun onSetDefaultModel(modelId: String) {
+                                            val prefs = context.getSharedPreferences(
+                                                RuntimePreferences.FILE,
+                                                Context.MODE_PRIVATE,
+                                            )
+                                            ModelLibraryStore(prefs).setDefaultModel(modelId)
+                                            refreshModel()
+                                        }
+
+                                        override fun onManageModels() {
+                                            onOpenSettings()
+                                        }
+                                    },
+                                )
+                            } else {
+                                onOpenSettings()
+                            }
+                        }
                         .padding(horizontal = space.space4, vertical = space.space3)
                         .testTag("${context.packageName}:id/home_import_model"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +535,7 @@ private fun StillwaterHome(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = if (hasModel) {
-                                stringResource(R.string.home_model_ready_suffix)
+                                modelSubtitle.ifEmpty { stringResource(R.string.home_model_ready_suffix) }
                             } else {
                                 stringResource(R.string.home_no_model_hint)
                             },
@@ -474,7 +555,14 @@ private fun StillwaterHome(
                         Box(
                             Modifier
                                 .size(8.dp)
-                                .background(atlas.ok, CircleShape),
+                                .background(
+                                    when {
+                                        isModelLoading -> atlas.accent
+                                        isModelLoaded -> atlas.ok
+                                        else -> atlas.warn
+                                    },
+                                    CircleShape,
+                                ),
                         )
                     }
                 }

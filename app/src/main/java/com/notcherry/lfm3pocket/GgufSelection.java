@@ -12,6 +12,84 @@ public final class GgufSelection {
     private static final Pattern FAMILY = Pattern.compile("(?i)lfm3[- _]?(omni|vl|audio)[- _]?(\\d+(?:\\.\\d+)?b)");
     private GgufSelection() {}
 
+    /** Lightweight parsed GGUF summary used for model/projector library metadata and auto-matching. */
+    public static final class MetadataSummary {
+        public final String architecture;
+        public final String familyId;
+        public final String familyLabel;
+        public final long embeddingDim;
+        public final boolean hasVision;
+        public final boolean hasAudio;
+
+        public MetadataSummary(String architecture, String familyId, String familyLabel,
+                               long embeddingDim, boolean hasVision, boolean hasAudio) {
+            this.architecture = architecture == null ? "" : architecture;
+            this.familyId = familyId == null ? "" : familyId;
+            this.familyLabel = familyLabel == null ? "" : familyLabel;
+            this.embeddingDim = embeddingDim;
+            this.hasVision = hasVision;
+            this.hasAudio = hasAudio;
+        }
+    }
+
+    public static MetadataSummary inspectSummary(File file) throws IOException {
+        Map<String, Object> metadata = inspect(file);
+        String arch = strMeta(metadata, "general.architecture");
+        String familyId = identity(metadata);
+        String familyLabel = buildFamilyLabel(metadata, familyId);
+        long dim = 0L;
+        if ("lfm3".equals(arch)) {
+            dim = longMeta(metadata, "lfm3.embedding_length");
+        } else if ("clip".equals(arch)) {
+            dim = longMeta(metadata, "clip.vision.projection_dim");
+            if (dim <= 0L) dim = longMeta(metadata, "clip.audio.projection_dim");
+        }
+        boolean vision = "lfm3vl".equals(metadata.get("clip.vision.projector_type"));
+        boolean audio = "lfm3a".equals(metadata.get("clip.audio.projector_type"));
+        return new MetadataSummary(arch, familyId, familyLabel, dim, vision, audio);
+    }
+
+    public static boolean isCompatible(MetadataSummary model, MetadataSummary projector) {
+        if (model == null || projector == null) return false;
+        if (!"lfm3".equals(model.architecture) || !"clip".equals(projector.architecture)) return false;
+        if (!projector.hasVision && !projector.hasAudio) return false;
+        return isCompatible(model.familyId, model.embeddingDim, projector.familyId, projector.embeddingDim);
+    }
+
+    public static boolean isCompatible(String modelFamilyId, long modelDim,
+                                       String projectorFamilyId, long projectorDim) {
+        if (modelFamilyId == null || modelFamilyId.isEmpty()) return false;
+        if (projectorFamilyId == null || projectorFamilyId.isEmpty()) return false;
+        if (!modelFamilyId.equals(projectorFamilyId)) return false;
+        return modelDim <= 0L || projectorDim <= 0L || modelDim == projectorDim;
+    }
+
+    private static String strMeta(Map<String, Object> metadata, String key) {
+        Object val = metadata.get(key);
+        return val instanceof String ? ((String) val).trim() : "";
+    }
+
+    private static long longMeta(Map<String, Object> metadata, String key) {
+        Object val = metadata.get(key);
+        return val instanceof Number ? ((Number) val).longValue() : 0L;
+    }
+
+    private static String buildFamilyLabel(Map<String, Object> metadata, String familyId) {
+        if (!familyId.isEmpty()) {
+            Matcher m = Pattern.compile("^(omni|vl|audio)(\\d+(?:\\.\\d+)?b)$").matcher(familyId);
+            if (m.matches()) {
+                String tag = m.group(1);
+                String niceTag = "vl".equals(tag) ? "VL" : ("omni".equals(tag) ? "Omni" : "Audio");
+                return "LFM3-" + niceTag + " " + m.group(2).toUpperCase(Locale.ROOT);
+            }
+        }
+        String basename = strMeta(metadata, "general.basename");
+        String sizeLabel = strMeta(metadata, "general.size_label");
+        if (!basename.isEmpty() && !sizeLabel.isEmpty()) return basename + " " + sizeLabel;
+        if (!basename.isEmpty()) return basename;
+        return strMeta(metadata, "general.name");
+    }
+
     public static void validate(File model, File projector) throws IOException {
         Map<String,Object> text = inspect(model);
         if (!"lfm3".equals(text.get("general.architecture")))
