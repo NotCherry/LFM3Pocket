@@ -76,6 +76,11 @@ KLEIDIAI_REQUIRED_VARIANTS = (
 KLEIDIAI_MARKER = b"CPU_KLEIDIAI"
 VULKAN_BACKEND_LIB = "libggml-vulkan.so"
 OPENCL_BACKEND_LIB = "libggml-opencl.so"
+# Kept in sync with app/src/main/cpp/backend_loader.h (ADR 0053): these strings are only
+# compiled into liblfm3pocket.so when HANAMI_ENABLE_VULKAN_OFFLOAD / HANAMI_ENABLE_OPENCL_OFFLOAD
+# are active, so checking them catches stale CMakeCache leaks in CPU-only builds.
+VULKAN_COMPILED_MARKER = b"Vulkan opt-in backend:"
+OPENCL_COMPILED_MARKER = b"Adreno OpenCL opt-in backend:"
 FORBIDDEN_VENDOR_STUB_LIBS = (
     "libOpenCL.so",
 )
@@ -241,7 +246,7 @@ def verify_apk(
                     f"CPU-only APK unexpectedly packages {VULKAN_BACKEND_LIB}. "
                     "Rebuild with HANAMI_GGML_VULKAN=OFF."
                 )
-            if b"Vulkan opt-in backend:" in archive.read(ABI_PREFIX + "liblfm3pocket.so"):
+            if VULKAN_COMPILED_MARKER in archive.read(ABI_PREFIX + "liblfm3pocket.so"):
                 raise ValueError(
                     "CPU-only APK has HANAMI_ENABLE_VULKAN_OFFLOAD compiled into liblfm3pocket.so "
                     "(stale CMakeCache GGML_VULKAN=ON). Rebuild with HANAMI_GGML_VULKAN=OFF."
@@ -259,7 +264,7 @@ def verify_apk(
                     f"CPU-only APK unexpectedly packages {OPENCL_BACKEND_LIB}. "
                     "Rebuild with HANAMI_GGML_OPENCL=OFF."
                 )
-            if b"Adreno OpenCL opt-in backend:" in archive.read(ABI_PREFIX + "liblfm3pocket.so"):
+            if OPENCL_COMPILED_MARKER in archive.read(ABI_PREFIX + "liblfm3pocket.so"):
                 raise ValueError(
                     "CPU-only APK has HANAMI_ENABLE_OPENCL_OFFLOAD compiled into liblfm3pocket.so "
                     "(stale CMakeCache GGML_OPENCL=ON). Rebuild with HANAMI_GGML_OPENCL=OFF."
@@ -474,12 +479,13 @@ def self_test() -> None:
         else:
             raise AssertionError("Accepted APK containing versioned libllama.so.0")
 
-        # Negative 4: targeted flagship APK rejects unselected variant and passes when exact.
+        # Negative 4: targeted flagship APK (8.6_1 + 8.0_1 safety fallback) rejects unselected 8.2_2 and passes when exact.
         flagship = tmp_path / "flagship.apk"
         with zipfile.ZipFile(flagship, "w") as zf:
             for lib in CORE_REQUIRED_LIBS:
                 zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 32)
             zf.writestr(ABI_PREFIX + "libggml-cpu-android_armv8.6_1.so", b"\x7fELF" + KLEIDIAI_MARKER)
+            zf.writestr(ABI_PREFIX + "libggml-cpu-android_armv8.0_1.so", b"\x7fELF" + b"\x00" * 32)
             zf.writestr(ABI_PREFIX + VULKAN_BACKEND_LIB, b"\x7fELF" + b"\x00" * 64)
             zf.writestr(ABI_PREFIX + OPENCL_BACKEND_LIB, b"\x7fELF" + b"\x00" * 64)
         found_flagship = verify_apk(
@@ -488,9 +494,12 @@ def self_test() -> None:
             require_kleidiai=True,
             require_vulkan=True,
             require_opencl=True,
-            expected_variants=("android_armv8.6_1",),
+            expected_variants=("android_armv8.6_1", "android_armv8.0_1"),
         )
-        assert found_flagship == ["libggml-cpu-android_armv8.6_1.so"]
+        assert found_flagship == [
+            "libggml-cpu-android_armv8.0_1.so",
+            "libggml-cpu-android_armv8.6_1.so",
+        ]
         try:
             verify_apk(
                 good,
@@ -498,28 +507,32 @@ def self_test() -> None:
                 require_kleidiai=True,
                 require_vulkan=True,
                 require_opencl=True,
-                expected_variants=("android_armv8.6_1",),
+                expected_variants=("android_armv8.6_1", "android_armv8.0_1"),
             )
         except ValueError as exc:
             assert "unselected" in str(exc)
         else:
-            raise AssertionError("Accepted universal APK when expecting flagship-only variant")
+            raise AssertionError("Accepted universal APK when expecting flagship+fallback variants")
 
-        # Negative 5: CPU-only APK rejects leaked libggml-vulkan.so / libggml-opencl.so when forbidden.
+        # Negative 5: CPU-only APK rejects leaked GPU plugins AND stale CMakeCache markers in liblfm3pocket.so.
         midrange = tmp_path / "midrange.apk"
         with zipfile.ZipFile(midrange, "w") as zf:
             for lib in CORE_REQUIRED_LIBS:
                 zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 32)
             zf.writestr(ABI_PREFIX + "libggml-cpu-android_armv8.2_2.so", b"\x7fELF" + KLEIDIAI_MARKER)
+            zf.writestr(ABI_PREFIX + "libggml-cpu-android_armv8.0_1.so", b"\x7fELF" + b"\x00" * 32)
         found_midrange = verify_apk(
             midrange,
             check_readelf=False,
             require_kleidiai=True,
             forbid_vulkan=True,
             forbid_opencl=True,
-            expected_variants=("android_armv8.2_2",),
+            expected_variants=("android_armv8.2_2", "android_armv8.0_1"),
         )
-        assert found_midrange == ["libggml-cpu-android_armv8.2_2.so"]
+        assert found_midrange == [
+            "libggml-cpu-android_armv8.0_1.so",
+            "libggml-cpu-android_armv8.2_2.so",
+        ]
         try:
             verify_apk(good, check_readelf=False, forbid_vulkan=True)
         except ValueError as exc:
@@ -532,6 +545,30 @@ def self_test() -> None:
             assert OPENCL_BACKEND_LIB in str(exc)
         else:
             raise AssertionError("Accepted APK with libggml-opencl.so when --forbid-opencl was set")
+
+        stale_vk = tmp_path / "stale_vk_marker.apk"
+        with zipfile.ZipFile(stale_vk, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                extra = VULKAN_COMPILED_MARKER if lib == "liblfm3pocket.so" else b""
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 32 + extra)
+        try:
+            verify_apk(stale_vk, check_readelf=False, forbid_vulkan=True)
+        except ValueError as exc:
+            assert "HANAMI_ENABLE_VULKAN_OFFLOAD" in str(exc)
+        else:
+            raise AssertionError("Accepted CPU-only APK with Vulkan compiled marker in liblfm3pocket.so")
+
+        stale_ocl = tmp_path / "stale_ocl_marker.apk"
+        with zipfile.ZipFile(stale_ocl, "w") as zf:
+            for lib in REQUIRED_LIBS:
+                extra = OPENCL_COMPILED_MARKER if lib == "liblfm3pocket.so" else b""
+                zf.writestr(ABI_PREFIX + lib, b"\x7fELF" + b"\x00" * 32 + extra)
+        try:
+            verify_apk(stale_ocl, check_readelf=False, forbid_opencl=True)
+        except ValueError as exc:
+            assert "HANAMI_ENABLE_OPENCL_OFFLOAD" in str(exc)
+        else:
+            raise AssertionError("Accepted CPU-only APK with OpenCL compiled marker in liblfm3pocket.so")
 
     print("CPU variant + KleidiAI + Vulkan + OpenCL APK positive/negative controls passed")
 

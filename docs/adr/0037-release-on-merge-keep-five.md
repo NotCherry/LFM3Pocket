@@ -2,7 +2,8 @@
 
 - Status: Accepted (reconstructed retrospectively)
 - Date: 2026-11-25
-- Related: [#324](https://github.com/NotCherry/LFM3Pocket/pull/324), [`RELEASE.md`](../RELEASE.md), [`RELEASING.md`](../RELEASING.md)
+- Related: [#324](https://github.com/NotCherry/LFM3Pocket/pull/324), [ADR 0053](0053-targeted-arm64-release-apks.md), [`RELEASE.md`](../RELEASE.md), [`RELEASING.md`](../RELEASING.md)
+- Amended: 2026-12-06 ([#386](https://github.com/NotCherry/LFM3Pocket/pull/386) / [ADR 0053](0053-targeted-arm64-release-apks.md): publishes 4 targeted ARM64 APKs per versioned release fail-closed before tagging)
 
 ## Context
 

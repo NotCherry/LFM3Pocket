@@ -12,30 +12,35 @@ def hanamiStorePassword = System.getenv('HANAMI_STORE_PASSWORD')
 def hanamiKeyAlias = System.getenv('HANAMI_KEY_ALIAS')
 def hanamiKeyPassword = System.getenv('HANAMI_KEY_PASSWORD')
 def hanamiSigningReady = hanamiKeystore && hanamiStorePassword && hanamiKeyAlias && hanamiKeyPassword
+// Match CMake's case-insensitive truthy boolean literals so Gradle jniLibs packaging
+// and CMake (-DHANAMI_GGML_* / -DGGML_*) can never disagree (ADR 0053).
+def parseCmakeBool = { raw ->
+    raw != null && raw.toString().trim().toUpperCase(Locale.ROOT) in ['1', 'TRUE', 'ON', 'YES', 'Y']
+}
 // Opt-in experimental Vulkan backend plugin (libggml-vulkan.so on arm64-v8a; ADR 0051).
 // Enabled in phone ARM64 CI/release builds using pinned Khronos headers (scripts/fetch-vulkan-headers.sh)
 // and host glslc; smoke/x86_64 and local CPU-only/F-Droid builds stay OFF unless explicitly requested.
-def hanamiGgmlVulkan = (project.findProperty('hanami.ggmlVulkan')
+def hanamiGgmlVulkanRaw = (project.findProperty('hanami.ggmlVulkan')
         ?: System.getenv('HANAMI_GGML_VULKAN')
         ?: 'OFF').toString()
-def hanamiGgmlVulkanEnabled = hanamiGgmlVulkan in ['1', 'true', 'TRUE', 'ON', 'on', 'yes', 'YES']
-def hanamiRequirePinnedVulkanHeaders = (project.findProperty('hanami.requirePinnedVulkanHeaders')
-        ?: System.getenv('HANAMI_REQUIRE_PINNED_VULKAN_HEADERS')
-        ?: 'OFF').toString()
+def hanamiGgmlVulkanEnabled = parseCmakeBool(hanamiGgmlVulkanRaw)
+def hanamiGgmlVulkan = hanamiGgmlVulkanEnabled ? 'ON' : 'OFF'
+def hanamiRequirePinnedVulkanHeaders = parseCmakeBool(project.findProperty('hanami.requirePinnedVulkanHeaders')
+        ?: System.getenv('HANAMI_REQUIRE_PINNED_VULKAN_HEADERS')) ? 'ON' : 'OFF'
 // Opt-in experimental Qualcomm Adreno OpenCL backend plugin (libggml-opencl.so on arm64-v8a; ADR 0052).
 // Uses SHA-256 pinned Khronos OpenCL headers + build-time link stub (scripts/fetch-opencl.sh) with
 // GGML_OPENCL_USE_ADRENO_BIN_KERNELS=OFF (FOSS/F-Droid safe); smoke/x86_64 stays OFF.
-def hanamiGgmlOpencl = (project.findProperty('hanami.ggmlOpencl')
+def hanamiGgmlOpenclRaw = (project.findProperty('hanami.ggmlOpencl')
         ?: System.getenv('HANAMI_GGML_OPENCL')
         ?: 'OFF').toString()
-def hanamiGgmlOpenclEnabled = hanamiGgmlOpencl in ['1', 'true', 'TRUE', 'ON', 'on', 'yes', 'YES']
-def hanamiRequirePinnedOpencl = (project.findProperty('hanami.requirePinnedOpencl')
-        ?: System.getenv('HANAMI_REQUIRE_PINNED_OPENCL')
-        ?: 'OFF').toString()
-// Curated ARM64 CPU backend variants to package into phone APKs (ADR 0048).
+def hanamiGgmlOpenclEnabled = parseCmakeBool(hanamiGgmlOpenclRaw)
+def hanamiGgmlOpencl = hanamiGgmlOpenclEnabled ? 'ON' : 'OFF'
+def hanamiRequirePinnedOpencl = parseCmakeBool(project.findProperty('hanami.requirePinnedOpencl')
+        ?: System.getenv('HANAMI_REQUIRE_PINNED_OPENCL')) ? 'ON' : 'OFF'
+// Curated ARM64 CPU backend variants to package into phone APKs (ADR 0048 / ADR 0053).
 // Default 'all' packages all 3 curated variants (universal APK). Targeted release builds
-// pass e.g. -Phanami.arm64CpuVariants=android_armv8.6_1 or android_armv8.2_2 to trim
-// unused backend .so files without recompiling native objects.
+// pass e.g. -Phanami.arm64CpuVariants=android_armv8.6_1,android_armv8.0_1 to trim
+// unselected fast CPU variants while preserving android_armv8.0_1 as a baseline fallback.
 def allCuratedArm64CpuVariants = ['android_armv8.0_1', 'android_armv8.2_2', 'android_armv8.6_1']
 def hanamiArm64CpuVariantsRaw = (project.findProperty('hanami.arm64CpuVariants')
         ?: System.getenv('HANAMI_ARM64_CPU_VARIANTS')

@@ -62,11 +62,12 @@ On each non-docs push to `main` (and on a manual `v*` tag):
 2. Checks out the pinned llama.cpp revision from `vendor/LLAMA_CPP_COMMIT`, voca, and Cactus Whistle runtime, and builds the `phone` release flavor (`arm64-v8a` only), native code included.
 3. Sets `versionName` / `versionCode` from the tag.
 4. Signs the APK when the four secrets are present and checks the signature with `apksigner`, plus verifies dizione JNI and Cactus runtime packaging. Otherwise attaches an unsigned APK and notes that in the release body.
-5. Pushes the annotated `v*` tag (after all 4 target APK builds and verification gates pass), writes a changelog from commit subjects since the previous `vMAJOR.MINOR.PATCH` tag (or the latest 30 subjects if there is no previous tag), and publishes a GitHub Release with **4 target ARM64 APKs** (plus `.sha256` for each):
+5. Pushes the annotated `v*` tag (after all 4 target APK builds and verification gates pass; see [ADR 0053](adr/0053-targeted-arm64-release-apks.md)), writes a changelog from commit subjects since the previous `vMAJOR.MINOR.PATCH` tag (or the latest 30 subjects if there is no previous tag), and publishes a GitHub Release with **4 target ARM64 APKs** (plus `.sha256` for each):
    - `Hanami-v<versionName>-arm64-v8a.apk` — **Universal** (all 3 curated CPU variants `armv8.6_1` + `8.2_2` + `8.0_1` + KleidiAI + opt-in lazy Vulkan & Adreno OpenCL; recommended / Obtainium default)
-   - `Hanami-v<versionName>-arm64-v8.6-i8mm-vulkan.apk` — **Flagship** (`armv8.6_1` i8mm + KleidiAI + opt-in lazy Vulkan & Adreno OpenCL for POCO X8 Pro Max, Snapdragon 8 Gen 1–3 / 8 Elite, Dimensity 8xxx/9xxx)
+   - `Hanami-v<versionName>-arm64-v8.6-i8mm-gpu.apk` — **Flagship + GPU** (`armv8.6_1` i8mm + `8.0_1` safety fallback + KleidiAI + opt-in lazy Vulkan & Adreno OpenCL for POCO X8 Pro Max, Snapdragon 8 Gen 1–3 / 8 Elite, Dimensity 8xxx/9xxx)
    - `Hanami-v<versionName>-arm64-v8a-cpu.apk` — **Lean Universal CPU-only** (all 3 curated CPU variants + KleidiAI, without GPU plugins)
-   - `Hanami-v<versionName>-arm64-v8.2-dotprod.apk` — **Midrange CPU-only** (`armv8.2_2` fp16+dotprod + KleidiAI, without GPU plugins; smallest APK for RMX2170 / SD 720G / SD 845–865)
+   - `Hanami-v<versionName>-arm64-v8.2-dotprod.apk` — **Midrange CPU-only** (`armv8.2_2` fp16+dotprod + `8.0_1` safety fallback + KleidiAI, without GPU plugins; smallest APK for RMX2170 / SD 720G / SD 845–865)
+   - **Choosing the right build:** Open **Settings → Diagnostics** to inspect your device's active `cpu_backend=...` and `hasI8mm`. Targeted APKs (`arm64-v8.6-i8mm-gpu` and `arm64-v8.2-dotprod`) omit unselected fast CPU variants (`8.2_2` or `8.6_1`) so installing the flagship build on a non-`i8mm` device will fall back to slower baseline `android_armv8.0_1` NEON instead of `8.2_2`. When unsure, use the universal `arm64-v8a` APK.
 6. Prunes older published GitHub Releases via `.github/scripts/prune-old-releases.py` so only the newest 5 remain. Drafts are never deleted. The rolling `latest` pre-release counts toward those five unless that dispatch protects it. All git tags are kept so version numbering stays monotonic.
 
 `workflow_dispatch` without a tag still rebuilds the rolling `latest` debug APK. That path is manual so a normal `main` merge does not build twice.
@@ -79,7 +80,7 @@ Hanami-v.*-arm64-v8a\.apk
 
 Or for target-specific builds:
 - Lean CPU-only: `Hanami-v.*-arm64-v8a-cpu\.apk`
-- Flagship ARMv8.6+i8mm+Vulkan: `Hanami-v.*-arm64-v8\.6-i8mm-vulkan\.apk`
+- Flagship ARMv8.6+i8mm+GPU: `Hanami-v.*-arm64-v8\.6-i8mm-gpu\.apk`
 - Midrange ARMv8.2+dotprod CPU-only: `Hanami-v.*-arm64-v8\.2-dotprod\.apk`
 
 The rolling `latest` pre-release is still a debug APK named `Hanami-latest-arm64-debug.apk`. It does not match that filter.
