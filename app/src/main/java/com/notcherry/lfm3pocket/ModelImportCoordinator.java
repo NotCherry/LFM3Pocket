@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -21,10 +22,11 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Coordinates GGUF private-storage import, external SAF URI loading, Cactus Whistle `.cact`
- * import, and model reload/unload workflows outside {@link MainActivity} (#322).
+ * Coordinates GGUF private-storage import, external SAF URI loading, reusable
+ * model/projector library operations, Cactus Whistle `.cact` import, and
+ * model reload/unload workflows outside {@link MainActivity} (#322).
  */
-final class ModelImportCoordinator {
+public final class ModelImportCoordinator {
     static final class Deps {
         final Activity activity;
         final ModelRuntime runtime;
@@ -117,6 +119,97 @@ final class ModelImportCoordinator {
         endOp();
     }
 
+    private ModelLibraryStore libraryStore() {
+        return new ModelLibraryStore(deps.preferences.get());
+    }
+
+    private ExternalModelStore externalStore() {
+        return ((Lfm3PocketApplication) deps.activity.getApplication()).externalModels();
+    }
+
+    ModelLibraryStore.Snapshot librarySnapshot() {
+        return libraryStore().snapshot();
+    }
+
+    private ModelLibraryStore.Snapshot reconciledSnapshot() {
+        return libraryStore().reconcile(externalStore());
+    }
+
+    static boolean shouldForgetFailedExternalUri(boolean succeeded, boolean alreadyInLibrary,
+                                                 boolean alreadyInExternalStore) {
+        return !succeeded && !alreadyInLibrary && !alreadyInExternalStore;
+    }
+
+    static final class UiState {
+        final ModelLibraryStore.Snapshot snapshot;
+        final String activeModelKey;
+        final String modelLabel;
+        final String projectorLabel;
+
+        UiState(ModelLibraryStore.Snapshot snapshot, String activeModelKey,
+                String modelLabel, String projectorLabel) {
+            this.snapshot = snapshot;
+            this.activeModelKey = activeModelKey;
+            this.modelLabel = modelLabel;
+            this.projectorLabel = projectorLabel;
+        }
+    }
+
+    UiState currentUiState(boolean modelReady, boolean modelLoading) {
+        ModelLibraryStore.Snapshot snap = librarySnapshot();
+        ModelLibraryStore.SavedModel defaultModel = snap.defaultModel();
+        SharedPreferences prefs = deps.preferences.get();
+        String activeModelKey = (modelReady || modelLoading) && !deps.runtime.loadedModelKey().isEmpty()
+                ? deps.runtime.loadedModelKey()
+                : (defaultModel != null ? defaultModel.pathOrUri : prefs.getString("model", ""));
+        String modelLabel;
+        if (modelReady && !deps.runtime.loadedModelName().isEmpty()) {
+            modelLabel = deps.runtime.loadedModelName();
+        } else if (defaultModel != null) {
+            modelLabel = defaultModel.displayName;
+        } else {
+            modelLabel = activeModelKey.isEmpty() ? ""
+                    : prefs.getString("model_name", new File(activeModelKey).getName());
+        }
+        String projectorLabel;
+        if (modelReady) {
+            projectorLabel = deps.runtime.loadedProjectorName();
+        } else if (defaultModel != null) {
+            ModelLibraryStore.SavedProjector eff = snap.resolveEffectiveProjector(defaultModel);
+            projectorLabel = eff == null ? "" : eff.displayName;
+        } else {
+            String projector = prefs.getString("mmproj", "");
+            projectorLabel = projector.isEmpty() ? ""
+                    : prefs.getString("projector_name", new File(projector).getName());
+        }
+        return new UiState(snap, activeModelKey, modelLabel, projectorLabel);
+    }
+
+    boolean loadDefaultOnStartup() {
+        ModelLibraryStore.Snapshot lib = librarySnapshot();
+        ModelLibraryStore.SavedModel defaultModel = lib.defaultModel();
+        String previous = defaultModel != null ? defaultModel.pathOrUri
+                : deps.preferences.get().getString("model", "");
+        ModelLibraryStore.SavedProjector defaultProj = defaultModel != null
+                ? lib.resolveEffectiveProjector(defaultModel) : null;
+        String defaultMmproj = defaultProj != null ? defaultProj.pathOrUri
+                : deps.preferences.get().getString("mmproj", "");
+        if (!previous.isEmpty() && (isContentUri(previous) || new File(previous).isFile())) {
+            loadSelectedModel(previous, defaultMmproj);
+            return true;
+        }
+        // Reconcile any legacy ExternalModelStore entries off the UI thread.
+        deps.worker.execute(() -> {
+            ModelLibraryStore.Snapshot reconciled = reconciledSnapshot();
+            if (!reconciled.models.isEmpty()) {
+                deps.activity.runOnUiThread(() -> {
+                    if (!deps.isDestroyed.getAsBoolean()) deps.updateControls.run();
+                });
+            }
+        });
+        return false;
+    }
+
     boolean cancelImportIfActive() {
         AtomicBoolean active = importCancellation;
         if (active == null) return false;
@@ -132,6 +225,16 @@ final class ModelImportCoordinator {
 
     void reloadSelectedModel() {
         if (deps.isBusy.getAsBoolean()) return;
+        ModelLibraryStore.Snapshot snap = librarySnapshot();
+        String loadedKey = deps.runtime.loadedModelKey();
+        ModelLibraryStore.SavedModel target = loadedKey.isEmpty()
+                ? snap.defaultModel()
+                : snap.findModelByPathOrUri(loadedKey);
+        if (target == null) target = snap.defaultModel();
+        if (target != null) {
+            loadSavedModel(target.id);
+            return;
+        }
         SharedPreferences prefs = deps.preferences.get();
         String model = prefs.getString("model", "");
         if (!model.isEmpty()) loadSelectedModel(model, prefs.getString("mmproj", ""));
@@ -150,7 +253,144 @@ final class ModelImportCoordinator {
         });
     }
 
+    void loadSavedModel(String modelId) {
+        if (deps.isBusy.getAsBoolean() || modelId == null || modelId.isEmpty()) return;
+        ModelLibraryStore.Snapshot snap = librarySnapshot();
+        ModelLibraryStore.SavedModel model = snap.findModelById(modelId);
+        if (model == null) return;
+        ModelLibraryStore.SavedProjector proj = snap.resolveEffectiveProjector(model);
+        String projKey = proj == null ? "" : proj.pathOrUri;
+        String projName = proj == null ? "" : proj.displayName;
+        loadModelPair(model.pathOrUri, model.displayName, projKey, projName, model.id);
+    }
+
+    void setModelProjector(String modelId, ModelLibraryStore.ProjectorPreference pref, String projectorId) {
+        if (deps.isBusy.getAsBoolean() || modelId == null || modelId.isEmpty()) return;
+        ModelLibraryStore store = libraryStore();
+        ModelLibraryStore.Snapshot before = store.snapshot();
+        ModelLibraryStore.SavedModel target = before.findModelById(modelId);
+        if (target == null) return;
+
+        ModelLibraryStore.Snapshot after = store.setModelProjector(modelId, pref, projectorId);
+        ModelLibraryStore.SavedModel updated = after.findModelById(modelId);
+        ModelLibraryStore.SavedProjector effective = after.resolveEffectiveProjector(updated);
+        boolean isActive = deps.runtime.handle() != 0L
+                && target.pathOrUri.equals(deps.runtime.loadedModelKey());
+        if (isActive) {
+            String projKey = effective == null ? "" : effective.pathOrUri;
+            String projName = effective == null ? "" : effective.displayName;
+            loadModelPair(target.pathOrUri, target.displayName, projKey, projName, target.id);
+            return;
+        }
+        String msg = effective == null
+                ? deps.activity.getString(R.string.projector_set_text_only, target.displayName)
+                : deps.activity.getString(R.string.projector_paired_status,
+                        effective.displayName, target.displayName);
+        deps.setChatStatus.accept(msg);
+        deps.updateControls.run();
+    }
+
+    void setStartupDefaultModel(String modelId) {
+        if (modelId == null || modelId.isEmpty()) return;
+        ModelLibraryStore store = libraryStore();
+        ModelLibraryStore.Snapshot snap = store.setDefaultModel(modelId);
+        ModelLibraryStore.SavedModel def = snap.defaultModel();
+        if (def != null) {
+            deps.setChatStatus.accept(deps.activity.getString(
+                    R.string.startup_default_updated, def.displayName));
+        }
+        deps.updateControls.run();
+    }
+
+    void setStartupDefaultMode(ModelLibraryStore.StartupDefaultMode mode) {
+        ModelLibraryStore store = libraryStore();
+        store.setStartupDefaultMode(mode, deps.runtime.loadedModelKey());
+        deps.setChatStatus.accept(deps.activity.getString(
+                mode == ModelLibraryStore.StartupDefaultMode.LAST_LOADED
+                        ? R.string.startup_mode_status_last_loaded
+                        : R.string.startup_mode_status_pinned));
+        deps.updateControls.run();
+    }
+
+    void removeSavedModel(String modelId) {
+        if (deps.isBusy.getAsBoolean() || modelId == null || modelId.isEmpty()) return;
+        ModelLibraryStore store = libraryStore();
+        ExternalModelStore ext = externalStore();
+        ModelLibraryStore.Snapshot snap = store.snapshot();
+        ModelLibraryStore.SavedModel target = snap.findModelById(modelId);
+        if (target == null) return;
+
+        boolean isActive = deps.runtime.handle() != 0L
+                && target.pathOrUri.equals(deps.runtime.loadedModelKey());
+        if (isActive) {
+            beginUnload();
+            deps.setChatStatus.accept("Unloading model...");
+            deps.updateControls.run();
+            deps.runtime.unload("user", () -> {
+                finishRemoveModel(store, ext, modelId);
+                endUnload();
+                if (!deps.isDestroyed.getAsBoolean()) {
+                    deps.updateControls.run();
+                }
+            });
+            return;
+        }
+        finishRemoveModel(store, ext, modelId);
+        deps.updateControls.run();
+    }
+
+    private void finishRemoveModel(ModelLibraryStore store, ExternalModelStore ext, String modelId) {
+        ModelLibraryStore.SavedModel removed = store.removeModel(modelId);
+        if (removed == null) return;
+        if (removed.source == ModelLibraryStore.Source.EXTERNAL_URI) {
+            ext.forget(removed.pathOrUri);
+        } else {
+            deleteImportedModel(removed.pathOrUri);
+        }
+        deps.setChatStatus.accept(deps.activity.getString(
+                R.string.removed_from_library, removed.displayName));
+    }
+
+    void removeSavedProjector(String projectorId) {
+        if (deps.isBusy.getAsBoolean() || projectorId == null || projectorId.isEmpty()) return;
+        ModelLibraryStore store = libraryStore();
+        ExternalModelStore ext = externalStore();
+        boolean activeUsedProjector = deps.runtime.handle() != 0L
+                && deps.runtime.loadedProjectorKey() != null
+                && !deps.runtime.loadedProjectorKey().isEmpty();
+        ModelLibraryStore.SavedProjector target = store.snapshot().findProjectorById(projectorId);
+        if (target == null) return;
+        boolean needReloadTextOnly = activeUsedProjector
+                && target.pathOrUri.equals(deps.runtime.loadedProjectorKey());
+        String activeModelId = "";
+        if (needReloadTextOnly) {
+            ModelLibraryStore.SavedModel activeModel =
+                    store.snapshot().findModelByPathOrUri(deps.runtime.loadedModelKey());
+            if (activeModel != null) activeModelId = activeModel.id;
+        }
+
+        ModelLibraryStore.SavedProjector removed = store.removeProjector(projectorId);
+        if (removed == null) return;
+        if (removed.source == ModelLibraryStore.Source.EXTERNAL_URI) {
+            ext.forget(removed.pathOrUri);
+        } else {
+            deleteImportedModel(removed.pathOrUri);
+        }
+
+        if (needReloadTextOnly && !activeModelId.isEmpty()) {
+            loadSavedModel(activeModelId);
+            return;
+        }
+        deps.setChatStatus.accept(deps.activity.getString(
+                R.string.removed_from_library, removed.displayName));
+        deps.updateControls.run();
+    }
+
     void importPickedGguf(Uri uri, boolean isProjector) {
+        importPickedGguf(uri, isProjector, "");
+    }
+
+    void importPickedGguf(Uri uri, boolean isProjector, String targetModelId) {
         beginLoad();
         deps.updateControls.run();
         deps.setChatStatus.accept(isProjector
@@ -162,14 +402,15 @@ final class ModelImportCoordinator {
         deps.worker.execute(() -> {
             File imported = null;
             try {
-                SharedPreferences prefs = deps.preferences.get();
-                String previousModel = prefs.getString("model", "");
-                String previousProjector = prefs.getString("mmproj", "");
-                if (isProjector && previousModel.isEmpty()) {
+                ModelLibraryStore store = libraryStore();
+                ExternalModelStore ext = externalStore();
+                ModelLibraryStore.Snapshot snap = store.reconcile(ext);
+                ModelLibraryStore.SavedModel targetModel = resolveTargetModel(snap, targetModelId);
+                if (isProjector && targetModel == null) {
                     throw new IOException("Import a model before its multimodal projector");
                 }
                 long expected = -1;
-                String importedName = "Imported GGUF";
+                String importedName = isProjector ? "Imported Projector" : "Imported GGUF";
                 try (Cursor cursor = deps.activity.getContentResolver().query(uri,
                         new String[] { OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME },
                         null, null, null)) {
@@ -187,19 +428,65 @@ final class ModelImportCoordinator {
                             }
                         }));
                 if (cancellation.get()) throw new IOException("Import cancelled");
-                String model = isProjector ? previousModel : imported.getAbsolutePath();
-                String projector = isProjector ? imported.getAbsolutePath() : "";
-                if (deps.runtime.loadBlocking(model, projector, statusText -> deps.activity.runOnUiThread(() -> {
-                    if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
-                }))) {
-                    prefs.edit().putString("model", model)
-                            .putString("mmproj", projector)
-                            .putString(isProjector ? "projector_name" : "model_name", importedName).apply();
-                    if (!isProjector) prefs.edit().remove("projector_name").apply();
-                    // Only delete owned obsolete imports after the new selection loads.
-                    deleteImportedModel(isProjector ? previousProjector : previousModel);
-                    if (!isProjector) deleteImportedModel(previousProjector);
-                    imported = null;
+                GgufSelection.MetadataSummary summary = safeInspectSummary(imported);
+
+                if (!isProjector) {
+                    String modelPath = imported.getAbsolutePath();
+                    ModelLibraryStore.SavedProjector autoProj =
+                            findAutoMatchForSummary(snap, summary);
+                    String projKey = autoProj == null ? "" : autoProj.pathOrUri;
+                    String projName = autoProj == null ? "" : autoProj.displayName;
+                    String projLoadPath = projKey.isEmpty() ? "" : resolveLoadPath(projKey, ext, store, true);
+                    boolean loaded = deps.runtime.loadBlocking(modelPath, projLoadPath,
+                            modelPath, importedName, projKey, projName, false,
+                            (ModelRuntime.LoadResultCallback) (ok, statusText) ->
+                                    deps.activity.runOnUiThread(() -> {
+                                        if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
+                                    }));
+                    if (loaded) {
+                        store.upsertModel(ModelLibraryStore.Source.IMPORTED, modelPath,
+                                importedName, imported.length(), summary, System.currentTimeMillis());
+                        releaseStaleExternalLeases(ext);
+                        notifyDefaultContextIfPinned(store.snapshot(), importedName);
+                        imported = null;
+                    }
+                } else {
+                    String projPath = imported.getAbsolutePath();
+                    String targetPath = resolveLoadPath(targetModel.pathOrUri, ext, store, false);
+                    boolean loadTargetNow = deps.runtime.handle() == 0L
+                            || targetModel.pathOrUri.equals(deps.runtime.loadedModelKey());
+                    if (loadTargetNow) {
+                        boolean loaded = deps.runtime.loadBlocking(targetPath, projPath,
+                                targetModel.pathOrUri, targetModel.displayName,
+                                projPath, importedName, false,
+                                (ModelRuntime.LoadResultCallback) (ok, statusText) ->
+                                        deps.activity.runOnUiThread(() -> {
+                                            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
+                                        }));
+                        if (loaded) {
+                            ModelLibraryStore.SavedProjector savedProj = store.upsertProjector(
+                                    ModelLibraryStore.Source.IMPORTED, projPath, importedName,
+                                    imported.length(), summary, System.currentTimeMillis());
+                            store.setModelProjector(targetModel.id,
+                                    ModelLibraryStore.ProjectorPreference.EXPLICIT, savedProj.id);
+                            releaseStaleExternalLeases(ext);
+                            imported = null;
+                        }
+                    } else {
+                        GgufSelection.validate(new File(targetPath), imported);
+                        ModelLibraryStore.SavedProjector savedProj = store.upsertProjector(
+                                ModelLibraryStore.Source.IMPORTED, projPath, importedName,
+                                imported.length(), summary, System.currentTimeMillis());
+                        store.setModelProjector(targetModel.id,
+                                ModelLibraryStore.ProjectorPreference.EXPLICIT, savedProj.id);
+                        releaseStaleExternalLeases(ext);
+                        imported = null;
+                        final String msg = deps.activity.getString(
+                                R.string.projector_paired_status, importedName, targetModel.displayName);
+                        deps.activity.runOnUiThread(() -> {
+                            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(msg);
+                        });
+                    }
                 }
             } catch (Throwable e) {
                 final String message = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -323,63 +610,114 @@ final class ModelImportCoordinator {
     }
 
     void openExternalDocument(Uri uri, boolean projector) {
+        openExternalDocument(uri, projector, "");
+    }
+
+    void openExternalDocument(Uri uri, boolean projector, String targetModelId) {
         beginLoad();
         deps.updateControls.run();
         deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model));
         deps.worker.execute(() -> {
-            ExternalModelStore store = ((Lfm3PocketApplication) deps.activity.getApplication()).externalModels();
+            ExternalModelStore ext = externalStore();
+            ModelLibraryStore store = libraryStore();
+            String uriStr = uri == null ? "" : uri.toString();
+            boolean alreadyInLibrary = false;
+            boolean alreadyInExt = false;
+            boolean rememberedNow = false;
+            boolean succeeded = false;
             try {
-                SharedPreferences prefs = deps.preferences.get();
-                String previousModel = prefs.getString("model", "");
-                String previousProjector = prefs.getString("mmproj", "");
-                if (projector && previousModel.isEmpty()) {
+                ModelLibraryStore.Snapshot snap = store.reconcile(ext);
+                alreadyInLibrary = snap.findModelByPathOrUri(uriStr) != null
+                        || snap.findProjectorByPathOrUri(uriStr) != null;
+                for (ExternalModelStore.Entry e : ext.list()) {
+                    if (uriStr.equals(e.uri)) {
+                        alreadyInExt = true;
+                        break;
+                    }
+                }
+                ModelLibraryStore.SavedModel targetModel = resolveTargetModel(snap, targetModelId);
+                if (projector && targetModel == null) {
                     throw new IOException("Open or import a model before its multimodal projector");
                 }
                 String displayName = "GGUF";
+                long sizeBytes = -1L;
                 try (Cursor cursor = deps.activity.getContentResolver().query(uri,
-                        new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
-                    if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                        displayName = cursor.getString(0);
+                        new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE },
+                        null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst()) {
+                        if (!cursor.isNull(0)) displayName = cursor.getString(0);
+                        if (!cursor.isNull(1)) sizeBytes = cursor.getLong(1);
                     }
                 }
-                HashSet<String> protectedUris = new HashSet<>();
-                if (isContentUri(previousModel)) protectedUris.add(previousModel);
-                if (isContentUri(previousProjector)) protectedUris.add(previousProjector);
-                store.remember(uri, displayName, projector, protectedUris);
-                ExternalModelStore.Opened opened = store.open(uri);
-                String modelPath;
-                String projectorPath;
-                String nextModelUri = projector ? previousModel : uri.toString();
-                String nextProjectorUri = projector ? uri.toString() : "";
-                if (projector) {
-                    modelPath = resolveLoadPath(previousModel, store);
-                    projectorPath = opened.path;
+                HashSet<String> protectedUris = new HashSet<>(snap.allExternalUris());
+                if (isContentUri(deps.runtime.loadedModelKey())) protectedUris.add(deps.runtime.loadedModelKey());
+                if (isContentUri(deps.runtime.loadedProjectorKey())) protectedUris.add(deps.runtime.loadedProjectorKey());
+                ext.remember(uri, displayName, projector, protectedUris);
+                rememberedNow = true;
+                ExternalModelStore.Opened opened = ext.open(uri);
+                File openedFile = new File(opened.path);
+                if (sizeBytes <= 0L) sizeBytes = openedFile.length();
+                GgufSelection.MetadataSummary summary = safeInspectSummary(openedFile);
+
+                if (!projector) {
+                    ModelLibraryStore.SavedModel existing = snap.findModelByPathOrUri(uriStr);
+                    ModelLibraryStore.SavedProjector pairedProj = existing != null
+                            ? snap.resolveEffectiveProjector(existing)
+                            : findAutoMatchForSummary(snap, summary);
+                    String projKey = pairedProj == null ? "" : pairedProj.pathOrUri;
+                    String projName = pairedProj == null ? "" : pairedProj.displayName;
+                    String projPath = projKey.isEmpty() ? "" : resolveLoadPath(projKey, ext, store, true);
+                    GgufSelection.validate(new File(opened.path),
+                            projPath.isEmpty() ? null : new File(projPath));
+                    boolean loaded = deps.runtime.loadBlocking(opened.path, projPath,
+                            uriStr, displayName, projKey, projName, false,
+                            (ModelRuntime.LoadResultCallback) (ok, statusText) ->
+                                    deps.activity.runOnUiThread(() -> {
+                                        if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
+                                    }));
+                    if (loaded) {
+                        store.upsertModel(ModelLibraryStore.Source.EXTERNAL_URI, uriStr,
+                                displayName, sizeBytes, summary, System.currentTimeMillis());
+                        succeeded = true;
+                        releaseStaleExternalLeases(ext);
+                        notifyDefaultContextIfPinned(store.snapshot(), displayName);
+                    }
                 } else {
-                    modelPath = opened.path;
-                    projectorPath = "";
-                }
-                GgufSelection.validate(new File(modelPath),
-                        projectorPath.isEmpty() ? null : new File(projectorPath));
-                boolean loaded = deps.runtime.loadBlocking(modelPath, projectorPath,
-                        statusText -> deps.activity.runOnUiThread(() -> {
-                            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
-                        }));
-                if (loaded) {
-                    prefs.edit()
-                            .putString("model", nextModelUri)
-                            .putString("mmproj", nextProjectorUri)
-                            .putString(projector ? "projector_name" : "model_name", displayName)
-                            .apply();
-                    if (!projector) prefs.edit().remove("projector_name").apply();
-                    HashSet<String> active = new HashSet<>();
-                    if (isContentUri(nextModelUri)) active.add(nextModelUri);
-                    if (isContentUri(nextProjectorUri)) active.add(nextProjectorUri);
-                    store.releaseExcept(active);
-                } else {
-                    HashSet<String> active = new HashSet<>();
-                    if (isContentUri(previousModel)) active.add(previousModel);
-                    if (isContentUri(previousProjector)) active.add(previousProjector);
-                    store.releaseExcept(active);
+                    String modelPath = resolveLoadPath(targetModel.pathOrUri, ext, store, false);
+                    boolean loadTargetNow = deps.runtime.handle() == 0L
+                            || targetModel.pathOrUri.equals(deps.runtime.loadedModelKey());
+                    GgufSelection.validate(new File(modelPath), new File(opened.path));
+                    if (loadTargetNow) {
+                        boolean loaded = deps.runtime.loadBlocking(modelPath, opened.path,
+                                targetModel.pathOrUri, targetModel.displayName,
+                                uriStr, displayName, false,
+                                (ModelRuntime.LoadResultCallback) (ok, statusText) ->
+                                        deps.activity.runOnUiThread(() -> {
+                                            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
+                                        }));
+                        if (loaded) {
+                            ModelLibraryStore.SavedProjector savedProj = store.upsertProjector(
+                                    ModelLibraryStore.Source.EXTERNAL_URI, uriStr, displayName,
+                                    sizeBytes, summary, System.currentTimeMillis());
+                            store.setModelProjector(targetModel.id,
+                                    ModelLibraryStore.ProjectorPreference.EXPLICIT, savedProj.id);
+                            succeeded = true;
+                            releaseStaleExternalLeases(ext);
+                        }
+                    } else {
+                        ModelLibraryStore.SavedProjector savedProj = store.upsertProjector(
+                                ModelLibraryStore.Source.EXTERNAL_URI, uriStr, displayName,
+                                sizeBytes, summary, System.currentTimeMillis());
+                        store.setModelProjector(targetModel.id,
+                                ModelLibraryStore.ProjectorPreference.EXPLICIT, savedProj.id);
+                        succeeded = true;
+                        releaseStaleExternalLeases(ext);
+                        final String msg = deps.activity.getString(
+                                R.string.projector_paired_status, displayName, targetModel.displayName);
+                        deps.activity.runOnUiThread(() -> {
+                            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(msg);
+                        });
+                    }
                 }
             } catch (Throwable e) {
                 final String message = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -389,6 +727,10 @@ final class ModelImportCoordinator {
                     }
                 });
             } finally {
+                if (rememberedNow && shouldForgetFailedExternalUri(succeeded, alreadyInLibrary, alreadyInExt)) {
+                    ext.forget(uriStr);
+                }
+                releaseStaleExternalLeases(ext);
                 deps.activity.runOnUiThread(() -> {
                     endLoad();
                     if (!deps.isDestroyed.getAsBoolean()) {
@@ -459,39 +801,64 @@ final class ModelImportCoordinator {
     }
 
     void loadSelectedModel(String model, String projector) {
-        if (isContentUri(model) || isContentUri(projector)) {
-            final String targetModel = model;
-            final String targetProjector = projector == null ? "" : projector;
+        ModelLibraryStore.Snapshot snap = librarySnapshot();
+        ModelLibraryStore.SavedModel found = snap.findModelByPathOrUri(model);
+        if (found != null && (projector == null || projector.isEmpty())) {
+            ModelLibraryStore.SavedProjector eff = snap.resolveEffectiveProjector(found);
+            String projKey = eff == null ? "" : eff.pathOrUri;
+            String projName = eff == null ? "" : eff.displayName;
+            loadModelPair(found.pathOrUri, found.displayName, projKey, projName, found.id);
+            return;
+        }
+        String modelName = found != null ? found.displayName
+                : deps.preferences.get().getString("model_name", new File(model).getName());
+        ModelLibraryStore.SavedProjector projEntry = projector == null || projector.isEmpty()
+                ? null : snap.findProjectorByPathOrUri(projector);
+        String projName = projEntry != null ? projEntry.displayName
+                : (projector == null || projector.isEmpty() ? ""
+                : deps.preferences.get().getString("projector_name", new File(projector).getName()));
+        loadModelPair(model, modelName, projector == null ? "" : projector, projName,
+                found == null ? "" : found.id);
+    }
+
+    private void loadModelPair(String modelKey, String modelName, String projectorKey,
+                               String projectorName, String libraryModelId) {
+        final String targetModel = modelKey == null ? "" : modelKey;
+        final String targetProjector = projectorKey == null ? "" : projectorKey;
+        if (targetModel.isEmpty()) return;
+        if (isContentUri(targetModel) || isContentUri(targetProjector)) {
             beginLoad();
             deps.updateControls.run();
             deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model));
             deps.worker.execute(() -> {
+                ExternalModelStore ext = externalStore();
+                ModelLibraryStore store = libraryStore();
                 try {
-                    ExternalModelStore store = ((Lfm3PocketApplication) deps.activity.getApplication())
-                            .externalModels();
-                    String modelPath = resolveLoadPath(targetModel, store);
+                    store.reconcile(ext);
+                    String modelPath = resolveLoadPath(targetModel, ext, store, false);
                     String projectorPath = targetProjector.isEmpty()
-                            ? "" : resolveLoadPath(targetProjector, store);
+                            ? "" : resolveLoadPath(targetProjector, ext, store, true);
                     boolean ok = deps.runtime.loadBlocking(modelPath, projectorPath,
-                            statusText -> deps.activity.runOnUiThread(() -> {
-                                if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
-                            }));
+                            targetModel, modelName, targetProjector, projectorName, false,
+                            (ModelRuntime.LoadResultCallback) (loadedOk, statusText) ->
+                                    deps.activity.runOnUiThread(() -> {
+                                        if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(statusText);
+                                    }));
                     if (ok) {
-                        HashSet<String> active = new HashSet<>();
-                        if (isContentUri(targetModel)) active.add(targetModel);
-                        if (isContentUri(targetProjector)) active.add(targetProjector);
-                        store.releaseExcept(active);
+                        if (libraryModelId != null && !libraryModelId.isEmpty()) {
+                            store.markModelLoaded(libraryModelId, System.currentTimeMillis());
+                        }
+                        releaseStaleExternalLeases(ext);
+                        notifyDefaultContextIfPinned(store.snapshot(), modelName);
                     } else {
-                        releaseStaleExternalLeases(store, targetModel, targetProjector);
+                        releaseStaleExternalLeases(ext);
                         if (!deps.isDestroyed.getAsBoolean()) {
                             deps.activity.runOnUiThread(() ->
                                     deps.setChatStatus.accept("Could not load the selected storage model."));
                         }
                     }
                 } catch (Throwable e) {
-                    ExternalModelStore store = ((Lfm3PocketApplication) deps.activity.getApplication())
-                            .externalModels();
-                    releaseStaleExternalLeases(store, targetModel, targetProjector);
+                    releaseStaleExternalLeases(ext);
                     final String message = e.getMessage() == null ? e.toString() : e.getMessage();
                     deps.activity.runOnUiThread(() -> {
                         if (!deps.isDestroyed.getAsBoolean()) {
@@ -510,39 +877,101 @@ final class ModelImportCoordinator {
             });
             return;
         }
-        loadModelInBackground(model, projector);
-    }
-
-    private void loadModelInBackground(String path, String projector) {
         beginLoad();
         deps.updateControls.run();
         deps.setChatStatus.accept(deps.activity.getString(R.string.loading_model));
-        deps.runtime.load(path, projector, statusText -> {
-            endLoad();
-            if (deps.isDestroyed.getAsBoolean()) return;
-            deps.setChatStatus.accept(statusText);
-            deps.updateControls.run();
-            deps.onModelOperationFinished.run();
+        deps.runtime.load(targetModel, targetProjector, targetModel, modelName,
+                targetProjector, projectorName, false,
+                (ModelRuntime.LoadResultCallback) (ok, statusText) -> {
+                    String finalStatus = statusText;
+                    if (ok && libraryModelId != null && !libraryModelId.isEmpty()) {
+                        ModelLibraryStore store = libraryStore();
+                        store.markModelLoaded(libraryModelId, System.currentTimeMillis());
+                        String pinnedMsg = pinnedDefaultStatusOrNull(store.snapshot(), modelName);
+                        if (pinnedMsg != null) finalStatus = pinnedMsg;
+                    }
+                    endLoad();
+                    if (deps.isDestroyed.getAsBoolean()) return;
+                    deps.setChatStatus.accept(finalStatus);
+                    deps.updateControls.run();
+                    deps.onModelOperationFinished.run();
+                });
+    }
+
+    private String pinnedDefaultStatusOrNull(ModelLibraryStore.Snapshot snap, String loadedName) {
+        if (snap.startupDefaultMode != ModelLibraryStore.StartupDefaultMode.PINNED) return null;
+        ModelLibraryStore.SavedModel def = snap.defaultModel();
+        if (def == null || def.displayName.equals(loadedName)) return null;
+        return deps.activity.getString(
+                R.string.loaded_with_pinned_default_status, loadedName, def.displayName);
+    }
+
+    private void notifyDefaultContextIfPinned(ModelLibraryStore.Snapshot snap, String loadedName) {
+        String msg = pinnedDefaultStatusOrNull(snap, loadedName);
+        if (msg == null) return;
+        deps.activity.runOnUiThread(() -> {
+            if (!deps.isDestroyed.getAsBoolean()) deps.setChatStatus.accept(msg);
         });
     }
 
-    private void releaseStaleExternalLeases(ExternalModelStore store, String targetModel, String targetProjector) {
-        SharedPreferences prefs = deps.preferences.get();
-        String currentModel = prefs.getString("model", "");
-        String currentProjector = prefs.getString("mmproj", "");
+    private ModelLibraryStore.SavedModel resolveTargetModel(ModelLibraryStore.Snapshot snap,
+                                                            String explicitModelId) {
+        if (explicitModelId != null && !explicitModelId.isEmpty()) {
+            ModelLibraryStore.SavedModel m = snap.findModelById(explicitModelId);
+            if (m != null) return m;
+        }
+        String loadedKey = deps.runtime.loadedModelKey();
+        if (loadedKey != null && !loadedKey.isEmpty()) {
+            ModelLibraryStore.SavedModel loaded = snap.findModelByPathOrUri(loadedKey);
+            if (loaded != null) return loaded;
+        }
+        return snap.defaultModel();
+    }
+
+    private static ModelLibraryStore.SavedProjector findAutoMatchForSummary(
+            ModelLibraryStore.Snapshot snap, GgufSelection.MetadataSummary modelSummary) {
+        if (modelSummary == null || modelSummary.familyId.isEmpty()) return null;
+        List<ModelLibraryStore.SavedProjector> sorted = new java.util.ArrayList<>(snap.projectors);
+        sorted.sort((a, b) -> Long.compare(b.addedAt, a.addedAt));
+        for (ModelLibraryStore.SavedProjector p : sorted) {
+            if (GgufSelection.isCompatible(modelSummary.familyId, modelSummary.embeddingDim,
+                    p.familyId, p.embeddingDim)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static GgufSelection.MetadataSummary safeInspectSummary(File file) {
+        try {
+            return file != null && file.isFile() ? GgufSelection.inspectSummary(file) : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void releaseStaleExternalLeases(ExternalModelStore store) {
         HashSet<String> active = new HashSet<>();
-        if (isContentUri(currentModel)) active.add(currentModel);
-        if (isContentUri(currentProjector)) active.add(currentProjector);
-        // Keep current model usable; release only candidate descriptors not needed by it.
-        if (isContentUri(targetModel) && !active.contains(targetModel)) store.release(targetModel);
-        if (isContentUri(targetProjector) && !active.contains(targetProjector)) store.release(targetProjector);
-        // Defensive: do not retain unrelated stale leases beyond current selection.
+        String loadedModel = deps.runtime.loadedModelKey();
+        String loadedProjector = deps.runtime.loadedProjectorKey();
+        if (isContentUri(loadedModel)) active.add(loadedModel);
+        if (isContentUri(loadedProjector)) active.add(loadedProjector);
         store.releaseExcept(active);
     }
 
     private String resolveLoadPath(String stored, ExternalModelStore store) throws IOException {
+        return resolveLoadPath(stored, store, null, false);
+    }
+
+    private String resolveLoadPath(String stored, ExternalModelStore store,
+                                   ModelLibraryStore library, boolean isProjector) throws IOException {
         if (isContentUri(stored)) {
-            return store.open(Uri.parse(stored)).path;
+            String fdPath = store.open(Uri.parse(stored)).path;
+            if (library != null) {
+                File f = new File(fdPath);
+                library.backfillMetadataIfMissing(stored, isProjector, f.length(), safeInspectSummary(f));
+            }
+            return fdPath;
         }
         if (stored == null || stored.isEmpty() || !new File(stored).isFile()) {
             throw new IOException("Selected model is missing");

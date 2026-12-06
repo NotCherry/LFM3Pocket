@@ -65,6 +65,25 @@ public class GgufSelectionTest {
         Files.write(projector.toPath(),b);
         reject(gguf("lfm3","LFM3-Omni-2B",false),projector);
     }
+    @Test public void inspectSummaryExtractsFamilyDimensionAndModality() throws Exception {
+        File model = gguf("lfm3", "LFM3-Omni-2B-Q4_K_M", false);
+        File visionProj = gguf("clip", "mmproj-LFM3-Omni-2B-Q4_K_M", true);
+        File mismatchProj = gguf("clip", "mmproj-LFM3-VL-2B", true);
+
+        GgufSelection.MetadataSummary modelSummary = GgufSelection.inspectSummary(model);
+        GgufSelection.MetadataSummary projSummary = GgufSelection.inspectSummary(visionProj);
+        GgufSelection.MetadataSummary mismatchSummary = GgufSelection.inspectSummary(mismatchProj);
+
+        assertEquals("lfm3", modelSummary.architecture);
+        assertEquals("omni2b", modelSummary.familyId);
+        assertEquals("LFM3-Omni 2B", modelSummary.familyLabel);
+        assertEquals(2048L, modelSummary.embeddingDim);
+        assertTrue(projSummary.hasVision);
+        assertFalse(projSummary.hasAudio);
+        assertTrue(GgufSelection.isCompatible(modelSummary, projSummary));
+        assertFalse(GgufSelection.isCompatible(modelSummary, mismatchSummary));
+    }
+
     private void reject(File model,File projector) throws Exception {
         try { GgufSelection.validate(model,projector); fail("Invalid selection accepted"); }
         catch(IOException expected) { assertNotNull(expected.getMessage()); }
