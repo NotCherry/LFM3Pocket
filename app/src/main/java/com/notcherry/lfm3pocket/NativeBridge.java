@@ -32,6 +32,10 @@ public final class NativeBridge {
      */
     public static native long loadModelWithBackend(String privatePath, String privateMmprojPath,
                                                    int gpuBackendMode, String openClCacheDir);
+    /** Attach an optional lossless speculative draft GGUF (DSpark / DFlash / Draft-Simple). Returns label or "". */
+    public static native String loadDraftModel(long handle, String draftPath);
+    /** Detach any active speculative draft GGUF and revert to zero-RAM Adaptive Suffix. */
+    public static native void unloadDraftModel(long handle);
     /** {@code true} when the loaded projector exposes an audio input path ({@code mtmd_support_audio}). */
     public static native boolean modelSupportsAudioIn(long handle);
     public static native void unloadModel(long handle);

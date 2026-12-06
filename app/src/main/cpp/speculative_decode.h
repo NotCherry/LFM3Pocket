@@ -10,8 +10,13 @@
 #include <vector>
 
 namespace hanami {
-// Maximum draft tokens verified per step in ngram-mod prompt lookup (ADR 0011).
-// Also used as llama_context_params.n_rs_seq when prompt lookup is active on hybrid models.
+namespace spec {
+class AdaptiveSuffixDrafter;
+class NeuralDrafter;
+}
+
+// Maximum draft tokens verified per step in speculative decode (ADR 0011 + Adaptive Suffix / DSpark).
+// Also used as llama_context_params.n_rs_seq when prompt lookup / speculation is active on hybrid models.
 constexpr int kNgramMaxDraft = 12;
 
 struct SpecDecodeStats {
@@ -81,7 +86,10 @@ bool generate_ngram_mod(
         std::string & error,
         const std::string & stop_trigger = {},
         bool * hit_stop_trigger = nullptr,
-        bool * handoff_needs_reprefill = nullptr);
+        bool * handoff_needs_reprefill = nullptr,
+        const std::vector<llama_token> * session_prior = nullptr,
+        spec::NeuralDrafter * neural_drafter = nullptr,
+        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

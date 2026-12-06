@@ -23,6 +23,13 @@ final class InferenceSettingsSection {
         void persistBundledQuiet(ImageSettings next);
     }
 
+    /** Optional speculative draft GGUF controls (DSpark / DFlash / Draft-Simple). */
+    interface DraftModelHooks {
+        void onPickDraftModel();
+        void onClearDraftModel();
+        String activeDraftLabel();
+    }
+
     private final MainActivitySettingsHost host;
     private final InferenceSettingsStore store;
     private final Supplier<InferenceSettings> currentSettings;
@@ -36,12 +43,18 @@ final class InferenceSettingsSection {
     private final Runnable updateControls;
     private final BundledImageSettings bundledImages;
     private final Consumer<CharSequence> chatStatus;
+    private final DraftModelHooks draftHooks;
     private boolean benchmarkRunning;
     private boolean bindingFields;
     private EditText settingsContextField;
     private EditText settingsThreadsField;
     private EditText settingsTokensField;
     private CheckBox promptLookupBox;
+    private TextView draftModelStatus;
+    private Button draftPickButton;
+    private Button draftClearButton;
+    private RuntimePreferences cachedRuntimePrefs;
+    private String lastPaintedBuildInfoKey;
     private GpuBackend selectedGpuBackend = GpuBackend.OFF;
     private Button gpuOffButton;
     private Button gpuVulkanButton;
@@ -61,7 +74,7 @@ final class InferenceSettingsSection {
             Consumer<InferenceSettings> configureEngine, BooleanSupplier settingsLoaded,
             BooleanSupplier activityBusy, BooleanSupplier generating, Supplier<Long> modelHandle,
             ExecutorService worker, Runnable updateControls, BundledImageSettings bundledImages,
-            Consumer<CharSequence> chatStatus) {
+            Consumer<CharSequence> chatStatus, DraftModelHooks draftHooks) {
         this.host = host;
         this.store = store;
         this.currentSettings = currentSettings;
@@ -75,6 +88,7 @@ final class InferenceSettingsSection {
         this.updateControls = updateControls;
         this.bundledImages = bundledImages;
         this.chatStatus = chatStatus;
+        this.draftHooks = draftHooks;
     }
 
     void mount(LinearLayout configuration, int ink, int inkMuted) {
@@ -105,6 +119,32 @@ final class InferenceSettingsSection {
         promptLookupBox.setOnCheckedChangeListener((button, checked) -> savePromptLookupToggle(checked));
         inferenceCard.addView(promptLookupBox, new LinearLayout.LayoutParams(-1, -2));
         StillwaterUi.settingsHelp(inferenceCard, host.getString(R.string.prompt_lookup_hint));
+
+        if (draftHooks != null) {
+            TextView draftTitle = host.label(host.getString(R.string.draft_model_label), 14, ink);
+            draftTitle.setTypeface(StillwaterUi.sansMedium(host.settingsActivity()));
+            draftTitle.setPadding(0, host.dp(8), 0, host.dp(2));
+            StillwaterReadable.prepareWrappingLabel(draftTitle);
+            inferenceCard.addView(draftTitle);
+
+            draftModelStatus = host.label(formatDraftStatus(), 13, inkMuted);
+            draftModelStatus.setId(R.id.settings_draft_status);
+            StillwaterReadable.prepareWrappingLabel(draftModelStatus);
+            inferenceCard.addView(draftModelStatus);
+
+            draftPickButton = host.button(host.getString(R.string.draft_model_pick));
+            draftPickButton.setId(R.id.settings_draft_pick);
+            StillwaterUi.outlined(draftPickButton);
+            draftPickButton.setOnClickListener(v -> draftHooks.onPickDraftModel());
+
+            draftClearButton = host.button(host.getString(R.string.draft_model_clear));
+            draftClearButton.setId(R.id.settings_draft_clear);
+            StillwaterUi.outlined(draftClearButton);
+            draftClearButton.setOnClickListener(v -> draftHooks.onClearDraftModel());
+
+            StillwaterReadable.addFlexibleButtonRow(inferenceCard, host.settingsActivity(), 48,
+                    draftPickButton, draftClearButton);
+        }
 
         StillwaterUi.settingsDivider(inferenceCard);
 
@@ -199,7 +239,7 @@ final class InferenceSettingsSection {
         settingsBuildInfo.setTypeface(StillwaterUi.mono(host.settingsActivity()));
         settingsBuildInfo.setLineSpacing(0f, 1.3f);
         settingsBuildInfo.setSingleLine(false);
-        settingsBuildInfo.setMaxLines(8);
+        settingsBuildInfo.setMaxLines(16);
         settingsBuildInfo.setHorizontallyScrolling(false);
         settingsBuildInfo.setPadding(0, host.dp(10), 0, 0);
         benchCard.addView(settingsBuildInfo);
@@ -219,6 +259,7 @@ final class InferenceSettingsSection {
             highlightGpuBackend(selectedGpuBackend);
             selectedReasoningLevel = settings.reasoningLevel;
             highlightReasoning(selectedReasoningLevel);
+            if (draftModelStatus != null) draftModelStatus.setText(formatDraftStatus());
             if (settingsBuildInfo != null) settingsBuildInfo.setText(safeNativeBuildInfo());
         } finally {
             bindingFields = false;
@@ -453,14 +494,60 @@ final class InferenceSettingsSection {
     private PromptLookupToggle promptLookupToggle;
     private GpuBackendSelector gpuBackendSelector;
 
+    private RuntimePreferences runtimePrefs() {
+        if (cachedRuntimePrefs == null) {
+            cachedRuntimePrefs = new RuntimePreferences(host.settingsActivity());
+        }
+        return cachedRuntimePrefs;
+    }
+
     void paintControls(boolean busy) {
         boolean enabled = !busy && settingsLoaded.getAsBoolean();
         if (promptLookupBox != null) {
             promptLookupBox.setEnabled(enabled);
         }
+        RuntimePreferences rp = runtimePrefs();
+        String draftPath = rp.draftModelPath();
+        String activeDraft = draftHooks == null ? "" : draftHooks.activeDraftLabel();
+        if (draftPickButton != null) {
+            draftPickButton.setEnabled(enabled);
+        }
+        if (draftClearButton != null) {
+            draftClearButton.setEnabled(enabled && !draftPath.isEmpty());
+        }
+        if (draftModelStatus != null) {
+            draftModelStatus.setText(formatDraftStatus(rp, draftPath, activeDraft));
+        }
+        if (settingsBuildInfo != null) {
+            String key = draftPath + "|" + (activeDraft == null ? "" : activeDraft) + "|" + modelHandle.get();
+            if (!key.equals(lastPaintedBuildInfoKey)) {
+                lastPaintedBuildInfoKey = key;
+                settingsBuildInfo.setText(safeNativeBuildInfo());
+            }
+        }
         if (gpuOffButton != null) gpuOffButton.setEnabled(enabled);
         if (gpuVulkanButton != null) gpuVulkanButton.setEnabled(enabled);
         if (gpuOpenClButton != null) gpuOpenClButton.setEnabled(enabled);
+    }
+
+    private String formatDraftStatus() {
+        RuntimePreferences rp = runtimePrefs();
+        String active = draftHooks == null ? "" : draftHooks.activeDraftLabel();
+        return formatDraftStatus(rp, rp.draftModelPath(), active);
+    }
+
+    private String formatDraftStatus(RuntimePreferences rp, String path, String active) {
+        if (path == null || path.isEmpty()) {
+            return host.getString(R.string.draft_model_none);
+        }
+        String name = rp.draftModelName();
+        if (name == null || name.isEmpty()) {
+            name = new java.io.File(path).getName();
+        }
+        if (active != null && !active.isEmpty()) {
+            return name + " (" + active + ")";
+        }
+        return name;
     }
 
     private void setPromptLookupCheckedQuietly(boolean checked) {
@@ -613,7 +700,7 @@ final class InferenceSettingsSection {
             String report;
             try {
                 report = NativeBridge.runBenchmark(handle, benchLimits);
-            } catch (UnsatisfiedLinkError | RuntimeException e) {
+            } catch (Throwable e) {
                 report = "Benchmark failed: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
             final String text = report == null ? "Benchmark returned no result." : report;
