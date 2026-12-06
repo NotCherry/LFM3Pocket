@@ -200,6 +200,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
 - **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **GPU offload (experimental):** Off by default, and shown only in Advanced mode. English and Polish labels are both present. The choice applies the next time a model loads. Builds with no GPU backend hide the control ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 - **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
@@ -348,6 +349,16 @@ before the build (llama.cpp by commit, KleidiAI by release tag and checksum, and
 runtime as a checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0
 notices for KleidiAI and Cactus ship in the app.
 
+Phone arm64 builds also ship an experimental Vulkan GPU backend as a separately loaded plugin.
+GPU offload is off by default. The user turns it on in Advanced Settings, and the choice takes effect
+the next time a model loads. While it stays off, nothing GPU-related is loaded. On opt-in, Hanami
+requires Android 10+ (API 29) and probes the device for Vulkan 1.1 first. If that probe fails, Hanami
+stays on the CPU until the app is started again. If the GPU load fails, or the device runs out of
+memory, that load falls back to CPU-only. Arm Mali and Immortalis GPUs with small shared memory have
+cooperative matrix disabled automatically. The multimodal projector stays on the CPU. Emulator builds
+and default F-Droid builds have no GPU backend, and the control is hidden there. No performance claim
+is made until it is measured on a device ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md)).
+
 After a model reports ready, Hanami may prefill the static tool-mode system prefix into the KV cache in the
 background and save the system-prompt checkpoint ([ADR 0045](adr/0045-background-system-prompt-kv-prewarm.md)).
 The warm-up waits briefly and runs only when the device has memory headroom, is not reporting low memory,
@@ -399,3 +410,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally (partially superseded by [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)) |
 | [`adr/0039-edge-to-edge-insets-and-ime.md`](adr/0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets, and the media dock while the keyboard is open |
 | [`adr/0047-quiet-chat-dock-and-normal-advanced-settings.md`](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry |
+| [`adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md) | Dynamic ARM64 CPU backend variants, selected at runtime |
+| [`adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels |
+| [`adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 and llama.cpp b12927 toolchain |
+| [`adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend, loaded only when GPU offload is on |
