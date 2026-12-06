@@ -443,5 +443,59 @@ public final class WorkspaceAndDeferredToolsTest {
         assertEquals("PENDING_CONFIRMATION", out.status);
         assertTrue(out.proposal.tainted);
         assertEquals(ToolCoordinator.Risk.CONFIRM, out.proposal.risk);
+        assertTrue("Tainted proposal display must include taint warning",
+                ToolCoordinator.formatForDisplay(out.proposal.request, "", out.proposal.tainted)
+                        .contains("Verify details before approving"));
+    }
+
+    @Test public void noteFilenamePreservesExistingMdExtension() {
+        assertEquals("todo.md", WorkspacePath.noteFilename("todo.md"));
+        assertEquals("Project-Plan.md", WorkspacePath.noteFilename("Project Plan.MD"));
+        assertEquals("Meeting-Notes.md", WorkspacePath.noteFilename("Meeting Notes.markdown"));
+        assertTrue(AndroidWorkspaceGateway.hasExplicitExtension("data.json"));
+        assertTrue(AndroidWorkspaceGateway.hasExplicitExtension("note.md"));
+        assertFalse(AndroidWorkspaceGateway.hasExplicitExtension("README"));
+        assertFalse(AndroidWorkspaceGateway.hasExplicitExtension(".hidden"));
+    }
+
+    @Test public void fsWriteValidatesRequiresConfirmationAndCreatesExactFile() {
+        ToolRegistry registry = new ToolRegistry();
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("path", "scripts/hello.py");
+        args.put("content", "print('hello')\n");
+        ToolRegistry.Parsed parsed = registry.parseCall("fs_write", args);
+        assertTrue(parsed.message, parsed.isValid());
+        assertEquals(ToolRegistry.Tool.FS_WRITE, parsed.request.tool);
+        assertEquals(ToolCoordinator.Risk.CONFIRM, ToolCoordinator.risk(parsed.request));
+        assertEquals("scripts/hello.py", ToolCoordinator.compactSummary(parsed.request));
+        assertTrue(ToolCoordinator.formatForDisplay(parsed.request, "").contains("scripts/hello.py"));
+
+        Map<String, String> files = new LinkedHashMap<>();
+        WorkspaceGateway fakeGateway = new WorkspaceGateway() {
+            @Override public List<Entry> list(String p, int d, int m) { return Collections.emptyList(); }
+            @Override public List<SearchMatch> search(String q, String p, int m) { return Collections.emptyList(); }
+            @Override public ReadResult read(String p, int s, int m) throws IOException { throw new IOException("not found"); }
+            @Override public String createFile(String p, String c) throws IOException {
+                if (files.containsKey(p)) throw new IOException("File already exists: " + p);
+                files.put(p, c);
+                return p;
+            }
+            @Override public String appendFile(String p, String c) throws IOException { throw new IOException("unsupported"); }
+            @Override public EditResult editFile(String p, String o, String n) throws IOException { throw new IOException("unsupported"); }
+            @Override public String deleteFile(String p) throws IOException { throw new IOException("unsupported"); }
+        };
+        WorkspaceActionExecutor exec = new WorkspaceActionExecutor(
+                () -> true, () -> fakeGateway, java.time.ZonedDateTime::now, () -> "Vault");
+        Map<String, String> execArgs = new LinkedHashMap<>();
+        execArgs.put("path", "Vault/scripts/hello.py");
+        execArgs.put("content", "print('hello')\n");
+        AndroidActionExecutor.ActionResult ok = exec.execute("fs_write", execArgs);
+        assertTrue(ok.message, ok.succeeded);
+        assertEquals("FS_WRITTEN", ok.status);
+        assertEquals("print('hello')\n", files.get("scripts/hello.py"));
+
+        AndroidActionExecutor.ActionResult dup = exec.execute("fs_write", execArgs);
+        assertFalse("fs_write must not silently overwrite an existing file", dup.succeeded);
+        assertEquals("FS_WRITE_FAILED", dup.status);
     }
 }

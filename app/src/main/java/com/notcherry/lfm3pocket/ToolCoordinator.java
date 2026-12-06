@@ -130,8 +130,8 @@ public final class ToolCoordinator {
     private static boolean isWorkspaceTool(ToolRegistry.Tool tool) {
         return tool == ToolRegistry.Tool.FS_LIST || tool == ToolRegistry.Tool.FS_SEARCH
                 || tool == ToolRegistry.Tool.FS_READ || tool == ToolRegistry.Tool.NOTE_CREATE
-                || tool == ToolRegistry.Tool.FS_APPEND || tool == ToolRegistry.Tool.FS_EDIT
-                || tool == ToolRegistry.Tool.FS_DELETE;
+                || tool == ToolRegistry.Tool.FS_WRITE || tool == ToolRegistry.Tool.FS_APPEND
+                || tool == ToolRegistry.Tool.FS_EDIT || tool == ToolRegistry.Tool.FS_DELETE;
     }
     private void remember(String id,Outcome outcome){completed.put(id,outcome);while(completed.size()>64)completed.remove(completed.keySet().iterator().next());}
     private void expire(){for(Proposal p:new ArrayList<>(pending.values()))if(clock.getAsLong()>=p.expires){pending.remove(p.id);remember(p.id,denied("EXPIRED","Action approval expired"));}}
@@ -155,6 +155,7 @@ public final class ToolCoordinator {
             case FS_SEARCH:return "Search workspace";
             case FS_READ:return "Read workspace file";
             case NOTE_CREATE:return "Create Markdown note";
+            case FS_WRITE:return "Create workspace file";
             case FS_APPEND:return "Append to file";
             case FS_EDIT:return "Edit workspace file";
             case FS_DELETE:return "Delete workspace file";
@@ -284,6 +285,10 @@ public final class ToolCoordinator {
             out.append("\nPreview:\n").append(truncatePreview(r.content, 240));
             return out.toString();
         }
+        if (request instanceof ToolRegistry.FsWriteRequest) {
+            ToolRegistry.FsWriteRequest r = (ToolRegistry.FsWriteRequest) request;
+            return title(request) + "\nFile: " + r.path + "\nPreview:\n" + truncatePreview(r.content, 240);
+        }
         if (request instanceof ToolRegistry.FsAppendRequest) {
             ToolRegistry.FsAppendRequest r = (ToolRegistry.FsAppendRequest) request;
             return title(request) + "\nFile: " + r.path + "\nAppend:\n" + truncatePreview(r.content, 240);
@@ -356,6 +361,7 @@ public final class ToolCoordinator {
             case "fs_search": return "Search workspace";
             case "fs_read": return "Read workspace file";
             case "note_create": return "Create Markdown note";
+            case "fs_write": return "Create workspace file";
             case "fs_append": return "Append to file";
             case "fs_edit": return "Edit workspace file";
             case "fs_delete": return "Delete workspace file";
@@ -388,6 +394,9 @@ public final class ToolCoordinator {
         }
         if (request instanceof ToolRegistry.NoteCreateRequest) {
             return truncateInline(((ToolRegistry.NoteCreateRequest) request).title, 64);
+        }
+        if (request instanceof ToolRegistry.FsWriteRequest) {
+            return truncateInline(((ToolRegistry.FsWriteRequest) request).path, 64);
         }
         if (request instanceof ToolRegistry.FsAppendRequest) {
             return truncateInline(((ToolRegistry.FsAppendRequest) request).path, 64);

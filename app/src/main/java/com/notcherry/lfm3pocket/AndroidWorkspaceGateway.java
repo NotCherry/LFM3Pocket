@@ -190,14 +190,44 @@ public final class AndroidWorkspaceGateway implements WorkspaceGateway {
         }
         String parentDocId = ensureParentDirectories(segments);
         String filename = segments.get(segments.size() - 1);
-        String mime = filename.toLowerCase(Locale.ROOT).endsWith(".md") ? "text/markdown" : "text/plain";
+        // Android's ExternalStorageProvider appends ".txt" when MIME is text/plain or text/markdown
+        // on some OEM builds (e.g. "data.json" -> "data.json.txt" or "note.md" -> "note.md.txt").
+        // Passing application/octet-stream when the filename already carries an explicit extension
+        // preserves the exact filename requested by the user.
+        String mime = hasExplicitExtension(filename) ? "application/octet-stream" : "text/plain";
         Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId);
         Uri createdUri = DocumentsContract.createDocument(resolver, parentUri, mime, filename);
         if (createdUri == null) {
             throw new IOException("Android SAF refused to create file: " + relativePath);
         }
         writeDocumentText(createdUri, content);
+        String actualName = queryDisplayName(createdUri);
+        if (actualName != null && !actualName.trim().isEmpty() && !actualName.equals(filename)) {
+            List<String> actualSegments = new ArrayList<>(segments);
+            actualSegments.set(actualSegments.size() - 1, actualName.trim());
+            return String.join("/", actualSegments);
+        }
         return WorkspacePath.normalize(relativePath, false);
+    }
+
+    static boolean hasExplicitExtension(String filename) {
+        if (filename == null) return false;
+        int dot = filename.lastIndexOf('.');
+        return dot > 0 && dot < filename.length() - 1;
+    }
+
+    private String queryDisplayName(Uri docUri) {
+        try (Cursor c = resolver.query(
+                docUri,
+                new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME },
+                null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                return c.getString(0);
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to requested path if provider rejects projection.
+        }
+        return null;
     }
 
     @Override public String appendFile(String relativePath, String content) throws IOException {

@@ -11,6 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -327,9 +329,11 @@ class ChatPanel @JvmOverloads constructor(
                     Column(
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(max = 260.dp)
                             .padding(horizontal = space.space3, vertical = space.space2)
                             .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
                             .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
+                            .verticalScroll(rememberScrollState())
                             .padding(space.space4),
                     ) {
                         Row(

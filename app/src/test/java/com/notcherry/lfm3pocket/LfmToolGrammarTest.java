@@ -22,9 +22,12 @@ public final class LfmToolGrammarTest {
         assertTrue(gbnf.contains("<function=web_search>"));
         assertTrue(gbnf.contains("<function=create_event>"));
         assertTrue(gbnf.contains("<function=note_create>"));
+        assertTrue(gbnf.contains("<function=fs_write>"));
         assertTrue(gbnf.contains("<parameter=title>"));
         assertTrue(gbnf.contains("</function>"));
         assertTrue(gbnf.contains("param-value ::="));
+        assertTrue("param-value must allow </p> and </pre> HTML tags inside file/note content",
+                gbnf.contains("\"</p\" [^a]") && gbnf.contains("\"</parameter\" [^>]"));
         assertFalse("Deferred tools should not be in core grammar before search_tools",
                 gbnf.contains("<function=toggle_flashlight>"));
 

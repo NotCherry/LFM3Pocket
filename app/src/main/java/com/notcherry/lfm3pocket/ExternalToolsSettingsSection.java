@@ -52,6 +52,7 @@ final class ExternalToolsSettingsSection {
     private TextView contactsStatus;
     private LinearLayout shortcutsList;
     private LinearLayout mcpList;
+    private TextView mcpStatus;
 
     ExternalToolsSettingsSection(MainActivitySettingsHost host, Deps deps) {
         this.host = host;
@@ -107,6 +108,12 @@ final class ExternalToolsSettingsSection {
         mcpList = new LinearLayout(host.settingsActivity());
         mcpList.setOrientation(LinearLayout.VERTICAL);
         card.addView(mcpList, new LinearLayout.LayoutParams(-1, -2));
+
+        mcpStatus = host.label("", 13, StillwaterUi.MUTED);
+        StillwaterReadable.prepareWrappingLabel(mcpStatus);
+        mcpStatus.setPadding(0, host.dp(2), 0, host.dp(6));
+        mcpStatus.setVisibility(android.view.View.GONE);
+        card.addView(mcpStatus);
 
         Button addMcp = host.button(host.getString(R.string.mcp_add_button));
         addMcp.setId(R.id.settings_mcp_add);
@@ -190,22 +197,36 @@ final class ExternalToolsSettingsSection {
         }
     }
 
+    private void setMcpStatus(CharSequence text, int color) {
+        if (mcpStatus == null) return;
+        mcpStatus.setText(text);
+        mcpStatus.setTextColor(color);
+        mcpStatus.setVisibility(text == null || text.length() == 0
+                ? android.view.View.GONE : android.view.View.VISIBLE);
+    }
+
     private void syncServer(McpServerConfig server, Button button) {
         button.setEnabled(false);
-        deps.chatStatus.accept(host.getString(R.string.mcp_syncing, server.label));
+        String syncing = host.getString(R.string.mcp_syncing, server.label);
+        setMcpStatus(syncing, StillwaterUi.MUTED);
+        deps.chatStatus.accept(syncing);
         deps.worker.execute(() -> {
             try {
                 List<McpServerConfig.ToolDef> tools = deps.mcpProvider.get().syncServer(server.id);
                 deps.runOnUiThread.accept(() -> {
                     button.setEnabled(true);
                     renderMcpServers();
-                    deps.chatStatus.accept(host.getString(R.string.mcp_sync_ok, server.label, tools.size()));
+                    String okMsg = host.getString(R.string.mcp_sync_ok, server.label, tools.size());
+                    setMcpStatus(okMsg, StillwaterUi.OK);
+                    deps.chatStatus.accept(okMsg);
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 deps.runOnUiThread.accept(() -> {
                     button.setEnabled(true);
-                    deps.chatStatus.accept(host.getString(R.string.mcp_sync_failed, server.label, msg));
+                    String errMsg = host.getString(R.string.mcp_sync_failed, server.label, msg);
+                    setMcpStatus(errMsg, StillwaterUi.DANGER);
+                    deps.chatStatus.accept(errMsg);
                 });
             }
         });
@@ -276,9 +297,13 @@ final class ExternalToolsSettingsSection {
                                 label, label, url, token, true, lanBox.isChecked(), null);
                         deps.mcpProvider.get().addOrReplace(cfg);
                         renderMcpServers();
-                        deps.chatStatus.accept(host.getString(R.string.mcp_saved, cfg.label));
+                        String savedMsg = host.getString(R.string.mcp_saved, cfg.label);
+                        setMcpStatus(savedMsg, StillwaterUi.OK);
+                        deps.chatStatus.accept(savedMsg);
                     } catch (RuntimeException e) {
-                        deps.chatStatus.accept(e.getMessage() == null ? "Invalid MCP server." : e.getMessage());
+                        String errMsg = e.getMessage() == null ? "Invalid MCP server." : e.getMessage();
+                        setMcpStatus(errMsg, StillwaterUi.DANGER);
+                        deps.chatStatus.accept(errMsg);
                     }
                 })
                 .setNegativeButton(R.string.cancel, null));

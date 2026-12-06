@@ -111,7 +111,7 @@
     <string name="photo">Zdjęcie</string>
     <string name="camera">Aparat</string>
     <string name="voice_input">Wejście głosowe</string>
-    <string name="speak_reply">Przeczytaj odpowiedź</string>
+    <string name="speak_reply">Odsłuchaj</string>
     <string name="stop_recording">Zatrzymaj nagrywanie</string>
     <string name="finishing">Kończenie…</string>
     <string name="stop_speech">Zatrzymaj mowę</string>

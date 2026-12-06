@@ -70,8 +70,9 @@ final class ToolOutcomePresenter {
         if (proposal != null) request = proposal.request;
         String pickedCalendarLabel = "";
         try { pickedCalendarLabel = new RuntimePreferences(deps.activity).calendarWriteLabel(); } catch (RuntimeException ignored) {}
+        boolean tainted = proposal != null && proposal.tainted;
         String details = request == null ? "Android action"
-                : ToolCoordinator.formatForDisplay(request, pickedCalendarLabel);
+                : ToolCoordinator.formatForDisplay(request, pickedCalendarLabel, tainted);
         ToolCoordinator.Risk actionRisk = proposal == null ? ToolCoordinator.risk(request) : proposal.risk;
         String risk = request == null ? "Risk unavailable"
                 : actionRisk == ToolCoordinator.Risk.CONFIRM ? "Risk: confirmation required" : "Risk: safe action";
@@ -122,18 +123,39 @@ final class ToolOutcomePresenter {
         ChatPanel panel = deps.chatPanel.get();
         String pickedCalendarLabel = "";
         try { pickedCalendarLabel = new RuntimePreferences(deps.activity).calendarWriteLabel(); } catch (RuntimeException ignored) {}
+        final String calendarLabel = pickedCalendarLabel;
         if (panel != null) {
-            panel.renderToolCard(ToolCoordinator.formatForDisplay(request, pickedCalendarLabel),
+            panel.renderToolCard(
+                    ToolCoordinator.formatForDisplay(request, calendarLabel, proposal.tainted),
                     proposal.risk == ToolCoordinator.Risk.CONFIRM
                             ? "Risk: confirmation required" : "Risk: safe action",
                     approve ? "Executing Android action…" : "Declining Android action…",
                     "", false, null, null);
         }
         deps.worker.execute(() -> {
-            ToolCoordinator.Outcome outcome = approve
-                    ? toolCoordinator.approve(proposal.id) : toolCoordinator.reject(proposal.id);
+            ToolCoordinator.Outcome outcome;
+            try {
+                outcome = approve
+                        ? toolCoordinator.approve(proposal.id) : toolCoordinator.reject(proposal.id);
+            } catch (Throwable t) {
+                String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                deps.mainHandler.post(() -> {
+                    if (deps.isDestroyed.getAsBoolean()) return;
+                    ChatPanel p = deps.chatPanel.get();
+                    if (p != null) {
+                        p.renderToolCard(
+                                ToolCoordinator.formatForDisplay(request, calendarLabel, proposal.tainted),
+                                proposal.risk == ToolCoordinator.Risk.CONFIRM
+                                        ? "Risk: confirmation required" : "Risk: safe action",
+                                "Action failed", msg, false, null, null);
+                    }
+                    deps.runtime.clearConsent();
+                });
+                return;
+            }
+            ToolCoordinator.Outcome resolved = outcome;
             deps.mainHandler.post(() -> {
-                if (!deps.isDestroyed.getAsBoolean()) render(proposal, request, outcome);
+                if (!deps.isDestroyed.getAsBoolean()) render(proposal, request, resolved);
             });
         });
     }

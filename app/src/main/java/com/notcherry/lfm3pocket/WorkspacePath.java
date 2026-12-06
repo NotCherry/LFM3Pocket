@@ -109,9 +109,15 @@ public final class WorkspacePath {
         if (title == null || title.trim().isEmpty()) {
             throw new IllegalArgumentException("title is required");
         }
+        String trimmed = title.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".md")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 3).trim();
+        } else if (lower.endsWith(".markdown")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 9).trim();
+        }
         StringBuilder sb = new StringBuilder();
         boolean lastDash = false;
-        String trimmed = title.trim();
         for (int i = 0; i < trimmed.length() && sb.length() < 80; i++) {
             char c = trimmed.charAt(i);
             if (Character.isLetterOrDigit(c)) {
@@ -128,9 +134,6 @@ public final class WorkspacePath {
             sb.setLength(sb.length() - 1);
         }
         String base = sb.length() == 0 ? "note" : sb.toString();
-        if (base.toLowerCase(Locale.ROOT).endsWith(".md")) {
-            return base;
-        }
         return base + ".md";
     }
 

@@ -128,11 +128,47 @@ public final class ToolConfirmationActivity extends Activity {
         ToolCoordinator.Outcome outcome = coordinator.lookup(id);
         String pickedCalendarLabel = "";
         try { pickedCalendarLabel = new RuntimePreferences(this).calendarWriteLabel(); } catch (RuntimeException ignored) {}
-        if (outcome.proposal != null) details.setText(ToolCoordinator.formatForDisplay(outcome.proposal.request, pickedCalendarLabel));
-        else details.setText(R.string.tool_not_pending);
+        if (outcome.proposal != null) {
+            details.setText(ToolCoordinator.formatForDisplay(
+                    outcome.proposal.request, pickedCalendarLabel, outcome.proposal.tainted));
+        } else {
+            details.setText(R.string.tool_not_pending);
+        }
         show(outcome);
-        approve.setOnClickListener(v -> resolve(coordinator.approve(id)));
-        reject.setOnClickListener(v -> resolve(coordinator.reject(id)));
+        approve.setOnClickListener(v -> executeAsync(true));
+        reject.setOnClickListener(v -> executeAsync(false));
+    }
+
+    private void executeAsync(boolean approved) {
+        approve.setEnabled(false);
+        reject.setEnabled(false);
+        status.setText(approved ? "Executing action…" : "Declining action…");
+        status.setTextColor(StillwaterUi.MUTED);
+        Thread worker = new Thread(() -> {
+            ToolCoordinator.Outcome outcome;
+            try {
+                outcome = approved ? coordinator.approve(id) : coordinator.reject(id);
+            } catch (Throwable t) {
+                String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+                outcome = coordinator.lookup(id);
+                final String errMsg = msg;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    status.setText(getString(R.string.tool_action_result_format, "FAILED", errMsg));
+                    status.setTextColor(StillwaterUi.DANGER);
+                    done.setVisibility(View.VISIBLE);
+                    setResult(RESULT_OK, new Intent().putExtra("proposal_id", id));
+                });
+                return;
+            }
+            final ToolCoordinator.Outcome finalOutcome = outcome;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                resolve(finalOutcome);
+            });
+        }, "hanami-tool-confirm");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private void show(ToolCoordinator.Outcome outcome) {

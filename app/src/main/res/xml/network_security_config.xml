@@ -2,9 +2,12 @@
 <network-security-config>
     <!-- Deny all cleartext HTTP by default (public endpoints require HTTPS). -->
     <base-config cleartextTrafficPermitted="false" />
-    <!-- Allow offline loopback HTTP for local Termux / on-device MCP servers. -->
+    <!-- Allow offline loopback & explicit opt-in LAN mDNS HTTP for local Termux / home LAN MCP servers (McpEndpointPolicy). -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">::1</domain>
+        <domain includeSubdomains="true">local</domain>
+        <domain includeSubdomains="true">lan</domain>
     </domain-config>
 </network-security-config>
