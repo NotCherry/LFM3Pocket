@@ -67,8 +67,8 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
 | [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
-| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
-| [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
+| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
+| [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
 | [0038](0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally instead of stacking | Accepted |
 | [0039](0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets consumed once; media dock yields to the keyboard | Accepted |
@@ -87,6 +87,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
 | [0053](0053-targeted-arm64-release-apks.md) | Targeted 4-APK ARM64 GitHub Releases with baseline CPU fallback | Accepted (amends [0048](0048-dynamic-arm64-cpu-variants.md): target variant(s) plus mandatory `android_armv8.0_1`; fail-closed release vs [0037](0037-release-on-merge-keep-five.md)) |
 | [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
+| [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed workspace `fs_write` and bounded direct MCP tool promotion | Accepted (amends [0035](0035-local-workspace-deferred-tools-pdf.md) and [0036](0036-mcp-shortcuts-and-offline-contacts.md): confirmed non-Markdown file creation, never overwriting and never into hidden dot-folders; a few enabled MCP or shortcut tools are offered directly) |
 
 ## Numbering gaps
 
