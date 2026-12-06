@@ -12,7 +12,11 @@ run-name: >-
 # storage minimal while preserving all git tags for monotonic versioning.
 #
 # Triggers:
-#   - Non-doc push to main: bump/create a v* tag and publish Hanami-v<ver>-arm64-v8a.apk.
+#   - Non-doc push to main: bump/create a v* tag and publish 4 target ARM64 APKs (ADR 0053):
+#       1) Hanami-v<ver>-arm64-v8a.apk (universal: all 3 CPU variants + KleidiAI + opt-in Vulkan & Adreno OpenCL)
+#       2) Hanami-v<ver>-arm64-v8.6-i8mm-gpu.apk (flagship/POCO/SD 8xx: armv8.6+i8mm + 8.0 baseline fallback + KleidiAI + Vulkan & Adreno OpenCL)
+#       3) Hanami-v<ver>-arm64-v8a-cpu.apk (lean universal CPU-only: all 3 CPU variants + KleidiAI, no GPU plugins)
+#       4) Hanami-v<ver>-arm64-v8.2-dotprod.apk (midrange/RMX2170: armv8.2+dotprod + 8.0 baseline fallback + KleidiAI, CPU-only)
 #   - Push v* tag: publish a versioned release for that exact tagged commit SHA.
 #   - workflow_dispatch: rebuild rolling `latest` debug when no tag is supplied, or
 #     publish/rebuild the supplied v* tag; both use the exact target commit SHA.
@@ -340,59 +344,107 @@ jobs:
           restore-keys: |
             cargo-jni-arm64-${{ runner.os }}-
 
-      - name: Build signed ARM64 release APK
-        if: steps.meta.outputs.mode == 'versioned' && steps.signing.outputs.mode == 'signed'
+      - name: Build & verify 4 target ARM64 release APKs
+        id: stage
+        if: steps.meta.outputs.mode == 'versioned'
         env:
           HANAMI_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          HANAMI_KEYSTORE_FILE: ${{ runner.temp }}/hanami-release.keystore
-          HANAMI_STORE_PASSWORD: ${{ secrets.HANAMI_STORE_PASSWORD }}
-          HANAMI_KEY_ALIAS: ${{ secrets.HANAMI_KEY_ALIAS }}
-          HANAMI_KEY_PASSWORD: ${{ secrets.HANAMI_KEY_PASSWORD }}
+          HANAMI_KEYSTORE_FILE: ${{ steps.signing.outputs.mode == 'signed' && format('{0}/hanami-release.keystore', runner.temp) || '' }}
+          HANAMI_STORE_PASSWORD: ${{ steps.signing.outputs.mode == 'signed' && secrets.HANAMI_STORE_PASSWORD || '' }}
+          HANAMI_KEY_ALIAS: ${{ steps.signing.outputs.mode == 'signed' && secrets.HANAMI_KEY_ALIAS || '' }}
+          HANAMI_KEY_PASSWORD: ${{ steps.signing.outputs.mode == 'signed' && secrets.HANAMI_KEY_PASSWORD || '' }}
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
-          HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
-          HANAMI_GGML_OPENCL: 'ON'
           HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
+          SIGNING: ${{ steps.signing.outputs.mode }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
+          set -euo pipefail
+          mkdir -p release-out
+          : > release-out/assets-manifest.tsv
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
           ccache -z || true
-          gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
-            -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
-            -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
-            -Phanami.requireCactus=ON \
-            -Phanami.requireKleidiai=ON \
-            -Phanami.ggmlVulkan=ON \
-            -Phanami.requirePinnedVulkanHeaders=ON \
-            -Phanami.ggmlOpencl=ON \
-            -Phanami.requirePinnedOpencl=ON
+
+          # Build order groups GPU=ON builds first, then CPU-only builds, maximizing ccache reuse.
+          # Targeted APKs retain android_armv8.0_1 as a safety fallback so misconfigured Obtainium
+          # filters still boot instead of failing CPU backend registration (ADR 0053).
+          # Format: key|asset_suffix|gpu_plugins|cpu_variants|expected_variants|target_desc
+          TARGETS=(
+            "universal|arm64-v8a|ON|all|android_armv8.0_1,android_armv8.2_2,android_armv8.6_1|Universal (all 3 CPU variants + KleidiAI + opt-in Vulkan & Adreno OpenCL; recommended / Obtainium)"
+            "flagship_v86_gpu|arm64-v8.6-i8mm-gpu|ON|android_armv8.6_1,android_armv8.0_1|android_armv8.6_1,android_armv8.0_1|Flagship ARMv8.6+i8mm + 8.0 fallback + KleidiAI + opt-in Vulkan & Adreno OpenCL (POCO X8 Pro Max, SD 8 Gen 1-3 / 8 Elite, Dimensity 8xxx/9xxx)"
+            "cpu_only|arm64-v8a-cpu|OFF|all|android_armv8.0_1,android_armv8.2_2,android_armv8.6_1|Lean Universal CPU-only (all 3 CPU variants + KleidiAI, no GPU plugins)"
+            "midrange_v82_dotprod|arm64-v8.2-dotprod|OFF|android_armv8.2_2,android_armv8.0_1|android_armv8.2_2,android_armv8.0_1|Midrange ARMv8.2 fp16+dotprod + 8.0 fallback + KleidiAI CPU-only (RMX2170 / SD 720G / SD 845-865)"
+          )
+
+          for entry in "${TARGETS[@]}"; do
+            IFS='|' read -r key suffix gpu_plugins variants expected desc <<< "$entry"
+            asset="Hanami-v${VERSION_NAME}-${suffix}.apk"
+            echo "=== Building target [$key]: $asset (gpu_plugins=$gpu_plugins, variants=$variants) ==="
+            # Clear prior APK output so AGP zipflinger writes a compact ZIP without dead free-space padding.
+            rm -rf app/build/outputs/apk/phone/release
+            HANAMI_GGML_VULKAN="$gpu_plugins" \
+            HANAMI_GGML_OPENCL="$gpu_plugins" \
+            HANAMI_ARM64_CPU_VARIANTS="$variants" \
+            gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
+              -Phanami.versionName="$VERSION_NAME" \
+              -Phanami.versionCode="$VERSION_CODE" \
+              -Phanami.requireCactus=ON \
+              -Phanami.requireKleidiai=ON \
+              -Phanami.ggmlVulkan="$gpu_plugins" \
+              -Phanami.requirePinnedVulkanHeaders=ON \
+              -Phanami.ggmlOpencl="$gpu_plugins" \
+              -Phanami.requirePinnedOpencl=ON \
+              -Phanami.arm64CpuVariants="$variants"
+
+            if [ "$SIGNING" = 'signed' ]; then
+              src='app/build/outputs/apk/phone/release/app-phone-release.apk'
+            else
+              src="$(find app/build/outputs/apk/phone/release -type f -name '*.apk' | head -n 1)"
+            fi
+            test -s "$src"
+            cp "$src" "release-out/$asset"
+
+            if [ "$SIGNING" = 'signed' ]; then
+              "$APKSIGNER" verify --print-certs "release-out/$asset" >/dev/null
+            fi
+            python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$asset" --abis arm64-v8a
+            python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$asset"
+            if [ "$gpu_plugins" = 'ON' ]; then
+              python3 .github/scripts/assert-cpu-variants-in-apk.py \
+                --require-kleidiai --require-vulkan --require-opencl \
+                --expected-variants "$expected" \
+                "release-out/$asset"
+            else
+              python3 .github/scripts/assert-cpu-variants-in-apk.py \
+                --require-kleidiai --forbid-vulkan --forbid-opencl \
+                --expected-variants "$expected" \
+                "release-out/$asset"
+            fi
+            compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
+            if [ "$SIGNING" = 'signed' ]; then
+              compat_args+=(--require-v2-v3)
+            fi
+            python3 .github/scripts/assert-apk-android-compat.py "${compat_args[@]}" "release-out/$asset"
+            python3 .github/scripts/assert-r8-jni-keeps.py --check-rules --apk "release-out/$asset"
+
+            sha256sum "release-out/$asset" | tee "release-out/$asset.sha256"
+            digest="$(cut -d' ' -f1 "release-out/$asset.sha256")"
+            size_mb="$(python3 -c 'import os, sys; print(f"{os.path.getsize(sys.argv[1]) / (1024*1024):.1f}")' "release-out/$asset")"
+            printf '%s\t%s\t%s\t%s\t%s\n' "$asset" "$size_mb" "$digest" "$gpu_plugins" "$desc" >> release-out/assets-manifest.tsv
+            if [ "$key" = 'universal' ]; then
+              echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+              echo "size_mb=$size_mb" >> "$GITHUB_OUTPUT"
+            fi
+            ls -lh "release-out/$asset"
+          done
+
           ccache -s || true
 
-      - name: Build unsigned ARM64 release APK
-        if: steps.meta.outputs.mode == 'versioned' && steps.signing.outputs.mode == 'unsigned'
-        env:
-          HANAMI_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
-          HANAMI_REQUIRE_DIZIONE: '1'
-          HANAMI_REQUIRE_CACTUS: 'ON'
-          HANAMI_REQUIRE_KLEIDIAI: 'ON'
-          HANAMI_GGML_VULKAN: 'ON'
-          HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
-          HANAMI_GGML_OPENCL: 'ON'
-          HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
-        run: |
-          ccache -z || true
-          gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
-            -Phanami.versionName='${{ steps.version.outputs.version_name }}' \
-            -Phanami.versionCode='${{ steps.version.outputs.version_code }}' \
-            -Phanami.requireCactus=ON \
-            -Phanami.requireKleidiai=ON \
-            -Phanami.ggmlVulkan=ON \
-            -Phanami.requirePinnedVulkanHeaders=ON \
-            -Phanami.ggmlOpencl=ON \
-            -Phanami.requirePinnedOpencl=ON
-          ccache -s || true
-
-      - name: Build ARM64 debug APK
+      - name: Build & stage rolling ARM64 debug APK
+        id: stage_latest
         if: steps.meta.outputs.mode == 'latest' && steps.meta.outputs.source == 'build'
         env:
           HANAMI_REQUIRE_DIZIONE: '1'
@@ -402,49 +454,26 @@ jobs:
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
           HANAMI_GGML_OPENCL: 'ON'
           HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
-        run: |
-          ccache -z || true
-          gradle :app:assemblePhoneDebug --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON -Phanami.ggmlOpencl=ON -Phanami.requirePinnedOpencl=ON
-          ccache -s || true
-
-      - name: Stage release APK
-        id: stage
-        if: steps.meta.outputs.mode != 'skip'
-        env:
-          MODE: ${{ steps.meta.outputs.mode }}
-          SIGNING: ${{ steps.signing.outputs.mode }}
-          ASSET: ${{ steps.version.outputs.asset || steps.meta.outputs.asset }}
+          ASSET: ${{ steps.meta.outputs.asset }}
         run: |
           set -euo pipefail
+          ccache -z || true
+          gradle :app:assemblePhoneDebug --no-daemon --stacktrace \
+            -Phanami.requireCactus=ON \
+            -Phanami.requireKleidiai=ON \
+            -Phanami.ggmlVulkan=ON \
+            -Phanami.requirePinnedVulkanHeaders=ON \
+            -Phanami.ggmlOpencl=ON \
+            -Phanami.requirePinnedOpencl=ON
+          ccache -s || true
           mkdir -p release-out
-          if [ "$MODE" = 'versioned' ]; then
-            if [ "$SIGNING" = 'signed' ]; then
-              src='app/build/outputs/apk/phone/release/app-phone-release.apk'
-            else
-              src="$(find app/build/outputs/apk/phone/release -type f -name '*.apk' | head -n 1)"
-            fi
-          else
-            src='app/build/outputs/apk/phone/debug/app-phone-debug.apk'
-          fi
+          src='app/build/outputs/apk/phone/debug/app-phone-debug.apk'
           test -s "$src"
           cp "$src" "release-out/$ASSET"
-          if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
-            APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
-            "$APKSIGNER" verify --print-certs "release-out/$ASSET" >/dev/null
-          fi
-          if [ "$MODE" = 'versioned' ] || [ "$MODE" = 'latest' ]; then
-            python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
-            python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
-            python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan --require-opencl "release-out/$ASSET"
-            compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
-            if [ "$MODE" = 'versioned' ] && [ "$SIGNING" = 'signed' ]; then
-              compat_args+=(--require-v2-v3)
-            fi
-            python3 .github/scripts/assert-apk-android-compat.py "${compat_args[@]}" "release-out/$ASSET"
-            if [ "$MODE" = 'versioned' ]; then
-              python3 .github/scripts/assert-r8-jni-keeps.py --check-rules --apk "release-out/$ASSET"
-            fi
-          fi
+          python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
+          python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
+          python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan --require-opencl "release-out/$ASSET"
+          python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers "release-out/$ASSET"
           sha256sum "release-out/$ASSET" | tee "release-out/$ASSET.sha256"
           digest="$(cut -d' ' -f1 "release-out/$ASSET.sha256")"
           size_mb="$(python3 -c 'import os, sys; print(f"{os.path.getsize(sys.argv[1]) / (1024*1024):.1f}")' "release-out/$ASSET")"
@@ -505,7 +534,6 @@ jobs:
             if [ ! -s "$changelog" ]; then
               echo "- No commit subjects found between tags." > "$changelog"
             fi
-            digest="$(cut -d' ' -f1 "release-out/$ASSET.sha256")"
             {
               echo "Hanami **$TAG** runs Liquid AI LFM3 models on device through llama.cpp. Model weights are not in the APK."
               echo
@@ -521,23 +549,32 @@ jobs:
               echo
               cat "$changelog"
               echo
-              echo "## Package"
+              echo "## Target APKs (\`dev.notcherry.hanami\`, \`$VERSION_NAME\` / \`$VERSION_CODE\`, signature: \`${SIGNING:-unknown}\`)"
               echo
-              echo "- versionName: \`$VERSION_NAME\`"
-              echo "- versionCode: \`$VERSION_CODE\`"
-              echo "- applicationId: \`dev.notcherry.hanami\`"
-              echo "- ABI: \`arm64-v8a\`"
-              echo "- Asset: \`$ASSET\`"
-              echo "- Signature: \`${SIGNING:-unknown}\`"
-              echo "- SHA-256: \`$digest\`"
+              echo "| APK | Size | Target / Included Backends | SHA-256 |"
+              echo "| --- | --- | --- | --- |"
+              while IFS=$'\t' read -r m_asset m_size m_sha m_vk m_desc; do
+                echo "| \`$m_asset\` | ${m_size} MB | ${m_desc} | \`${m_sha}\` |"
+              done < release-out/assets-manifest.tsv
+              echo
               echo "- Commit: \`$SHA\`"
               echo
-              echo "Obtainium: track this GitHub repository, ignore pre-releases, and filter assets with \`Hanami-v.*-arm64-v8a\\.apk\`."
+              echo "### Obtainium asset filters"
+              echo "- **Universal (recommended):** \`Hanami-v.*-arm64-v8a\\.apk\`"
+              echo "- **Lean CPU-only (no GPU plugins):** \`Hanami-v.*-arm64-v8a-cpu\\.apk\`"
+              echo "- **Flagship ARMv8.6+i8mm+GPU (POCO X8 Pro Max / SD 8xx / Dimensity 8xxx-9xxx):** \`Hanami-v.*-arm64-v8\\.6-i8mm-gpu\\.apk\`"
+              echo "- **Midrange ARMv8.2+dotprod CPU-only (RMX2170 / SD 720G / SD 845-865):** \`Hanami-v.*-arm64-v8\\.2-dotprod\\.apk\`"
+              echo
+              echo "> **Choosing a target APK:** Check **Settings → Diagnostics** (\`cpu_backend=...\`, \`hasI8mm\`). Targeted APKs omit unused fast CPU variants to save space while keeping the baseline \`android_armv8.0_1\` NEON fallback so mismatched hardware degrades gracefully instead of failing model load. If unsure, install the universal \`arm64-v8a\` APK."
               echo
               echo "Install notes are in docs/RELEASING.md in this repository."
             } > "$notes_file"
+            upload_files=()
+            while IFS=$'\t' read -r m_asset _ _ _ _; do
+              upload_files+=("release-out/$m_asset" "release-out/$m_asset.sha256")
+            done < release-out/assets-manifest.tsv
             if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "release-out/$ASSET" "release-out/$ASSET.sha256" --clobber
+              gh release upload "$TAG" "${upload_files[@]}" --clobber
               gh release edit "$TAG" \
                 --title "$NAME" \
                 --notes-file "$notes_file" \
@@ -545,7 +582,7 @@ jobs:
                 --latest
             else
               create_args=(
-                "$TAG" "release-out/$ASSET" "release-out/$ASSET.sha256"
+                "$TAG" "${upload_files[@]}"
                 --title "$NAME"
                 --notes-file "$notes_file"
                 --target "$SHA"
@@ -600,8 +637,8 @@ jobs:
           SHA: ${{ steps.meta.outputs.sha || env.RELEASE_SHA }}
           ASSET: ${{ steps.version.outputs.asset || steps.meta.outputs.asset }}
           SIGNING: ${{ steps.signing.outputs.mode }}
-          SHA256: ${{ steps.stage.outputs.sha256 }}
-          SIZE_MB: ${{ steps.stage.outputs.size_mb }}
+          SHA256: ${{ steps.stage.outputs.sha256 || steps.stage_latest.outputs.sha256 }}
+          SIZE_MB: ${{ steps.stage.outputs.size_mb || steps.stage_latest.outputs.size_mb }}
           RELEASE_URL: ${{ steps.publish.outputs.release_url }}
           KEPT_COUNT: ${{ steps.prune.outputs.kept_count }}
           DELETED_COUNT: ${{ steps.prune.outputs.deleted_count }}
@@ -617,8 +654,18 @@ jobs:
             elif [ "${PUBLISH_OUTCOME:-}" = 'success' ]; then
               echo "- **Status:** Published"
               echo "- **Release:** [${TAG}](${RELEASE_URL})"
-              echo "- **Asset:** \`${ASSET}\` (${SIZE_MB:-?} MB, signature: \`${SIGNING:-debug}\`)"
+              echo "- **Primary Asset:** \`${ASSET}\` (${SIZE_MB:-?} MB, signature: \`${SIGNING:-debug}\`)"
               echo "- **SHA-256:** \`${SHA256:-n/a}\`"
+              if [ -f release-out/assets-manifest.tsv ]; then
+                echo
+                echo "### Published Target APKs"
+                echo "| APK | Size | GPU (Vulkan+OpenCL) | Target |"
+                echo "| --- | --- | --- | --- |"
+                while IFS=$'\t' read -r m_asset m_size _ m_gpu m_desc; do
+                  echo "| \`$m_asset\` | ${m_size} MB | ${m_gpu} | ${m_desc} |"
+                done < release-out/assets-manifest.tsv
+                echo
+              fi
               echo "- **Commit:** \`${SHA}\`"
               echo "- **Retention:** Kept ${KEPT_COUNT:-?} release(s) (\`${KEPT_TAGS:-n/a}\`); pruned ${DELETED_COUNT:-0} older release(s) (${FREED_MB:-0.0} MB freed; git tags preserved)"
             else
