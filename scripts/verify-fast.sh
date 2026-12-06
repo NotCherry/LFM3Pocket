@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fast (<90s) local pre-PR verification gate for developers and AI agents.
-# Mirrors the deterministic checks in `JVM unit contracts` and `Antigravity PR Auto-Review`.
+# Mirrors the deterministic checks in `JVM unit contracts` (`Android Stage 1 CI`).
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

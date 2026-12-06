@@ -44,4 +44,4 @@ Violating any of these will break CI or cause production/release-only regression
 - **Keep PRs single-concern and small**: target <= 400 net LOC and <= 10 files per PR unless performing a dedicated refactor or ADR-approved milestone.
 - **Run `./scripts/verify-fast.sh` locally before opening or updating any PR** (runs all CI Python negative-control self-tests, static invariant audit, R8/JNI keep check, Room schema verifier, Android Lint, UI tokens, acceptance matrix, and JVM JUnit + property tests).
 - **Never weaken or delete a failing test to get green** — diagnose whether the failure is a real production regression or an intentional UX contract change, and preserve full behavioral assertions.
-- **Wait for full CI + Merge Queue green** (all 3 parallel E2E shards covering all 45 `androidTest` classes + ARM64 build + R8 minified DEX bytecode check + Android Lint) before merging.
+- **Wait for full CI + Merge Queue green** (all 3 parallel E2E shards covering all 45 `androidTest` classes + ARM64 build + R8 minified DEX bytecode check + Android Lint + static invariant audit) before merging.

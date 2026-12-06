@@ -74,6 +74,8 @@ jobs:
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -119,6 +121,18 @@ jobs:
         run: python3 .github/scripts/check-acceptance-matrix.py
       - name: Verify UI color tokens (no ad-hoc hex in UI packages)
         run: python3 .github/scripts/check-ui-tokens.py
+      - name: Deterministic PR invariant audit (blocking, no AI)
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1 || true
+            python3 .github/scripts/antigravity-pr-review.py \
+              --base "origin/${{ github.base_ref }}" \
+              --head HEAD \
+              --fail-on-error
+          else
+            python3 .github/scripts/antigravity-pr-review.py --fail-on-error
+          fi
       - name: Verify ARM64 evidence collector negative controls
         run: |
           bash -n .github/scripts/collect-arm64-omni-evidence.sh
