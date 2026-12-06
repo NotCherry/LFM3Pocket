@@ -763,6 +763,8 @@ inline VulkanRuntimeInfo ensure_vulkan_backend_loaded() {
         }
 #endif
 #if defined(__ANDROID__)
+        // Release gate contract: .github/scripts/assert-cpu-variants-in-apk.py checks for
+        // "Vulkan opt-in backend:" in liblfm3pocket.so when --forbid-vulkan is set (ADR 0053).
         __android_log_print(
                 vk.loaded ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "HanamiNative",
                 "Vulkan opt-in backend: loaded=%d gpu=%s vendor=0x%x shmem=%u coopmat_disabled=%d err=%s",
@@ -978,6 +980,8 @@ inline OpenClRuntimeInfo ensure_opencl_backend_loaded(const std::string & cache_
         }
 #endif
 #if defined(__ANDROID__)
+        // Release gate contract: .github/scripts/assert-cpu-variants-in-apk.py checks for
+        // "Adreno OpenCL opt-in backend:" in liblfm3pocket.so when --forbid-opencl is set (ADR 0053).
         __android_log_print(
                 ocl.loaded ? ANDROID_LOG_INFO : ANDROID_LOG_WARN, "HanamiNative",
                 "Adreno OpenCL opt-in backend: loaded=%d gpu=%s vendor=%s ver=%s err=%s",
