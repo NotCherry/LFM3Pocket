@@ -385,15 +385,14 @@ if(ANDROID_ABI STREQUAL "arm64-v8a" AND GGML_BACKEND_DL)
     endif()
 endif()
 
-# Compile only llama.cpp's self-contained 65-line ngram-mod table directly rather than
-# building all ~55+ translation units in llama-common (Jinja, parsers, httplib, CLI args).
+# Self-contained header-only Adaptive Suffix + DSpark/DFlash/Draft-Simple speculative engines
+# avoid building all ~55+ translation units in llama-common (Jinja, parsers, httplib, CLI args).
 # Keep lfm3pocket at baseline arm64-v8a (ARMv8.0-A) so older ARMv8.0 devices load cleanly
 # without SIGILL; optimized ISA kernels live in libggml-cpu-android_*.so (ADR 0048).
 add_library(lfm3pocket SHARED
     native.cpp
     speculative_decode.cpp
     cactus_whistle_jni.cpp
-    "${LLAMA_DIR}/common/ngram-mod.cpp"
 )
 target_compile_options(lfm3pocket PRIVATE "$<$<CONFIG:Debug>:-O3>" "$<$<CONFIG:Release>:-O3>")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")

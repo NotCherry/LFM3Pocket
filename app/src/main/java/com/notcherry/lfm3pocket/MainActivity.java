@@ -56,6 +56,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private static final int REQUEST_ASSISTANT_ROLE = 54;
     private static final int PICK_WORKSPACE_TREE = 55;
     private static final int REQUEST_READ_CONTACTS = 56;
+    private static final int PICK_DRAFT_MODEL = 57;
 
     private ExecutorService worker;
     /** Dedicated non-inference I/O pool for attachments and Settings probes so hanami-infer never stalls. */
@@ -648,7 +649,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                     @Override public void persistBundledQuiet(ImageSettings next) {
                         if (imageSettingsSection != null) imageSettingsSection.persist(next, false);
                     }
-                }, this::setChatStatus);
+                }, this::setChatStatus, new InferenceSettingsSection.DraftModelHooks() {
+                    @Override public void onPickDraftModel() { pickModel(PICK_DRAFT_MODEL); }
+                    @Override public void onClearDraftModel() { modelImportCoordinator.clearDraftModel(); }
+                    @Override public String activeDraftLabel() { return runtime == null ? "" : runtime.activeDraftLabel(); }
+                });
         inferenceSettingsSection.mount(advancedGroup, ink, inkMuted);
         imageSettingsSection.mount(advancedGroup, ink, inkMuted);
         backgroundSettingsSection = new BackgroundSettingsSection(this, new BackgroundSettingsSection.Deps(
@@ -983,6 +988,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
         if (code == PICK_WHISTLE_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
             modelImportCoordinator.importWhistleModel(data.getData());
+            return;
+        }
+        if (code == PICK_DRAFT_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
+            modelImportCoordinator.importDraftGguf(data.getData());
             return;
         }
         if ((code == PICK_MODEL || code == PICK_MMPROJ)

@@ -6,6 +6,8 @@
 #include "mtmd-helper.h"
 #include "repetition_guard.h"
 #include "speculative_decode.h"
+#include "suffix_drafter.h"
+#include "neural_drafter.h"
 #include "cpu_topology.h"
 #include "backend_loader.h"
 
@@ -15,12 +17,17 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <memory>
 #include <unordered_map>
 #include <string>
 #include <thread>
 #include <vector>
+
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 namespace {
 using hanami::topo::CpuClusterInfo;
@@ -31,6 +38,21 @@ const CpuClusterInfo & cached_cpu_clusters() {
             static_cast<unsigned>(GGML_MAX_N_THREADS));
     return info;
 }
+
+#if defined(__linux__)
+thread_local bool g_saved_affinity_valid = false;
+thread_local cpu_set_t g_saved_affinity_mask{};
+
+void capture_calling_thread_cpu_affinity() {
+    if (g_saved_affinity_valid) return;
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (sched_getaffinity(0, sizeof(mask), &mask) == 0) {
+        g_saved_affinity_mask = mask;
+        g_saved_affinity_valid = true;
+    }
+}
+#endif
 
 void attach_persistent_threadpools(
         llama_context * ctx,
@@ -50,6 +72,9 @@ void attach_persistent_threadpools(
     auto * tp_free = reinterpret_cast<decltype(ggml_threadpool_free) *>(
             ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_free"));
     if (!tp_new || !tp_free) return;
+#if defined(__linux__)
+    capture_calling_thread_cpu_affinity();
+#endif
 
     const CpuClusterInfo & topo = cached_cpu_clusters();
     auto configure_pool = [&](int32_t nth, bool is_batch) {
@@ -89,6 +114,23 @@ void attach_persistent_threadpools(
     llama_attach_threadpool(ctx, out_tp, out_tp_batch);
 }
 
+void restore_calling_thread_cpu_affinity() {
+#if defined(__linux__)
+    if (g_saved_affinity_valid) {
+        (void) sched_setaffinity(0, sizeof(g_saved_affinity_mask), &g_saved_affinity_mask);
+        g_saved_affinity_valid = false;
+        return;
+    }
+    const int32_t total = std::clamp<int32_t>(cached_cpu_clusters().total_cpus, 1, CPU_SETSIZE);
+    cpu_set_t cpuset;
+    CPU_ZERO(&cpuset);
+    for (int32_t i = 0; i < total; ++i) {
+        CPU_SET(i, &cpuset);
+    }
+    (void) sched_setaffinity(0, sizeof(cpuset), &cpuset);
+#endif
+}
+
 void detach_and_free_threadpools(
         llama_context * ctx,
         ggml_threadpool_t & tp,
@@ -111,6 +153,10 @@ void detach_and_free_threadpools(
     }
     tp = nullptr;
     tp_batch = nullptr;
+    // ggml_threadpool_new(strict_cpu=true) pins the calling thread (workers[0]) to a single CPU.
+    // Restore full CPU affinity after detaching so subsequent model loads, context probes, or
+    // disposable pools on this worker thread never inherit a single-core mask.
+    restore_calling_thread_cpu_affinity();
 }
 
 // Re-attaches the pinned decode threadpool as the batch pool during ngram-mod draft
@@ -120,17 +166,21 @@ struct ScopedVerifyThreadpool {
     llama_context * ctx;
     ggml_threadpool_t decode_tp;
     ggml_threadpool_t batch_tp;
+    hanami::spec::NeuralDrafter * drafter;
 
-    ScopedVerifyThreadpool(llama_context * c, ggml_threadpool_t d, ggml_threadpool_t b)
-        : ctx(c), decode_tp(d), batch_tp(b) {
+    ScopedVerifyThreadpool(llama_context * c, ggml_threadpool_t d, ggml_threadpool_t b,
+                           hanami::spec::NeuralDrafter * nd = nullptr)
+        : ctx(c), decode_tp(d), batch_tp(b), drafter(nd) {
         if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
             llama_attach_threadpool(ctx, decode_tp, decode_tp);
+            if (drafter) drafter->attach_threadpools(decode_tp, decode_tp);
         }
     }
 
     ~ScopedVerifyThreadpool() {
         if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
             llama_attach_threadpool(ctx, decode_tp, batch_tp);
+            if (drafter) drafter->attach_threadpools(decode_tp, batch_tp);
         }
     }
 };
@@ -142,17 +192,24 @@ struct ModelHandle {
     };
 
     llama_model * model = nullptr;
+    llama_model * draft_model = nullptr;
     mtmd_context * multimodal = nullptr;
     std::string model_path;
+    std::string draft_model_path;
+    std::string draft_label;
     std::string mmproj_path;
     bool gpu_offload_active = false;
     bool gpu_fallback = false;
+    hanami::backend::GpuBackendMode active_gpu_mode = hanami::backend::GpuBackendMode::CPU;
     // Persistent text session (PocketPal / ChatterUI keep a live context for KV reuse).
     llama_context * ctx = nullptr;
     llama_batch_ext * batch = nullptr;
     ggml_threadpool_t threadpool = nullptr;
     ggml_threadpool_t threadpool_batch = nullptr;
+    std::unique_ptr<hanami::spec::NeuralDrafter> neural_drafter;
+    std::unique_ptr<hanami::spec::AdaptiveSuffixDrafter> suffix_drafter;
     std::vector<llama_token> cached_tokens;
+    std::vector<llama_token> suffix_history;
     std::vector<PartialCheckpoint> checkpoints;
     int ctx_tokens = 0;
     int threads = 0;
@@ -162,6 +219,8 @@ struct ModelHandle {
     std::mutex decode_mutex;
 
     void release_session() {
+        // Free neural_drafter BEFORE detaching threadpools & freeing ctx (ctx_dft holds ctx_other = ctx).
+        neural_drafter.reset();
         if (batch) {
             llama_batch_ext_free(batch);
             batch = nullptr;
@@ -181,6 +240,7 @@ struct ModelHandle {
 
     ~ModelHandle() {
         release_session();
+        if (draft_model) llama_model_free(draft_model);
         if (multimodal) mtmd_free(multimodal);
         if (model) llama_model_free(model);
     }
@@ -191,6 +251,7 @@ jlong next_handle = 1;
 std::atomic<int> last_model_requested_gpu_mode{static_cast<int>(hanami::backend::GpuBackendMode::CPU)};
 std::atomic<int> last_model_active_gpu_mode{static_cast<int>(hanami::backend::GpuBackendMode::CPU)};
 std::atomic<bool> last_model_gpu_fallback{false};
+std::string last_draft_label;
 
 int recommended_mm_threads() {
     const int32_t cpu = std::max<int32_t>(1, cached_cpu_clusters().total_cpus);
@@ -199,23 +260,25 @@ int recommended_mm_threads() {
     return std::min<int32_t>(6, std::max<int32_t>(1, (cpu * 4) / 5));
 }
 
-// Restricts llama_model_load_from_file to CPU-only so neither CPU fallback nor turning GPU offload
-// OFF after an earlier GPU session touches Vulkan/OpenCL drivers or offloads matmuls to GPU.
-std::array<ggml_backend_dev_t, 2> cpu_only_device_list() {
-    ggml_backend_dev_t cpu_dev = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
-    return { cpu_dev, nullptr };
+// Restricts llama_model_load_from_file to CPU-only using llama.cpp's `--device none` idiom
+// (non-null pointer to an empty null-terminated accelerator list `{ nullptr }`).
+// Neither CPU fallback nor turning GPU offload OFF touches Vulkan/OpenCL drivers.
+// Never put GGML_BACKEND_DEVICE_TYPE_CPU in params.devices: llama_context always appends its
+// own `backend_cpu` and only attaches persistent threadpools to that `backend_cpu`, so passing
+// a CPU device here creates a duplicate higher-priority CPU backend that bypasses
+// `llama_attach_threadpool` and spawns disposable threadpools inheriting a single-core affinity.
+std::array<ggml_backend_dev_t, 1> cpu_only_device_list() {
+    return { nullptr };
 }
 
-llama_model_params make_cpu_only_model_params(std::array<ggml_backend_dev_t, 2> & cpu_devs) {
+llama_model_params make_cpu_only_model_params(std::array<ggml_backend_dev_t, 1> & cpu_devs) {
     llama_model_params params = llama_model_default_params();
     params.n_gpu_layers = 0;
     // AUTO → mmap on Android (llama.cpp default). ChatterUI also enables mlock;
     // Hanami intentionally skips mlock so the LMK can reclaim idle weight pages
     // (see docs/plans/background-mode.md).
     params.load_mode = LLAMA_LOAD_MODE_AUTO;
-    if (cpu_devs[0] != nullptr) {
-        params.devices = cpu_devs.data();
-    }
+    params.devices = cpu_devs.data();
     return params;
 }
 
@@ -360,6 +423,28 @@ bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, i
     attach_persistent_threadpools(
             state->ctx, ctx_params.n_threads, ctx_params.n_threads_batch,
             state->threadpool, state->threadpool_batch);
+    if (state->draft_model && n_rs_seq > 0) {
+        std::string draft_err;
+        state->neural_drafter = hanami::spec::NeuralDrafter::create(
+                state->draft_model,
+                state->ctx,
+                ctx_params.n_threads,
+                ctx_params.n_threads_batch,
+                state->gpu_offload_active,
+                state->threadpool,
+                state->threadpool_batch,
+                draft_err);
+        if (!state->neural_drafter) {
+#if defined(__ANDROID__)
+            __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
+                    "NeuralDrafter::create failed (%s); falling back to Adaptive Suffix",
+                    draft_err.c_str());
+#endif
+            state->draft_label.clear();
+            std::lock_guard<std::mutex> reg_lock(registry_mutex);
+            last_draft_label.clear();
+        }
+    }
     state->batch = llama_batch_ext_init(state->ctx);
     if (!state->batch) {
         state->release_session();
@@ -398,7 +483,8 @@ void report_progress(JNIEnv * env, jobject sink, jmethodID cb, const char * stag
 bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int start_pos,
                  bool mrope, std::string & error,
                  JNIEnv * env = nullptr, jobject sink = nullptr,
-                 jmethodID progress_cb = nullptr, int total_tokens = 0) {
+                 jmethodID progress_cb = nullptr, int total_tokens = 0,
+                 bool feed_drafter = false) {
     int position = start_pos;
     int remaining = count;
     const int total = total_tokens > 0 ? total_tokens : (start_pos + count);
@@ -416,6 +502,12 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
         if (llama_process(state->ctx, LLAMA_PROCESS_TYPE_DECODE, state->batch) != 0) {
             error = "Model failed while evaluating the prompt";
             return false;
+        }
+        if (feed_drafter && state->neural_drafter) {
+            if (!state->neural_drafter->on_target_decoded(
+                    tokens + (position - start_pos), static_cast<llama_pos>(position), n)) {
+                state->neural_drafter->reset_kv();
+            }
         }
         position += n;
         remaining -= n;
@@ -535,6 +627,7 @@ size_t trim_cached_prefix(ModelHandle * state, size_t shared) {
         return state->cached_tokens.size();
     }
     if (llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(shared), -1)) {
+        if (state->neural_drafter) state->neural_drafter->trim_kv(static_cast<llama_pos>(shared));
         state->cached_tokens.resize(shared);
         state->checkpoints.erase(
                 std::remove_if(state->checkpoints.begin(), state->checkpoints.end(),
@@ -560,12 +653,14 @@ size_t trim_cached_prefix(ModelHandle * state, size_t shared) {
                 state->ctx, ckpt.data.data(), ckpt.data.size(), 0,
                 LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
         if (restored > 0 && llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(ckpt_pos), -1)) {
+            if (state->neural_drafter) state->neural_drafter->trim_kv(static_cast<llama_pos>(ckpt_pos));
             state->cached_tokens.resize(ckpt_pos);
             state->checkpoints.resize(static_cast<size_t>(best_idx) + 1);
             return ckpt_pos;
         }
     }
     llama_memory_clear(mem, true);
+    if (state->neural_drafter) state->neural_drafter->reset_kv();
     state->cached_tokens.clear();
     state->checkpoints.clear();
     return 0;
@@ -735,6 +830,7 @@ jlong load_model_impl(
         state->mmproj_path = std::move(mmproj_str);
     }
     state->gpu_offload_active = (active_mode != GpuBackendMode::CPU);
+    state->active_gpu_mode = active_mode;
     state->gpu_fallback = gpu_fallback;
     last_model_requested_gpu_mode.store(static_cast<int>(requested_mode));
     last_model_active_gpu_mode.store(static_cast<int>(active_mode));
@@ -799,6 +895,93 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithBackend(
             opencl_cache_dir);
 }
 
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_loadDraftModel(
+        JNIEnv * env, jclass, jlong handle, jstring draft_path) {
+    auto state = find_model(handle);
+    if (!state || !state->model || !draft_path || env->GetStringLength(draft_path) == 0) {
+        return make_string(env, "");
+    }
+    const char * raw = env->GetStringUTFChars(draft_path, nullptr);
+    if (!raw) return make_string(env, "");
+    std::string path_str(raw);
+    env->ReleaseStringUTFChars(draft_path, raw);
+
+    std::lock_guard<std::mutex> lock(state->decode_mutex);
+    state->release_session();
+    if (state->draft_model) {
+        llama_model_free(state->draft_model);
+        state->draft_model = nullptr;
+        state->draft_model_path.clear();
+        state->draft_label.clear();
+    }
+
+    auto cpu_devs = cpu_only_device_list();
+    llama_model_params dparams = make_cpu_only_model_params(cpu_devs);
+    std::array<ggml_backend_dev_t, 2> selected_gpu_devs{ nullptr, nullptr };
+#if defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD)
+    if (state->gpu_offload_active && llama_supports_gpu_offload()) {
+        const char * dev_name = state->active_gpu_mode == hanami::backend::GpuBackendMode::OPENCL
+                ? "OpenCL"
+                : "Vulkan";
+        ggml_backend_dev_t gpu_dev = hanami::backend::find_gpu_backend_device(dev_name);
+        if (gpu_dev != nullptr) {
+            selected_gpu_devs = { gpu_dev, nullptr };
+            dparams = llama_model_default_params();
+            dparams.devices = selected_gpu_devs.data();
+            dparams.n_gpu_layers = -1;
+            dparams.load_mode = LLAMA_LOAD_MODE_AUTO;
+        }
+    }
+#endif
+    llama_model * dmodel = llama_model_load_from_file(path_str.c_str(), dparams);
+    if (!dmodel && state->gpu_offload_active) {
+        llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
+        dmodel = llama_model_load_from_file(path_str.c_str(), cpu_params);
+    }
+    if (!dmodel) {
+        std::lock_guard<std::mutex> reg_lock(registry_mutex);
+        last_draft_label.clear();
+        return make_string(env, "");
+    }
+    std::string val_err;
+    if (!hanami::spec::NeuralDrafter::validate_draft_model(state->model, dmodel, val_err)) {
+#if defined(__ANDROID__)
+        __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
+                "Rejected draft GGUF (%s)", val_err.c_str());
+#endif
+        llama_model_free(dmodel);
+        std::lock_guard<std::mutex> reg_lock(registry_mutex);
+        last_draft_label.clear();
+        return make_string(env, "");
+    }
+    state->draft_model = dmodel;
+    state->draft_model_path = std::move(path_str);
+    state->draft_label = hanami::spec::NeuralDrafter::describe_draft_model(dmodel);
+    {
+        std::lock_guard<std::mutex> reg_lock(registry_mutex);
+        last_draft_label = state->draft_label;
+    }
+    return make_string(env, state->draft_label);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_unloadDraftModel(
+        JNIEnv *, jclass, jlong handle) {
+    auto state = find_model(handle);
+    if (!state) return;
+    std::lock_guard<std::mutex> lock(state->decode_mutex);
+    state->release_session();
+    if (state->draft_model) {
+        llama_model_free(state->draft_model);
+        state->draft_model = nullptr;
+    }
+    state->draft_model_path.clear();
+    state->draft_label.clear();
+    std::lock_guard<std::mutex> reg_lock(registry_mutex);
+    last_draft_label.clear();
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_modelSupportsAudioIn(
         JNIEnv *, jclass, jlong handle) {
@@ -839,6 +1022,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_releaseSession(JNIEnv *, jclass, jlon
     if (auto state = find_model(handle)) {
         std::lock_guard<std::mutex> lock(state->decode_mutex);
         state->release_session();
+        state->suffix_history.clear();
     }
 }
 
@@ -890,6 +1074,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
 
     llama_memory_t mem = llama_get_memory(state->ctx);
     if (mem) llama_memory_clear(mem, true);
+    if (state->neural_drafter) state->neural_drafter->reset_kv();
     state->checkpoints.clear();
 
     const bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
@@ -899,6 +1084,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
             // Aborted because a real user turn or unload arrived: clear partial KV while
             // keeping the allocated context & persistent threadpools warm for the turn.
             if (mem) llama_memory_clear(mem, true);
+            if (state->neural_drafter) state->neural_drafter->reset_kv();
             state->cached_tokens.clear();
             state->checkpoints.clear();
         } else {
@@ -960,10 +1146,17 @@ Java_com_notcherry_lfm3pocket_NativeBridge_nativeBuildInfo(JNIEnv * env, jclass)
             " | " + hanami::backend::format_hw_sme_status(backend);
     const CpuClusterInfo & topo = cached_cpu_clusters();
     const std::string topo_str = " | topo=" + hanami::topo::format_topology_tag(topo);
+    std::string draft_info;
+    {
+        std::lock_guard<std::mutex> reg_lock(registry_mutex);
+        draft_info = last_draft_label.empty()
+                ? "spec=adaptive-suffix"
+                : ("spec=" + last_draft_label + "+suffix");
+    }
     std::string info = "Hanami native | " + arch +
             " | -O3 | GGML_NATIVE=OFF | GGML_OPENMP=OFF" + kleidiai +
             " | flash_attn=auto | n_batch<=512 | threadpool=persistent+cpumask" + topo_str +
-            " | KV reuse=on | ngram-mod prompt lookup (llama.cpp " HANAMI_LLAMA_CPP_REV ")" + gpu;
+            " | KV reuse=on | " + draft_info + " | ngram-mod prompt lookup (llama.cpp " HANAMI_LLAMA_CPP_REV ")" + gpu;
     return make_string(env, info);
 }
 
@@ -1135,6 +1328,10 @@ static jstring run_generate_utf8(
     const bool ngram_grammar_ok = !has_lazy_grammar || deferred_literal_grammar;
     const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok) ? hanami::kNgramMaxDraft : 0;
 
+    const bool enforce_reasoning_budget = reasoning_budget > 0;
+    const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
+            && !has_media;
+
     if (error.empty() && !has_media) {
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
             // error set
@@ -1148,19 +1345,27 @@ static jstring run_generate_utf8(
                     llama_model_is_hybrid(model) || llama_model_is_recurrent(model);
             const bool track_per_turn_checkpoints =
                     is_hybrid_or_recr && llama_model_n_swa(model) == 0;
+            if (!turn_may_speculate && state->neural_drafter) {
+                // Non-speculative turns (reasoning budget, non-literal grammar, or lookup OFF)
+                // skip draft feature injection completely; reset draft KV so a later speculative
+                // turn starts clean without stale hidden states.
+                state->neural_drafter->reset_kv();
+            }
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
                 if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty()) {
                     const size_t sys_end = find_system_prompt_boundary(vocab, input, tokens);
                     if (sys_end >= 128 && sys_end < static_cast<size_t>(converted)) {
                         if (!eval_tokens(state.get(), tokens.data(), static_cast<int>(sys_end),
-                                         0, mrope, error, env, sink, progress_cb, converted)) {
+                                         0, mrope, error, env, sink, progress_cb, converted,
+                                         turn_may_speculate)) {
                             return false;
                         }
                         save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
                         if (!eval_tokens(state.get(), tokens.data() + sys_end,
                                          converted - static_cast<int>(sys_end),
                                          static_cast<int>(sys_end), mrope, error,
-                                         env, sink, progress_cb, converted)) {
+                                         env, sink, progress_cb, converted,
+                                         turn_may_speculate)) {
                             return false;
                         }
                         if (track_per_turn_checkpoints) {
@@ -1172,7 +1377,8 @@ static jstring run_generate_utf8(
                 if (!eval_tokens(state.get(), tokens.data() + start_pos,
                                  converted - static_cast<int>(start_pos),
                                  static_cast<int>(start_pos), mrope, error,
-                                 env, sink, progress_cb, converted)) {
+                                 env, sink, progress_cb, converted,
+                                 turn_may_speculate)) {
                     return false;
                 }
                 if (track_per_turn_checkpoints) {
@@ -1182,6 +1388,11 @@ static jstring run_generate_utf8(
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
+            if (shared == 0 && !state->cached_tokens.empty()) {
+                // Fresh prompt with no shared prefix (conversation switch or reset): clear prior
+                // conversation suffix tokens so unrelated turns cannot pollute tier statistics.
+                state->suffix_history.clear();
+            }
             // Need at least one token re-eval to refresh logits when the prompt is
             // a strict prefix of the previous session (llama.rn slot reuse pattern).
             if (shared == tokens.size() && shared > 0) {
@@ -1198,6 +1409,7 @@ static jstring run_generate_utf8(
                 } else if (kv < shared) {
                     llama_memory_t mem = llama_get_memory(state->ctx);
                     if (mem) llama_memory_clear(mem, true);
+                    if (state->neural_drafter) state->neural_drafter->reset_kv();
                     state->cached_tokens.clear();
                     state->checkpoints.clear();
                     shared = 0;
@@ -1238,20 +1450,19 @@ static jstring run_generate_utf8(
     }
 
     std::vector<llama_token> generated;
-    const bool enforce_reasoning_budget = reasoning_budget > 0;
-    bool use_ngram = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
-            && prompt_ready && state->ctx && !has_media && error.empty();
+    bool use_ngram = turn_may_speculate && prompt_ready && state->ctx && error.empty();
     if (use_ngram) {
         const size_t target = static_cast<size_t>(converted);
         const size_t kv = hanami::kv_token_count(state->ctx, 0);
         if (kv != target) {
             llama_memory_t mem = llama_get_memory(state->ctx);
             if (mem) llama_memory_clear(mem, true);
+            if (state->neural_drafter) state->neural_drafter->reset_kv();
             state->cached_tokens.clear();
             state->checkpoints.clear();
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
             if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
-                             env, sink, progress_cb, converted)) {
+                             env, sink, progress_cb, converted, /*feed_drafter=*/true)) {
                 state->release_session();
                 prompt_ready = false;
                 use_ngram = false;
@@ -1271,7 +1482,11 @@ static jstring run_generate_utf8(
     bool ngram_hit_tool_trigger = false;
     bool ngram_handoff_needs_reprefill = false;
     if (use_ngram) {
-        ScopedVerifyThreadpool verify_tp_guard(state->ctx, state->threadpool, state->threadpool_batch);
+        if (!state->suffix_drafter) {
+            state->suffix_drafter = std::make_unique<hanami::spec::AdaptiveSuffixDrafter>();
+        }
+        ScopedVerifyThreadpool verify_tp_guard(
+                state->ctx, state->threadpool, state->threadpool_batch, state->neural_drafter.get());
         std::vector<llama_token> prompt_in_kv = tokens;
         hanami::TokenDelivery delivery;
         delivery.env = env;
@@ -1284,7 +1499,8 @@ static jstring run_generate_utf8(
         const std::string stop_trigger = deferred_literal_grammar ? literal_trigger : std::string();
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
-                error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill)) {
+                error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill,
+                &state->suffix_history, state->neural_drafter.get(), state->suffix_drafter.get())) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
@@ -1313,6 +1529,7 @@ static jstring run_generate_utf8(
                         static_cast<int>(generated.size()), static_cast<int>(full.size()));
         llama_memory_t mem = llama_get_memory(state->ctx);
         if (mem) llama_memory_clear(mem, true);
+        if (state->neural_drafter) state->neural_drafter->reset_kv();
         state->cached_tokens.clear();
         state->checkpoints.clear();
         if (static_cast<int>(full.size()) <= context_tokens) {
@@ -1330,6 +1547,11 @@ static jstring run_generate_utf8(
     }
     if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger) && error.empty()
         && prompt_ready && state->ctx && !state->cancelled.load()) {
+        if (state->neural_drafter) {
+            // Sequential-only decode (reasoning budget, grammar handoff, or fallback) never calls
+            // draft(); reset draft KV once instead of paying per-token draft injection overhead.
+            state->neural_drafter->reset_kv();
+        }
         bool grammar_active = (has_lazy_grammar && !deferred_literal_grammar) || ngram_hit_tool_trigger;
         bool grammar_triggered = ngram_hit_tool_trigger;
         std::string trigger_tail;
@@ -1429,7 +1651,8 @@ static jstring run_generate_utf8(
             if (position + static_cast<int>(generated.size()) + 1 >= context_tokens) {
                 break;
             }
-            setup_batch(state->batch, &next, 1, position + static_cast<int>(generated.size()), mrope);
+            const int next_pos = position + static_cast<int>(generated.size());
+            setup_batch(state->batch, &next, 1, next_pos, mrope);
             if (llama_process(state->ctx, LLAMA_PROCESS_TYPE_DECODE, state->batch) != 0) {
                 error = "Model failed while decoding response";
                 break;
@@ -1468,8 +1691,8 @@ static jstring run_generate_utf8(
                                 try {
                                     llama_sampler_accept(sampler, ct);
                                 } catch (...) {}
-                                setup_batch(state->batch, &ct, 1,
-                                            position + static_cast<int>(generated.size()), mrope);
+                                const int ct_pos = position + static_cast<int>(generated.size());
+                                setup_batch(state->batch, &ct, 1, ct_pos, mrope);
                                 if (llama_process(state->ctx, LLAMA_PROCESS_TYPE_DECODE, state->batch) != 0) {
                                     error = "Model failed while closing reasoning block";
                                     closed_ok = false;
@@ -1510,6 +1733,22 @@ static jstring run_generate_utf8(
         state->cached_tokens.insert(state->cached_tokens.end(), generated.begin(), generated.end());
     } else {
         state->release_session();
+    }
+
+    // Retain cross-turn generated tokens in Adaptive Suffix session memory (bounded to 8,192 tokens)
+    // so multi-turn follow-ups and edits hit immediately even after KV compaction.
+    if (error.empty() && !state->cancelled.load() && !generated.empty()) {
+        constexpr size_t kMaxSuffixHistoryTokens = 8192;
+        if (!state->suffix_history.empty()) {
+            state->suffix_history.push_back(hanami::spec::AdaptiveSuffixDrafter::kBoundarySentinel);
+        }
+        state->suffix_history.insert(state->suffix_history.end(), generated.begin(), generated.end());
+        if (state->suffix_history.size() > kMaxSuffixHistoryTokens) {
+            const size_t excess = state->suffix_history.size() - kMaxSuffixHistoryTokens;
+            state->suffix_history.erase(
+                    state->suffix_history.begin(),
+                    state->suffix_history.begin() + static_cast<std::ptrdiff_t>(excess));
+        }
     }
 
     return error.empty() || state->cancelled.load() ? nullptr : make_string(env, error);
@@ -1558,7 +1797,9 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
         llama_batch_ext * batch = nullptr;
         ggml_threadpool_t tp = nullptr;
         ggml_threadpool_t tp_batch = nullptr;
+        std::unique_ptr<hanami::spec::NeuralDrafter> drafter;
         void reset() {
+            drafter.reset();
             if (batch) { llama_batch_ext_free(batch); batch = nullptr; }
             detach_and_free_threadpools(ctx, tp, tp_batch);
             if (ctx) { llama_free(ctx); ctx = nullptr; }
@@ -1580,10 +1821,71 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
 
     const llama_vocab * vocab = llama_model_get_vocab(state->model);
     const llama_token bos = llama_vocab_bos(vocab);
-    std::vector<llama_token> tokens(static_cast<size_t>(pp_tokens),
-                                    bos != LLAMA_TOKEN_NULL ? bos : static_cast<llama_token>(1));
+    const llama_token pad_tok = bos != LLAMA_TOKEN_NULL ? bos : static_cast<llama_token>(1);
 
-    auto eval_chunked = [&](const llama_token * data, int count, int start_pos) -> bool {
+    // Build a realistic ChatML prompt of exact length pp_tokens so both sequential decode and
+    // lossless speculative decoding (Adaptive Suffix + optional DSpark/DFlash) measure real
+    // token distributions rather than degenerate BOS-only loops. Fall back to BOS padding on
+    // tiny synthetic test vocabs.
+    std::vector<llama_token> tokens;
+    {
+        static constexpr const char kBenchPromptHeader[] =
+                "<|im_start|>system\nYou are a concise, thorough mobile systems engineer.<|im_end|>\n"
+                "<|im_start|>user\nReference architecture notes:\n";
+        static constexpr const char kBenchPromptBody[] =
+                "- On ARM64 Android devices, persistent pinned big-core threadpools eliminate wake jitter "
+                "and keep Q4_K_M matrix-vector kernels inside L2/L3 cache.\n"
+                "- KleidiAI NEON i8mm and dotprod microkernels accelerate prefill and speculative draft "
+                "verification batches while preserving exact lossless target-model sampling.\n"
+                "- Adaptive multi-tier suffix matching drafts repeated identifiers, markdown, and structured "
+                "text at zero extra RAM, and stacks cleanly with DSpark neural block-diffusion sidecars.\n";
+        static constexpr const char kBenchPromptFooter[] =
+                "\nTask: Write a detailed, thorough technical walkthrough with numbered sections explaining "
+                "each architecture note above, including threadpool pinning, KleidiAI i8mm, and lossless "
+                "speculative verification.<|im_end|>\n<|im_start|>assistant\n";
+
+        auto tokenize_piece = [&](const char * text, std::vector<llama_token> & out) -> bool {
+            const int32_t len = static_cast<int32_t>(std::strlen(text));
+            int n = llama_tokenize(vocab, text, len, nullptr, 0, false, true);
+            if (n < 0) n = -n;
+            if (n <= 0) return false;
+            out.resize(static_cast<size_t>(n));
+            int got = llama_tokenize(vocab, text, len, out.data(), n, false, true);
+            if (got <= 0) { out.clear(); return false; }
+            out.resize(static_cast<size_t>(got));
+            return true;
+        };
+
+        std::vector<llama_token> hdr_toks, body_toks, ftr_toks;
+        if (tokenize_piece(kBenchPromptHeader, hdr_toks) &&
+            tokenize_piece(kBenchPromptBody, body_toks) &&
+            tokenize_piece(kBenchPromptFooter, ftr_toks) &&
+            hdr_toks.size() + ftr_toks.size() + 4 <= static_cast<size_t>(pp_tokens)) {
+            tokens.reserve(static_cast<size_t>(pp_tokens));
+            if (bos != LLAMA_TOKEN_NULL) {
+                tokens.push_back(bos);
+            }
+            tokens.insert(tokens.end(), hdr_toks.begin(), hdr_toks.end());
+            const size_t target_before_footer =
+                    static_cast<size_t>(pp_tokens) - ftr_toks.size();
+            while (tokens.size() < target_before_footer) {
+                const size_t need = target_before_footer - tokens.size();
+                const size_t take = std::min(need, body_toks.size());
+                tokens.insert(tokens.end(), body_toks.begin(),
+                              body_toks.begin() + static_cast<std::ptrdiff_t>(take));
+            }
+            tokens.insert(tokens.end(), ftr_toks.begin(), ftr_toks.end());
+            if (tokens.size() > static_cast<size_t>(pp_tokens)) {
+                tokens.resize(static_cast<size_t>(pp_tokens));
+            }
+        }
+        if (tokens.size() != static_cast<size_t>(pp_tokens)) {
+            tokens.assign(static_cast<size_t>(pp_tokens), pad_tok);
+        }
+    }
+
+    auto eval_chunked = [&](const llama_token * data, int count, int start_pos,
+                            hanami::spec::NeuralDrafter * nd) -> bool {
         int position = start_pos;
         int remaining = count;
         const int chunk = static_cast<int>(choose_batch_size(context_tokens));
@@ -1591,6 +1893,12 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
             int n = std::min(chunk, remaining);
             setup_batch(bench.batch, data + (position - start_pos), n, position, false);
             if (llama_process(bench.ctx, LLAMA_PROCESS_TYPE_DECODE, bench.batch) != 0) return false;
+            if (nd) {
+                if (!nd->on_target_decoded(data + (position - start_pos),
+                                           static_cast<llama_pos>(position), n)) {
+                    nd->reset_kv();
+                }
+            }
             position += n;
             remaining -= n;
         }
@@ -1599,7 +1907,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
 
     using clock = std::chrono::steady_clock;
     const auto pp_start = clock::now();
-    if (!eval_chunked(tokens.data(), pp_tokens, 0)) {
+    if (!eval_chunked(tokens.data(), pp_tokens, 0, nullptr)) {
         return make_string(env, state->cancelled.load() ? "Benchmark cancelled" : "Prompt processing failed");
     }
     const auto pp_end = clock::now();
@@ -1620,7 +1928,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const double tg_ms = std::chrono::duration<double, std::milli>(tg_end - tg_start).count();
     const double tg_tps = (tg_ms > 0.0 && decoded > 0) ? (decoded * 1000.0 / tg_ms) : 0.0;
 
-    // Free batch, threadpools, and context before running ngram-mod on a fresh context.
+    // Free batch, threadpools, and context before running speculative decode on a fresh context.
     bench.reset();
 
     if (!error.empty()) return make_string(env, error);
@@ -1635,25 +1943,41 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     vocab = llama_model_get_vocab(state->model);
     attach_persistent_threadpools(
             bench.ctx, spec_ctx_params.n_threads, spec_ctx_params.n_threads_batch, bench.tp, bench.tp_batch);
+    if (state->draft_model) {
+        std::string draft_err;
+        bench.drafter = hanami::spec::NeuralDrafter::create(
+                state->draft_model,
+                bench.ctx,
+                spec_ctx_params.n_threads,
+                spec_ctx_params.n_threads_batch,
+                state->gpu_offload_active,
+                bench.tp,
+                bench.tp_batch,
+                draft_err);
+    }
     bench.batch = llama_batch_ext_init(bench.ctx);
     if (!bench.batch) {
         return make_string(env, "Cannot allocate benchmark batch");
     }
     // Prefill pp_tokens - 1 so KV already matches the prompt-minus-last-token precondition
     // of generate_ngram_mod without requiring an extra tail trim before the first draft step.
-    if (!eval_chunked(tokens.data(), pp_tokens - 1, 0)) {
+    const auto pp_spec_start = clock::now();
+    if (!eval_chunked(tokens.data(), pp_tokens - 1, 0, bench.drafter.get())) {
         return make_string(env, state->cancelled.load() ? "Benchmark cancelled" : "Prompt processing failed");
     }
+    const auto pp_spec_end = clock::now();
+    const double pp_spec_ms = std::chrono::duration<double, std::milli>(pp_spec_end - pp_spec_start).count();
+    const double pp_spec_tps = pp_spec_ms > 0.0 ? ((pp_tokens - 1) * 1000.0 / pp_spec_ms) : 0.0;
 
     std::vector<llama_token> spec_generated;
     hanami::SpecDecodeStats spec_stats;
     std::string spec_error;
     const auto tg_spec_start = clock::now();
     {
-        ScopedVerifyThreadpool verify_tp_guard(bench.ctx, bench.tp, bench.tp_batch);
+        ScopedVerifyThreadpool verify_tp_guard(bench.ctx, bench.tp, bench.tp_batch, bench.drafter.get());
         if (!hanami::generate_ngram_mod(bench.ctx, vocab, false, tokens, tg_tokens, context_tokens,
                                         &state->cancelled, nullptr, spec_generated, nullptr, &spec_stats,
-                                        spec_error)) {
+                                        spec_error, {}, nullptr, nullptr, nullptr, bench.drafter.get())) {
             if (state->cancelled.load()) {
                 return make_string(env, "Benchmark cancelled");
             }
@@ -1665,7 +1989,12 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const double tg_spec_tps = (tg_spec_ms > 0.0 && spec_decoded > 0) ? (spec_decoded * 1000.0 / tg_spec_ms) : 0.0;
     const double accept_pct = spec_stats.n_drafted > 0
             ? (100.0 * spec_stats.n_accept / spec_stats.n_drafted) : 0.0;
+    const double speedup = (tg_tps > 0.0 && tg_spec_tps > 0.0) ? (tg_spec_tps / tg_tps) : 0.0;
+    const std::string spec_mode = bench.drafter
+            ? (std::string(bench.drafter->label()) + "+suffix")
+            : std::string("adaptive-suffix");
 
+    const bool bench_had_drafter = (bench.drafter != nullptr);
     bench.reset();
 
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
@@ -1674,23 +2003,42 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     const std::string arch_note = "note: x86_64 emulator is not arm64; use a phone for representative tg.";
 #else
     const auto & bench_backend = hanami::backend::loaded_cpu_backend_info();
+#ifdef HANAMI_GGML_CPU_KLEIDIAI
+    constexpr bool kBenchKleidiai = true;
+#else
+    constexpr bool kBenchKleidiai = false;
+#endif
+    const std::string bench_gpu = hanami::backend::format_gpu_offload_status(
+            hanami::backend::current_vulkan_info(),
+            state->gpu_offload_active,
+            state->gpu_fallback);
+    const std::string bench_kleidiai = hanami::backend::format_kleidiai_status(
+            bench_backend, kBenchKleidiai);
     const std::string arch_note = bench_backend.dynamic_loaded
             ? ("arch: arm64-v8a " + bench_backend.variant_tag + " (" + bench_backend.isa_label
-               + "; synthetic BOS prompt; real chat/edits show higher ngram accept)")
-            : ("arch: " + bench_backend.isa_label + " (" + bench_backend.variant_tag + ")");
+               + " | " + bench_kleidiai + " | " + bench_gpu + " | spec=" + spec_mode + ")")
+            : ("arch: " + bench_backend.isa_label + " (" + bench_backend.variant_tag
+               + " | " + bench_kleidiai + " | " + bench_gpu + " | spec=" + spec_mode + ")");
 #endif
-    char line[768];
+    char pp_draft_line[128] = "";
+    if (bench_had_drafter) {
+        std::snprintf(pp_draft_line, sizeof(pp_draft_line),
+                "pp %d tokens (+draft): %.2f tok/s (%.0f ms)\n",
+                pp_tokens - 1, pp_spec_tps, pp_spec_ms);
+    }
+    char line[1152];
     const int32_t bench_decode_threads = ctx_params.n_threads;
     const int32_t bench_batch_threads = ctx_params.n_threads_batch;
     if (!spec_error.empty()) {
         std::snprintf(line, sizeof(line),
                 "Hanami llama-bench\n"
                 "pp %d tokens: %.2f tok/s (%.0f ms)\n"
+                "%s"
                 "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
-                "tg (ngram-mod): unavailable (%s)\n"
+                "tg (speculative): unavailable (%s)\n"
                 "context=%d threads=%d batch_threads=%d n_batch=%d\n"
                 "%s",
-                pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
+                pp_tokens, pp_tps, pp_ms, pp_draft_line, decoded, tg_tps, tg_ms,
                 spec_error.c_str(),
                 context_tokens, bench_decode_threads, bench_batch_threads,
                 choose_batch_size(context_tokens),
@@ -1701,13 +2049,15 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     std::snprintf(line, sizeof(line),
             "Hanami llama-bench\n"
             "pp %d tokens: %.2f tok/s (%.0f ms)\n"
+            "%s"
             "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
-            "tg %d tokens (ngram-mod): %.2f tok/s (%.0f ms)\n"
-            "ngram accept: %.1f%% (%d/%d drafted)\n"
+            "tg %d tokens (speculative): %.2f tok/s (%.0f ms, %.2fx)\n"
+            "spec accept: %.1f%% (%d/%d drafted, %s)\n"
             "context=%d threads=%d batch_threads=%d n_batch=%d\n"
             "%s",
-            pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
-            spec_decoded, tg_spec_tps, tg_spec_ms, accept_pct, spec_stats.n_accept, spec_stats.n_drafted,
+            pp_tokens, pp_tps, pp_ms, pp_draft_line, decoded, tg_tps, tg_ms,
+            spec_decoded, tg_spec_tps, tg_spec_ms, speedup,
+            accept_pct, spec_stats.n_accept, spec_stats.n_drafted, spec_mode.c_str(),
             context_tokens, bench_decode_threads, bench_batch_threads,
             choose_batch_size(context_tokens),
             arch_note.c_str());
@@ -1801,9 +2151,14 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
         llama_free(ctx);
         return make_string(env, "Speech generation requires a multimodal projector");
     }
+    ggml_threadpool_t speech_tp = nullptr;
+    ggml_threadpool_t speech_tp_batch = nullptr;
+    attach_persistent_threadpools(
+            ctx, ctx_params.n_threads, ctx_params.n_threads_batch, speech_tp, speech_tp_batch);
 
     mtmd_helper_gen_audio * gen = mtmd_helper_gen_audio_init(ctx, state->multimodal);
     if (!gen) {
+        detach_and_free_threadpools(ctx, speech_tp, speech_tp_batch);
         llama_free(ctx);
         return make_string(env, "Speech generation is not available on this model");
     }
@@ -1967,6 +2322,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
 
     if (sampler) llama_sampler_free(sampler);
     mtmd_helper_gen_audio_free(gen);
+    detach_and_free_threadpools(ctx, speech_tp, speech_tp_batch);
     llama_free(ctx);
     return error.empty() || state->cancelled.load() ? nullptr : make_string(env, error);
 }

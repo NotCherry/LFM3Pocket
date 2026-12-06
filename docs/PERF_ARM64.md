@@ -80,8 +80,8 @@ To validate physical throughput, memory stability, and multimodal parity after P
 | --- | --- | --- | --- | --- | --- | --- |
 | **RMX2170 (`SD 720G`, 2+6)** | Baseline v0.23.12 (`fp16+dotprod`, CPU) | 34.64 | 9.77 | 8.44 | ~1.9 GB free post-load | Measured (#365) |
 | **RMX2170 (`SD 720G`, 2+6)** | Post-#379 (`8.2_2` + KleidiAI, CPU) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
-| **POCO X8 Pro Max (`MT6991Z`, 1+3+4)** | Post-#379 (`8.6_1` + KleidiAI, CPU) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
-| **POCO X8 Pro Max (`MT6991Z`, Immortalis-G925)** | Post-#379 (Opt-in Vulkan, `coopmat=off`) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
+| **POCO X8 Pro Max (`MT6991Z`, 1+3+4)** | `8.6_1` + KleidiAI i8mm, CPU, 4 decode / 6 batch threads, `LFM3-Omni-2B-Q4_K_M` | 129.4 (pp512) | 27.1 | 25.6 (adaptive suffix, 20% accept on novel prose) | _not captured_ | Measured 2026-12-03 after the CPU-device-list fix (`--device none`); persistent pinned threadpools now attach |
+| **POCO X8 Pro Max (`MT6991Z`, Immortalis-G925)** | Post-#379 (Opt-in Vulkan, `coopmat=off`) | 98.7 (`Q4_0`) / 55.6 (`Q4_K_M`) | 3.17 (`Q4_0`) / 18.23 (`Q4_K_M`) | 3.96 (`Q4_0`, 1.25x DSpark+suffix) | _not captured_ | Measured 2026-12-03/06; CPU+KleidiAI i8mm is 1.5x–9.2x faster on decode than Mali-G925 Vulkan |
 | **Snapdragon 8 Elite / 8 Elite Gen 5** | Post-#379 (`8.6_1` + KleidiAI / SME2 vs Vulkan) | _Pending_ | _Pending_ | _Pending_ | _Pending_ | Pending on-device capture |
 
 ## Reproducibility
@@ -93,4 +93,22 @@ Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-a
 [`docs/adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md),
 [`docs/adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md),
 [`docs/adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md),
-[`docs/adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md).
+[`docs/adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md),
+[`docs/adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md).
+
+## Lossless speculative decoding (POCO X8 Pro Max, measured 2026-12-03 / 2026-12-06)
+
+Same 512-token ChatML benchmark prompt, 128 generated tokens, CPU `android_armv8.6_1` + KleidiAI `i8mm`, 4 decode / 6 batch threads (`1×X925 + 3×X4` decode; adding 2×A720 at `threads=6` regressed DSpark+suffix from 35.3 to 27.3 tok/s due to heterogeneous barrier stalls). Output is 100% lossless: the target model verifies every drafted token. Note: `pp512` below is target-only prompt prefill; when a draft model is attached, `runBenchmarkUtf8` also prints `pp (+draft)` so draft feature-injection prefill overhead is directly visible.
+
+| Target | Draft / Backend | pp512 tok/s (target-only) | Sequential tok/s | Speculative tok/s | Speedup | Accept |
+|---|---|---:|---:|---:|---:|---|
+| `LFM3-1.7B-QAD-Q4_0` | Adaptive Suffix only (~2 MB reusable tables, CPU) | 156.96 | 29.09 | **40.11** | **1.38x** | 71.4% (65/91) |
+| `LFM3-1.7B-QAD-Q4_0` | `LFM3-1.7B-DSpark-Q8_0` (`n_max=4`, `conf=0.50`, breaker=1.4) + Suffix (CPU) | 156.27 | 29.21 | **39.63** | **1.36x** | 75.3% (61/81) |
+| `LFM3-1.7B-QAD-Q4_0` | `LFM3-1.7B-DSpark-Q8_0` (`n_max=8`, no cutoff, CPU) | 156.88 | 29.26 | 24.96 | 0.85x | 31.8% (94/296; neural 32/208, suffix 62/88) |
+| `LFM3-1.7B-QAD-Q4_0` | `LFM3-1.7B-DSpark-Q8_0` + Suffix (**Vulkan** Mali-G925 `coopmat=off`) | 98.73 | 3.17 | 3.96 | 1.25x | 72.6% (69/95) |
+| `LFM3-Omni-2B-Q4_K_M` | Adaptive Suffix only (~2 MB reusable tables, CPU) | 129.36 | 27.07 | 25.59 | 0.95x | 20.0% (10/50, novel prose) |
+| `LFM3-Omni-2B-Q4_K_M` | `LFM3-1.7B-DSpark-Q8_0` (mismatched, CPU + breaker) | 130.97 | 26.95 | 25.47 | 0.95x | 21.7% (10/46) |
+
+Notes (see [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)):
+- **Adaptive Suffix (~2 MB reusable tables, no extra model weights)** is the fastest lossless default on 1.7B–2B models on mobile ARM64 CPU (up to 40.11 tok/s / 1.38x when referencing prompt/code/structured text). On unpredictable novel prose, short tiers (`n <= 4`) previously dipped to 0.95x; tightened exponential backoff (2 misses below 30% EWMA → 24..96 token cooldown) limits drag on low-acceptance prose.
+- **When DSpark / neural drafting pays off:** Because a 345 MB Q8_0 sidecar plus a second `n_ctx` KV cache costs ~35% of a 1.0 GB 1.7B target's CPU bandwidth (and ~350+ MB extra RSS), DSpark+Suffix (1.36x) does not beat Adaptive Suffix alone (1.38x) on a fast 1.7B KleidiAI CPU target. Neural drafting stays strictly opt-in and primarily benefits bandwidth-bound GPU targets (Vulkan `Q4_0`: 1.25x) or larger 3B–8B models where target decode is much slower than the draft model; a per-turn cost-aware breaker (`>= 1.4` accepted tokens/call after 8 calls) hands back to Adaptive Suffix whenever overhead exceeds gain, and non-speculative turns skip draft feature injection completely.

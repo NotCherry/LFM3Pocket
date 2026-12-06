@@ -82,6 +82,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private volatile long handle;
     private volatile InferenceSettings activeSettings = InferenceSettings.DEFAULT;
     private volatile String loadedPath = "";
+    private volatile String activeDraftLabel = "";
     private volatile String conversationId = "";
     private volatile String historyTitle;
     private volatile String lastAssistant = "";
@@ -228,6 +229,29 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         dispatchPolicy(() -> policy.onGenerationFinished(SystemClock.elapsedRealtime()));
     }
     public String loadedPath() { return loadedPath == null ? "" : loadedPath; }
+    public String activeDraftLabel() { return activeDraftLabel == null ? "" : activeDraftLabel; }
+
+    /** Caller is the runtime worker. Attaches an optional draft GGUF to the live model handle. */
+    public String attachDraftModelBlocking(String draftPath) {
+        long current = handle;
+        if (current == 0L || draftPath == null || draftPath.isEmpty()) {
+            activeDraftLabel = "";
+            return "";
+        }
+        String label = engine.loadDraftModel(current, draftPath);
+        activeDraftLabel = label == null ? "" : label;
+        return activeDraftLabel;
+    }
+
+    /** Detaches any active draft GGUF on the runtime worker and runs {@code done} on the main thread. */
+    public void detachDraftModel(Runnable done) {
+        worker.execute(() -> {
+            long current = handle;
+            if (current != 0L) engine.unloadDraftModel(current);
+            activeDraftLabel = "";
+            if (done != null) main.post(done);
+        });
+    }
     public boolean keepLoaded() { return preferences.keepLoaded(); }
     public boolean acceptsTurn() { return callOnPolicyThread(() -> !policy.refuseNewTurns()); }
     public String conversationId() { return conversationId; }
@@ -491,6 +515,13 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             if (shouldPersistModelPath(path)) {
                 preferences.raw().edit().putString("model", path).apply();
             }
+            String configuredDraft = preferences.draftModelPath();
+            if (!configuredDraft.isEmpty() && new File(configuredDraft).isFile()) {
+                String label = engine.loadDraftModel(loaded, configuredDraft);
+                activeDraftLabel = label == null ? "" : label;
+            } else {
+                activeDraftLabel = "";
+            }
         }
         String status = failure == null
                 ? (projector == null || projector.isEmpty()
@@ -555,6 +586,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 if (handle == current) handle = 0L;
             }
             loadedPath = "";
+            activeDraftLabel = "";
             app.diagnostics().record(LocalDiagnostics.Kind.MODEL_LOAD, 0L, "unload=" + why);
             onPolicyThread(() -> {
                 unloading = false;
@@ -1722,6 +1754,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             return delegate.loadModel(modelPath, projectorPath);
         }
         @Override public void unloadModel(long model) { delegate.unloadModel(model); }
+        @Override public String loadDraftModel(long model, String draftPath) {
+            return delegate.loadDraftModel(model, draftPath);
+        }
+        @Override public void unloadDraftModel(long model) { delegate.unloadDraftModel(model); }
         @Override public void releaseSession(long model) { delegate.releaseSession(model); }
         @Override public boolean prewarmPrefix(long model, String prefix) {
             return delegate.prewarmPrefix(model, prefix);

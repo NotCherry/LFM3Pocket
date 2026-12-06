@@ -21,6 +21,10 @@ public interface InferenceEngine {
 
     long loadModel(String modelPath, String projectorPath);
     void unloadModel(long handle);
+    /** Attach an optional lossless speculative draft GGUF (DSpark / DFlash / Draft-Simple). Returns label or "". */
+    default String loadDraftModel(long handle, String draftPath) { return ""; }
+    /** Detach any active speculative draft GGUF. */
+    default void unloadDraftModel(long handle) {}
     /** Drop any cached KV/hybrid decode session while keeping model weights loaded. */
     default void releaseSession(long handle) {}
     /**

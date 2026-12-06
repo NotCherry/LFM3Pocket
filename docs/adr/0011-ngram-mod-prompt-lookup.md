@@ -5,6 +5,7 @@
 - Amended: 2026-11-23 ([#212](https://github.com/NotCherry/LFM3Pocket/pull/212) hybrid fallback)
 - Amended: 2026-11-24 ([#305](https://github.com/NotCherry/LFM3Pocket/issues/305) compile only `common/ngram-mod.cpp` directly with `LLAMA_BUILD_COMMON=OFF` instead of linking the full `llama-common` library)
 - Amended: 2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365) keep `ngram-mod` active during prose when a deferred literal tool-grammar trigger like `<tool_call>` is configured, handing off cleanly to the GBNF grammar sampler on trigger match)
+- Amended: 2026-12-06 ([#387](https://github.com/NotCherry/LFM3Pocket/pull/387) / [ADR 0054](0054-stacked-lossless-speculative-decoding.md): §1 and §3 replaced `common/ngram-mod.cpp` with standalone 4-tier `AdaptiveSuffixDrafter` (~2 MB reusable tables) and added strictly opt-in `NeuralDrafter` (DSpark / DFlash / Draft-Simple GGUF) for high-RAM devices while preserving default-OFF and 4 GB RAM safety)
 
 ## Context
 

@@ -305,6 +305,15 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 java.util.regex.Pattern.compile("kMaxUbatchTokens\\s*=\\s*512").matcher(nat).find());
         assertTrue("native.cpp must attach persistent ggml threadpools with big-core cpumask",
                 nat.contains("llama_attach_threadpool") && nat.contains("tpp.cpumask") && nat.contains("tpp.strict_cpu"));
+        int cpuDevStart = nat.indexOf("cpu_only_device_list()");
+        assertTrue("cpu_only_device_list() missing from native.cpp", cpuDevStart >= 0);
+        int cpuDevEnd = nat.indexOf("\n}\n", cpuDevStart);
+        String cpuDevBody = nat.substring(cpuDevStart, cpuDevEnd);
+        assertTrue("cpu_only_device_list must return { nullptr } (--device none) so persistent threadpools attach",
+                cpuDevBody.contains("return { nullptr }")
+                        && !cpuDevBody.contains("GGML_BACKEND_DEVICE_TYPE_CPU"));
+        assertTrue("speculative_decode.cpp must stack AdaptiveSuffixDrafter with optional NeuralDrafter",
+                spec.contains("AdaptiveSuffixDrafter") && spec.contains("NeuralDrafter"));
         assertTrue("native.cpp must bind pinned decode threadpool during ngram-mod draft verification",
                 nat.contains("ScopedVerifyThreadpool"));
         assertTrue("native.cpp must guard partial checkpoints against SWA models like LFM3 and log skips",
@@ -321,8 +330,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                         && nat.contains("spec_handoff_fail"));
         assertTrue("runBenchmarkUtf8 must enable recurrent rollback snapshots for ngram-mod",
                 nat.contains("hanami::kNgramMaxDraft"));
-        assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
-                nat.contains("tg (ngram-mod): unavailable"));
+        assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when speculative decode is unavailable",
+                nat.contains("tg (speculative): unavailable"));
         assertTrue("native.cpp must expose abortable prewarmPrefixUtf8 matching run_generate_utf8 tokenization",
                 nat.contains("NativeBridge_prewarmPrefixUtf8")
                         && nat.contains("state->cached_tokens.empty()")
