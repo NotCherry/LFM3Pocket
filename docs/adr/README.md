@@ -74,8 +74,8 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0039](0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets consumed once; media dock yields to the keyboard | Accepted |
 | [0040](0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate before merge | Accepted |
 | [0041](0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue | Accepted |
-| [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted |
-| [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted |
+| [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted (local pre-PR check qualified by [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)) |
+| [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted (advisory review notes withdrawn by [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)) |
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
@@ -89,6 +89,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
 | [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed workspace `fs_write` and bounded direct MCP tool promotion | Accepted (amends [0035](0035-local-workspace-deferred-tools-pdf.md) and [0036](0036-mcp-shortcuts-and-offline-contacts.md): confirmed creation of a new file of any type, never overwriting and never into hidden dot-folders; a few enabled MCP or shortcut tools are offered directly; cleartext HTTP only to loopback (narrows [0036](0036-mcp-shortcuts-and-offline-contacts.md) §4 private-LAN HTTP opt-in)) |
 | [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
+| [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
 
 ## Numbering gaps
 
