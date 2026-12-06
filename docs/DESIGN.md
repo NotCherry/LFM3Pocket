@@ -332,11 +332,21 @@ kernels and KV reuse (ADR 0001), Hanami may enable **llama.cpp ngram-mod prompt 
 memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially. tok/s A/B is reported by the
 existing benchmark controls (`settings_bench_run` / `settings_bench_result`).
 
-Phone arm64 builds ship several CPU backend variants and select one at runtime from the device's CPU
-features. Hanami does not ship separate ARMv9.2 variants: SME and SME2 kernels are selected at runtime
-by KleidiAI inside `android_armv8.6_1`. A dedicated SVE2 variant slowed prefill on 128-bit mobile CPUs
-([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). KleidiAI micro-kernels are chosen at runtime from
-DOTPROD, I8MM, and, on newer CPUs, SME or SME2, and stay inactive on ARMv8.0 CPUs
+Each versioned release publishes four arm64 APK targets from one signing identity
+([ADR 0053](adr/0053-targeted-arm64-release-apks.md), [`RELEASING.md`](RELEASING.md)).
+The universal default carries all CPU variants and both opt-in GPU plugins. A lean universal
+carries the same CPU variants and no GPU plugins. A flagship build carries the ARMv8.6 variant
+and both GPU plugins. A midrange build carries the ARMv8.2 variant and no GPU plugins. Targeted
+builds always keep the ARMv8.0 baseline CPU variant, so a wrongly chosen APK degrades to slower
+CPU inference rather than failing to load. CPU-only targets hide the GPU control. The release is
+fail-closed: every target must pass verification before that version is published. Asset names
+are a stable public contract for sideload updaters.
+
+Phone arm64 builds select one CPU backend at runtime from the variants packaged in that APK and the
+device's CPU features. Hanami does not ship separate ARMv9.2 variants: SME and SME2 kernels are
+selected at runtime by KleidiAI inside `android_armv8.6_1`. A dedicated SVE2 variant slowed prefill
+on 128-bit mobile CPUs ([ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)). KleidiAI micro-kernels
+are chosen at runtime from DOTPROD, I8MM, and, on newer CPUs, SME or SME2, and stay inactive on ARMv8.0 CPUs
 ([ADR 0049](adr/0049-offline-arm-kleidiai.md)). Base SME without SME2 covers only `Q8_0`/`F32`
 (`Q4_K`/`Q4_0` need SME2). On-device SME gain has not been measured. On Android, an unreadable
 `smidr_el1` falls back to an SME thread cap of 1, and `GGML_KLEIDIAI_SME=0` is the kill switch
@@ -349,10 +359,11 @@ before the build (llama.cpp by commit, KleidiAI by release tag and checksum, and
 runtime as a checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0
 notices for KleidiAI and Cactus ship in the app.
 
-Phone arm64 builds ship two experimental GPU backends as separately loaded plugins, next to the CPU
-variants: Vulkan, and Qualcomm Adreno OpenCL. GPU offload is off by default. In Advanced Settings the
-user chooses Off (CPU), Vulkan, or Adreno OpenCL, and the choice takes effect the next time a model
-loads. Each model load binds only the selected backend, including after a switch in the same session.
+Where a phone arm64 build includes GPU support, it ships two experimental GPU backends as separately
+loaded plugins, next to the CPU variants: Vulkan, and Qualcomm Adreno OpenCL. GPU offload is off by
+default. In Advanced Settings the user chooses Off (CPU), Vulkan, or Adreno OpenCL, and the choice
+takes effect the next time a model loads. Each model load binds only the selected backend, including
+after a switch in the same session.
 With Off selected, no GPU plugin or vendor driver is opened. Hanami opens a GPU plugin only for the
 backend selected for that load.
 
@@ -433,3 +444,4 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 and llama.cpp b12927 toolchain |
 | [`adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend, loaded only when Vulkan is selected (the settings choice is amended by [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)) |
 | [`adr/0052-opt-in-adreno-opencl-backend.md`](adr/0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend, loaded only when that choice is selected on a verified Adreno GPU |
+| [`adr/0053-targeted-arm64-release-apks.md`](adr/0053-targeted-arm64-release-apks.md) | Four arm64 release APKs from one signing identity, with an ARMv8.0 baseline CPU fallback |
