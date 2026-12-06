@@ -330,8 +330,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                         && nat.contains("spec_handoff_fail"));
         assertTrue("runBenchmarkUtf8 must enable recurrent rollback snapshots for ngram-mod",
                 nat.contains("hanami::kNgramMaxDraft"));
-        assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when ngram-mod is unavailable",
-                nat.contains("tg (ngram-mod): unavailable"));
+        assertTrue("runBenchmarkUtf8 must keep pp/tg sequential output when speculative decode is unavailable",
+                nat.contains("tg (speculative): unavailable"));
         assertTrue("native.cpp must expose abortable prewarmPrefixUtf8 matching run_generate_utf8 tokenization",
                 nat.contains("NativeBridge_prewarmPrefixUtf8")
                         && nat.contains("state->cached_tokens.empty()")

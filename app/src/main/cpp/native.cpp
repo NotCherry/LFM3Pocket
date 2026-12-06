@@ -39,6 +39,21 @@ const CpuClusterInfo & cached_cpu_clusters() {
     return info;
 }
 
+#if defined(__linux__)
+thread_local bool g_saved_affinity_valid = false;
+thread_local cpu_set_t g_saved_affinity_mask{};
+
+void capture_calling_thread_cpu_affinity() {
+    if (g_saved_affinity_valid) return;
+    cpu_set_t mask;
+    CPU_ZERO(&mask);
+    if (sched_getaffinity(0, sizeof(mask), &mask) == 0) {
+        g_saved_affinity_mask = mask;
+        g_saved_affinity_valid = true;
+    }
+}
+#endif
+
 void attach_persistent_threadpools(
         llama_context * ctx,
         int32_t n_threads,
@@ -57,6 +72,9 @@ void attach_persistent_threadpools(
     auto * tp_free = reinterpret_cast<decltype(ggml_threadpool_free) *>(
             ggml_backend_reg_get_proc_address(reg, "ggml_threadpool_free"));
     if (!tp_new || !tp_free) return;
+#if defined(__linux__)
+    capture_calling_thread_cpu_affinity();
+#endif
 
     const CpuClusterInfo & topo = cached_cpu_clusters();
     auto configure_pool = [&](int32_t nth, bool is_batch) {
@@ -98,6 +116,11 @@ void attach_persistent_threadpools(
 
 void restore_calling_thread_cpu_affinity() {
 #if defined(__linux__)
+    if (g_saved_affinity_valid) {
+        (void) sched_setaffinity(0, sizeof(g_saved_affinity_mask), &g_saved_affinity_mask);
+        g_saved_affinity_valid = false;
+        return;
+    }
     const int32_t total = std::clamp<int32_t>(cached_cpu_clusters().total_cpus, 1, CPU_SETSIZE);
     cpu_set_t cpuset;
     CPU_ZERO(&cpuset);
@@ -184,6 +207,7 @@ struct ModelHandle {
     ggml_threadpool_t threadpool = nullptr;
     ggml_threadpool_t threadpool_batch = nullptr;
     std::unique_ptr<hanami::spec::NeuralDrafter> neural_drafter;
+    std::unique_ptr<hanami::spec::AdaptiveSuffixDrafter> suffix_drafter;
     std::vector<llama_token> cached_tokens;
     std::vector<llama_token> suffix_history;
     std::vector<PartialCheckpoint> checkpoints;
@@ -410,6 +434,16 @@ bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, i
                 state->threadpool,
                 state->threadpool_batch,
                 draft_err);
+        if (!state->neural_drafter) {
+#if defined(__ANDROID__)
+            __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
+                    "NeuralDrafter::create failed (%s); falling back to Adaptive Suffix",
+                    draft_err.c_str());
+#endif
+            state->draft_label.clear();
+            std::lock_guard<std::mutex> reg_lock(registry_mutex);
+            last_draft_label.clear();
+        }
     }
     state->batch = llama_batch_ext_init(state->ctx);
     if (!state->batch) {
@@ -449,7 +483,8 @@ void report_progress(JNIEnv * env, jobject sink, jmethodID cb, const char * stag
 bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int start_pos,
                  bool mrope, std::string & error,
                  JNIEnv * env = nullptr, jobject sink = nullptr,
-                 jmethodID progress_cb = nullptr, int total_tokens = 0) {
+                 jmethodID progress_cb = nullptr, int total_tokens = 0,
+                 bool feed_drafter = false) {
     int position = start_pos;
     int remaining = count;
     const int total = total_tokens > 0 ? total_tokens : (start_pos + count);
@@ -468,7 +503,7 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
             error = "Model failed while evaluating the prompt";
             return false;
         }
-        if (state->neural_drafter) {
+        if (feed_drafter && state->neural_drafter) {
             if (!state->neural_drafter->on_target_decoded(
                     tokens + (position - start_pos), static_cast<llama_pos>(position), n)) {
                 state->neural_drafter->reset_kv();
@@ -909,7 +944,12 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadDraftModel(
         last_draft_label.clear();
         return make_string(env, "");
     }
-    if (!hanami::spec::NeuralDrafter::are_vocabs_compatible(state->model, dmodel)) {
+    std::string val_err;
+    if (!hanami::spec::NeuralDrafter::validate_draft_model(state->model, dmodel, val_err)) {
+#if defined(__ANDROID__)
+        __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
+                "Rejected draft GGUF (%s)", val_err.c_str());
+#endif
         llama_model_free(dmodel);
         std::lock_guard<std::mutex> reg_lock(registry_mutex);
         last_draft_label.clear();
@@ -1288,6 +1328,10 @@ static jstring run_generate_utf8(
     const bool ngram_grammar_ok = !has_lazy_grammar || deferred_literal_grammar;
     const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok) ? hanami::kNgramMaxDraft : 0;
 
+    const bool enforce_reasoning_budget = reasoning_budget > 0;
+    const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
+            && !has_media;
+
     if (error.empty() && !has_media) {
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
             // error set
@@ -1301,19 +1345,27 @@ static jstring run_generate_utf8(
                     llama_model_is_hybrid(model) || llama_model_is_recurrent(model);
             const bool track_per_turn_checkpoints =
                     is_hybrid_or_recr && llama_model_n_swa(model) == 0;
+            if (!turn_may_speculate && state->neural_drafter) {
+                // Non-speculative turns (reasoning budget, non-literal grammar, or lookup OFF)
+                // skip draft feature injection completely; reset draft KV so a later speculative
+                // turn starts clean without stale hidden states.
+                state->neural_drafter->reset_kv();
+            }
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
                 if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty()) {
                     const size_t sys_end = find_system_prompt_boundary(vocab, input, tokens);
                     if (sys_end >= 128 && sys_end < static_cast<size_t>(converted)) {
                         if (!eval_tokens(state.get(), tokens.data(), static_cast<int>(sys_end),
-                                         0, mrope, error, env, sink, progress_cb, converted)) {
+                                         0, mrope, error, env, sink, progress_cb, converted,
+                                         turn_may_speculate)) {
                             return false;
                         }
                         save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
                         if (!eval_tokens(state.get(), tokens.data() + sys_end,
                                          converted - static_cast<int>(sys_end),
                                          static_cast<int>(sys_end), mrope, error,
-                                         env, sink, progress_cb, converted)) {
+                                         env, sink, progress_cb, converted,
+                                         turn_may_speculate)) {
                             return false;
                         }
                         if (track_per_turn_checkpoints) {
@@ -1325,7 +1377,8 @@ static jstring run_generate_utf8(
                 if (!eval_tokens(state.get(), tokens.data() + start_pos,
                                  converted - static_cast<int>(start_pos),
                                  static_cast<int>(start_pos), mrope, error,
-                                 env, sink, progress_cb, converted)) {
+                                 env, sink, progress_cb, converted,
+                                 turn_may_speculate)) {
                     return false;
                 }
                 if (track_per_turn_checkpoints) {
@@ -1335,6 +1388,11 @@ static jstring run_generate_utf8(
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
+            if (shared == 0 && !state->cached_tokens.empty()) {
+                // Fresh prompt with no shared prefix (conversation switch or reset): clear prior
+                // conversation suffix tokens so unrelated turns cannot pollute tier statistics.
+                state->suffix_history.clear();
+            }
             // Need at least one token re-eval to refresh logits when the prompt is
             // a strict prefix of the previous session (llama.rn slot reuse pattern).
             if (shared == tokens.size() && shared > 0) {
@@ -1392,9 +1450,7 @@ static jstring run_generate_utf8(
     }
 
     std::vector<llama_token> generated;
-    const bool enforce_reasoning_budget = reasoning_budget > 0;
-    bool use_ngram = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
-            && prompt_ready && state->ctx && !has_media && error.empty();
+    bool use_ngram = turn_may_speculate && prompt_ready && state->ctx && error.empty();
     if (use_ngram) {
         const size_t target = static_cast<size_t>(converted);
         const size_t kv = hanami::kv_token_count(state->ctx, 0);
@@ -1406,7 +1462,7 @@ static jstring run_generate_utf8(
             state->checkpoints.clear();
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
             if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
-                             env, sink, progress_cb, converted)) {
+                             env, sink, progress_cb, converted, /*feed_drafter=*/true)) {
                 state->release_session();
                 prompt_ready = false;
                 use_ngram = false;
@@ -1426,6 +1482,9 @@ static jstring run_generate_utf8(
     bool ngram_hit_tool_trigger = false;
     bool ngram_handoff_needs_reprefill = false;
     if (use_ngram) {
+        if (!state->suffix_drafter) {
+            state->suffix_drafter = std::make_unique<hanami::spec::AdaptiveSuffixDrafter>();
+        }
         ScopedVerifyThreadpool verify_tp_guard(
                 state->ctx, state->threadpool, state->threadpool_batch, state->neural_drafter.get());
         std::vector<llama_token> prompt_in_kv = tokens;
@@ -1441,7 +1500,7 @@ static jstring run_generate_utf8(
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
                 error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill,
-                &state->suffix_history, state->neural_drafter.get())) {
+                &state->suffix_history, state->neural_drafter.get(), state->suffix_drafter.get())) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
@@ -1488,6 +1547,11 @@ static jstring run_generate_utf8(
     }
     if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger) && error.empty()
         && prompt_ready && state->ctx && !state->cancelled.load()) {
+        if (state->neural_drafter) {
+            // Sequential-only decode (reasoning budget, grammar handoff, or fallback) never calls
+            // draft(); reset draft KV once instead of paying per-token draft injection overhead.
+            state->neural_drafter->reset_kv();
+        }
         bool grammar_active = (has_lazy_grammar && !deferred_literal_grammar) || ngram_hit_tool_trigger;
         bool grammar_triggered = ngram_hit_tool_trigger;
         std::string trigger_tail;
@@ -1593,11 +1657,6 @@ static jstring run_generate_utf8(
                 error = "Model failed while decoding response";
                 break;
             }
-            if (state->neural_drafter) {
-                if (!state->neural_drafter->on_target_decoded(&next, static_cast<llama_pos>(next_pos), 1)) {
-                    state->neural_drafter->reset_kv();
-                }
-            }
             generated.push_back(next);
             if (enforce_reasoning_budget && n > 0) {
                 think_tail.append(piece, static_cast<size_t>(n));
@@ -1638,11 +1697,6 @@ static jstring run_generate_utf8(
                                     error = "Model failed while closing reasoning block";
                                     closed_ok = false;
                                     break;
-                                }
-                                if (state->neural_drafter) {
-                                    if (!state->neural_drafter->on_target_decoded(&ct, static_cast<llama_pos>(ct_pos), 1)) {
-                                        state->neural_drafter->reset_kv();
-                                    }
                                 }
                                 generated.push_back(ct);
                             }
@@ -1907,9 +1961,13 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     }
     // Prefill pp_tokens - 1 so KV already matches the prompt-minus-last-token precondition
     // of generate_ngram_mod without requiring an extra tail trim before the first draft step.
+    const auto pp_spec_start = clock::now();
     if (!eval_chunked(tokens.data(), pp_tokens - 1, 0, bench.drafter.get())) {
         return make_string(env, state->cancelled.load() ? "Benchmark cancelled" : "Prompt processing failed");
     }
+    const auto pp_spec_end = clock::now();
+    const double pp_spec_ms = std::chrono::duration<double, std::milli>(pp_spec_end - pp_spec_start).count();
+    const double pp_spec_tps = pp_spec_ms > 0.0 ? ((pp_tokens - 1) * 1000.0 / pp_spec_ms) : 0.0;
 
     std::vector<llama_token> spec_generated;
     hanami::SpecDecodeStats spec_stats;
@@ -1936,6 +1994,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
             ? (std::string(bench.drafter->label()) + "+suffix")
             : std::string("adaptive-suffix");
 
+    const bool bench_had_drafter = (bench.drafter != nullptr);
     bench.reset();
 
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
@@ -1961,18 +2020,25 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
             : ("arch: " + bench_backend.isa_label + " (" + bench_backend.variant_tag
                + " | " + bench_kleidiai + " | " + bench_gpu + " | spec=" + spec_mode + ")");
 #endif
-    char line[1024];
+    char pp_draft_line[128] = "";
+    if (bench_had_drafter) {
+        std::snprintf(pp_draft_line, sizeof(pp_draft_line),
+                "pp %d tokens (+draft): %.2f tok/s (%.0f ms)\n",
+                pp_tokens - 1, pp_spec_tps, pp_spec_ms);
+    }
+    char line[1152];
     const int32_t bench_decode_threads = ctx_params.n_threads;
     const int32_t bench_batch_threads = ctx_params.n_threads_batch;
     if (!spec_error.empty()) {
         std::snprintf(line, sizeof(line),
                 "Hanami llama-bench\n"
                 "pp %d tokens: %.2f tok/s (%.0f ms)\n"
+                "%s"
                 "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
-                "tg (ngram-mod): unavailable (%s)\n"
+                "tg (speculative): unavailable (%s)\n"
                 "context=%d threads=%d batch_threads=%d n_batch=%d\n"
                 "%s",
-                pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
+                pp_tokens, pp_tps, pp_ms, pp_draft_line, decoded, tg_tps, tg_ms,
                 spec_error.c_str(),
                 context_tokens, bench_decode_threads, bench_batch_threads,
                 choose_batch_size(context_tokens),
@@ -1983,12 +2049,13 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     std::snprintf(line, sizeof(line),
             "Hanami llama-bench\n"
             "pp %d tokens: %.2f tok/s (%.0f ms)\n"
+            "%s"
             "tg %d tokens (sequential): %.2f tok/s (%.0f ms)\n"
-            "tg %d tokens (ngram-mod): %.2f tok/s (%.0f ms, %.2fx)\n"
-            "ngram accept: %.1f%% (%d/%d drafted, %s)\n"
+            "tg %d tokens (speculative): %.2f tok/s (%.0f ms, %.2fx)\n"
+            "spec accept: %.1f%% (%d/%d drafted, %s)\n"
             "context=%d threads=%d batch_threads=%d n_batch=%d\n"
             "%s",
-            pp_tokens, pp_tps, pp_ms, decoded, tg_tps, tg_ms,
+            pp_tokens, pp_tps, pp_ms, pp_draft_line, decoded, tg_tps, tg_ms,
             spec_decoded, tg_spec_tps, tg_spec_ms, speedup,
             accept_pct, spec_stats.n_accept, spec_stats.n_drafted, spec_mode.c_str(),
             context_tokens, bench_decode_threads, bench_batch_threads,

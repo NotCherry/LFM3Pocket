@@ -311,7 +311,8 @@ bool generate_ngram_mod(
         bool * hit_stop_trigger,
         bool * handoff_needs_reprefill,
         const std::vector<llama_token> * session_prior,
-        spec::NeuralDrafter * neural_drafter) {
+        spec::NeuralDrafter * neural_drafter,
+        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter) {
     if (hit_stop_trigger) *hit_stop_trigger = false;
     if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
     if (prompt_tokens.empty()) {
@@ -395,7 +396,14 @@ bool generate_ngram_mod(
     llama_token id_last = prompt_tokens.back();
     int n_past = static_cast<int>(prompt_tokens.size()) - 1;
 
-    spec::AdaptiveSuffixDrafter suffix_drafter;
+    std::unique_ptr<spec::AdaptiveSuffixDrafter> owned_suffix_drafter;
+    spec::AdaptiveSuffixDrafter * suffix_ptr = reusable_suffix_drafter;
+    if (!suffix_ptr) {
+        owned_suffix_drafter = std::make_unique<spec::AdaptiveSuffixDrafter>();
+        suffix_ptr = owned_suffix_drafter.get();
+    }
+    spec::AdaptiveSuffixDrafter & suffix_drafter = *suffix_ptr;
+    const int32_t n_vocab_tgt = vocab ? llama_vocab_n_tokens(vocab) : 0;
     if (session_prior && !session_prior->empty()) {
         suffix_drafter.begin(prompt_tgt, *session_prior);
     } else {
@@ -489,6 +497,8 @@ bool generate_ngram_mod(
             neural_drafter->draft(id_last, static_cast<llama_pos>(batch_id_last_pos), n_draft_max, draft);
             used_neural = true;
         }
+        // Defense-in-depth: never pass any out-of-target-vocab token to llama_process().
+        spec::AdaptiveSuffixDrafter::filter_tokens_in_vocab(draft, n_vocab_tgt);
 
         llama_batch_ext_clear(batch_tgt.get());
         add_token(id_last, batch_id_last_pos);

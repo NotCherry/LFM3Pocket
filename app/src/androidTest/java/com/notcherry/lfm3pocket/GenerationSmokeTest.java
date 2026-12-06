@@ -104,8 +104,8 @@ public final class GenerationSmokeTest {
             String bench = NativeBridge.runBenchmarkUtf8(handle, 16, 8, 512, 2);
             assertTrue("Benchmark must report batch_threads alongside decode threads: " + bench,
                     bench != null && bench.contains("batch_threads="));
-            assertTrue("Benchmark must exercise ngram-mod path: " + bench,
-                    bench.contains("tg (ngram-mod)") || bench.contains("ngram accept:"));
+            assertTrue("Benchmark must exercise speculative decode path: " + bench,
+                    bench.contains("tg (speculative)") || bench.contains("spec accept:"));
         } finally {
             NativeBridge.stop();
             NativeBridge.unloadModel(handle);

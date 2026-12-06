@@ -249,18 +249,32 @@ final class ModelImportCoordinator {
                         () -> deps.activity.getContentResolver().openInputStream(uri), expected, cancellation,
                         bytes -> deps.activity.runOnUiThread(() -> {
                             if (!deps.isDestroyed.getAsBoolean() && !cancellation.get()) {
-                                deps.setChatStatus.accept("Importing draft GGUF: " + (bytes / 1024 / 1024)
-                                        + " MiB. Stop to cancel.");
+                                deps.setChatStatus.accept(deps.activity.getString(
+                                        R.string.draft_model_importing_progress, bytes / 1024 / 1024));
                             }
                         }));
                 if (cancellation.get()) throw new IOException("Import cancelled");
                 String newPath = imported.getAbsolutePath();
-                rp.setDraftModel(newPath, importedName);
                 String activeLabel = "";
                 boolean modelLoaded = deps.runtime.handle() != 0L;
                 if (modelLoaded) {
+                    // Validate compatibility against the loaded target BEFORE persisting preferences
+                    // or deleting the previous working draft so an incompatible file never clobbers it.
                     activeLabel = deps.runtime.attachDraftModelBlocking(newPath);
+                    if (activeLabel == null || activeLabel.isEmpty()) {
+                        // Restore previous draft if one was configured; `imported` is deleted in finally.
+                        if (previousDraft != null && !previousDraft.isEmpty() && new File(previousDraft).isFile()) {
+                            deps.runtime.attachDraftModelBlocking(previousDraft);
+                        }
+                        deps.activity.runOnUiThread(() -> {
+                            if (!deps.isDestroyed.getAsBoolean()) {
+                                deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_incompatible));
+                            }
+                        });
+                        return;
+                    }
                 }
+                rp.setDraftModel(newPath, importedName);
                 deleteImportedModel(previousDraft);
                 imported = null;
                 final String finalName = importedName;
@@ -270,17 +284,15 @@ final class ModelImportCoordinator {
                     if (deps.isDestroyed.getAsBoolean()) return;
                     if (!wasLoaded) {
                         deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_saved_pending, finalName));
-                    } else if (!finalLabel.isEmpty()) {
-                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_loaded, finalName, finalLabel));
                     } else {
-                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_incompatible));
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_loaded, finalName, finalLabel));
                     }
                 });
             } catch (Throwable e) {
                 final String message = e.getMessage() == null ? e.toString() : e.getMessage();
                 deps.activity.runOnUiThread(() -> {
                     if (!deps.isDestroyed.getAsBoolean()) {
-                        deps.setChatStatus.accept("Draft import failed: " + message);
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_import_failed, message));
                     }
                 });
             } finally {

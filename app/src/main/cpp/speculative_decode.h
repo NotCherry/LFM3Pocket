@@ -10,7 +10,10 @@
 #include <vector>
 
 namespace hanami {
-namespace spec { class NeuralDrafter; }
+namespace spec {
+class AdaptiveSuffixDrafter;
+class NeuralDrafter;
+}
 
 // Maximum draft tokens verified per step in speculative decode (ADR 0011 + Adaptive Suffix / DSpark).
 // Also used as llama_context_params.n_rs_seq when prompt lookup / speculation is active on hybrid models.
@@ -85,7 +88,8 @@ bool generate_ngram_mod(
         bool * hit_stop_trigger = nullptr,
         bool * handoff_needs_reprefill = nullptr,
         const std::vector<llama_token> * session_prior = nullptr,
-        spec::NeuralDrafter * neural_drafter = nullptr);
+        spec::NeuralDrafter * neural_drafter = nullptr,
+        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

@@ -22,10 +22,26 @@ public:
     static constexpr std::array<int, kNumTiers> kTierMaxDraft = { 12, 10, 8, 5 };
     static constexpr std::array<int, kNumTiers> kTierMinHits = { 1, 1, 1, 2 };
     static constexpr int kMinDraftLen = 2;
-    static constexpr size_t kTableSize = 1u << 16; // 65,536 slots per tier (~1.5 MB total)
+    // 4 tiers * 65,536 slots * sizeof(Slot) (8 B with alignment) = 2 MiB reusable across turns.
+    static constexpr size_t kTableSize = 1u << 16;
     static constexpr size_t kTableMask = kTableSize - 1u;
     static constexpr size_t kMaxHistoryTokens = 16384;
     static constexpr int32_t kBoundarySentinel = INT32_MIN;
+
+    // Truncates a draft vector before any token ID outside [0, n_vocab_tgt) so target
+    // verification never submits an out-of-vocabulary token to llama_process.
+    static void filter_tokens_in_vocab(std::vector<int32_t> & tokens, int32_t n_vocab_tgt) {
+        if (n_vocab_tgt <= 0) {
+            tokens.clear();
+            return;
+        }
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            if (tokens[i] < 0 || tokens[i] >= n_vocab_tgt) {
+                tokens.resize(i);
+                return;
+            }
+        }
+    }
 
     struct Slot {
         uint32_t pos = 0;  // 1-based start index in history_ (0 = empty)
@@ -36,7 +52,7 @@ public:
         double ema_accept = 0.60;
         int drafts_seen = 0;
         int cooldown = 0;
-        int cooldown_base = 16;
+        int cooldown_base = 24;
     };
 
     AdaptiveSuffixDrafter() {
@@ -171,14 +187,15 @@ public:
         st.drafts_seen += 1;
 
         // Only back off short tiers (n <= 4); long verbatim matches (n >= 6) stay active.
+        // Tightened threshold (2 misses below 30% EWMA, 24->96 cooldown) limits drag on novel prose.
         if (kTierN[last_tier_] <= 4) {
-            if (st.drafts_seen >= 3 && st.ema_accept < 0.25) {
+            if (st.drafts_seen >= 2 && st.ema_accept < 0.30) {
                 st.cooldown = st.cooldown_base;
-                st.cooldown_base = std::min(64, st.cooldown_base * 2);
+                st.cooldown_base = std::min(96, st.cooldown_base * 2);
                 st.drafts_seen = 0;
                 st.ema_accept = 0.45; // neutral restart after cooldown
             } else if (ratio >= 0.40) {
-                st.cooldown_base = 16;
+                st.cooldown_base = 24;
             }
         }
         last_tier_ = -1;

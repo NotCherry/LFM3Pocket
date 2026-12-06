@@ -89,12 +89,59 @@ static void test_min_tier_n_filters_short_matches_when_stacked_with_neural() {
     assert(draft[0] == 50 && draft[1] == 60 && draft[2] == 70);
 }
 
+static void test_boundary_sentinel_blocks_cross_turn_bleed() {
+    AdaptiveSuffixDrafter d;
+    // Prior ends with [10, 20, 30, 40] and prompt starts with [50, 60, 70, 80].
+    // The sentinel inserted between prior and prompt must prevent matching [30, 40, 50, 60]
+    // and must stop any prior continuation right at the boundary instead of bleeding into prompt.
+    std::vector<int32_t> prior = { 10, 20, 30, 40, 41, 42 };
+    std::vector<int32_t> prompt = { 50, 60, 70, 80, 10, 20, 30 };
+    d.begin(prompt, prior);
+    std::vector<int32_t> draft;
+    d.draft(40, 8, draft);
+    // Only [41, 42] precede the boundary sentinel — must NOT bleed into [50, 60].
+    assert(draft.size() == 2);
+    assert(draft[0] == 41 && draft[1] == 42);
+}
+
+static void test_compact_history_preserves_recent_matches() {
+    AdaptiveSuffixDrafter d;
+    d.begin({ 1, 2, 3, 4 });
+    // Push > kMaxHistoryTokens tokens to force compact_history() at least once.
+    for (int32_t i = 0; i < static_cast<int32_t>(AdaptiveSuffixDrafter::kMaxHistoryTokens) + 64; ++i) {
+        d.observe_token(1000 + (i % 7000));
+    }
+    assert(d.history_size() <= AdaptiveSuffixDrafter::kMaxHistoryTokens);
+    // Append a fresh 6-token phrase after compaction and verify immediate lookup still works.
+    for (int32_t t : { 9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9999, 9001, 9002, 9003, 9004, 9005 }) {
+        d.observe_token(t);
+    }
+    std::vector<int32_t> draft;
+    d.draft(9006, 6, draft);
+    assert(draft.size() >= 2);
+    assert(draft[0] == 9007 && draft[1] == 9008);
+}
+
+static void test_vocab_range_filter_truncates_out_of_vocab_tokens() {
+    std::vector<int32_t> draft = { 12, 42, 65536, 7 };
+    AdaptiveSuffixDrafter::filter_tokens_in_vocab(draft, 65536);
+    assert(draft.size() == 2);
+    assert(draft[0] == 12 && draft[1] == 42);
+
+    std::vector<int32_t> negative = { -1, 5, 6 };
+    AdaptiveSuffixDrafter::filter_tokens_in_vocab(negative, 65536);
+    assert(negative.empty());
+}
+
 int main() {
     test_multiscale_suffix_matches_short_and_long();
     test_online_indexing_catches_immediate_repetition();
     test_cross_turn_session_prior_accelerates_followup();
     test_tier3_requires_multiple_hits_and_backs_off_on_rejects();
     test_min_tier_n_filters_short_matches_when_stacked_with_neural();
-    std::printf("C++ suffix_drafter_test: multi-scale, online index, session cache, backoff & stacking checks PASSED\n");
+    test_boundary_sentinel_blocks_cross_turn_bleed();
+    test_compact_history_preserves_recent_matches();
+    test_vocab_range_filter_truncates_out_of_vocab_tokens();
+    std::printf("C++ suffix_drafter_test: multi-scale, online index, session cache, boundary, compaction, backoff, stacking & vocab-filter checks PASSED\n");
     return 0;
 }

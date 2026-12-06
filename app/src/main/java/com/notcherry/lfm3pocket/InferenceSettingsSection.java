@@ -53,6 +53,8 @@ final class InferenceSettingsSection {
     private TextView draftModelStatus;
     private Button draftPickButton;
     private Button draftClearButton;
+    private RuntimePreferences cachedRuntimePrefs;
+    private String lastPaintedBuildInfoKey;
     private GpuBackend selectedGpuBackend = GpuBackend.OFF;
     private Button gpuOffButton;
     private Button gpuVulkanButton;
@@ -492,23 +494,36 @@ final class InferenceSettingsSection {
     private PromptLookupToggle promptLookupToggle;
     private GpuBackendSelector gpuBackendSelector;
 
+    private RuntimePreferences runtimePrefs() {
+        if (cachedRuntimePrefs == null) {
+            cachedRuntimePrefs = new RuntimePreferences(host.settingsActivity());
+        }
+        return cachedRuntimePrefs;
+    }
+
     void paintControls(boolean busy) {
         boolean enabled = !busy && settingsLoaded.getAsBoolean();
         if (promptLookupBox != null) {
             promptLookupBox.setEnabled(enabled);
         }
+        RuntimePreferences rp = runtimePrefs();
+        String draftPath = rp.draftModelPath();
+        String activeDraft = draftHooks == null ? "" : draftHooks.activeDraftLabel();
         if (draftPickButton != null) {
             draftPickButton.setEnabled(enabled);
         }
         if (draftClearButton != null) {
-            boolean hasDraft = !new RuntimePreferences(host.settingsActivity()).draftModelPath().isEmpty();
-            draftClearButton.setEnabled(enabled && hasDraft);
+            draftClearButton.setEnabled(enabled && !draftPath.isEmpty());
         }
         if (draftModelStatus != null) {
-            draftModelStatus.setText(formatDraftStatus());
+            draftModelStatus.setText(formatDraftStatus(rp, draftPath, activeDraft));
         }
         if (settingsBuildInfo != null) {
-            settingsBuildInfo.setText(safeNativeBuildInfo());
+            String key = draftPath + "|" + (activeDraft == null ? "" : activeDraft) + "|" + modelHandle.get();
+            if (!key.equals(lastPaintedBuildInfoKey)) {
+                lastPaintedBuildInfoKey = key;
+                settingsBuildInfo.setText(safeNativeBuildInfo());
+            }
         }
         if (gpuOffButton != null) gpuOffButton.setEnabled(enabled);
         if (gpuVulkanButton != null) gpuVulkanButton.setEnabled(enabled);
@@ -516,8 +531,12 @@ final class InferenceSettingsSection {
     }
 
     private String formatDraftStatus() {
-        RuntimePreferences rp = new RuntimePreferences(host.settingsActivity());
-        String path = rp.draftModelPath();
+        RuntimePreferences rp = runtimePrefs();
+        String active = draftHooks == null ? "" : draftHooks.activeDraftLabel();
+        return formatDraftStatus(rp, rp.draftModelPath(), active);
+    }
+
+    private String formatDraftStatus(RuntimePreferences rp, String path, String active) {
         if (path == null || path.isEmpty()) {
             return host.getString(R.string.draft_model_none);
         }
@@ -525,7 +544,6 @@ final class InferenceSettingsSection {
         if (name == null || name.isEmpty()) {
             name = new java.io.File(path).getName();
         }
-        String active = draftHooks == null ? "" : draftHooks.activeDraftLabel();
         if (active != null && !active.isEmpty()) {
             return name + " (" + active + ")";
         }

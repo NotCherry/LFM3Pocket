@@ -56,6 +56,63 @@ public:
         return true;
     }
 
+    // Validates all structural requirements up-front (vocab, variant support, target_layers)
+    // so loadDraftModel() rejects unsupported GGUFs before claiming "Draft model ready".
+    static bool validate_draft_model(
+            const llama_model * model_tgt,
+            const llama_model * model_dft,
+            std::string & out_error) {
+        out_error.clear();
+        if (!model_tgt || !model_dft) {
+            out_error = "Missing target or draft model";
+            return false;
+        }
+        const llama_dflash_variant dv = llama_model_dflash_variant(model_dft);
+        if (dv == LLAMA_DFLASH_VARIANT_DFLASH2 || dv == LLAMA_DFLASH_VARIANT_LILICORR) {
+            out_error = "Unsupported DFlash variant (use DSpark, DFlash, or standard draft GGUF)";
+            return false;
+        }
+        if (!are_vocabs_compatible(model_tgt, model_dft)) {
+            out_error = "Draft model vocabulary does not match target model";
+            return false;
+        }
+        if (dv == LLAMA_DFLASH_VARIANT_DSPARK || dv == LLAMA_DFLASH_VARIANT_DFLASH) {
+            const int32_t * lids = llama_model_target_layer_ids(model_dft);
+            const uint32_t n_lids = llama_model_target_layer_ids_n(model_dft);
+            const int32_t n_tgt_layers = llama_model_n_layer(model_tgt);
+            if (!lids || n_lids == 0) {
+                out_error = "DSpark/DFlash draft model missing target_layers metadata";
+                return false;
+            }
+            for (uint32_t i = 0; i < n_lids; ++i) {
+                if (lids[i] < 0 || lids[i] >= n_tgt_layers) {
+                    out_error = "Draft target_layers exceeds target model layer count";
+                    return false;
+                }
+            }
+            if (llama_model_n_embd(model_tgt) <= 0) {
+                out_error = "Invalid target embedding size";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Truncates a draft sequence before any token ID outside the target vocabulary [0, n_vocab_tgt)
+    // so padded draft vocabs (|nt - nd| <= 256) can never trigger a target llama_process error.
+    static void filter_valid_draft_tokens(std::vector<llama_token> & draft, int32_t n_vocab_tgt) {
+        if (n_vocab_tgt <= 0) {
+            draft.clear();
+            return;
+        }
+        for (size_t i = 0; i < draft.size(); ++i) {
+            if (draft[i] < 0 || draft[i] >= n_vocab_tgt) {
+                draft.resize(i);
+                return;
+            }
+        }
+    }
+
     static std::string describe_draft_model(const llama_model * model_dft) {
         if (!model_dft) return "none";
         const llama_dflash_variant dv = llama_model_dflash_variant(model_dft);
@@ -96,41 +153,20 @@ public:
             return nullptr;
         }
 
+        if (!validate_draft_model(model_tgt, model_dft, out_error)) {
+            return nullptr;
+        }
+
         const llama_dflash_variant dv = llama_model_dflash_variant(model_dft);
         NeuralDraftKind kind = NeuralDraftKind::SIMPLE;
         if (dv == LLAMA_DFLASH_VARIANT_DSPARK) {
             kind = NeuralDraftKind::DSPARK;
         } else if (dv == LLAMA_DFLASH_VARIANT_DFLASH) {
             kind = NeuralDraftKind::DFLASH;
-        } else if (dv == LLAMA_DFLASH_VARIANT_DFLASH2 || dv == LLAMA_DFLASH_VARIANT_LILICORR) {
-            out_error = "Unsupported DFlash variant (use DSpark, DFlash, or standard draft GGUF)";
-            return nullptr;
         }
 
-        if (!are_vocabs_compatible(model_tgt, model_dft)) {
-            out_error = "Draft model vocabulary does not match target model";
-            return nullptr;
-        }
-
-        if (kind == NeuralDraftKind::DSPARK || kind == NeuralDraftKind::DFLASH) {
-            const int32_t * lids = llama_model_target_layer_ids(model_dft);
-            const uint32_t n_lids = llama_model_target_layer_ids_n(model_dft);
-            const int32_t n_tgt_layers = llama_model_n_layer(model_tgt);
-            if (!lids || n_lids == 0) {
-                out_error = "DSpark/DFlash draft model missing target_layers metadata";
-                return nullptr;
-            }
-            for (uint32_t i = 0; i < n_lids; ++i) {
-                if (lids[i] < 0 || lids[i] >= n_tgt_layers) {
-                    out_error = "Draft target_layers exceeds target model layer count";
-                    return nullptr;
-                }
-            }
-            if (llama_model_n_embd(model_tgt) <= 0) {
-                out_error = "Invalid target embedding size";
-                return nullptr;
-            }
-        }
+        const llama_vocab * vt = llama_model_get_vocab(model_tgt);
+        const int32_t n_vocab_tgt = vt ? llama_vocab_n_tokens(vt) : 0;
 
         llama_context_params cp = llama_context_default_params();
         cp.n_ctx = llama_n_ctx(ctx_tgt);
@@ -159,6 +195,7 @@ public:
 
         auto drafter = std::unique_ptr<NeuralDrafter>(new NeuralDrafter());
         drafter->kind_ = kind;
+        drafter->n_vocab_tgt_ = n_vocab_tgt;
         drafter->ctx_tgt_ = ctx_tgt;
         drafter->ctx_dft_ = ctx_dft;
         drafter->batch_ = llama_batch_ext_init(ctx_dft);
@@ -323,7 +360,12 @@ public:
         if (mem) {
             const llama_pos mx = llama_memory_seq_pos_max(mem, 0);
             if (mx >= from_pos) {
-                llama_memory_seq_rm(mem, 0, from_pos, -1);
+                if (!llama_memory_seq_rm(mem, 0, from_pos, -1)) {
+                    // Hybrid LFM memory may reject partial sequence trims; clear KV completely
+                    // so stale cells are never reused on subsequent draft passes.
+                    reset_kv();
+                    return;
+                }
             }
         }
         if (from_pos >= 0 && static_cast<size_t>(from_pos) < simple_tokens_.size()) {
@@ -418,6 +460,7 @@ public:
         } else if (kind_ == NeuralDraftKind::SIMPLE) {
             draft_simple(id_last, pos0, max_draft, out_draft);
         }
+        filter_valid_draft_tokens(out_draft, n_vocab_tgt_);
     }
 
 private:
@@ -494,6 +537,8 @@ private:
         }
 
         const int32_t i_beg = sample_from_anchor_ ? 0 : 1;
+        // Upstream llama.cpp (common/speculative.cpp:1598-1604, pinned b12927) stores DSpark
+        // per-slot confidence p in element 0 of each n_embd_dec-strided embeddings_nextn row.
         const float * conf = (has_confidence_head_ && conf_p_min_ > 0.0f)
                 ? llama_get_embeddings_nextn(ctx_dft_) : nullptr;
         try {
@@ -537,7 +582,7 @@ private:
         if (rc != 0) {
 #if defined(__ANDROID__)
             __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
-                    "draft_dspark llama_process failed rc=%d pos0=%d n_block=%d",
+                    "draft_dflash llama_process failed rc=%d pos0=%d n_block=%d",
                     rc, static_cast<int>(pos0), n_block_tokens);
 #endif
             trim_kv(pos0);
@@ -624,6 +669,7 @@ private:
     }
 
     NeuralDraftKind kind_ = NeuralDraftKind::NONE;
+    int32_t n_vocab_tgt_ = 0;
     std::string label_ = "none";
     llama_context * ctx_tgt_ = nullptr;
     llama_context * ctx_dft_ = nullptr;
