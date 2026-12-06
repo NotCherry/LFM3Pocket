@@ -439,7 +439,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0038-large-font-docks-scroll-horizontally.md`](adr/0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally (partially superseded by [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)) |
 | [`adr/0039-edge-to-edge-insets-and-ime.md`](adr/0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets, and the media dock while the keyboard is open |
 | [`adr/0047-quiet-chat-dock-and-normal-advanced-settings.md`](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry |
-| [`adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md) | Dynamic ARM64 CPU backend variants, selected at runtime |
+| [`adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md) | Dynamic ARM64 CPU backend variants, selected at runtime (amended by [ADR 0053](adr/0053-targeted-arm64-release-apks.md)) |
 | [`adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels |
 | [`adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 and llama.cpp b12927 toolchain |
 | [`adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend, loaded only when Vulkan is selected (the settings choice is amended by [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)) |
