@@ -85,6 +85,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
 | [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
+| [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
 
 ## Numbering gaps
 

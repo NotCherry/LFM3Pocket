@@ -417,8 +417,17 @@ class ModelManagerPanel @JvmOverloads constructor(
                         Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(space.space2),
                     ) {
+                        val totalCopySize = ModelLibraryStore.formatSize(snap.totalImportedBytes())
                         Text(
-                            text = stringResource(R.string.saved_models_heading, snap.models.size),
+                            text = if (totalCopySize.isNotEmpty()) {
+                                stringResource(
+                                    R.string.saved_models_heading_with_size,
+                                    snap.models.size,
+                                    totalCopySize,
+                                )
+                            } else {
+                                stringResource(R.string.saved_models_heading, snap.models.size)
+                            },
                             style = type.label,
                             color = atlas.accent,
                         )

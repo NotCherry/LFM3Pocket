@@ -386,7 +386,7 @@ private fun StillwaterHome(
 
     fun refreshModel() {
         val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
-        val snap = ModelLibraryStore(prefs).reconcile(app?.externalModels())
+        val snap = ModelLibraryStore(prefs).snapshot()
         librarySnapshot = snap
         val loadedNow = runtime != null && runtime.handle() != 0L && !runtime.isUnloading
         val loadingNow = runtime != null && runtime.isLoading
@@ -431,6 +431,15 @@ private fun StillwaterHome(
 
     DisposableEffect(lifecycleOwner, context) {
         refreshModel()
+        if (runtime != null && librarySnapshot.models.isEmpty()) {
+            runtime.worker().execute {
+                val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
+                val reconciled = ModelLibraryStore(prefs).reconcile(app?.externalModels())
+                if (reconciled.models.isNotEmpty()) {
+                    (context as? android.app.Activity)?.runOnUiThread { refreshModel() }
+                }
+            }
+        }
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refreshModel()
         }
@@ -497,7 +506,7 @@ private fun StillwaterHome(
                                     activity,
                                     librarySnapshot,
                                     runtime?.loadedModelKey().orEmpty(),
-                                    isModelLoading || runtime?.isUnloading == true,
+                                    isModelLoading || runtime?.isUnloading == true || runtime?.isGenerating == true,
                                     object : ModelQuickSwitcherDialog.SwitcherCallbacks {
                                         override fun onLoadModel(modelId: String) {
                                             runtime?.loadSavedModelAsync(modelId) { refreshModel() }

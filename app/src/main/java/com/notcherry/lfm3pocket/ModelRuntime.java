@@ -42,6 +42,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         void finished(String statusText);
     }
 
+    public interface LoadResultCallback {
+        void finished(boolean success, String statusText);
+    }
+
     private final Lfm3PocketApplication app;
     private final RuntimePreferences preferences;
     private final RuntimePolicy policy = new RuntimePolicy();
@@ -423,106 +427,116 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         return path != null && !path.isEmpty() && !path.startsWith("/proc/self/fd/");
     }
 
+    static boolean canSwitchModelNow(boolean loading, boolean unloading, boolean generating,
+                                     boolean voiceOrSpeechBusy) {
+        return !loading && !unloading && !generating && !voiceOrSpeechBusy;
+    }
+
     /**
      * Start loading the last selected model in the background as soon as the app opens so
-     * weights are already mapped by the time the user enters chat.
+     * weights are already mapped by the time the user enters chat. Reconcile runs on the
+     * worker thread so cold startup never parses GGUF headers on the UI thread.
      */
     public void preloadSavedModel() {
-        if (handle != 0L || loading || unloading) return;
-        ModelLibraryStore.Snapshot snap = new ModelLibraryStore(preferences.raw())
-                .reconcile(app.externalModels());
-        ModelLibraryStore.SavedModel defaultModel = snap.defaultModel();
-        String savedModel;
-        String displayName;
-        String savedProjector;
-        String projectorName;
-        if (defaultModel != null) {
-            savedModel = defaultModel.pathOrUri;
-            displayName = defaultModel.displayName;
-            ModelLibraryStore.SavedProjector proj = snap.resolveEffectiveProjector(defaultModel);
-            savedProjector = proj == null ? "" : proj.pathOrUri;
-            projectorName = proj == null ? "" : proj.displayName;
-        } else {
-            savedModel = preferences.raw().getString("model", "");
-            displayName = preferences.raw().getString("model_name", "GGUF");
-            savedProjector = preferences.raw().getString("mmproj", "");
-            projectorName = preferences.raw().getString("projector_name", "");
-        }
-        if (savedModel == null || savedModel.isEmpty()) return;
-        final String targetModel = savedModel;
-        final String targetModelName = displayName;
-        final String targetProjector = savedProjector == null ? "" : savedProjector;
-        final String targetProjectorName = projectorName == null ? "" : projectorName;
-        if (ModelImportCoordinator.isContentUri(targetModel)
-                || ModelImportCoordinator.isContentUri(targetProjector)) {
+        if (handle != 0L || loading || unloading || isGenerating()) return;
+        worker.execute(() -> {
+            if (handle != 0L || loading || unloading || isGenerating()) return;
+            ExternalModelStore store = app.externalModels();
+            ModelLibraryStore library = new ModelLibraryStore(preferences.raw());
+            ModelLibraryStore.Snapshot snap = library.reconcile(store);
+            ModelLibraryStore.SavedModel defaultModel = snap.defaultModel();
+            String savedModel;
+            String displayName;
+            String savedProjector;
+            String projectorName;
+            if (defaultModel != null) {
+                savedModel = defaultModel.pathOrUri;
+                displayName = defaultModel.displayName;
+                ModelLibraryStore.SavedProjector proj = snap.resolveEffectiveProjector(defaultModel);
+                savedProjector = proj == null ? "" : proj.pathOrUri;
+                projectorName = proj == null ? "" : proj.displayName;
+            } else {
+                savedModel = preferences.raw().getString("model", "");
+                displayName = preferences.raw().getString("model_name", "GGUF");
+                savedProjector = preferences.raw().getString("mmproj", "");
+                projectorName = preferences.raw().getString("projector_name", "");
+            }
+            if (savedModel == null || savedModel.isEmpty()) return;
+            final String targetModel = savedModel;
+            final String targetModelName = displayName;
+            final String targetProjector = savedProjector == null ? "" : savedProjector;
+            final String targetProjectorName = projectorName == null ? "" : projectorName;
+            boolean isExternal = ModelImportCoordinator.isContentUri(targetModel)
+                    || ModelImportCoordinator.isContentUri(targetProjector);
+            if (!isExternal && !new File(targetModel).isFile()) return;
             loading = true;
-            dispatchPolicy(() -> policy.onLoading(targetModelName));
-            worker.execute(() -> {
-                if (handle != 0L || unloading) {
-                    main.post(() -> loading = false);
-                    return;
+            main.post(() -> dispatchPolicy(() -> policy.onLoading(targetModelName)));
+            try {
+                String modelPath = ModelImportCoordinator.isContentUri(targetModel)
+                        ? store.open(android.net.Uri.parse(targetModel)).path
+                        : targetModel;
+                String projectorPath = targetProjector.isEmpty()
+                        ? ""
+                        : (ModelImportCoordinator.isContentUri(targetProjector)
+                                ? store.open(android.net.Uri.parse(targetProjector)).path
+                                : targetProjector);
+                if (ModelImportCoordinator.isContentUri(targetModel)) {
+                    backfillSafMetadata(library, targetModel, false, modelPath);
                 }
-                ExternalModelStore store = app.externalModels();
-                try {
-                    String modelPath = ModelImportCoordinator.isContentUri(targetModel)
-                            ? store.open(android.net.Uri.parse(targetModel)).path
-                            : targetModel;
-                    String projectorPath = targetProjector.isEmpty()
-                            ? ""
-                            : (ModelImportCoordinator.isContentUri(targetProjector)
-                                    ? store.open(android.net.Uri.parse(targetProjector)).path
-                                    : targetProjector);
-                    boolean ok = loadBlocking(modelPath, projectorPath, targetModel, targetModelName,
-                            targetProjector, targetProjectorName, false, null);
-                    if (ok) {
-                        java.util.HashSet<String> active = new java.util.HashSet<>();
-                        if (ModelImportCoordinator.isContentUri(targetModel)) active.add(targetModel);
-                        if (ModelImportCoordinator.isContentUri(targetProjector)) active.add(targetProjector);
-                        store.releaseExcept(active);
+                if (!targetProjector.isEmpty() && ModelImportCoordinator.isContentUri(targetProjector)) {
+                    backfillSafMetadata(library, targetProjector, true, projectorPath);
+                }
+                boolean ok = loadBlocking(modelPath, projectorPath, targetModel, targetModelName,
+                        targetProjector, targetProjectorName, false, (LoadResultCallback) null);
+                if (ok) {
+                    java.util.HashSet<String> active = new java.util.HashSet<>();
+                    if (ModelImportCoordinator.isContentUri(targetModel)) active.add(targetModel);
+                    if (ModelImportCoordinator.isContentUri(targetProjector)) active.add(targetProjector);
+                    store.releaseExcept(active);
+                }
+            } catch (Throwable ignored) {
+                main.post(() -> {
+                    loading = false;
+                    dispatchPolicy(policy::onLoadFailed);
+                    Ui target = ui;
+                    if (target != null && target.isUsable()) {
+                        target.onModelStateChanged(handle != 0L, null);
                     }
-                } catch (Throwable ignored) {
-                    main.post(() -> {
-                        loading = false;
-                        dispatchPolicy(policy::onLoadFailed);
-                        Ui target = ui;
-                        if (target != null && target.isUsable()) {
-                            target.onModelStateChanged(handle != 0L, null);
-                        }
-                    });
-                }
-            });
-            return;
-        }
-        if (new File(targetModel).isFile()) {
-            load(targetModel, targetProjector, targetModel, targetModelName,
-                    targetProjector, targetProjectorName, false, null);
-        }
+                });
+            }
+        });
     }
 
     /** Loads a saved library model (+ its effective projector) on the worker thread from Home. */
     public void loadSavedModelAsync(String modelId, Runnable onFinished) {
-        if (loading || unloading || modelId == null || modelId.isEmpty()) {
+        boolean voiceOrSpeechBusy = voiceActions.isListening() || playbackActive() || systemSpeech.isSpeaking();
+        if (!canSwitchModelNow(loading, unloading, isGenerating(), voiceOrSpeechBusy)
+                || modelId == null || modelId.isEmpty()) {
             if (onFinished != null) main.post(onFinished);
             return;
         }
-        ModelLibraryStore store = new ModelLibraryStore(preferences.raw());
-        ExternalModelStore ext = app.externalModels();
-        ModelLibraryStore.Snapshot snap = store.reconcile(ext);
-        ModelLibraryStore.SavedModel model = snap.findModelById(modelId);
-        if (model == null) {
-            if (onFinished != null) main.post(onFinished);
-            return;
-        }
-        ModelLibraryStore.SavedProjector proj = snap.resolveEffectiveProjector(model);
-        String targetModel = model.pathOrUri;
-        String targetModelName = model.displayName;
-        String targetProj = proj == null ? "" : proj.pathOrUri;
-        String targetProjName = proj == null ? "" : proj.displayName;
         loading = true;
-        dispatchPolicy(() -> policy.onLoading(targetModelName));
         if (onFinished != null) main.post(onFinished);
         worker.execute(() -> {
+            ExternalModelStore ext = app.externalModels();
             try {
+                if (unloading || isGenerating() || voiceActions.isListening()) {
+                    main.post(() -> loading = false);
+                    return;
+                }
+                ModelLibraryStore store = new ModelLibraryStore(preferences.raw());
+                ModelLibraryStore.Snapshot snap = store.reconcile(ext);
+                ModelLibraryStore.SavedModel model = snap.findModelById(modelId);
+                if (model == null) {
+                    main.post(() -> loading = false);
+                    return;
+                }
+                ModelLibraryStore.SavedProjector proj = snap.resolveEffectiveProjector(model);
+                String targetModel = model.pathOrUri;
+                String targetModelName = model.displayName;
+                String targetProj = proj == null ? "" : proj.pathOrUri;
+                String targetProjName = proj == null ? "" : proj.displayName;
+                main.post(() -> dispatchPolicy(() -> policy.onLoading(targetModelName)));
                 String modelPath = ModelImportCoordinator.isContentUri(targetModel)
                         ? ext.open(android.net.Uri.parse(targetModel)).path
                         : targetModel;
@@ -530,8 +544,14 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         : (ModelImportCoordinator.isContentUri(targetProj)
                                 ? ext.open(android.net.Uri.parse(targetProj)).path
                                 : targetProj);
+                if (ModelImportCoordinator.isContentUri(targetModel)) {
+                    backfillSafMetadata(store, targetModel, false, modelPath);
+                }
+                if (!targetProj.isEmpty() && ModelImportCoordinator.isContentUri(targetProj)) {
+                    backfillSafMetadata(store, targetProj, true, projPath);
+                }
                 boolean ok = loadBlocking(modelPath, projPath, targetModel, targetModelName,
-                        targetProj, targetProjName, false, null);
+                        targetProj, targetProjName, false, (LoadResultCallback) null);
                 if (ok) {
                     store.markModelLoaded(model.id, System.currentTimeMillis());
                 }
@@ -554,15 +574,33 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         });
     }
 
+    private static void backfillSafMetadata(ModelLibraryStore store, String uriKey,
+                                            boolean isProjector, String fdPath) {
+        try {
+            File f = new File(fdPath);
+            GgufSelection.MetadataSummary summary = GgufSelection.inspectSummary(f);
+            store.backfillMetadataIfMissing(uriKey, isProjector, f.length(), summary);
+        } catch (Exception ignored) {
+        }
+    }
+
     public void load(String path, String projector, LoadCallback callback) {
         String fallbackName = path == null ? "" : new File(path).getName();
         String projFallback = projector == null || projector.isEmpty() ? "" : new File(projector).getName();
-        load(path, projector, path, fallbackName, projector, projFallback, false, callback);
+        load(path, projector, path, fallbackName, projector, projFallback, false,
+                callback == null ? null : (ok, text) -> callback.finished(text));
     }
 
     public void load(String path, String projector, String modelKey, String modelName,
                      String projectorKey, String projectorName, boolean persistAsDefault,
                      LoadCallback callback) {
+        load(path, projector, modelKey, modelName, projectorKey, projectorName, persistAsDefault,
+                callback == null ? null : (LoadResultCallback) (ok, text) -> callback.finished(text));
+    }
+
+    public void load(String path, String projector, String modelKey, String modelName,
+                     String projectorKey, String projectorName, boolean persistAsDefault,
+                     LoadResultCallback callback) {
         loading = true;
         String label = modelName == null || modelName.isEmpty()
                 ? (path == null ? "" : new File(path).getName()) : modelName;
@@ -580,13 +618,22 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         String projFallback = projector == null || projector.isEmpty()
                 ? "" : new File(projector).getName();
         return loadBlocking(path, projector, path, name, projector, projFallback,
-                shouldPersistModelPath(path), callback);
+                shouldPersistModelPath(path),
+                callback == null ? null : (ok, text) -> callback.finished(text));
     }
 
     /** Caller is the runtime worker. Tracks canonical model/projector keys independently of startup default. */
     public boolean loadBlocking(String path, String projector, String modelKey, String modelName,
                                 String projectorKey, String projectorName,
                                 boolean persistAsDefault, LoadCallback callback) {
+        return loadBlocking(path, projector, modelKey, modelName, projectorKey, projectorName,
+                persistAsDefault, callback == null ? null : (LoadResultCallback) (ok, text) -> callback.finished(text));
+    }
+
+    /** Caller is the runtime worker. Tracks canonical model/projector keys independently of startup default. */
+    public boolean loadBlocking(String path, String projector, String modelKey, String modelName,
+                                String projectorKey, String projectorName,
+                                boolean persistAsDefault, LoadResultCallback callback) {
         loading = true;
         String fallbackName = path == null ? "" : new File(path).getName();
         String name = modelName != null && !modelName.isEmpty() ? modelName
@@ -658,7 +705,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             } else {
                 dispatchPolicy(policy::onLoadFailed);
             }
-            if (callback != null) callback.finished(status);
+            if (callback != null) callback.finished(loaded != 0L, status);
             Ui target = ui;
             if (target != null && target.isUsable()) {
                 target.onModelStateChanged(loaded != 0L, callback == null ? status : null);

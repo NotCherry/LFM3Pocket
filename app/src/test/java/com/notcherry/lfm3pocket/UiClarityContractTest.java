@@ -91,6 +91,7 @@ public final class UiClarityContractTest {
                 "startup_mode_pinned",
                 "startup_mode_last_loaded",
                 "saved_models_heading",
+                "saved_models_heading_with_size",
                 "saved_projectors_heading",
                 "switch_model_menu",
                 "model_switcher_title",

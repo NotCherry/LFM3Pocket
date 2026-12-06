@@ -465,6 +465,7 @@ com.whatsapp</string>
     <string name="startup_default_updated">Ustawiono %1$s jako model domyślny przy starcie.</string>
     <string name="loaded_with_pinned_default_status">Załadowano %1$s · Domyślny przy starcie pozostaje %2$s</string>
     <string name="saved_models_heading">ZAPISANE MODELE (%1$d)</string>
+    <string name="saved_models_heading_with_size">ZAPISANE MODELE (%1$d · %2$s w pamięci aplikacji)</string>
     <string name="saved_models_empty">Brak zapisanych modeli. Podłącz lub zaimportuj plik LFM3 GGUF poniżej.</string>
     <string name="saved_projectors_heading">ZAPISANE PROJEKTORY (%1$d)</string>
     <string name="saved_projectors_toggle_show">Pokaż (%1$d)</string>

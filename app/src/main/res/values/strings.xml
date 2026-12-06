@@ -465,6 +465,7 @@ com.whatsapp</string>
     <string name="startup_default_updated">Startup default set to %1$s.</string>
     <string name="loaded_with_pinned_default_status">Loaded %1$s · Startup default stays %2$s</string>
     <string name="saved_models_heading">SAVED MODELS (%1$d)</string>
+    <string name="saved_models_heading_with_size">SAVED MODELS (%1$d · %2$s in app storage)</string>
     <string name="saved_models_empty">No saved models yet. Link or import an LFM3 GGUF below to get started.</string>
     <string name="saved_projectors_heading">SAVED PROJECTORS (%1$d)</string>
     <string name="saved_projectors_toggle_show">Show (%1$d)</string>
