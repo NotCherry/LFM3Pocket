@@ -328,8 +328,8 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 
 ## 13. Inference performance (concept)
 
-Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides DOTPROD
-kernels and KV reuse ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
+Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides text KV
+reuse and the CPU thread policy ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
 is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
 ([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
 The default drafter is a small in-memory multi-length suffix matcher over the current conversation:
@@ -339,8 +339,19 @@ for vocabulary and architecture compatibility before it is stored. That model ru
 suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
 4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
 multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
-tail that lookup needs, that turn decodes sequentially. CPU-only inference uses the context's own
-persistent threadpool, with no explicitly listed CPU device. Opt-in GPU backends
+tail that lookup needs, that turn decodes sequentially.
+
+CPU-only inference uses the context's own persistent threadpool, with no explicitly listed CPU device.
+How many cores that pool uses follows the phone's CPU topology
+([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §4,
+[#374](https://github.com/NotCherry/LFM3Pocket/pull/374)). Hanami tells performance cores from
+efficiency cores and pins inference to the fastest cores. On a phone that has efficiency cores,
+prefill and decode stay on the performance cores, so a slow core does not stall the step and those
+efficiency cores stay free for the system. On a phone whose cores are all performance cores, prefill
+leaves cores free for the Android UI and decode uses the fastest of them. A one-thread setting stays
+one thread for both phases. The multimodal projector uses the same conservative core budget.
+
+Opt-in GPU backends
 ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))
 may also host the draft model, with CPU fallback. The built-in speed test reports sequential and
 speculative tok/s, and separates prompt processing with and without a draft model. Measured results
@@ -437,6 +448,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
+| [`adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md) | Text KV residency and SoC-aware CPU threads (§1–§2 static ISA gate superseded by [ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)) |
 | [`adr/0045-background-system-prompt-kv-prewarm.md`](adr/0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load |
 | [`adr/0046-bounded-tool-loop-and-greeting-bypass.md`](adr/0046-bounded-tool-loop-and-greeting-bypass.md) | Greeting bypass, descriptive tool prompt, per-turn tool budget, budgeted in-turn KV extension |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |

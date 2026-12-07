@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Related: [#379](https://github.com/NotCherry/LFM3Pocket/pull/379), [ADR 0048](0048-dynamic-arm64-cpu-variants.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [`VOICE_GPU_NPU_SPIKE_164.md`](../VOICE_GPU_NPU_SPIKE_164.md), [`PERF_ARM64.md`](../PERF_ARM64.md)
+- Related: [#379](https://github.com/NotCherry/LFM3Pocket/pull/379), [ADR 0048](0048-dynamic-arm64-cpu-variants.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [ADR 0054](0054-stacked-lossless-speculative-decoding.md), [`VOICE_GPU_NPU_SPIKE_164.md`](../VOICE_GPU_NPU_SPIKE_164.md), [`PERF_ARM64.md`](../PERF_ARM64.md)
+- Amended: 2026-12-07 ([ADR 0054](0054-stacked-lossless-speculative-decoding.md): CPU-only loads use an empty accelerator list so the context keeps its own threadpool. Listing a CPU device is not that path.)
 
 ## Context
 
@@ -28,7 +29,7 @@ Shipping Vulkan safely on Android requires addressing four failure modes:
 3. **Automatic Arm Mali / Immortalis cooperative-matrix guard:**
    - Before initializing the Vulkan backend, if the probed GPU is Arm (`0x13B5`) with `0 < maxComputeSharedMemorySize <= 32768`, Hanami disables Vulkan cooperative matrix automatically via `GGML_VK_DISABLE_COOPMAT=1` (preserving any explicit environment override). Non-Arm GPUs (Adreno, Xclipse) keep cooperative matrix enabled.
 4. **True CPU-only fallback for both model loading and context allocation:**
-   - CPU-only loads (when the toggle is OFF or after fallback) explicitly restrict the model device list to the CPU backend and disable KV and compute-op GPU offload, ensuring turning GPU offload OFF takes effect on the next model reload without restarting the process.
+   - CPU-only loads (when GPU offload is Off, or after fallback) pass an empty accelerator list and disable KV and compute-op GPU offload, so turning GPU offload off takes effect on the next model reload without restarting the process ([ADR 0054](0054-stacked-lossless-speculative-decoding.md)). ~~They explicitly restrict the model device list to the CPU backend.~~ Listing a CPU device bypasses the persistent threadpool.
    - If Vulkan model loading fails, Hanami retries strictly on CPU.
    - If Vulkan context allocation fails (KV/compute OOM or driver error) during chat, media, benchmark, or speech sessions, Hanami releases the GPU-resident model to reclaim unified mobile RAM, reloads strictly on CPU (re-attaching any multimodal projector), and retries context creation.
    - Multimodal projectors remain CPU-only until on-device GPU stability is validated.

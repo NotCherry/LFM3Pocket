@@ -2,9 +2,10 @@
 
 - Status: Accepted
 - Date: 2026-12-02
-- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md)
+- Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [ADR 0051](0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](0052-opt-in-adreno-opencl-backend.md), [ADR 0053](0053-targeted-arm64-release-apks.md)
 - Amended: 2026-12-02 ([#378](https://github.com/NotCherry/LFM3Pocket/pull/378) recorded `android_armv9.2_1`/`9.2_2` exclusion findings on `llama.cpp b12927` and added `hasSme()`/`hasSme2()` diagnostics)
 - Amended: 2026-12-06 ([#386](https://github.com/NotCherry/LFM3Pocket/pull/386) / [ADR 0053](0053-targeted-arm64-release-apks.md): targeted release APKs may trim unselected fast CPU variants while keeping `android_armv8.0_1` as a mandatory baseline fallback)
+- Amended: 2026-12-07 ([ADR 0051](0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](0052-opt-in-adreno-opencl-backend.md): the startup Vulkan probe in decision 2 is superseded; a GPU plugin opens only when that backend is selected for a model load)
 
 ## Context
 
@@ -26,12 +27,13 @@ At the same time, blindly enabling all upstream Android CPU variants via `ggml_b
      1. `libggml-cpu-android_armv8.6_1.so` (`armv8.6-a+fp16+dotprod+i8mm`)
      2. `libggml-cpu-android_armv8.2_2.so` (`armv8.2-a+fp16+dotprod`)
      3. `libggml-cpu-android_armv8.0_1.so` (`armv8.0-a` NEON baseline)
+   - A universal or lean-CPU release packages all three. A targeted release may omit an unselected fast variant and always keeps `android_armv8.0_1` ([ADR 0053](0053-targeted-arm64-release-apks.md)).
    - Explicitly exclude `libggml-cpu-android_armv9.0_1.so` (SVE2 regression `#29884`), `android_armv9.2_1` / `android_armv9.2_2` (`ggml-cpu` itself contains zero native SME kernels outside KleidiAI, which already probes `AT_HWCAP2` at runtime inside `android_armv8.6_1`; moreover `9.2_1` compiles `+sve` — hypothesized to risk similar 128-bit SVE prefill overhead as `#29884`'s SVE2 finding, pending direct measurement on SME hardware — and would add a 4th CPU `.so`; re-evaluate if upstream adds native `ggml-cpu` SME kernels or a `NOSVE` Android variant), and redundant `android_armv8.2_1` from both CMake's staging directory and AGP `packaging.jniLibs.excludes`.
 2. **Explicit bare-soname priority loader (`app/src/main/cpp/backend_loader.h`):**
    - Load CPU backends once before `llama_backend_init()` via `ggml_backend_load(soname)` in strict descending order (`android_armv8.6_1` → `android_armv8.2_2` → `android_armv8.0_1`).
    - Android's bionic dynamic linker resolves bare sonames straight from the uncompressed 16 KB-aligned APK zip under `extractNativeLibs=false`. Each backend's `-fno-lto` `ggml_backend_score()` checks `getauxval(AT_HWCAP)` / `AT_HWCAP2` and cleanly returns `0` when unsupported.
    - Only if every bare soname fails (e.g., an OEM linker namespace quirk) does the loader retry the same priority order prefixed with `dladdr` directory of `liblfm3pocket.so`, recording `dir_prefix` and `dlerror()` for `Settings → Diagnostics`.
-   - When built with opt-in `HANAMI_GGML_VULKAN=ON` under `GGML_BACKEND_DL=ON`, `backend_loader.h` also probes optional `libggml-vulkan.so` (bare soname then `dir_prefix`) before `llama_backend_init()`, falling back silently to CPU if unavailable, and `nativeBuildInfo()` reports `vulkan-optin(active)` vs `vulkan-optin(cpu-fallback)` from `llama_supports_gpu_offload()`.
+   - ~~When built with opt-in `HANAMI_GGML_VULKAN=ON` under `GGML_BACKEND_DL=ON`, the loader also probes `libggml-vulkan.so` before `llama_backend_init()`, falling back silently to CPU if unavailable, and reports `vulkan-optin(active)` versus `vulkan-optin(cpu-fallback)`.~~ Superseded by [ADR 0051](0051-opt-in-vulkan-gpu-backend.md) and [ADR 0052](0052-opt-in-adreno-opencl-backend.md). GPU plugins stay closed at startup. A model load opens only the backend the user selected. CPU-only loads open neither plugin.
 3. **Baseline `arm64-v8a` for `liblfm3pocket.so` and unversioned SONAMEs:**
    - Remove `-march=armv8.2-a+fp16+dotprod` from `lfm3pocket` so JNI glue runs cleanly on ARMv8.0-A phones without `SIGILL`. (Statically linked `libcactus.a` is independently gated behind `AT_HWCAP & HWCAP_ASIMDDP` in both `CactusWhistleBridge` and `cactus_whistle_jni.cpp` and carries its own internal `g_dotprod` runtime gate.)
    - Clear `VERSION` / `SOVERSION` on all shared targets (`ggml-base`, `ggml`, `llama`, `mtmd`, and backend modules) and apply global `-Wl,-z,max-page-size=16384` so every packaged `.so` has unversioned `DT_SONAME`/`DT_NEEDED` and 16 KB `PT_LOAD` alignment.
