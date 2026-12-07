@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-02
 - Related: [#379](https://github.com/NotCherry/LFM3Pocket/pull/379), [ADR 0048](0048-dynamic-arm64-cpu-variants.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [ADR 0054](0054-stacked-lossless-speculative-decoding.md), [`VOICE_GPU_NPU_SPIKE_164.md`](../VOICE_GPU_NPU_SPIKE_164.md), [`PERF_ARM64.md`](../PERF_ARM64.md)
-- Amended: 2026-12-07 ([ADR 0054](0054-stacked-lossless-speculative-decoding.md): CPU-only loads use an empty accelerator list so the context keeps its own threadpool. Listing a CPU device is not that path.)
+- Amended: 2026-12-07 ([#396](https://github.com/NotCherry/LFM3Pocket/pull/396), [ADR 0054](0054-stacked-lossless-speculative-decoding.md): CPU-only loads use an empty accelerator list so the context keeps its own threadpool. Listing a CPU device is not that path.)
 
 ## Context
 

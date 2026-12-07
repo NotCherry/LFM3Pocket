@@ -5,7 +5,7 @@
 - Related: [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0049](0049-offline-arm-kleidiai.md), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md), [ADR 0051](0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](0052-opt-in-adreno-opencl-backend.md), [ADR 0053](0053-targeted-arm64-release-apks.md)
 - Amended: 2026-12-02 ([#378](https://github.com/NotCherry/LFM3Pocket/pull/378) recorded `android_armv9.2_1`/`9.2_2` exclusion findings on `llama.cpp b12927` and added `hasSme()`/`hasSme2()` diagnostics)
 - Amended: 2026-12-06 ([#386](https://github.com/NotCherry/LFM3Pocket/pull/386) / [ADR 0053](0053-targeted-arm64-release-apks.md): targeted release APKs may trim unselected fast CPU variants while keeping `android_armv8.0_1` as a mandatory baseline fallback)
-- Amended: 2026-12-07 ([ADR 0051](0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](0052-opt-in-adreno-opencl-backend.md): the startup Vulkan probe in decision 2 is superseded; a GPU plugin opens only when that backend is selected for a model load)
+- Amended: 2026-12-07 ([#396](https://github.com/NotCherry/LFM3Pocket/pull/396), [ADR 0051](0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](0052-opt-in-adreno-opencl-backend.md): the startup Vulkan probe in decision 2 is superseded; a GPU plugin opens only when that backend is selected for a model load)
 
 ## Context
 

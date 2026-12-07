@@ -345,11 +345,13 @@ CPU-only inference uses the context's own persistent threadpool, with no explici
 How many cores that pool uses follows the phone's CPU topology
 ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §4,
 [#374](https://github.com/NotCherry/LFM3Pocket/pull/374)). Hanami tells performance cores from
-efficiency cores and pins inference to the fastest cores. On a phone that has efficiency cores,
-prefill and decode stay on the performance cores, so a slow core does not stall the step and those
-efficiency cores stay free for the system. On a phone whose cores are all performance cores, prefill
-leaves cores free for the Android UI and decode uses the fastest of them. A one-thread setting stays
-one thread for both phases. The multimodal projector uses the same conservative core budget.
+efficiency cores and pins inference to the fastest cores. On a phone whose efficiency cores are
+identified, prefill and decode stay on the performance cores, so a slow core does not stall the step
+and those efficiency cores stay free for the system. When those cores are not identified, prefill
+keeps the headroom rule used on an all-performance phone. On a phone whose cores are all performance
+cores, prefill leaves cores free for the Android UI and decode uses the fastest of them. A one-thread
+setting stays one thread for both phases. The multimodal projector keeps the 80% / max-6 UI-headroom
+rule ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §4).
 
 Opt-in GPU backends
 ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))

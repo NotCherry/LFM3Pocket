@@ -4,6 +4,7 @@
 - Date: 2026-11-25
 - Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372), [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md): fast-chat greeting bypass, canonical deduplication and per-turn web-search cap with forced plain-text synthesis, and budgeted raw-prefix preservation inside multi-step tool traces)
 - Amended: 2026-12-06 ([#388](https://github.com/NotCherry/LFM3Pocket/pull/388), [ADR 0055](0055-workspace-fs-write-and-mcp-tool-promotion.md): added confirmed non-overwriting `fs_write` with dot-segment protection and scrollable preview, plus bounded direct promotion of `<= 4` enabled external/MCP tools within a 4,096-byte schema budget)
+- Amended: 2026-12-07 ([#396](https://github.com/NotCherry/LFM3Pocket/pull/396): §3 notes that a few enabled MCP or shortcut tools may be offered directly under ADR 0055)
 - Related: [#326](https://github.com/NotCherry/LFM3Pocket/pull/326), [ADR 0001](0001-arm64-dotprod-and-kv-residency.md), [ADR 0020](0020-untrusted-local-documents.md), [ADR 0025](0025-taint-aware-tool-confirmation.md), [ADR 0046](0046-bounded-tool-loop-and-greeting-bypass.md), [`MCP_AND_WORKSPACE.md`](../MCP_AND_WORKSPACE.md)
 
 ## Context
