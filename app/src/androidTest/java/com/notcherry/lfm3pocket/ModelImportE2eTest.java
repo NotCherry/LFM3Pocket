@@ -100,6 +100,8 @@ public final class ModelImportE2eTest {
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
         } finally {
             app.externalModels().releaseAll();
+            context.getSharedPreferences("external_models", 0).edit().clear().commit();
+            context.getSharedPreferences("MainActivity", 0).edit().clear().commit();
             for (File f : new File[] { restrictedModel, restrictedProj }) {
                 if (f.exists()) {
                     try { android.system.Os.chmod(f.getAbsolutePath(), 0600); }

@@ -1978,6 +1978,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         @Override public long loadModel(String modelPath, String projectorPath) {
             return delegate.loadModel(modelPath, projectorPath);
         }
+        @Override public long loadModel(String modelPath, int modelFd, String projectorPath) {
+            return delegate.loadModel(modelPath, modelFd, projectorPath);
+        }
         @Override public void unloadModel(long model) { delegate.unloadModel(model); }
         @Override public String loadDraftModel(long model, String draftPath) {
             return delegate.loadDraftModel(model, draftPath);
