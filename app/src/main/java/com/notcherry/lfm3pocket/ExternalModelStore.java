@@ -11,17 +11,23 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Remembers SAF document URIs for GGUF files and opens them as readable file
- * descriptors so llama.cpp can mmap via {@code /proc/self/fd/N} without copying
- * into private storage.
+ * descriptors so llama.cpp can mmap directly via {@code dup(fd)} / {@code fdopen}
+ * without copying into private storage or reopening {@code /proc/self/fd/N}.
  */
 public final class ExternalModelStore {
     public static final class Entry {
@@ -40,6 +46,7 @@ public final class ExternalModelStore {
         public final String path;
         public final String displayName;
         public final Uri uri;
+        public final int fd;
         private final ParcelFileDescriptor descriptor;
 
         Opened(String path, String displayName, Uri uri, ParcelFileDescriptor descriptor) {
@@ -47,6 +54,23 @@ public final class ExternalModelStore {
             this.displayName = displayName;
             this.uri = uri;
             this.descriptor = descriptor;
+            this.fd = descriptor == null ? -1 : descriptor.getFd();
+        }
+
+        /** Size via {@code fstat(fd)}; never touches {@code /proc/self/fd/N} by path. */
+        public long statSize() {
+            return descriptor == null ? -1L : descriptor.getStatSize();
+        }
+
+        /**
+         * Returns an independent {@link InputStream} backed by {@code descriptor.dup()}.
+         * Closing the returned stream closes only the duplicate fd, keeping this lease intact.
+         */
+        public ParcelFileDescriptor.AutoCloseInputStream openDupInputStream() throws IOException {
+            if (descriptor == null) {
+                throw new IOException("Document descriptor is unavailable");
+            }
+            return new ParcelFileDescriptor.AutoCloseInputStream(descriptor.dup());
         }
     }
 
@@ -58,7 +82,8 @@ public final class ExternalModelStore {
     private final Context context;
     private final SharedPreferences prefs;
     private final PermissionGrants grants;
-    private final Map<String, ParcelFileDescriptor> openDescriptors = new LinkedHashMap<>();
+    private final Map<String, Opened> openDescriptors = new LinkedHashMap<>();
+    private final Map<String, File> stagedProjectors = new LinkedHashMap<>();
 
     public ExternalModelStore(Context context) {
         this.context = context.getApplicationContext();
@@ -192,48 +217,175 @@ public final class ExternalModelStore {
     public synchronized Opened open(Uri uri) throws IOException {
         if (uri == null) throw new IOException("Missing document URI");
         if (context == null) throw new IOException("Android content resolver is unavailable");
-        ParcelFileDescriptor previous = openDescriptors.remove(uri.toString());
-        if (previous != null) {
-            try { previous.close(); } catch (Exception ignored) { }
-        }
         ParcelFileDescriptor descriptor = context.getContentResolver().openFileDescriptor(uri, "r");
-        if (descriptor == null) throw new IOException("Could not open the selected document");
-        String path = "/proc/self/fd/" + descriptor.getFd();
-        if (!new File(path).exists()) {
-            descriptor.close();
-            throw new IOException("File descriptor path is unavailable on this device");
+        if (descriptor == null || descriptor.getFd() < 0
+                || descriptor.getFileDescriptor() == null || !descriptor.getFileDescriptor().valid()) {
+            if (descriptor != null) {
+                try { descriptor.close(); } catch (Exception ignored) { }
+            }
+            throw new IOException("Could not open the selected document");
         }
-        openDescriptors.put(uri.toString(), descriptor);
+        String path = "/proc/self/fd/" + descriptor.getFd();
         String name = displayName(uri);
-        return new Opened(path, name, uri, descriptor);
+        Opened opened = new Opened(path, name, uri, descriptor);
+        Opened previous = openDescriptors.put(uri.toString(), opened);
+        if (previous != null && previous.descriptor != null) {
+            try { previous.descriptor.close(); } catch (Exception ignored) { }
+        }
+        File oldStaged = stagedProjectors.remove(uri.toString());
+        if (oldStaged != null) {
+            oldStaged.delete();
+        }
+        return opened;
+    }
+
+    public synchronized Opened openedForPath(String fdPath) {
+        if (fdPath == null || fdPath.isEmpty()) return null;
+        for (Opened opened : openDescriptors.values()) {
+            if (fdPath.equals(opened.path)) return opened;
+        }
+        return null;
+    }
+
+    /** Returns {@code true} if {@code path} (e.g. {@code /proc/self/fd/N}) can be reopened by path. */
+    static boolean canReopenPathReadOnly(String path) {
+        if (path == null || path.isEmpty()) return false;
+        try (FileInputStream ignored = new FileInputStream(path)) {
+            return true;
+        } catch (IOException | SecurityException ignored) {
+            return false;
+        }
+    }
+
+    /** Streams {@code in} into a temp GGUF file in {@code stageDir}, deleting on any failure. */
+    static File stageStreamToCache(InputStream in, File stageDir) throws IOException {
+        if (in == null) throw new IOException("Missing input stream");
+        if (stageDir == null) throw new IOException("Missing staging directory");
+        if (!stageDir.isDirectory() && !stageDir.mkdirs()) {
+            throw new IOException("Cannot create projector staging directory");
+        }
+        File temp = File.createTempFile("mmproj-", ".gguf", stageDir);
+        boolean ok = false;
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            byte[] buffer = new byte[128 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
+            ok = true;
+            return temp;
+        } finally {
+            if (!ok) {
+                temp.delete();
+            }
+        }
+    }
+
+    /**
+     * Resolves a readable path for native APIs that still accept only a filesystem path (such as
+     * {@code mtmd_init_from_file}). Uses {@code /proc/self/fd/N} directly with zero disk copy when
+     * reopenable, otherwise streams via {@code descriptor.dup()} into a private cache staging file.
+     */
+    public String resolveReadablePathForNativePathApi(Opened opened) throws IOException {
+        if (opened == null) return "";
+        if (canReopenPathReadOnly(opened.path)) {
+            return opened.path;
+        }
+        if (context == null) throw new IOException("Android content resolver is unavailable");
+        File stageDir = new File(context.getCacheDir(), "mmproj-stage");
+        HashSet<String> activeStagedPaths = new HashSet<>();
+        synchronized (this) {
+            for (File f : stagedProjectors.values()) {
+                if (f != null) activeStagedPaths.add(f.getAbsolutePath());
+            }
+        }
+        if (stageDir.isDirectory()) {
+            File[] existing = stageDir.listFiles();
+            if (existing != null) {
+                for (File candidate : existing) {
+                    if (candidate != null && candidate.getName().startsWith("mmproj-")
+                            && !activeStagedPaths.contains(candidate.getAbsolutePath())) {
+                        candidate.delete();
+                    }
+                }
+            }
+        }
+        File staged;
+        try (ParcelFileDescriptor.AutoCloseInputStream in = opened.openDupInputStream()) {
+            staged = stageStreamToCache(in, stageDir);
+        }
+        synchronized (this) {
+            String key = opened.uri == null ? "" : opened.uri.toString();
+            Opened current = openDescriptors.get(key);
+            if (current != opened) {
+                staged.delete();
+                throw new IOException("External projector was released");
+            }
+            File previousStaged = stagedProjectors.put(key, staged);
+            if (previousStaged != null && !previousStaged.equals(staged)) {
+                previousStaged.delete();
+            }
+            return staged.getAbsolutePath();
+        }
+    }
+
+    public synchronized void deleteStagedProjector(String uri) {
+        if (uri == null || uri.isEmpty()) return;
+        File staged = stagedProjectors.remove(uri);
+        if (staged != null) {
+            staged.delete();
+        }
     }
 
     public synchronized void release(String uri) {
         if (uri == null) return;
-        ParcelFileDescriptor descriptor = openDescriptors.remove(uri);
-        if (descriptor != null) {
-            try { descriptor.close(); } catch (Exception ignored) { }
+        Opened opened = openDescriptors.remove(uri);
+        if (opened != null && opened.descriptor != null) {
+            try { opened.descriptor.close(); } catch (Exception ignored) { }
+        }
+        File staged = stagedProjectors.remove(uri);
+        if (staged != null) {
+            staged.delete();
         }
     }
 
     /** Releases every open descriptor whose URI is not in {@code keepUris}. */
     public synchronized void releaseExcept(java.util.Set<String> keepUris) {
-        java.util.Set<String> keep = keepUris == null ? java.util.Collections.emptySet() : keepUris;
-        java.util.Iterator<java.util.Map.Entry<String, ParcelFileDescriptor>> it =
-                openDescriptors.entrySet().iterator();
+        Set<String> keep = keepUris == null ? Collections.emptySet() : keepUris;
+        Iterator<Map.Entry<String, Opened>> it = openDescriptors.entrySet().iterator();
         while (it.hasNext()) {
-            java.util.Map.Entry<String, ParcelFileDescriptor> entry = it.next();
+            Map.Entry<String, Opened> entry = it.next();
             if (keep.contains(entry.getKey())) continue;
             it.remove();
-            try { entry.getValue().close(); } catch (Exception ignored) { }
+            if (entry.getValue() != null && entry.getValue().descriptor != null) {
+                try { entry.getValue().descriptor.close(); } catch (Exception ignored) { }
+            }
+        }
+        Iterator<Map.Entry<String, File>> stagedIt = stagedProjectors.entrySet().iterator();
+        while (stagedIt.hasNext()) {
+            Map.Entry<String, File> entry = stagedIt.next();
+            if (keep.contains(entry.getKey())) continue;
+            stagedIt.remove();
+            if (entry.getValue() != null) {
+                entry.getValue().delete();
+            }
         }
     }
 
     public synchronized void releaseAll() {
-        for (ParcelFileDescriptor descriptor : openDescriptors.values()) {
-            try { descriptor.close(); } catch (Exception ignored) { }
+        for (Opened opened : openDescriptors.values()) {
+            if (opened != null && opened.descriptor != null) {
+                try { opened.descriptor.close(); } catch (Exception ignored) { }
+            }
         }
         openDescriptors.clear();
+        for (File staged : stagedProjectors.values()) {
+            if (staged != null) {
+                staged.delete();
+            }
+        }
+        stagedProjectors.clear();
     }
 
     /** Pure JSON helper used by unit tests. */

@@ -44,6 +44,7 @@ public final class ImportDocumentsProvider extends DocumentsProvider {
         MatrixCursor c = new MatrixCursor(projection == null ? DOC : projection);
         row(c, "valid.gguf"); row(c, "damaged.gguf");
         row(c, "projector.gguf"); row(c, "wrong-family.gguf");
+        row(c, "restricted-valid.gguf"); row(c, "restricted-projector.gguf");
         row(c, "valid-photo.jpg"); row(c, "replacement-photo.jpg"); row(c, "invalid-photo.jpg");
         row(c, "truncated-photo.png"); row(c, "large-dimensions-photo.jpg"); row(c, "oversized-photo.jpg");
         row(c, "sample-notes.txt"); row(c, "sample-graphics.pdf");
@@ -52,10 +53,15 @@ public final class ImportDocumentsProvider extends DocumentsProvider {
     @Override public ParcelFileDescriptor openDocument(String id, String mode, CancellationSignal signal)
             throws FileNotFoundException {
         if (!java.util.Arrays.asList("valid.gguf","damaged.gguf","projector.gguf","wrong-family.gguf",
+                "restricted-valid.gguf","restricted-projector.gguf",
                 "valid-photo.jpg","replacement-photo.jpg","invalid-photo.jpg","truncated-photo.png",
                 "large-dimensions-photo.jpg","oversized-photo.jpg","sample-notes.txt","sample-graphics.pdf").contains(id))
             throw new FileNotFoundException(id);
         File f = new File(getContext().getCacheDir(), id);
+        if (f.exists()) {
+            try { android.system.Os.chmod(f.getAbsolutePath(), 0600); }
+            catch (android.system.ErrnoException ignored) { }
+        }
         try {
             if (id.equals("sample-notes.txt")) {
                 try (FileOutputStream output = new FileOutputStream(f)) {
@@ -106,14 +112,25 @@ public final class ImportDocumentsProvider extends DocumentsProvider {
                     }
                 }
             } else {
-                TestGgufFixtures.write(f,id.equals("projector.gguf") || id.equals("wrong-family.gguf"),
+                boolean isProjector = id.equals("projector.gguf") || id.equals("wrong-family.gguf")
+                        || id.equals("restricted-projector.gguf");
+                TestGgufFixtures.write(f, isProjector,
                         id.equals("wrong-family.gguf") ? "LFM3-VL-2B" : "LFM3-Omni-2B");
                 if(id.equals("damaged.gguf")) try(RandomAccessFile out = new RandomAccessFile(f,"rw")) {
                     out.seek(0); out.write(0);
                 }
             }
         } catch (IOException e) { throw new FileNotFoundException(e.toString()); }
-        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+        ParcelFileDescriptor pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+        if (id.startsWith("restricted-")) {
+            try {
+                android.system.Os.chmod(f.getAbsolutePath(), 0);
+            } catch (android.system.ErrnoException e) {
+                try { pfd.close(); } catch (IOException ignored) { }
+                throw new FileNotFoundException(e.toString());
+            }
+        }
+        return pfd;
     }
     private static boolean putJpegDimensions(byte[] jpeg,int width,int height){
         int offset=2;

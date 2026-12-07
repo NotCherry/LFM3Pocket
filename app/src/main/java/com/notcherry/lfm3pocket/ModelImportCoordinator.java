@@ -432,12 +432,15 @@ public final class ModelImportCoordinator {
 
                 if (!isProjector) {
                     String modelPath = imported.getAbsolutePath();
+                    ModelFileSource modelSource = ModelFileSource.localFile(modelPath);
                     ModelLibraryStore.SavedProjector autoProj =
                             findAutoMatchForSummary(snap, summary);
                     String projKey = autoProj == null ? "" : autoProj.pathOrUri;
                     String projName = autoProj == null ? "" : autoProj.displayName;
-                    String projLoadPath = projKey.isEmpty() ? "" : resolveLoadPath(projKey, ext, store, true);
-                    boolean loaded = deps.runtime.loadBlocking(modelPath, projLoadPath,
+                    ModelFileSource projSource = projKey.isEmpty()
+                            ? ModelFileSource.localFile("")
+                            : resolveLoadSource(projKey, ext, store, true);
+                    boolean loaded = deps.runtime.loadBlocking(modelSource, projSource,
                             modelPath, importedName, projKey, projName, false,
                             (ModelRuntime.LoadResultCallback) (ok, statusText) ->
                                     deps.activity.runOnUiThread(() -> {
@@ -452,11 +455,12 @@ public final class ModelImportCoordinator {
                     }
                 } else {
                     String projPath = imported.getAbsolutePath();
-                    String targetPath = resolveLoadPath(targetModel.pathOrUri, ext, store, false);
+                    ModelFileSource projSource = ModelFileSource.localFile(projPath);
+                    ModelFileSource targetSource = resolveLoadSource(targetModel.pathOrUri, ext, store, false);
                     boolean loadTargetNow = deps.runtime.handle() == 0L
                             || targetModel.pathOrUri.equals(deps.runtime.loadedModelKey());
                     if (loadTargetNow) {
-                        boolean loaded = deps.runtime.loadBlocking(targetPath, projPath,
+                        boolean loaded = deps.runtime.loadBlocking(targetSource, projSource,
                                 targetModel.pathOrUri, targetModel.displayName,
                                 projPath, importedName, false,
                                 (ModelRuntime.LoadResultCallback) (ok, statusText) ->
@@ -473,7 +477,7 @@ public final class ModelImportCoordinator {
                             imported = null;
                         }
                     } else {
-                        GgufSelection.validate(new File(targetPath), imported);
+                        ModelFileSource.validatePair(targetSource, projSource);
                         ModelLibraryStore.SavedProjector savedProj = store.upsertProjector(
                                 ModelLibraryStore.Source.IMPORTED, projPath, importedName,
                                 imported.length(), summary, System.currentTimeMillis());
@@ -655,9 +659,9 @@ public final class ModelImportCoordinator {
                 ext.remember(uri, displayName, projector, protectedUris);
                 rememberedNow = true;
                 ExternalModelStore.Opened opened = ext.open(uri);
-                File openedFile = new File(opened.path);
-                if (sizeBytes <= 0L) sizeBytes = openedFile.length();
-                GgufSelection.MetadataSummary summary = safeInspectSummary(openedFile);
+                ModelFileSource openedSource = ModelFileSource.external(opened);
+                if (sizeBytes <= 0L) sizeBytes = openedSource.sizeBytes();
+                GgufSelection.MetadataSummary summary = openedSource.safeInspectSummary();
 
                 if (!projector) {
                     ModelLibraryStore.SavedModel existing = snap.findModelByPathOrUri(uriStr);
@@ -666,10 +670,11 @@ public final class ModelImportCoordinator {
                             : findAutoMatchForSummary(snap, summary);
                     String projKey = pairedProj == null ? "" : pairedProj.pathOrUri;
                     String projName = pairedProj == null ? "" : pairedProj.displayName;
-                    String projPath = projKey.isEmpty() ? "" : resolveLoadPath(projKey, ext, store, true);
-                    GgufSelection.validate(new File(opened.path),
-                            projPath.isEmpty() ? null : new File(projPath));
-                    boolean loaded = deps.runtime.loadBlocking(opened.path, projPath,
+                    ModelFileSource projSource = projKey.isEmpty()
+                            ? ModelFileSource.localFile("")
+                            : resolveLoadSource(projKey, ext, store, true);
+                    ModelFileSource.validatePair(openedSource, projSource);
+                    boolean loaded = deps.runtime.loadBlocking(openedSource, projSource,
                             uriStr, displayName, projKey, projName, false,
                             (ModelRuntime.LoadResultCallback) (ok, statusText) ->
                                     deps.activity.runOnUiThread(() -> {
@@ -683,12 +688,12 @@ public final class ModelImportCoordinator {
                         notifyDefaultContextIfPinned(store.snapshot(), displayName);
                     }
                 } else {
-                    String modelPath = resolveLoadPath(targetModel.pathOrUri, ext, store, false);
+                    ModelFileSource modelSource = resolveLoadSource(targetModel.pathOrUri, ext, store, false);
                     boolean loadTargetNow = deps.runtime.handle() == 0L
                             || targetModel.pathOrUri.equals(deps.runtime.loadedModelKey());
-                    GgufSelection.validate(new File(modelPath), new File(opened.path));
+                    ModelFileSource.validatePair(modelSource, openedSource);
                     if (loadTargetNow) {
-                        boolean loaded = deps.runtime.loadBlocking(modelPath, opened.path,
+                        boolean loaded = deps.runtime.loadBlocking(modelSource, openedSource,
                                 targetModel.pathOrUri, targetModel.displayName,
                                 uriStr, displayName, false,
                                 (ModelRuntime.LoadResultCallback) (ok, statusText) ->
@@ -835,10 +840,11 @@ public final class ModelImportCoordinator {
                 ModelLibraryStore store = libraryStore();
                 try {
                     store.reconcile(ext);
-                    String modelPath = resolveLoadPath(targetModel, ext, store, false);
-                    String projectorPath = targetProjector.isEmpty()
-                            ? "" : resolveLoadPath(targetProjector, ext, store, true);
-                    boolean ok = deps.runtime.loadBlocking(modelPath, projectorPath,
+                    ModelFileSource modelSource = resolveLoadSource(targetModel, ext, store, false);
+                    ModelFileSource projectorSource = targetProjector.isEmpty()
+                            ? ModelFileSource.localFile("")
+                            : resolveLoadSource(targetProjector, ext, store, true);
+                    boolean ok = deps.runtime.loadBlocking(modelSource, projectorSource,
                             targetModel, modelName, targetProjector, projectorName, false,
                             (ModelRuntime.LoadResultCallback) (loadedOk, statusText) ->
                                     deps.activity.runOnUiThread(() -> {
@@ -959,24 +965,20 @@ public final class ModelImportCoordinator {
         store.releaseExcept(active);
     }
 
-    private String resolveLoadPath(String stored, ExternalModelStore store) throws IOException {
-        return resolveLoadPath(stored, store, null, false);
-    }
-
-    private String resolveLoadPath(String stored, ExternalModelStore store,
-                                   ModelLibraryStore library, boolean isProjector) throws IOException {
+    private ModelFileSource resolveLoadSource(String stored, ExternalModelStore store,
+                                              ModelLibraryStore library, boolean isProjector) throws IOException {
         if (isContentUri(stored)) {
-            String fdPath = store.open(Uri.parse(stored)).path;
+            ModelFileSource source = ModelFileSource.external(store.open(Uri.parse(stored)));
             if (library != null) {
-                File f = new File(fdPath);
-                library.backfillMetadataIfMissing(stored, isProjector, f.length(), safeInspectSummary(f));
+                library.backfillMetadataIfMissing(stored, isProjector,
+                        source.sizeBytes(), source.safeInspectSummary());
             }
-            return fdPath;
+            return source;
         }
         if (stored == null || stored.isEmpty() || !new File(stored).isFile()) {
             throw new IOException("Selected model is missing");
         }
-        return stored;
+        return ModelFileSource.localFile(stored);
     }
 
     private void deleteImportedModel(String path) {

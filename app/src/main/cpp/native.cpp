@@ -10,6 +10,7 @@
 #include "neural_drafter.h"
 #include "cpu_topology.h"
 #include "backend_loader.h"
+#include "fd_model_loader.h"
 
 #include <algorithm>
 #include <array>
@@ -195,6 +196,7 @@ struct ModelHandle {
     llama_model * draft_model = nullptr;
     mtmd_context * multimodal = nullptr;
     std::string model_path;
+    int model_fd = -1;
     std::string draft_model_path;
     std::string draft_label;
     std::string mmproj_path;
@@ -243,6 +245,12 @@ struct ModelHandle {
         if (draft_model) llama_model_free(draft_model);
         if (multimodal) mtmd_free(multimodal);
         if (model) llama_model_free(model);
+#if defined(__unix__) || defined(__linux__) || defined(__ANDROID__)
+        if (model_fd >= 0) {
+            ::close(model_fd);
+            model_fd = -1;
+        }
+#endif
     }
 };
 std::mutex registry_mutex;
@@ -280,6 +288,38 @@ llama_model_params make_cpu_only_model_params(std::array<ggml_backend_dev_t, 1> 
     params.load_mode = LLAMA_LOAD_MODE_AUTO;
     params.devices = cpu_devs.data();
     return params;
+}
+
+struct FileCloser {
+    void operator()(FILE * f) const noexcept {
+        if (f) std::fclose(f);
+    }
+};
+
+llama_model * load_llama_model_checked(
+        const std::string & path,
+        int model_fd,
+        llama_model_params params) {
+    try {
+        if (model_fd >= 0) {
+            bool mmap_ok = false;
+            FILE * raw_fp = hanami::fdload::open_file_ptr_from_fd(model_fd, mmap_ok);
+            if (!raw_fp) {
+                return nullptr;
+            }
+            std::unique_ptr<FILE, FileCloser> fp(raw_fp);
+            if (!mmap_ok) {
+                params.load_mode = LLAMA_LOAD_MODE_NONE;
+            }
+            return llama_model_load_from_file_ptr(fp.get(), params);
+        }
+        if (path.empty()) {
+            return nullptr;
+        }
+        return llama_model_load_from_file(path.c_str(), params);
+    } catch (...) {
+        return nullptr;
+    }
 }
 
 std::shared_ptr<ModelHandle> find_model(jlong id) {
@@ -355,7 +395,7 @@ llama_context * init_context_with_cpu_fallback(
     };
     auto reload_cpu_model = [&]() -> bool {
 #if defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD)
-        if (state->model_path.empty()) return false;
+        if (state->model_path.empty() && state->model_fd < 0) return false;
         state->release_session();
         if (state->multimodal) {
             mtmd_free(state->multimodal);
@@ -370,7 +410,7 @@ llama_context * init_context_with_cpu_fallback(
 
         auto cpu_devs = cpu_only_device_list();
         llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
-        state->model = llama_model_load_from_file(state->model_path.c_str(), cpu_params);
+        state->model = load_llama_model_checked(state->model_path, state->model_fd, cpu_params);
         if (!state->model) {
             return false;
         }
@@ -730,6 +770,7 @@ hanami::backend::GpuBackendMode parse_gpu_backend_mode(jint raw_mode) {
 jlong load_model_impl(
         JNIEnv * env,
         jstring path,
+        jint raw_model_fd,
         jstring mmproj_path,
         hanami::backend::GpuBackendMode requested_mode,
         jstring opencl_cache_dir) {
@@ -738,10 +779,19 @@ jlong load_model_impl(
     if (!hanami::backend::loaded_cpu_backend_info().available) {
         return 0;
     }
-    const char * raw = env->GetStringUTFChars(path, nullptr);
-    if (!raw) return 0;
-    std::string filename(raw);
-    env->ReleaseStringUTFChars(path, raw);
+    std::string filename;
+    if (path && env->GetStringLength(path) > 0) {
+        const char * raw = env->GetStringUTFChars(path, nullptr);
+        if (!raw) return 0;
+        filename.assign(raw);
+        env->ReleaseStringUTFChars(path, raw);
+    }
+    const int effective_fd = raw_model_fd >= 0
+            ? static_cast<int>(raw_model_fd)
+            : hanami::fdload::parse_proc_self_fd(filename);
+    if (effective_fd < 0 && filename.empty()) {
+        return 0;
+    }
 
     std::string cache_dir;
     if (opencl_cache_dir && env->GetStringLength(opencl_cache_dir) > 0) {
@@ -801,13 +851,19 @@ jlong load_model_impl(
 
     auto state = std::make_shared<ModelHandle>();
     state->model_path = filename;
-    state->model = llama_model_load_from_file(filename.c_str(), params);
+    if (effective_fd >= 0) {
+        state->model_fd = hanami::fdload::dup_readable_fd(effective_fd);
+        if (state->model_fd < 0) {
+            return 0;
+        }
+    }
+    state->model = load_llama_model_checked(state->model_path, state->model_fd, params);
 #if defined(HANAMI_ENABLE_VULKAN_OFFLOAD) || defined(HANAMI_ENABLE_OPENCL_OFFLOAD)
     if (!state->model && active_mode != GpuBackendMode::CPU) {
         gpu_fallback = true;
         active_mode = GpuBackendMode::CPU;
         llama_model_params cpu_params = make_cpu_only_model_params(cpu_devs);
-        state->model = llama_model_load_from_file(filename.c_str(), cpu_params);
+        state->model = load_llama_model_checked(state->model_path, state->model_fd, cpu_params);
     }
 #endif
     if (!state->model) {
@@ -863,7 +919,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_isOpenClBuildEnabled(JNIEnv *, jclass
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_notcherry_lfm3pocket_NativeBridge_loadModel(
         JNIEnv * env, jclass, jstring path, jstring mmproj_path) {
-    return load_model_impl(env, path, mmproj_path, hanami::backend::GpuBackendMode::CPU, nullptr);
+    return load_model_impl(env, path, -1, mmproj_path, hanami::backend::GpuBackendMode::CPU, nullptr);
 }
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -872,6 +928,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithOptions(
     return load_model_impl(
             env,
             path,
+            -1,
             mmproj_path,
             gpu_offload == JNI_TRUE
                     ? hanami::backend::GpuBackendMode::VULKAN
@@ -890,6 +947,25 @@ Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithBackend(
     return load_model_impl(
             env,
             path,
+            -1,
+            mmproj_path,
+            parse_gpu_backend_mode(gpu_backend_mode),
+            opencl_cache_dir);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_notcherry_lfm3pocket_NativeBridge_loadModelWithBackendAndFd(
+        JNIEnv * env,
+        jclass,
+        jstring path,
+        jint model_fd,
+        jstring mmproj_path,
+        jint gpu_backend_mode,
+        jstring opencl_cache_dir) {
+    return load_model_impl(
+            env,
+            path,
+            model_fd,
             mmproj_path,
             parse_gpu_backend_mode(gpu_backend_mode),
             opencl_cache_dir);

@@ -58,6 +58,57 @@ public final class ModelImportE2eTest {
             assertFalse(context.getSharedPreferences("MainActivity",0).getString("mmproj","").isEmpty());
         }
     }
+    @Test public void openExternalStorageModelAndProjectorSucceedsWhenFdPathReopenIsDenied() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        TestLfm3PocketApplication app = (TestLfm3PocketApplication) context.getApplicationContext();
+        app.scriptedEngine().resetForTest();
+        app.externalModels().releaseAll();
+        context.getSharedPreferences("MainActivity", 0).edit().clear().commit();
+        context.getSharedPreferences("external_models", 0).edit().clear().commit();
+        UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        String pkg = context.getPackageName();
+        File restrictedModel = new File(context.getCacheDir(), "restricted-valid.gguf");
+        File restrictedProj = new File(context.getCacheDir(), "restricted-projector.gguf");
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            choose(scenario, device, pkg, "restricted-valid.gguf", "open_model_uri", R.id.open_model_uri);
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status").textContains("Text model ready")), WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_model_uri").enabled(true)), WAIT));
+            assertTrue("Expected FD >= 0 for SAF model", app.scriptedEngine().loadedModelFd() >= 0);
+            assertFalse("Expected /proc/self/fd path reopen to be denied on restricted SAF fixture",
+                    ExternalModelStore.canReopenPathReadOnly(app.scriptedEngine().loadedPath()));
+
+            ModelLibraryStore.Snapshot snap = new ModelLibraryStore(
+                    context.getSharedPreferences("MainActivity", 0)).snapshot();
+            assertEquals(1, snap.models.size());
+            ModelLibraryStore.SavedModel savedModel = snap.models.get(0);
+            assertEquals(ModelLibraryStore.Source.EXTERNAL_URI, savedModel.source);
+            assertEquals("omni2b", savedModel.familyId);
+            assertEquals(1024L * 1024L, savedModel.sizeBytes);
+
+            choose(scenario, device, pkg, "restricted-projector.gguf", "open_projector_uri", R.id.open_projector_uri);
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status").textContains("Model and projector loaded")), WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_projector_uri").enabled(true)), WAIT));
+            String projPath = app.scriptedEngine().loadedProjectorPath();
+            assertNotNull(projPath);
+            assertFalse("Projector path must fall back to staged cache when /proc/self/fd reopen is denied",
+                    projPath.startsWith("/proc/self/fd/"));
+            assertTrue("Projector must stage inside mmproj-stage", projPath.contains("mmproj-stage"));
+            assertFalse("CPU mode must clean up staged projector immediately after load",
+                    new File(projPath).exists());
+
+            backToChat(device, pkg);
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
+        } finally {
+            app.externalModels().releaseAll();
+            for (File f : new File[] { restrictedModel, restrictedProj }) {
+                if (f.exists()) {
+                    try { android.system.Os.chmod(f.getAbsolutePath(), 0600); }
+                    catch (android.system.ErrnoException ignored) { }
+                    f.delete();
+                }
+            }
+        }
+    }
     private void openSettings(UiDevice device, String pkg) {
         SettingsScrollHelper.openSettings(device, pkg, WAIT);
     }

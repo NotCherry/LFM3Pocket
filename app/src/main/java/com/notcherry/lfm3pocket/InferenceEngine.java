@@ -20,6 +20,10 @@ public interface InferenceEngine {
     default void configure(InferenceSettings settings) {}
 
     long loadModel(String modelPath, String projectorPath);
+    /** FD-aware overload; {@code modelFd >= 0} avoids path reopen of {@code /proc/self/fd/N}. */
+    default long loadModel(String modelPath, int modelFd, String projectorPath) {
+        return loadModel(modelPath, projectorPath);
+    }
     void unloadModel(long handle);
     /** Attach an optional lossless speculative draft GGUF (DSpark / DFlash / Draft-Simple). Returns label or "". */
     default String loadDraftModel(long handle, String draftPath) { return ""; }
