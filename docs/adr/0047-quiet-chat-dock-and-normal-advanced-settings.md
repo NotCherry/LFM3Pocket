@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-02
+- Amended: 2026-12-08 ([#398](https://github.com/NotCherry/LFM3Pocket/pull/398), [ADR 0059](0059-in-app-voice-tap-to-record.md)) — in-app Voice input is tap-to-record, not a hold-to-talk entry
 - Related: [#373](https://github.com/NotCherry/LFM3Pocket/pull/373), [ADR 0002](0002-interface-size-density.md), [ADR 0013](0013-atlas-color-tokens-ci-hex-guard.md), [ADR 0024](0024-settings-section-controllers.md), [ADR 0038](0038-large-font-docks-scroll-horizontally.md), [ADR 0039](0039-edge-to-edge-insets-and-ime.md), [`DESIGN.md`](../DESIGN.md), [`UI_E2E_CONTRACT.md`](../UI_E2E_CONTRACT.md)
 
 ## Context
@@ -43,5 +44,5 @@ As Hanami gained multimodal attachments, document extraction, voice input/output
 ## Alternatives considered
 
 - **Keep all 5 media buttons permanently visible (status quo from ADR 0038).** Rejected: consumes too much of the primary chat viewport and overwhelms newcomers.
-- **Hide `Voice input` inside the Attach tray as well.** Rejected: voice input is a primary hands-free / push-to-talk entry point and keeping it on the single quiet row preserves 1-tap voice access alongside `Attach`.
+- **Hide `Voice input` inside the Attach tray as well.** Rejected: ~~voice input is a primary hands-free / push-to-talk entry point and~~ keeping it on the single quiet row preserves 1-tap voice access alongside `Attach`. In-app Voice input is tap to start and tap to stop ([ADR 0059](0059-in-app-voice-tap-to-record.md)). Hands-free listen stays on the system assistant and shade Talk.
 - **Replace Settings sections with multi-screen drill-down Activities.** Deferred: segmented `Normal | Advanced` grouping delivers immediate cognitive relief while keeping every ADR 0024 section controller and stable test ID intact without a high-risk navigation rewrite.
