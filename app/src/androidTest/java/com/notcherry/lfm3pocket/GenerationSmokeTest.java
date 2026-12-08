@@ -166,6 +166,70 @@ public final class GenerationSmokeTest {
         }
     }
 
+    @Test public void nativeLoadsAndGeneratesFromUnreopenableFileDescriptor() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String modelPath = InstrumentationRegistry.getArguments().getString("modelPath");
+        File modelFile = modelPath == null || modelPath.trim().isEmpty()
+                ? copyPackagedSmokeModel(context)
+                : new File(modelPath);
+        assertTrue("Smoke GGUF must exist", modelFile.isFile());
+
+        File restricted = new File(context.getCacheDir(), "smoke-restricted-" + System.nanoTime() + ".gguf");
+        try (java.io.FileInputStream in = new java.io.FileInputStream(modelFile);
+             FileOutputStream out = new FileOutputStream(restricted)) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                out.write(buffer, 0, count);
+            }
+            out.getFD().sync();
+        }
+
+        android.os.ParcelFileDescriptor pfd = null;
+        try {
+            pfd = android.os.ParcelFileDescriptor.open(restricted, android.os.ParcelFileDescriptor.MODE_READ_ONLY);
+            android.system.Os.chmod(restricted.getAbsolutePath(), 0);
+            String fdPath = "/proc/self/fd/" + pfd.getFd();
+
+            // Negative control: reopening /proc/self/fd/N by path must fail with EACCES under chmod 0000.
+            try (java.io.FileInputStream ignored = new java.io.FileInputStream(fdPath)) {
+                org.junit.Assert.fail("Expected FileNotFoundException reopening chmod-0000 /proc/self/fd path");
+            } catch (java.io.FileNotFoundException expected) {
+                assertTrue(expected.getMessage() != null);
+            }
+
+            long handle = NativeBridge.loadModelWithBackendAndFd(
+                    fdPath, pfd.getFd(), null, GpuBackend.OFF.nativeMode(), "");
+            assertTrue("Native engine failed to load smoke GGUF via FD", handle != 0L);
+            try {
+                NativeBridge.resetModelStop(handle);
+                StringBuilder out = new StringBuilder();
+                String err = NativeBridge.generateWithSettings(
+                        handle, "Once upon a time", null,
+                        new InferenceSettings(512, 2, 8, false),
+                        out::append);
+                assertNull("Generation from FD reported an error: " + err, err);
+                assertTrue("Generation from FD produced no tokens", out.length() > 0);
+            } finally {
+                NativeBridge.requestStop(handle);
+                NativeBridge.unloadModel(handle);
+            }
+
+            // Also verify legacy loadModel(/proc/self/fd/N) auto-upgrades to dup(fd).
+            long handleFromProcPath = NativeBridge.loadModel(fdPath, null);
+            assertTrue("NativeBridge.loadModel(/proc/self/fd/N) should auto-upgrade to dup(fd)",
+                    handleFromProcPath != 0L);
+            NativeBridge.unloadModel(handleFromProcPath);
+        } finally {
+            if (pfd != null) {
+                try { pfd.close(); } catch (Exception ignored) { }
+            }
+            try { android.system.Os.chmod(restricted.getAbsolutePath(), 0600); }
+            catch (android.system.ErrnoException ignored) { }
+            restricted.delete();
+        }
+    }
+
     /**
      * The fixture is packaged into the instrumentation APK by the host build.
      * The Android emulator never fetches GGUF weights over the network.

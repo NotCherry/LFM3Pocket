@@ -147,6 +147,10 @@ jobs:
             app/src/test/cpp/backend_loader_test.cpp -o /tmp/backend_loader_test
           /tmp/backend_loader_test
           rm -f /tmp/backend_loader_test
+          g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+            app/src/test/cpp/fd_model_loader_test.cpp -o /tmp/fd_model_loader_test
+          /tmp/fd_model_loader_test
+          rm -f /tmp/fd_model_loader_test
       - name: Execute JVM JUnit tests
         # Hang diagnostics: background Gradle, periodic jstack every 90s while running.
         # Fail fast (~12m) instead of burning the full 30m job timeout when a unit test

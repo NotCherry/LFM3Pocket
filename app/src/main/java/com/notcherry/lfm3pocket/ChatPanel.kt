@@ -112,6 +112,7 @@ class ChatPanel @JvmOverloads constructor(
         val openSettingsOverride: Runnable? = null,
     )
     private data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
+    private data class AudioAttachment(val label: String, val onRemove: Runnable, val onOpen: Runnable?)
 
     private var snapshot by mutableStateOf(ChatSnapshot(emptyList(), "", false))
     private var liveStatus by mutableStateOf("")
@@ -121,6 +122,7 @@ class ChatPanel @JvmOverloads constructor(
     private var selectedModelName by mutableStateOf("")
     private var toolCard by mutableStateOf<ToolCardState?>(null)
     private var pendingImages by mutableStateOf<List<ImageItem>>(emptyList())
+    private var audioAttachment by mutableStateOf<AudioAttachment?>(null)
     private var documentAttachments by mutableStateOf<List<DocumentAttachment>>(emptyList())
     private var importingDocumentLabels by mutableStateOf<List<String>>(emptyList())
     private var controls by mutableStateOf(Controls())
@@ -257,6 +259,15 @@ class ChatPanel @JvmOverloads constructor(
 
     fun clearDocumentAttachments() {
         documentAttachments = emptyList()
+    }
+
+    @JvmOverloads
+    fun setAudioAttachment(label: String, onRemove: Runnable, onOpen: Runnable? = null) {
+        audioAttachment = AudioAttachment(label, onRemove, onOpen)
+    }
+
+    fun clearAudioAttachment() {
+        audioAttachment = null
     }
 
     fun setImportingDocuments(labels: List<String>) {
@@ -757,8 +768,46 @@ class ChatPanel @JvmOverloads constructor(
                         ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
                     }
                 }
+                audioAttachment?.let { audio ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = space.space2, vertical = space.space1)
+                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
+                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+                            .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
+                            .testTag(tag("audio_attachment")),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (audio.onOpen != null) "${audio.label} ↗" else audio.label,
+                            style = type.label,
+                            color = atlas.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (audio.onOpen != null) {
+                                        Modifier.clickable { audio.onOpen.run() }.padding(vertical = 6.dp)
+                                    } else {
+                                        Modifier.padding(vertical = 6.dp)
+                                    },
+                                ),
+                        )
+                        TextButton(
+                            onClick = { audio.onRemove.run() },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag(tag("audio_remove")),
+                            contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
+                            colors = StillwaterControls.dangerTextColors(),
+                        ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
+                    }
+                }
                 val hasClearableContent = snapshot.turns.isNotEmpty() || input.isNotEmpty() ||
-                    pendingImages.isNotEmpty() || documentAttachments.isNotEmpty()
+                    pendingImages.isNotEmpty() || audioAttachment != null || documentAttachments.isNotEmpty()
                 val showCompact = controls.compact && snapshot.turns.isNotEmpty()
                 Column(
                     Modifier

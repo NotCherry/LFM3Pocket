@@ -15,6 +15,10 @@ public final class NativeInferenceEngine implements InferenceEngine {
             }
             return loadCpu(modelPath, projectorPath);
         }
+        default long loadWithBackendAndFd(String modelPath, int modelFd, String projectorPath,
+                                          GpuBackend backend, String openClCacheDir) {
+            return loadWithBackend(modelPath, projectorPath, backend, openClCacheDir);
+        }
     }
 
     private static final ModelLoader DEFAULT_LOADER = new ModelLoader() {
@@ -31,6 +35,11 @@ public final class NativeInferenceEngine implements InferenceEngine {
                                               GpuBackend backend, String openClCacheDir) {
             return NativeBridge.loadModelWithBackend(
                     modelPath, projectorPath, backend.nativeMode(), openClCacheDir);
+        }
+        @Override public long loadWithBackendAndFd(String modelPath, int modelFd, String projectorPath,
+                                                   GpuBackend backend, String openClCacheDir) {
+            return NativeBridge.loadModelWithBackendAndFd(
+                    modelPath, modelFd, projectorPath, backend.nativeMode(), openClCacheDir);
         }
     };
 
@@ -76,6 +85,20 @@ public final class NativeInferenceEngine implements InferenceEngine {
         } else {
             next = loader.loadCpu(modelPath, projectorPath);
         }
+        if (next != 0) ownedHandle = next;
+        return next;
+    }
+
+    @Override public long loadModel(String modelPath, int modelFd, String projectorPath) {
+        if (modelFd < 0) {
+            return loadModel(modelPath, projectorPath);
+        }
+        if (!loader.kernelsSupported()) {
+            return 0;
+        }
+        InferenceSettings current = settings;
+        String cachePath = current.gpuBackend == GpuBackend.OPENCL ? ensureOpenClCacheDir() : "";
+        long next = loader.loadWithBackendAndFd(modelPath, modelFd, projectorPath, current.gpuBackend, cachePath);
         if (next != 0) ownedHandle = next;
         return next;
     }

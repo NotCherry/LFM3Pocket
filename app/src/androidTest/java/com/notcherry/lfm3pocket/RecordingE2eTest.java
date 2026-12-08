@@ -84,4 +84,44 @@ public final class RecordingE2eTest {
             assertEquals(0,new File(context.getCacheDir(),"recordings").list().length);
         }
     }
+    @Test public void omniAudioModelUsesTapToRecordAttachmentChipAndNormalChatTurn()throws Exception{
+        app.scriptedEngine().resetForTest();
+        app.scriptedEngine().setSupportsVoiceAudioIn(true);
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            ready();
+            // Even when an Omni audio-capable model is loaded, single tap uses tap-to-record (no PTT hijack).
+            click();status("Recording voice input");assertTrue(app.awaitCaptured());
+            click();status("Voice recording attached");ready();assertTrue(app.awaitCaptureReleased());
+            assertNotNull("Pending voice attachment chip should appear above composer",
+                    device.wait(Until.findObject(By.res(pkg,"audio_attachment")),12000));
+            String[] firstPath={null};scenario.onActivity(activity->firstPath[0]=activity.pendingMediaPathForTest());
+            assertNotNull(firstPath[0]);
+            File firstWav=new File(firstPath[0]);assertTrue(firstWav.isFile());
+
+            // Removing the chip deletes the temp WAV and hides the chip.
+            UiObject2 remove=device.wait(Until.findObject(By.res(pkg,"audio_remove").enabled(true)),12000);
+            assertNotNull(remove);remove.click();
+            status("Voice recording removed");
+            assertTrue("Audio chip should disappear after Remove",
+                    device.wait(Until.gone(By.res(pkg,"audio_attachment")),12000));
+            assertFalse("Removed WAV should be deleted",firstWav.exists());
+
+            // Record again and send as a normal conversation turn without typing text.
+            click();status("Recording voice input");assertTrue(app.awaitCaptured());
+            click();status("Voice recording attached");ready();assertTrue(app.awaitCaptureReleased());
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"audio_attachment")),12000));
+            app.scriptedEngine().holdFirstToken();
+            UiObject2 send=device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),12000);
+            assertNotNull(send);send.click();
+            assertTrue("Voice attachment turn should submit to normal ChatSession",
+                    app.scriptedEngine().awaitGenerationStarted());
+            assertEquals(1,app.scriptedEngine().asrCallCount());
+            app.scriptedEngine().releaseFirstToken();
+            app.scriptedEngine().completeFirstTurn();
+            assertNotNull("Agent reply should appear in normal chat transcript",device.wait(
+                    Until.findObject(By.res(pkg,"chat_transcript").textContains("FAKE_STREAM_BEGIN")),12000));
+            assertTrue("Audio chip should clear after submit",
+                    device.wait(Until.gone(By.res(pkg,"audio_attachment")),12000));
+        }
+    }
 }

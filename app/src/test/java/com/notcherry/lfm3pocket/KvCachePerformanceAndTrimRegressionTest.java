@@ -534,19 +534,38 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 calls.add("backend:" + backend.wireName() + ":" + modelPath + ":" + (openClCacheDir != null && !openClCacheDir.isEmpty()));
                 return 33L;
             }
+            @Override public long loadWithBackendAndFd(String modelPath, int modelFd, String projectorPath,
+                                                       GpuBackend backend, String openClCacheDir) {
+                calls.add("fd:" + modelFd + ":" + backend.wireName() + ":" + modelPath + ":"
+                        + projectorPath + ":" + (openClCacheDir != null && !openClCacheDir.isEmpty()));
+                return 44L;
+            }
         }, tempCache);
         try {
             engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OFF));
             assertEquals(11L, engine.loadModel("/models/a.gguf", ""));
+            assertEquals(11L, engine.loadModel("/models/a.gguf", -1, ""));
             engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.VULKAN));
             assertEquals(22L, engine.loadModel("/models/a.gguf", ""));
             engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL));
             assertEquals(33L, engine.loadModel("/models/a.gguf", ""));
             assertTrue("OpenCL load should create cache dir lazily", tempCache.isDirectory());
-            assertEquals(3, calls.size());
+
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OFF));
+            assertEquals(44L, engine.loadModel("/proc/self/fd/42", 42, "/tmp/proj.gguf"));
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.VULKAN));
+            assertEquals(44L, engine.loadModel("/proc/self/fd/42", 42, ""));
+            engine.configure(new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL));
+            assertEquals(44L, engine.loadModel("/proc/self/fd/42", 42, ""));
+
+            assertEquals(7, calls.size());
             assertEquals("cpu:/models/a.gguf", calls.get(0));
-            assertEquals("opts:true:/models/a.gguf", calls.get(1));
-            assertEquals("backend:opencl:/models/a.gguf:true", calls.get(2));
+            assertEquals("cpu:/models/a.gguf", calls.get(1));
+            assertEquals("opts:true:/models/a.gguf", calls.get(2));
+            assertEquals("backend:opencl:/models/a.gguf:true", calls.get(3));
+            assertEquals("fd:42:off:/proc/self/fd/42:/tmp/proj.gguf:false", calls.get(4));
+            assertEquals("fd:42:vulkan:/proc/self/fd/42::false", calls.get(5));
+            assertEquals("fd:42:opencl:/proc/self/fd/42::true", calls.get(6));
         } finally {
             tempCache.delete();
         }
