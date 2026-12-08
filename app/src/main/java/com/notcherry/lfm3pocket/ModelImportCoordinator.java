@@ -458,6 +458,65 @@ final class ModelImportCoordinator {
         });
     }
 
+    void importTsttModel(Uri uri) {
+        beginOp();
+        deps.updateControls.run();
+        deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model));
+        deps.worker.execute(() -> {
+            File dest = null;
+            try {
+                String name = "model.tstt";
+                try (Cursor cursor = deps.activity.getContentResolver().query(uri,
+                        new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
+                        String display = cursor.getString(0);
+                        if (display != null && !display.trim().isEmpty()) {
+                            name = new File(display.trim()).getName();
+                        }
+                    }
+                } catch (Exception ignored) { }
+                File dir = new File(deps.activity.getFilesDir(), "tstt");
+                if (!dir.isDirectory() && !dir.mkdirs()) {
+                    throw new IOException("Cannot create tstt model directory");
+                }
+                dest = new File(dir, name);
+                File temp = new File(dir, name + ".partial");
+                try (InputStream in = deps.activity.getContentResolver().openInputStream(uri);
+                     FileOutputStream out = new FileOutputStream(temp)) {
+                    if (in == null) throw new IOException("Cannot read the selected document");
+                    byte[] buffer = new byte[1024 * 64];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                    out.getFD().sync();
+                }
+                TsttBridge.resetLoadedModel();
+                Files.move(temp.toPath(), dest.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+                File saved = dest;
+                deps.activity.runOnUiThread(() -> {
+                    endOp();
+                    if (deps.isDestroyed.getAsBoolean()) return;
+                    TsttBridge.resetLoadedModel();
+                    new RuntimePreferences(deps.activity).setTsttModelPath(saved.getAbsolutePath());
+                    if (deps.runtime != null) deps.runtime.refreshVoiceAvailability();
+                    deps.onWhistleImported.run();
+                    deps.setChatStatus.accept(saved.getName() + " selected for tstt STT.");
+                    deps.updateControls.run();
+                });
+            } catch (Throwable e) {
+                if (dest != null) dest.delete();
+                final String message = e.getMessage() == null ? e.toString() : e.getMessage();
+                deps.activity.runOnUiThread(() -> {
+                    endOp();
+                    if (deps.isDestroyed.getAsBoolean()) return;
+                    deps.setChatStatus.accept("Could not import tstt model: " + message);
+                    deps.updateControls.run();
+                });
+            }
+        });
+    }
+
     void loadSelectedModel(String model, String projector) {
         if (isContentUri(model) || isContentUri(projector)) {
             final String targetModel = model;

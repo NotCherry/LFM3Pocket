@@ -66,6 +66,10 @@ def hanamiRequireDizioneProp = (project.findProperty('hanami.requireDizione')
 def hanamiRequireCactus = (project.findProperty('hanami.requireCactus')
         ?: System.getenv('HANAMI_REQUIRE_CACTUS')
         ?: 'OFF').toString()
+// Phone release / ARM64 CI require the pinned tstt C99 STT runtime (scripts/fetch-tstt.sh).
+def hanamiRequireTstt = (project.findProperty('hanami.requireTstt')
+        ?: System.getenv('HANAMI_REQUIRE_TSTT')
+        ?: 'OFF').toString()
 // Phone release / ARM64 CI require offline-vendored Arm KleidiAI sources (scripts/fetch-kleidiai.sh).
 def hanamiRequireKleidiai = (project.findProperty('hanami.requireKleidiai')
         ?: System.getenv('HANAMI_REQUIRE_KLEIDIAI')
@@ -142,6 +146,7 @@ android {
                               "-DGGML_OPENCL=${hanamiGgmlOpenclEnabled ? 'ON' : 'OFF'}",
                               "-DHANAMI_REQUIRE_PINNED_OPENCL=${hanamiRequirePinnedOpencl}",
                               "-DHANAMI_REQUIRE_CACTUS=${hanamiRequireCactus}",
+                              "-DHANAMI_REQUIRE_TSTT=${hanamiRequireTstt}",
                               "-DHANAMI_REQUIRE_KLEIDIAI=${hanamiRequireKleidiai}"
                     ]
                     if (hanamiUseCcache) {

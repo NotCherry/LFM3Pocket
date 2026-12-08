@@ -13,7 +13,7 @@ public final class VoiceAudioCapability {
     public static boolean voiceActionsEnabled(Context context, InferenceEngine engine, long modelHandle) {
         if (modelHandle == 0L) return false;
         RuntimePreferences prefs = new RuntimePreferences(context);
-        if (prefs.speechInputMode() == SpeechInputMode.CACTUS_WHISTLE_STT) {
+        if (prefs.speechInputMode().usesSttTextPipeline()) {
             return SpeechInputProviders.current(context).availability(context).available;
         }
         return voiceActionsEnabled(engine, modelHandle);
@@ -22,13 +22,20 @@ public final class VoiceAudioCapability {
     public static String disabledReason(Context context, InferenceEngine engine, long modelHandle) {
         if (modelHandle == 0L) return context.getString(R.string.loading_model);
         RuntimePreferences prefs = new RuntimePreferences(context);
-        if (prefs.speechInputMode() == SpeechInputMode.CACTUS_WHISTLE_STT) {
+        if (prefs.speechInputMode().usesSttTextPipeline()) {
+            SpeechInputMode mode = prefs.speechInputMode();
             SttAvailability availability = SpeechInputProviders.current(context).availability(context);
             if (!availability.available) {
+                int missingRes = mode == SpeechInputMode.TSTT_STT
+                        ? R.string.speech_input_tstt_status_missing
+                        : R.string.speech_input_cactus_status_missing;
+                int unavailRes = mode == SpeechInputMode.TSTT_STT
+                        ? R.string.speech_input_tstt_unavailable
+                        : R.string.speech_input_cactus_unavailable;
                 String detail = availability.message == null || availability.message.isEmpty()
-                        ? context.getString(R.string.speech_input_cactus_status_missing)
+                        ? context.getString(missingRes)
                         : availability.message;
-                return context.getString(R.string.speech_input_cactus_unavailable, detail);
+                return context.getString(unavailRes, detail);
             }
             return "";
         }

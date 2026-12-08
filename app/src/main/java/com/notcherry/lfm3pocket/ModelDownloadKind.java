@@ -3,7 +3,8 @@ package com.notcherry.lfm3pocket;
 /** Identifies a managed large-model download job shown in Settings. */
 public enum ModelDownloadKind {
     CACTUS_WHISTLE,
-    TINY_VOCA;
+    TINY_VOCA,
+    TSTT;
 
     public String workUniqueName() {
         return "model_download_" + name().toLowerCase(java.util.Locale.ROOT);

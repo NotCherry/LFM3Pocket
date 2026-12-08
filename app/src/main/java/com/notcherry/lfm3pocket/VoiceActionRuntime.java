@@ -416,8 +416,7 @@ public final class VoiceActionRuntime implements VoiceSpokenOutput.Host, AutoClo
 
     boolean usesSttInput() {
         android.content.Context app = callbacks.app();
-        return app != null
-                && new RuntimePreferences(app).speechInputMode() == SpeechInputMode.CACTUS_WHISTLE_STT;
+        return app != null && SpeechInputProviders.usesSttTextPipeline(app);
     }
 
     private void maybeTrim(File wav) {

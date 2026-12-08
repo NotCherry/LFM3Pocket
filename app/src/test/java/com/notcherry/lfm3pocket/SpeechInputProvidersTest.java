@@ -17,4 +17,10 @@ public class SpeechInputProvidersTest {
         assertEquals(SpeechInputMode.CACTUS_WHISTLE_STT, provider.mode());
         assertTrue(provider instanceof CactusWhistleSttProvider);
     }
+
+    @Test public void tsttModeUsesTsttProvider() {
+        SttProvider provider = SpeechInputProviders.forMode(SpeechInputMode.TSTT_STT);
+        assertEquals(SpeechInputMode.TSTT_STT, provider.mode());
+        assertTrue(provider instanceof TsttSttProvider);
+    }
 }
