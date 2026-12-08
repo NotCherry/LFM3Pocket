@@ -8,6 +8,7 @@ public final class SpeechInputProviders {
 
     public static SttProvider forMode(SpeechInputMode mode) {
         if (mode == SpeechInputMode.CACTUS_WHISTLE_STT) return new CactusWhistleSttProvider();
+        if (mode == SpeechInputMode.TSTT_STT) return new TsttSttProvider();
         return new OmniSpeechInputProvider();
     }
 
@@ -17,6 +18,6 @@ public final class SpeechInputProviders {
     }
 
     public static boolean usesSttTextPipeline(Context context) {
-        return new RuntimePreferences(context).speechInputMode() == SpeechInputMode.CACTUS_WHISTLE_STT;
+        return new RuntimePreferences(context).speechInputMode().usesSttTextPipeline();
     }
 }

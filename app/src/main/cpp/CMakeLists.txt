@@ -393,6 +393,7 @@ add_library(lfm3pocket SHARED
     native.cpp
     speculative_decode.cpp
     cactus_whistle_jni.cpp
+    tstt_jni.cpp
 )
 target_compile_options(lfm3pocket PRIVATE "$<$<CONFIG:Debug>:-O3>" "$<$<CONFIG:Release>:-O3>")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
@@ -470,6 +471,103 @@ if(HANAMI_REQUIRE_CACTUS AND ANDROID_ABI STREQUAL "arm64-v8a" AND NOT _hanami_ca
     message(FATAL_ERROR
         "HANAMI_REQUIRE_CACTUS=ON but cactus.h/libcactus.a were not found for arm64-v8a. "
         "Run scripts/fetch-cactus.sh (pinned in vendor/CACTUS_RELEASE) before assembling the phone APK.")
+endif()
+
+# Optional: spelabs-ai/tstt C99 STT runtime (runtime-dispatched NEON/sdot/FP16 on arm64-v8a,
+# baseline/AVX2/AVX-VNNI on x86_64). Run scripts/fetch-tstt.sh to populate third_party/tstt/.
+option(HANAMI_REQUIRE_TSTT "Fail the build when third_party/tstt sources are missing" OFF)
+set(TSTT_SOURCE_DIR "" CACHE PATH "Directory containing third_party/tstt (src/tstt.h)")
+if(TSTT_SOURCE_DIR STREQUAL "")
+    get_filename_component(_hanami_tstt_default
+        "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/tstt" ABSOLUTE)
+    if(EXISTS "${_hanami_tstt_default}/src/tstt.h")
+        set(TSTT_SOURCE_DIR "${_hanami_tstt_default}")
+    endif()
+endif()
+set(_hanami_tstt_enabled OFF)
+if(NOT TSTT_SOURCE_DIR STREQUAL "" AND EXISTS "${TSTT_SOURCE_DIR}/src/tstt.h")
+    message(STATUS "Hanami: enabling tstt C99 STT runtime from ${TSTT_SOURCE_DIR} (ABI=${ANDROID_ABI})")
+    set(_hanami_tstt_common_srcs
+        "${TSTT_SOURCE_DIR}/src/frontend.c"
+        "${TSTT_SOURCE_DIR}/src/model.c"
+        "${TSTT_SOURCE_DIR}/src/wav.c"
+        "${TSTT_SOURCE_DIR}/src/dispatch.c"
+        "${TSTT_SOURCE_DIR}/src/threads.c")
+    add_library(tstt_common OBJECT ${_hanami_tstt_common_srcs})
+    set_target_properties(tstt_common PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(tstt_common PRIVATE "${TSTT_SOURCE_DIR}/src")
+    target_compile_options(tstt_common PRIVATE -O3 -Wno-unused-function)
+
+    set(_hanami_tstt_objs $<TARGET_OBJECTS:tstt_common>)
+    if(ANDROID_ABI STREQUAL "arm64-v8a")
+        target_compile_options(tstt_common PRIVATE -march=armv8-a)
+        target_compile_definitions(tstt_common PRIVATE TSTT_DISPATCH_ARM64)
+
+        add_library(tstt_k_neon OBJECT "${TSTT_SOURCE_DIR}/src/kernels.c")
+        set_target_properties(tstt_k_neon PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_neon PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_neon PRIVATE -O3 -Wno-unused-function -march=armv8-a)
+        target_compile_definitions(tstt_k_neon PRIVATE TSTT_NO_DOTPROD TSTT_EMIT_ARM64_TABLES TSTT_KNAME=tstt_kernels_neon)
+
+        add_library(tstt_k_dotprod OBJECT "${TSTT_SOURCE_DIR}/src/kernels_arm64_sdot.c")
+        set_target_properties(tstt_k_dotprod PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_dotprod PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_dotprod PRIVATE -O3 -Wno-unused-function -march=armv8.2-a+dotprod)
+        target_compile_definitions(tstt_k_dotprod PRIVATE TSTT_KNAME=tstt_kernels_dotprod)
+
+        add_library(tstt_k_fp16 OBJECT "${TSTT_SOURCE_DIR}/src/kernels_arm64_fp16.c")
+        set_target_properties(tstt_k_fp16 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_fp16 PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_fp16 PRIVATE -O3 -Wno-unused-function -march=armv8.2-a+dotprod+fp16)
+        target_compile_definitions(tstt_k_fp16 PRIVATE TSTT_KNAME=tstt_kernels_fp16)
+
+        list(APPEND _hanami_tstt_objs
+            $<TARGET_OBJECTS:tstt_k_neon>
+            $<TARGET_OBJECTS:tstt_k_dotprod>
+            $<TARGET_OBJECTS:tstt_k_fp16>)
+    elseif(ANDROID_ABI STREQUAL "x86_64")
+        target_compile_definitions(tstt_common PRIVATE TSTT_DISPATCH_X86)
+
+        add_library(tstt_k_base OBJECT "${TSTT_SOURCE_DIR}/src/kernels.c")
+        set_target_properties(tstt_k_base PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_base PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_base PRIVATE -O3 -Wno-unused-function)
+        target_compile_definitions(tstt_k_base PRIVATE TSTT_KNAME=tstt_kernels_base)
+
+        add_library(tstt_k_avx2 OBJECT "${TSTT_SOURCE_DIR}/src/kernels.c")
+        set_target_properties(tstt_k_avx2 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_avx2 PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_avx2 PRIVATE -O3 -Wno-unused-function -mavx2 -mfma)
+        target_compile_definitions(tstt_k_avx2 PRIVATE TSTT_EMIT_X86_VNNI_TABLE TSTT_KNAME=tstt_kernels_avx2)
+
+        add_library(tstt_k_vnni OBJECT "${TSTT_SOURCE_DIR}/src/kernels_x86_vnni.c")
+        set_target_properties(tstt_k_vnni PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_vnni PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_vnni PRIVATE -O3 -Wno-unused-function -mavx2 -mfma -mavxvnni)
+        target_compile_definitions(tstt_k_vnni PRIVATE TSTT_KNAME=tstt_kernels_vnni)
+
+        list(APPEND _hanami_tstt_objs
+            $<TARGET_OBJECTS:tstt_k_base>
+            $<TARGET_OBJECTS:tstt_k_avx2>
+            $<TARGET_OBJECTS:tstt_k_vnni>)
+    else()
+        add_library(tstt_k_default OBJECT "${TSTT_SOURCE_DIR}/src/kernels.c")
+        set_target_properties(tstt_k_default PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON POSITION_INDEPENDENT_CODE ON)
+        target_include_directories(tstt_k_default PRIVATE "${TSTT_SOURCE_DIR}/src")
+        target_compile_options(tstt_k_default PRIVATE -O3 -Wno-unused-function)
+        list(APPEND _hanami_tstt_objs $<TARGET_OBJECTS:tstt_k_default>)
+    endif()
+
+    add_library(tstt_core STATIC ${_hanami_tstt_objs})
+    target_compile_definitions(lfm3pocket PRIVATE HANAMI_TSTT=1)
+    target_include_directories(lfm3pocket PRIVATE "${TSTT_SOURCE_DIR}/src")
+    target_link_libraries(lfm3pocket PRIVATE tstt_core m)
+    set(_hanami_tstt_enabled ON)
+endif()
+if(HANAMI_REQUIRE_TSTT AND NOT _hanami_tstt_enabled)
+    message(FATAL_ERROR
+        "HANAMI_REQUIRE_TSTT=ON but third_party/tstt/src/tstt.h was not found. "
+        "Run scripts/fetch-tstt.sh (pinned in vendor/TSTT_TAG) before assembling the APK.")
 endif()
 
 target_link_libraries(lfm3pocket PRIVATE llama mtmd ggml android log dl)

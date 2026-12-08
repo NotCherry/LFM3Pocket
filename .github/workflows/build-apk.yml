@@ -105,12 +105,14 @@ jobs:
           python3 .github/scripts/assert-release-ci-gate.py --self-test
           python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+          python3 .github/scripts/assert-tstt-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
           python3 .github/scripts/assert-apk-android-compat.py --self-test
           python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
           python3 .github/scripts/assert-room-schemas.py --self-test
           python3 .github/scripts/antigravity-pr-review.py --self-test
           bash -n scripts/fetch-cactus.sh
+          bash -n scripts/fetch-tstt.sh
           bash -n scripts/fetch-kleidiai.sh
           bash -n scripts/fetch-vulkan-headers.sh
           bash -n scripts/fetch-opencl.sh
@@ -576,6 +578,13 @@ jobs:
           key: cactus-android-arm64-${{ hashFiles('vendor/CACTUS_RELEASE', 'vendor/CACTUS_HF_REVISION', 'vendor/CACTUS_ANDROID_ARM64.sha256') }}
       - name: Fetch Cactus Whistle runtime (arm64-v8a)
         run: bash scripts/fetch-cactus.sh
+      - name: Cache tstt C99 STT sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/tstt
+          key: tstt-${{ hashFiles('vendor/TSTT_TAG', 'vendor/TSTT_SHA256', 'scripts/fetch-tstt.sh') }}
+      - name: Fetch tstt C99 STT sources
+        run: bash scripts/fetch-tstt.sh
       - name: Cache Arm KleidiAI sources
         uses: actions/cache@v4
         with:
@@ -660,6 +669,7 @@ jobs:
         env:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_TSTT: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
@@ -667,7 +677,7 @@ jobs:
           HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
         run: |
           ccache -z || true
-          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON -Phanami.ggmlOpencl=ON -Phanami.requirePinnedOpencl=ON -Phanami.deviceCheckAbis=arm64-v8a
+          gradle :app:assemblePhoneDebug :app:assembleDeviceCheckDebug :app:assembleDeviceCheckDebugAndroidTest --no-daemon --stacktrace -Phanami.requireCactus=ON -Phanami.requireTstt=ON -Phanami.requireKleidiai=ON -Phanami.ggmlVulkan=ON -Phanami.requirePinnedVulkanHeaders=ON -Phanami.ggmlOpencl=ON -Phanami.requirePinnedOpencl=ON -Phanami.deviceCheckAbis=arm64-v8a
           ccache -s || true
       - name: Assert ARM64 APK exists
         run: test -s app/build/outputs/apk/phone/debug/app-phone-debug.apk
@@ -677,6 +687,10 @@ jobs:
         run: |
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py app/build/outputs/apk/phone/debug/app-phone-debug.apk
+      - name: Assert tstt runtime is linked into the phone APK
+        run: |
+          python3 .github/scripts/assert-tstt-runtime-in-apk.py --self-test
+          python3 .github/scripts/assert-tstt-runtime-in-apk.py app/build/outputs/apk/phone/debug/app-phone-debug.apk
       - name: Assert curated ARM64 CPU + opt-in Vulkan + OpenCL backends in phone APK (ADR 0048/0051/0052)
         run: |
           python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test

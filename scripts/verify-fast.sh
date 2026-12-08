@@ -28,6 +28,7 @@ python3 .github/scripts/prune-old-releases.py --self-test
 python3 .github/scripts/assert-release-ci-gate.py --self-test
 python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
 python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+python3 .github/scripts/assert-tstt-runtime-in-apk.py --self-test
 python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
 python3 .github/scripts/assert-apk-android-compat.py --self-test
 python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
@@ -36,6 +37,7 @@ python3 .github/scripts/antigravity-pr-review.py --self-test
 
 echo "==> 2/6 Shell syntax checks"
 bash -n scripts/fetch-cactus.sh
+bash -n scripts/fetch-tstt.sh
 bash -n scripts/fetch-kleidiai.sh
 bash -n scripts/build-dizione-jni.sh
 bash -n .github/scripts/run-jni-smoke.sh
