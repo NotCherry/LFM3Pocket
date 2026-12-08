@@ -92,6 +92,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
 | [0058](0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models are read via open SAF descriptors | Accepted |
 | [0059](0059-in-app-voice-tap-to-record.md) | In-app voice input is tap-to-record | Accepted (partially supersedes in-app hold-to-talk in [0006](0006-voice-actions-loop.md) decision 1) |
+| [0060](0060-optional-tstt-c99-stt.md) | Optional tstt C99 offline speech-to-text | Accepted |
 
 ## Numbering gaps
 
@@ -104,7 +105,6 @@ Parallel work in November 2026 claimed numbers on branches that did not all land
 | 0007 | Drafted on `cursor/voice-v2-reminder-e0c8` (`1f71946`, never merged). A later commit on that branch preferred exact alarms. `main` has the earlier decision: inexact WorkManager, merged in [#219](https://github.com/NotCherry/LFM3Pocket/pull/219). [0007](0007-voice-reminders-workmanager.md) follows `main`, not the unmerged exact-alarm revision. |
 | 0008 | Drafted as ADR 0001 (`e7f573f`) and renumbered to 0008 on `cursor/self-hosted-runner-fallback-328e` (`aba364c`) for a cherry-tree self-hosted CI fallback. That branch never merged. Workflows on `main` run on `ubuntu-latest` only. The number stays unused so a future self-hosted decision can take a new number instead of reviving an unmerged draft. |
 | 0009 | Never written. No commit adds a file or mentions an ADR 0009. [0010](0010-tiny-voca-english-tts.md) and [0011](0011-ngram-mod-prompt-lookup.md) merged while 0003–0008 were still claimed off `main`, so the sequence jumped. |
-| 0058 | Reserved for the storage-linked model record in [#399](https://github.com/NotCherry/LFM3Pocket/pull/399). Not on `main` when [0059](0059-in-app-voice-tap-to-record.md) was numbered, so this index skips it. The number stays with that record. |
 
 One decision from the same period already has its own topic doc, and is now implemented in [ADR 0051](0051-opt-in-vulkan-gpu-backend.md):
 
