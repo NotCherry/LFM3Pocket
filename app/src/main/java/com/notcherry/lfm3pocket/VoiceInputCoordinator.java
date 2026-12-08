@@ -16,8 +16,9 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Coordinates voice recording, Cactus Whistle STT transcription, spoken reply playback,
- * hold-to-talk voice PTT, and assistant voice-session bootstrap outside {@link MainActivity} (#322).
+ * Coordinates tap-to-record voice input (Cactus Whistle STT or Omni audio attachment),
+ * spoken reply playback, and system-assistant voice-session bootstrap outside
+ * {@link MainActivity} (#322).
  */
 final class VoiceInputCoordinator {
     static final class Deps {
@@ -81,7 +82,6 @@ final class VoiceInputCoordinator {
     private final ExecutorService audioWorker = Executors.newSingleThreadExecutor();
     private final RecordingController recordingController;
     private final AtomicBoolean voiceSttCancelled = new AtomicBoolean();
-    private VoicePttCoordinator voicePtt;
     private volatile boolean transcribingVoiceInput;
     private boolean pendingAssistantVoiceSession;
     private boolean microphoneRequested;
@@ -112,28 +112,13 @@ final class VoiceInputCoordinator {
     }
 
     void bindRecordButton(Button recordButton) {
-        voicePtt = new VoicePttCoordinator(deps.runtime, () -> {
-            if (!((Lfm3PocketApplication) deps.activity.getApplication()).hasMicrophonePermission()) {
-                microphoneRequested = true;
-                deps.requestAudioPermission.run();
-            }
-        });
         recordButton.setOnClickListener(v -> {
-            if (useVoicePttInChat() && voicePtt.onClick(v)) return;
-            if (useVoicePttInChat()) return;
+            if (deps.runtime != null && deps.runtime.voice().isListening()) {
+                deps.runtime.voice().pttReleased();
+                return;
+            }
             toggleRecording();
         });
-        recordButton.setOnTouchListener((v, event) -> useVoicePttInChat() && voicePtt.onTouch(v, event));
-    }
-
-    /**
-     * In Cactus Whistle STT mode, Chat's Voice input button always uses tap-to-record -> local STT
-     * -> normal text chat pipeline so transcribed turns appear in Chat and History. Hold-to-talk
-     * VoicePttCoordinator stays active only for LFM3-Omni voice actions.
-     */
-    boolean useVoicePttInChat() {
-        if (SpeechInputProviders.usesSttTextPipeline(deps.activity)) return false;
-        return deps.runtime != null && deps.runtime.voice().isEnabled();
     }
 
     boolean recordingActive() {
@@ -178,7 +163,6 @@ final class VoiceInputCoordinator {
         boolean busy = deps.isBusy.getAsBoolean();
         boolean speaking = deps.isSpeaking.getAsBoolean();
         RecordingController.State capture = recordingController.state();
-        boolean voiceMic = useVoicePttInChat();
         boolean voiceListening = deps.runtime != null && deps.runtime.voice().isEnabled()
                 && deps.runtime.voice().isListening();
         recordButton.setText(capture == RecordingController.State.STOPPING
@@ -186,27 +170,24 @@ final class VoiceInputCoordinator {
                 : voiceListening ? deps.activity.getString(R.string.voice_listening)
                 : recordingActive() ? deps.activity.getString(R.string.stop_recording)
                 : deps.activity.getString(R.string.voice_input));
-        if (voiceMic || voiceListening) {
+        if (voiceListening) {
             String description = (voiceUiStatus != null && !voiceUiStatus.isEmpty())
                     ? voiceUiStatus
-                    : (voiceListening ? deps.activity.getString(R.string.voice_listening)
-                            : deps.activity.getString(R.string.voice_record_talkback));
-            if (voiceListening && !description.toLowerCase(Locale.ROOT).contains("listen")) {
+                    : deps.activity.getString(R.string.voice_listening);
+            if (!description.toLowerCase(Locale.ROOT).contains("listen")) {
                 description = deps.activity.getString(R.string.voice_listening);
             }
             recordButton.setContentDescription(description);
             if (!description.equals(recordButton.getTag(R.id.voice_record))) {
                 recordButton.setTag(R.id.voice_record, description);
-                if (voiceListening || (voiceUiStatus != null && !voiceUiStatus.isEmpty())) {
-                    recordButton.announceForAccessibility(description);
-                }
+                recordButton.announceForAccessibility(description);
             }
         } else {
             recordButton.setContentDescription(null);
             recordButton.setTag(R.id.voice_record, null);
         }
         recordButton.setEnabled(capture != RecordingController.State.STOPPING
-                && (!busy || recordingActive() || voiceMic));
+                && (!busy || recordingActive() || voiceListening));
         PlaybackController.State playback = deps.playbackController.state();
         speakButton.setText(playback == PlaybackController.State.STOPPING
                 ? deps.activity.getString(R.string.stopping_speech)

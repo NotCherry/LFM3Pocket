@@ -189,7 +189,8 @@ com.whatsapp</string>
     <string name="speech_input_cactus_status_missing">Cactus Whistle STT not configured</string>
     <string name="voice_mic_required">Microphone permission is required for Talk.</string>
     <string name="voice_talk_reply_running">Finish the current reply before using Talk.</string>
-    <string name="voice_record_talkback">Voice command. Double tap to start or stop listening; or press and hold.</string>
+    <string name="voice_recording_attached_label">Voice recording</string>
+    <string name="voice_recording_removed_status">Voice recording removed. Add a question and press Send.</string>
     <string name="notification_action_review">Review</string>
     <string name="notification_action_approve">Approve</string>
     <string name="notification_action_reject">Reject</string>
