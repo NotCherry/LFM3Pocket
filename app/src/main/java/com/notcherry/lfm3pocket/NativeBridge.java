@@ -32,6 +32,13 @@ public final class NativeBridge {
      */
     public static native long loadModelWithBackend(String privatePath, String privateMmprojPath,
                                                    int gpuBackendMode, String openClCacheDir);
+    /**
+     * Load model via an already-open readable fd ({@code modelFd >= 0}) when present so
+     * SAF {@code /proc/self/fd/N} paths never need to be reopened across FUSE/SELinux boundaries.
+     */
+    public static native long loadModelWithBackendAndFd(String privatePath, int modelFd,
+                                                        String privateMmprojPath,
+                                                        int gpuBackendMode, String openClCacheDir);
     /** Attach an optional lossless speculative draft GGUF (DSpark / DFlash / Draft-Simple). Returns label or "". */
     public static native String loadDraftModel(long handle, String draftPath);
     /** Detach any active speculative draft GGUF and revert to zero-RAM Adaptive Suffix. */
