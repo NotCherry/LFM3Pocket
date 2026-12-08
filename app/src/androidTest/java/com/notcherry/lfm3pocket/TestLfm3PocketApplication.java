@@ -144,6 +144,8 @@ public final class TestLfm3PocketApplication extends Lfm3PocketApplication {
         private volatile boolean stopRequested;
         private volatile boolean failNextGeneration;
         private volatile String loadedPath;
+        private volatile int loadedModelFd = -1;
+        private volatile String loadedProjectorPath;
         /** One-shot override for the next assistant stream token (U15 think-tag strip E2E). */
         private volatile String assistantTokenOverride;
         private volatile InferenceSettings configured=InferenceSettings.DEFAULT;
@@ -181,6 +183,8 @@ public final class TestLfm3PocketApplication extends Lfm3PocketApplication {
             speechCalls.set(0);
             stopRequested = false;
             loadedPath = null;
+            loadedModelFd = -1;
+            loadedProjectorPath = null;
             failLoad = false;
             supportsVoiceAudioIn = false;
             lastPrompt = null;
@@ -210,11 +214,19 @@ public final class TestLfm3PocketApplication extends Lfm3PocketApplication {
         public int callCount() { return turns.get(); }
         public int loadInvocationCount() { return loadInvocations.get(); }
         public String loadedPath() { return loadedPath; }
+        public int loadedModelFd() { return loadedModelFd; }
+        public String loadedProjectorPath() { return loadedProjectorPath; }
 
         @Override public long loadModel(String modelPath, String projectorPath) {
+            return loadModel(modelPath, -1, projectorPath);
+        }
+
+        @Override public long loadModel(String modelPath, int modelFd, String projectorPath) {
             loadInvocations.incrementAndGet();
             if (failLoad) { failLoad = false; return 0; }
             loadedPath = modelPath;
+            loadedModelFd = modelFd;
+            loadedProjectorPath = projectorPath;
             return 13L; // Test-only fake handle; deliberately never opens the dummy file.
         }
 

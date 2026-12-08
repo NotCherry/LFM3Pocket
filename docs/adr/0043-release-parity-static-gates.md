@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-11-30
-- Related: [#360](https://github.com/NotCherry/LFM3Pocket/pull/360), [#344](https://github.com/NotCherry/LFM3Pocket/pull/344), [ADR 0012](0012-two-tier-emulator-e2e-gating.md), [ADR 0023](0023-layered-test-timeouts.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0037](0037-release-on-merge-keep-five.md), [ADR 0003](0003-turn-write-ahead.md), [ADR 0031](0031-history-fts-offline-search.md), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)
+- Related: [#360](https://github.com/NotCherry/LFM3Pocket/pull/360), [#344](https://github.com/NotCherry/LFM3Pocket/pull/344), [ADR 0012](0012-two-tier-emulator-e2e-gating.md), [ADR 0023](0023-layered-test-timeouts.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0037](0037-release-on-merge-keep-five.md), [ADR 0003](0003-turn-write-ahead.md), [ADR 0031](0031-history-fts-offline-search.md), [ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md), [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)
+- Amended: 2026-12-06 ([#393](https://github.com/NotCherry/LFM3Pocket/pull/393), [#395](https://github.com/NotCherry/LFM3Pocket/pull/395), [ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) — §4 no longer posts review notes on the pull request; error-level invariants still fail the unit job when that job runs)
 
 ## Context
 
@@ -20,7 +21,7 @@ Wide pull requests are a separate risk. A change that touches many files, more t
 
 ## Decision
 
-Three static checks block merge. A fourth posts review advice and leaves the build green. The blocking checks that need no shrinker output also run on the local fast path, so a local pass matches the pull-request static contract. Code changes run these checks; a docs-only pull request skips the unit and APK jobs, as it already does for the rest of that workflow.
+Three static checks block merge. ~~A fourth posts review advice and leaves the build green.~~ The automated review notes in §4 are no longer posted on the pull request ([ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)). The blocking checks that need no shrinker output also run on the local fast path, so a local pass matches the pull-request static contract. Code changes run these checks; a docs-only pull request skips the unit and APK jobs, as it already does for the rest of that workflow.
 
 ### 1. Reflective entry points survive minification
 
@@ -47,16 +48,16 @@ The current database version N is read from the database declaration, and schema
 
 That whole chain is the invariant. [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md) remains the description of what each version added.
 
-### 4. High-blast-radius review stays advisory
+### 4. High-blast-radius review (withdrawn by ADR 0057)
 
-Automated pull-request review posts notes at warning severity. Error-level repository invariants still fail the build. A warning is posted when a change touches many files, when it edits more than one hub (the main activity, the chat session, the model runtime, and the native bridge), when JNI, Room, or worker sources change and the keep rules do not, and to map a touched subsystem to the verification that owns it. Blast radius, hub overlap, the keep-rule reminder, and that subsystem map are advice for reviewers. The proof that reflective entry points survived shrinking is the blocking check in section 1.
+~~Automated pull-request review posts notes at warning severity.~~ Superseded by [ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md): CI does not post those notes on the pull request. When the audit runs, the same notes can still appear in the job log, and they do not fail the build. Error-level repository invariants still fail the unit job when that job runs. A documentation-only pull request skips that job. ~~A warning is posted when a change touches many files, when it edits more than one hub (the main activity, the chat session, the model runtime, and the native bridge), when JNI, Room, or worker sources change and the keep rules do not, and to map a touched subsystem to the verification that owns it. Blast radius, hub overlap, the keep-rule reminder, and that subsystem map are advice for reviewers.~~ That advice stays with human review. The proof that reflective entry points survived shrinking is the blocking check in section 1.
 
 ## Consequences
 
 - A shrink that removes a reflective entry point fails on the pull request’s minified DEX, and again on the versioned release APK, before a tag is created.
 - Illegal API use for this error set, missing-permission calls, components that cannot be instantiated, wrong platform constants, and implicit default-locale formatting fail the pull request with an empty debt list. The first run found real `NoSuchMethodError` bugs on API 26–32. The policy is that this error set stays empty.
 - Raising the history schema version keeps every prior export, every consecutive migration, and a migration test that reaches the new version.
-- A wide or multi-hub change is called out for reviewers, with the verification that owns each touched subsystem. The build stays green when the blocking checks pass.
+- ~~A wide or multi-hub change is called out for reviewers, with the verification that owns each touched subsystem. The build stays green when the blocking checks pass.~~ CI no longer posts that advice on the pull request ([ADR 0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)). When the audit runs, the same notes can still appear in the job log, and they do not fail the build. Wide or multi-hub edits stay a matter for human review. The unit job fails when a blocking check fails, including an error-level repository invariant, on a pull request that runs that job.
 - The local fast path runs the keep-rule check, the schema-chain check, and lint. The APK job and the versioned release path inspect the minified DEX.
 - Emulator tiers stay the runtime gate ([ADR 0012](0012-two-tier-emulator-e2e-gating.md)). These checks cover the failures an unminified run does not: a stripped reflective entry point, a lint error in this set, and a broken migration chain.
 

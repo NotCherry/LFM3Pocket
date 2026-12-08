@@ -43,7 +43,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | 0008 | — | Unused. See below. |
 | 0009 | — | Unused. See below. |
 | [0010](0010-tiny-voca-english-tts.md) | Optional English tiny-voca TTS | Accepted |
-| [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted |
+| [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted (amended by [0054](0054-stacked-lossless-speculative-decoding.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
 | [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0030](0030-retire-deep-tier-flake-triage-stress-gate.md); pull-request smoke superseded by [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
 | [0013](0013-atlas-color-tokens-ci-hex-guard.md) | Atlas color tokens and the CI hex guard | Accepted |
 | [0014](0014-calendar-tools-picked-calendar.md) | Calendar tools and the picked calendar | Accepted (reconstructed retrospectively) |
@@ -67,24 +67,29 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
 | [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
-| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
-| [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
+| [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
+| [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
 | [0038](0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally instead of stacking | Accepted |
 | [0039](0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets consumed once; media dock yields to the keyboard | Accepted |
 | [0040](0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate before merge | Accepted |
 | [0041](0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue | Accepted |
-| [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted |
-| [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted |
+| [0042](0042-agent-invariants-live-in-agents-md.md) | Agent invariants live in AGENTS.md | Accepted (local pre-PR check qualified by [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)) |
+| [0043](0043-release-parity-static-gates.md) | Release-parity static gates before merge | Accepted (advisory notes no longer posted on the pull request, [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md)) |
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
 | [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md)) |
-| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
+| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md)) |
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
 | [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
+| [0053](0053-targeted-arm64-release-apks.md) | Targeted 4-APK ARM64 GitHub Releases with baseline CPU fallback | Accepted (amends [0048](0048-dynamic-arm64-cpu-variants.md): target variant(s) plus mandatory `android_armv8.0_1`; fail-closed release vs [0037](0037-release-on-merge-keep-five.md)) |
+| [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
+| [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed workspace `fs_write` and bounded direct MCP tool promotion | Accepted (amends [0035](0035-local-workspace-deferred-tools-pdf.md) and [0036](0036-mcp-shortcuts-and-offline-contacts.md): confirmed creation of a new file of any type, never overwriting and never into hidden dot-folders; a few enabled MCP or shortcut tools are offered directly; cleartext HTTP only to loopback (narrows [0036](0036-mcp-shortcuts-and-offline-contacts.md) §4 private-LAN HTTP opt-in)) |
+| [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
+| [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
 
 ## Numbering gaps
 

@@ -65,6 +65,74 @@ public class GgufSelectionTest {
         Files.write(projector.toPath(),b);
         reject(gguf("lfm3","LFM3-Omni-2B",false),projector);
     }
+    @Test public void inspectSummaryExtractsFamilyDimensionAndModality() throws Exception {
+        File model = gguf("lfm3", "LFM3-Omni-2B-Q4_K_M", false);
+        File visionProj = gguf("clip", "mmproj-LFM3-Omni-2B-Q4_K_M", true);
+        File mismatchProj = gguf("clip", "mmproj-LFM3-VL-2B", true);
+
+        GgufSelection.MetadataSummary modelSummary = GgufSelection.inspectSummary(model);
+        GgufSelection.MetadataSummary projSummary = GgufSelection.inspectSummary(visionProj);
+        GgufSelection.MetadataSummary mismatchSummary = GgufSelection.inspectSummary(mismatchProj);
+
+        assertEquals("lfm3", modelSummary.architecture);
+        assertEquals("omni2b", modelSummary.familyId);
+        assertEquals("LFM3-Omni 2B", modelSummary.familyLabel);
+        assertEquals(2048L, modelSummary.embeddingDim);
+        assertTrue(projSummary.hasVision);
+        assertFalse(projSummary.hasAudio);
+        assertTrue(GgufSelection.isCompatible(modelSummary, projSummary));
+        assertFalse(GgufSelection.isCompatible(modelSummary, mismatchSummary));
+    }
+
+    @Test public void inspectSummaryAndValidateReadOpenChannelWhenPathReopenIsDenied() throws Exception {
+        File model = gguf("lfm3", "LFM3-Omni-2B-Q4_K_M", false);
+        File projector = gguf("clip", "mmproj-LFM3-Omni-2B-Q4_K_M", true);
+        File mismatch = gguf("clip", "mmproj-LFM3-VL-2B", true);
+        Set<java.nio.file.attribute.PosixFilePermission> rwOwner =
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+        try (java.nio.channels.FileChannel modelCh = java.nio.channels.FileChannel.open(
+                     model.toPath(), java.nio.file.StandardOpenOption.READ);
+             java.nio.channels.FileChannel projCh = java.nio.channels.FileChannel.open(
+                     projector.toPath(), java.nio.file.StandardOpenOption.READ);
+             java.nio.channels.FileChannel mismatchCh = java.nio.channels.FileChannel.open(
+                     mismatch.toPath(), java.nio.file.StandardOpenOption.READ)) {
+            Files.setPosixFilePermissions(model.toPath(), Collections.emptySet());
+            Files.setPosixFilePermissions(projector.toPath(), Collections.emptySet());
+            Files.setPosixFilePermissions(mismatch.toPath(), Collections.emptySet());
+
+            // Negative control: path-based reopen must fail once permissions are 0000.
+            try (RandomAccessFile denied = new RandomAccessFile(model, "r")) {
+                fail("Expected IOException when reopening chmod 0000 file by path");
+            } catch (IOException expected) {
+                assertNotNull(expected.getMessage());
+            }
+
+            modelCh.position(12L);
+            projCh.position(12L);
+            GgufSelection.MetadataSummary summary = GgufSelection.inspectSummary(modelCh);
+            assertEquals("omni2b", summary.familyId);
+            assertEquals(12L, modelCh.position());
+
+            GgufSelection.validate(modelCh, projCh);
+            assertEquals(12L, modelCh.position());
+            assertEquals(12L, projCh.position());
+
+            try {
+                GgufSelection.validate(modelCh, mismatchCh);
+                fail("Mismatched projector accepted");
+            } catch (IOException expected) {
+                assertNotNull(expected.getMessage());
+            }
+        } finally {
+            try { Files.setPosixFilePermissions(model.toPath(), rwOwner); } catch (Exception ignored) { }
+            try { Files.setPosixFilePermissions(projector.toPath(), rwOwner); } catch (Exception ignored) { }
+            try { Files.setPosixFilePermissions(mismatch.toPath(), rwOwner); } catch (Exception ignored) { }
+            model.delete();
+            projector.delete();
+            mismatch.delete();
+        }
+    }
+
     private void reject(File model,File projector) throws Exception {
         try { GgufSelection.validate(model,projector); fail("Invalid selection accepted"); }
         catch(IOException expected) { assertNotNull(expected.getMessage()); }

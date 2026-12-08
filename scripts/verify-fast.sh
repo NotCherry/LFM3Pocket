@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fast (<90s) local pre-PR verification gate for developers and AI agents.
-# Mirrors the deterministic checks in `JVM unit contracts` and `Antigravity PR Auto-Review`.
+# Mirrors the deterministic checks in `JVM unit contracts` (`Android Stage 1 CI`).
 set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,7 +53,8 @@ if command -v g++ >/dev/null 2>&1; then
     TOPO_BIN="$(mktemp)"
     LOADER_BIN="$(mktemp)"
     SUFFIX_BIN="$(mktemp)"
-    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN" "$SUFFIX_BIN"' EXIT
+    FDLOAD_BIN="$(mktemp)"
+    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN" "$SUFFIX_BIN" "$FDLOAD_BIN"' EXIT
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/cpu_topology_test.cpp -o "$TOPO_BIN"
     "$TOPO_BIN" app/src/test/resources/cpu_topology_parity_vectors.tsv
@@ -63,6 +64,9 @@ if command -v g++ >/dev/null 2>&1; then
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/suffix_drafter_test.cpp -o "$SUFFIX_BIN"
     "$SUFFIX_BIN"
+    g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+      app/src/test/cpp/fd_model_loader_test.cpp -o "$FDLOAD_BIN"
+    "$FDLOAD_BIN"
   )
 elif [ "${CI:-false}" = "true" ]; then
   echo "ERROR: g++ is required in CI to run C++ host tests" >&2

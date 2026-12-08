@@ -50,15 +50,24 @@ final class ChatShellSection {
         final Runnable requestNewChat;
         final Runnable openSettings;
         final Runnable showSearchSettings;
+        final Runnable openModelSwitcher;
         final ChatPanelDeps chatPanel;
 
         Deps(Supplier<String> historyTitle, BooleanSupplier searchEnabled, Runnable requestNewChat,
                 Runnable openSettings, Runnable showSearchSettings, ChatPanelDeps chatPanel) {
+            this(historyTitle, searchEnabled, requestNewChat, openSettings, showSearchSettings,
+                    () -> {}, chatPanel);
+        }
+
+        Deps(Supplier<String> historyTitle, BooleanSupplier searchEnabled, Runnable requestNewChat,
+                Runnable openSettings, Runnable showSearchSettings, Runnable openModelSwitcher,
+                ChatPanelDeps chatPanel) {
             this.historyTitle = historyTitle;
             this.searchEnabled = searchEnabled;
             this.requestNewChat = requestNewChat;
             this.openSettings = openSettings;
             this.showSearchSettings = showSearchSettings;
+            this.openModelSwitcher = openModelSwitcher != null ? openModelSwitcher : () -> {};
             this.chatPanel = chatPanel;
         }
     }
@@ -140,11 +149,14 @@ final class ChatShellSection {
             android.view.ContextThemeWrapper menuContext =
                     new android.view.ContextThemeWrapper(ui.settingsActivity(), R.style.Theme_Stillwater);
             android.widget.PopupMenu menu = new android.widget.PopupMenu(menuContext, v);
-            menu.getMenu().add(0, 1, 0, ui.getString(R.string.history));
-            menu.getMenu().add(0, 2, 1, ui.getString(R.string.web_search_menu));
-            menu.getMenu().add(0, 3, 2, ui.getString(R.string.settings_title));
+            menu.getMenu().add(0, 4, 0, ui.getString(R.string.switch_model_menu));
+            menu.getMenu().add(0, 1, 1, ui.getString(R.string.history));
+            menu.getMenu().add(0, 2, 2, ui.getString(R.string.web_search_menu));
+            menu.getMenu().add(0, 3, 3, ui.getString(R.string.settings_title));
             menu.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() == 1) {
+                if (item.getItemId() == 4) {
+                    deps.openModelSwitcher.run();
+                } else if (item.getItemId() == 1) {
                     ui.settingsActivity().startActivity(
                             new Intent(ui.settingsActivity(), HistoryActivity.class));
                 } else if (item.getItemId() == 2) {
