@@ -568,6 +568,7 @@ final class AttachmentImportCoordinator {
     void onCompletedRecordingAudio(File completed) {
         if (!pendingAudioPath.isEmpty()) HistoryMediaCleanup.deleteAttachment(deps.activity, pendingAudioPath);
         pendingAudioPath = completed.getAbsolutePath();
+        syncPendingAudioUi();
     }
 
     List<ChatSession.Attachment> buildPendingAttachments() {
@@ -591,6 +592,7 @@ final class AttachmentImportCoordinator {
         ChatPanel panel = deps.chatPanel.get();
         if (panel != null) {
             panel.clearImageAttachment();
+            panel.clearAudioAttachment();
             panel.clearDocumentAttachments();
         }
     }
@@ -600,7 +602,10 @@ final class AttachmentImportCoordinator {
         pendingAudioPath = "";
         clearPendingDocuments();
         ChatPanel panel = deps.chatPanel.get();
-        if (panel != null) panel.clearImageAttachment();
+        if (panel != null) {
+            panel.clearImageAttachment();
+            panel.clearAudioAttachment();
+        }
     }
 
     void clearAndDeletePending(boolean clearPanel) {
@@ -615,6 +620,7 @@ final class AttachmentImportCoordinator {
             ChatPanel panel = deps.chatPanel.get();
             if (panel != null) {
                 panel.clearImageAttachment();
+                panel.clearAudioAttachment();
                 panel.clearDocumentAttachments();
             }
         }
@@ -787,6 +793,44 @@ final class AttachmentImportCoordinator {
         return doc.displayName + " · " + charPart + " (" + tokPart + ")";
     }
 
+    static String formatAudioChipLabel(String baseLabel, long wavBytes) {
+        String label = (baseLabel == null || baseLabel.trim().isEmpty()) ? "Voice recording" : baseLabel.trim();
+        long pcmBytes = wavBytes - 44L;
+        if (pcmBytes <= 0L) return label;
+        long seconds = Math.max(1L, Math.round(pcmBytes / 32000.0));
+        if (seconds < 60L) return label + " · " + seconds + "s";
+        long mins = seconds / 60L;
+        long rem = seconds % 60L;
+        return rem == 0L
+                ? label + " · " + mins + "m"
+                : label + " · " + mins + "m " + rem + "s";
+    }
+
+    private void syncPendingAudioUi() {
+        ChatPanel panel = deps.chatPanel.get();
+        if (panel == null) return;
+        if (pendingAudioPath.isEmpty()) {
+            panel.clearAudioAttachment();
+            return;
+        }
+        final String path = pendingAudioPath;
+        final String baseLabel = deps.activity.getString(R.string.voice_recording_attached_label);
+        final String label = formatAudioChipLabel(baseLabel, new File(path).length());
+        panel.setAudioAttachment(label, this::removePendingAudio, () -> {
+            String err = AttachmentViewer.openFile(deps.activity, path, baseLabel, "AUDIO");
+            if (err != null && !err.isEmpty()) deps.setChatStatus.accept(err);
+        });
+    }
+
+    private void removePendingAudio() {
+        if (pendingAudioPath.isEmpty()) return;
+        HistoryMediaCleanup.deleteAttachment(deps.activity, pendingAudioPath);
+        pendingAudioPath = "";
+        syncPendingAudioUi();
+        deps.setChatStatus.accept(deps.activity.getString(R.string.voice_recording_removed_status));
+        deps.updateControls.run();
+    }
+
     private void clearPendingDocuments() {
         pendingDocuments.clear();
         ChatPanel panel = deps.chatPanel.get();
@@ -814,6 +858,7 @@ final class AttachmentImportCoordinator {
                 HistoryMediaCleanup.deleteAttachment(deps.activity, pendingAudioPath);
             }
             pendingAudioPath = path;
+            syncPendingAudioUi();
         }
         deps.setChatStatus.accept("photo".equals(kind)
                 ? deps.activity.getString(R.string.photo_attached_status)
