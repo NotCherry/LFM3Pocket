@@ -338,19 +338,30 @@ fun DictationScreen(
                     }
                     Spacer(Modifier.height(space.space2))
                     OutlinedButton(
-                        onClick = { audioImportLauncher.launch(arrayOf("audio/*")) },
-                        enabled = !state.isImporting && !state.isSaving && !state.isRecording,
+                        onClick = {
+                            if (state.isImporting) {
+                                controller.cancelImport()
+                            } else {
+                                audioImportLauncher.launch(arrayOf("audio/*"))
+                            }
+                        },
+                        enabled = state.isImporting || (!state.isSaving && !state.isRecording),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("${context.packageName}:id/dictation_import_audio"),
                         shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, atlas.borderStrong),
+                        border = BorderStroke(1.dp, if (state.isImporting) atlas.danger else atlas.borderStrong),
                         colors = StillwaterControls.outlinedColors(),
                     ) {
                         Text(
-                            text = stringResource(R.string.dictation_import_audio),
+                            text = if (state.isImporting) {
+                                stringResource(R.string.dictation_import_cancel)
+                            } else {
+                                stringResource(R.string.dictation_import_audio)
+                            },
                             style = type.body,
+                            color = if (state.isImporting) atlas.danger else atlas.ink,
                         )
                     }
                     Spacer(Modifier.height(space.space3))

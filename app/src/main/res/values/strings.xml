@@ -635,4 +635,7 @@ com.whatsapp</string>
     <string name="dictation_importing_status">Importing &amp; converting audio to 16 kHz WAV…</string>
     <string name="dictation_import_truncated">Imported first 2 hours of audio (length limit reached).</string>
     <string name="dictation_import_failed">Could not import audio: %1$s</string>
+    <string name="dictation_import_cancel">Cancel import</string>
+    <string name="dictation_import_cancelled">Audio import cancelled.</string>
+    <string name="dictation_import_asr_busy">Audio saved. Another transcription is already running — tap Transcribe once it finishes.</string>
 </resources>

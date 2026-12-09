@@ -400,62 +400,18 @@ class DictationSessionController private constructor(
                     }
                     return@execute
                 }
-                val enrolled = MeetingTranscriptDatabase.get(appContext).dao()
-                    .listEnrolledSpeakers()
-                    .map {
-                        EnrolledVoiceprint(
-                            profileId = it.id,
-                            displayName = it.displayName,
-                            embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
-                        )
-                    }
-                // Save-first (ADR 0063): persist WAV + RECORDED session immediately so a long ASR
-                // pass or background process kill can never lose the user's recording.
-                val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(
-                    wavFile = result.wavFile,
-                    enrolledProfiles = enrolled,
-                    defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
-                    segmentLabelFormatter = { idx ->
-                        appContext.getString(R.string.dictation_audio_segment_label, idx)
-                    },
-                )
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
                 val title = appContext.getString(R.string.dictation_default_session_title, stamp)
-                val id = repository.saveSession(
+                val savedId = persistAnalyzedWavAndRefresh(
                     title = title,
                     durationMs = result.durationMs,
-                    wavPath = result.wavFile.absolutePath,
-                    turns = analyzed.turns,
-                    speakerNames = analyzed.speakerNames,
-                    defaultSpeakerFormatter = { idx ->
-                        appContext.getString(R.string.dictation_default_speaker_name, idx)
-                    },
-                    centroids = analyzed.centroids,
-                    languageHint = analyzed.languageHint,
-                    status = "RECORDED",
+                    wavFile = result.wavFile,
+                    clearSaving = true,
+                    clearImporting = false,
+                    overrideStatus = null,
+                    onSaved = onSaved,
                 )
-                val list = repository.listSessions()
-                val bundle = repository.loadBundle(id)
-                val bars = WavWaveformAndSegmentEngine.extractWaveformBars(result.wavFile, 72)
-                val asrStatus = OfflineSttDictationEngine.inspectStatus(
-                    appContext,
-                    _state.value.asrStatus.downloadProgressText,
-                    activeDownloadingTsttVariant,
-                )
-                _state.update {
-                    it.copy(
-                        isSaving = false,
-                        sessions = list,
-                        activeBundle = bundle,
-                        waveformBars = bars,
-                        asrStatus = asrStatus,
-                        statusMessage = null,
-                    )
-                }
-                onSaved(id)
-                if (asrStatus.hasReadyBackend) {
-                    transcribeSession(id)
-                }
+                maybeStartAutoTranscription(savedId)
             } catch (t: Throwable) {
                 DictationRecordingService.stop(appContext)
                 _state.update {
@@ -487,13 +443,22 @@ class DictationSessionController private constructor(
         }
     }
 
+    @Volatile
+    private var importCancel: AtomicBoolean? = null
+
+    fun cancelImport() {
+        importCancel?.set(true)
+    }
+
     /**
      * Imports an external audio file (WAV/M4A/MP3/OGG/AAC/FLAC) via SAF, converts it to
      * canonical 16 kHz mono PCM16 WAV on `hanami-dictation-io`, persists the session
-     * save-first (ADR 0063), and kicks off offline ASR when an engine is ready.
+     * save-first (ADR 0063/0064), and kicks off offline ASR when an engine is ready.
      */
     fun importAudioFile(uri: Uri, onImported: (sessionId: String) -> Unit) {
         if (_state.value.isImporting || _state.value.isSaving || _state.value.isRecording) return
+        val cancelFlag = AtomicBoolean(false)
+        importCancel = cancelFlag
         _state.update {
             it.copy(
                 isImporting = true,
@@ -501,9 +466,11 @@ class DictationSessionController private constructor(
             )
         }
         ioExecutor.execute {
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val shortId = java.util.UUID.randomUUID().toString().take(8)
+            val wavFile = File(File(appContext.filesDir, "dictation/recordings"), "imp_${stamp}_$shortId.wav")
+            var savedSessionId: String? = null
             try {
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val wavFile = File(File(appContext.filesDir, "dictation/recordings"), "imp_$stamp.wav")
                 val fallbackDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
                 val fallbackTitle = appContext.getString(R.string.dictation_default_session_title, fallbackDate)
 
@@ -512,64 +479,47 @@ class DictationSessionController private constructor(
                     uri = uri,
                     outputWavFile = wavFile,
                     fallbackTitle = fallbackTitle,
+                    cancelled = cancelFlag,
                 )
-                val enrolled = MeetingTranscriptDatabase.get(appContext).dao()
-                    .listEnrolledSpeakers()
-                    .map {
-                        EnrolledVoiceprint(
-                            profileId = it.id,
-                            displayName = it.displayName,
-                            embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
-                        )
-                    }
-                val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(
-                    wavFile = imported.wavFile,
-                    enrolledProfiles = enrolled,
-                    defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
-                    segmentLabelFormatter = { idx ->
-                        appContext.getString(R.string.dictation_audio_segment_label, idx)
-                    },
-                )
-                val id = repository.saveSession(
+                if (cancelFlag.get()) {
+                    throw java.util.concurrent.CancellationException("Import cancelled")
+                }
+                val id = persistAnalyzedWavAndRefresh(
                     title = imported.displayTitle,
                     durationMs = imported.durationMs,
-                    wavPath = imported.wavFile.absolutePath,
-                    turns = analyzed.turns,
-                    speakerNames = analyzed.speakerNames,
-                    defaultSpeakerFormatter = { idx ->
-                        appContext.getString(R.string.dictation_default_speaker_name, idx)
+                    wavFile = imported.wavFile,
+                    clearSaving = false,
+                    clearImporting = true,
+                    overrideStatus = if (imported.truncated) {
+                        appContext.getString(R.string.dictation_import_truncated)
+                    } else {
+                        null
                     },
-                    centroids = analyzed.centroids,
-                    languageHint = analyzed.languageHint,
-                    status = "RECORDED",
+                    onSaved = onImported,
                 )
-                val list = repository.listSessions()
-                val bundle = repository.loadBundle(id)
-                val bars = WavWaveformAndSegmentEngine.extractWaveformBars(imported.wavFile, 72)
-                val asrStatus = OfflineSttDictationEngine.inspectStatus(
-                    appContext,
-                    _state.value.asrStatus.downloadProgressText,
-                    activeDownloadingTsttVariant,
-                )
+                savedSessionId = id
+                maybeStartAutoTranscription(id)
+            } catch (_: java.util.concurrent.CancellationException) {
+                if (savedSessionId == null && wavFile.exists()) {
+                    try {
+                        wavFile.delete()
+                    } catch (_: Throwable) {
+                    }
+                }
                 _state.update {
                     it.copy(
                         isImporting = false,
-                        sessions = list,
-                        activeBundle = bundle,
-                        waveformBars = bars,
-                        asrStatus = asrStatus,
-                        statusMessage = if (imported.truncated) {
-                            appContext.getString(R.string.dictation_import_truncated)
-                        } else {
-                            null
-                        },
+                        statusMessage = appContext.getString(R.string.dictation_import_cancelled),
                     )
                 }
-                onImported(id)
-                if (asrStatus.hasReadyBackend) {
-                    transcribeSession(id)
-                }
             } catch (t: Throwable) {
+                // Ensure no orphan WAV (up to ~230 MB) remains if DB save or analysis failed.
+                if (savedSessionId == null && wavFile.exists()) {
+                    try {
+                        wavFile.delete()
+                    } catch (_: Throwable) {
+                    }
+                }
                 val reason = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
                 _state.update {
                     it.copy(
@@ -577,7 +527,86 @@ class DictationSessionController private constructor(
                         statusMessage = appContext.getString(R.string.dictation_import_failed, reason),
                     )
                 }
+            } finally {
+                if (importCancel === cancelFlag) importCancel = null
             }
+        }
+    }
+
+    /**
+     * Shared save-first helper (ADR 0063) for both live recording stop and external audio import.
+     */
+    private fun persistAnalyzedWavAndRefresh(
+        title: String,
+        durationMs: Long,
+        wavFile: File,
+        clearSaving: Boolean,
+        clearImporting: Boolean,
+        overrideStatus: String?,
+        onSaved: (sessionId: String) -> Unit,
+    ): String {
+        val enrolled = MeetingTranscriptDatabase.get(appContext).dao()
+            .listEnrolledSpeakers()
+            .map {
+                EnrolledVoiceprint(
+                    profileId = it.id,
+                    displayName = it.displayName,
+                    embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
+                )
+            }
+        val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(
+            wavFile = wavFile,
+            enrolledProfiles = enrolled,
+            defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
+            segmentLabelFormatter = { idx ->
+                appContext.getString(R.string.dictation_audio_segment_label, idx)
+            },
+        )
+        val id = repository.saveSession(
+            title = title,
+            durationMs = durationMs,
+            wavPath = wavFile.absolutePath,
+            turns = analyzed.turns,
+            speakerNames = analyzed.speakerNames,
+            defaultSpeakerFormatter = { idx ->
+                appContext.getString(R.string.dictation_default_speaker_name, idx)
+            },
+            centroids = analyzed.centroids,
+            languageHint = analyzed.languageHint,
+            status = "RECORDED",
+        )
+        val list = repository.listSessions()
+        val bundle = repository.loadBundle(id)
+        val bars = WavWaveformAndSegmentEngine.extractWaveformBars(wavFile, 72)
+        val asrStatus = OfflineSttDictationEngine.inspectStatus(
+            appContext,
+            _state.value.asrStatus.downloadProgressText,
+            activeDownloadingTsttVariant,
+        )
+        _state.update {
+            it.copy(
+                isSaving = if (clearSaving) false else it.isSaving,
+                isImporting = if (clearImporting) false else it.isImporting,
+                sessions = list,
+                activeBundle = bundle,
+                waveformBars = bars,
+                asrStatus = asrStatus,
+                statusMessage = overrideStatus,
+            )
+        }
+        onSaved(id)
+        return id
+    }
+
+    private fun maybeStartAutoTranscription(sessionId: String) {
+        val cur = _state.value
+        if (!cur.asrStatus.hasReadyBackend) return
+        if (cur.isTranscribing) {
+            _state.update {
+                it.copy(statusMessage = appContext.getString(R.string.dictation_import_asr_busy))
+            }
+        } else {
+            transcribeSession(sessionId)
         }
     }
 
