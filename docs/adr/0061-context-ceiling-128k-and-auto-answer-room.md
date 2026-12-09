@@ -1,4 +1,4 @@
-# ADR 0058 — 128k context ceiling and Auto answer room
+# ADR 0061 — 128k context ceiling and Auto answer room
 
 - Status: Accepted
 - Date: 2026-12-09
