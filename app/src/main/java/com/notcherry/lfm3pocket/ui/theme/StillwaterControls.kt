@@ -1,8 +1,10 @@
 package com.notcherry.lfm3pocket.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 
 /**
  * Button colors whose disabled state stays chalk on charcoal.
@@ -13,9 +15,13 @@ object StillwaterControls {
     fun buttonColors() = ButtonDefaults.buttonColors(
         containerColor = MaterialTheme.atlasColors.accent,
         contentColor = MaterialTheme.atlasColors.candleInk,
-        disabledContainerColor = MaterialTheme.atlasColors.surfaceRaised,
+        disabledContainerColor = MaterialTheme.atlasColors.surfaceOverlay,
         disabledContentColor = MaterialTheme.atlasColors.inkDisabled,
     )
+
+    @Composable
+    fun primaryBorder(enabled: Boolean): BorderStroke? =
+        if (enabled) null else BorderStroke(1.dp, MaterialTheme.atlasColors.borderStrong)
 
     @Composable
     fun textButtonColors() = ButtonDefaults.textButtonColors(

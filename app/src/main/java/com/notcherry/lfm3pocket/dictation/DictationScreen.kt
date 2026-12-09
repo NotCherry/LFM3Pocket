@@ -297,7 +297,7 @@ fun DictationScreen(
                             } else {
                                 stringResource(R.string.dictation_new_recording)
                             },
-                            style = type.body.copy(color = atlas.candleInk),
+                            style = type.body,
                         )
                     }
                     Spacer(Modifier.height(space.space3))
@@ -429,11 +429,12 @@ fun DictationScreen(
                             enabled = !state.isSaving,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = MaterialTheme.shapes.medium,
+                            border = StillwaterControls.primaryBorder(enabled = !state.isSaving),
                             colors = StillwaterControls.buttonColors(),
                         ) {
                             Text(
                                 stringResource(R.string.dictation_start_recording),
-                                style = type.body.copy(color = atlas.candleInk),
+                                style = type.body,
                             )
                         }
                     } else {
@@ -454,7 +455,7 @@ fun DictationScreen(
                         ) {
                             Text(
                                 stringResource(R.string.dictation_stop_and_refine),
-                                style = type.body.copy(color = atlas.candleInk),
+                                style = type.body,
                             )
                         }
                     }
@@ -580,7 +581,7 @@ fun DictationScreen(
                                         } else {
                                             stringResource(R.string.dictation_play)
                                         },
-                                        style = type.bodySmall.copy(color = atlas.candleInk),
+                                        style = type.bodySmall,
                                     )
                                 }
                                 OutlinedButton(

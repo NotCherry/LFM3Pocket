@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -73,9 +74,11 @@ internal fun DictationActionSheet(
     val typeRoles = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     val clipboard = LocalClipboardManager.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = atlas.surfaceRaised,
         contentColor = atlas.ink,
     ) {
@@ -113,11 +116,12 @@ internal fun DictationActionSheet(
                         enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
+                        border = StillwaterControls.primaryBorder(enabled = !bundle.isAudioOnly),
                         colors = StillwaterControls.buttonColors(),
                     ) {
                         Text(
                             stringResource(R.string.dictation_preset_exec_summary),
-                            style = typeRoles.body.copy(color = atlas.candleInk),
+                            style = typeRoles.body,
                         )
                     }
                     Spacer(Modifier.height(space.space2))
@@ -188,11 +192,12 @@ internal fun DictationActionSheet(
                         enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
+                        border = StillwaterControls.primaryBorder(enabled = !bundle.isAudioOnly),
                         colors = StillwaterControls.buttonColors(),
                     ) {
                         Text(
                             stringResource(R.string.dictation_action_open_in_chat),
-                            style = typeRoles.body.copy(color = atlas.candleInk),
+                            style = typeRoles.body,
                         )
                     }
                     Spacer(Modifier.height(space.space2))
@@ -321,7 +326,7 @@ internal fun DictationActionSheet(
                         ) {
                             Text(
                                 stringResource(R.string.dictation_action_save_share),
-                                style = typeRoles.body.copy(color = atlas.candleInk),
+                                style = typeRoles.body,
                             )
                         }
                         OutlinedButton(
@@ -491,7 +496,7 @@ internal fun DictationActionSheet(
                         ) {
                             Text(
                                 stringResource(R.string.dictation_action_save),
-                                style = typeRoles.body.copy(color = atlas.candleInk),
+                                style = typeRoles.body,
                             )
                         }
                     }
