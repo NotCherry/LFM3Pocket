@@ -116,7 +116,7 @@ internal fun DictationActionSheet(
                         enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
-                        border = if (bundle.isAudioOnly) BorderStroke(1.dp, atlas.border) else null,
+                        border = StillwaterControls.primaryBorder(enabled = !bundle.isAudioOnly),
                         colors = StillwaterControls.buttonColors(),
                     ) {
                         Text(
@@ -192,7 +192,7 @@ internal fun DictationActionSheet(
                         enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
-                        border = if (bundle.isAudioOnly) BorderStroke(1.dp, atlas.border) else null,
+                        border = StillwaterControls.primaryBorder(enabled = !bundle.isAudioOnly),
                         colors = StillwaterControls.buttonColors(),
                     ) {
                         Text(

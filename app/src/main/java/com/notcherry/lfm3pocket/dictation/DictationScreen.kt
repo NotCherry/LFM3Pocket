@@ -429,6 +429,7 @@ fun DictationScreen(
                             enabled = !state.isSaving,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = MaterialTheme.shapes.medium,
+                            border = StillwaterControls.primaryBorder(enabled = !state.isSaving),
                             colors = StillwaterControls.buttonColors(),
                         ) {
                             Text(
