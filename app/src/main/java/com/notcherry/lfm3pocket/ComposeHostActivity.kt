@@ -226,9 +226,15 @@ private fun PocketNavigation(
             StillwaterHome(
                 onOpenChat = onOpenChat,
                 onNewChat = onNewChat,
+                onOpenDictation = { controller.navigate("dictation") },
                 onOpenHistory = onOpenHistory,
                 onOpenSettings = onOpenSettings,
                 onAbout = { controller.navigate("about") },
+            )
+        }
+        composable("dictation") {
+            com.notcherry.lfm3pocket.dictation.DictationScreen(
+                onBackToHome = { controller.popBackStack() },
             )
         }
         composable("about") {
@@ -358,6 +364,7 @@ private fun StillwaterAbout(onBack: () -> Unit) {
 private fun StillwaterHome(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
+    onOpenDictation: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onAbout: () -> Unit,
@@ -602,6 +609,20 @@ private fun StillwaterHome(
                     colors = StillwaterControls.outlinedColors(),
                 ) {
                     Text(stringResource(R.string.new_chat), style = type.body)
+                }
+                Spacer(Modifier.height(space.space2))
+                OutlinedButton(
+                    onClick = onOpenDictation,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
+                        .testTag("${context.packageName}:id/home_dictation"),
+                    shape = MaterialTheme.shapes.medium,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, atlas.borderStrong),
+                    colors = StillwaterControls.outlinedColors(),
+                ) {
+                    Text(stringResource(R.string.dictation_title), style = type.body)
                 }
                 Spacer(Modifier.height(space.space3))
                 HorizontalDivider(color = atlas.border, thickness = 1.dp)
