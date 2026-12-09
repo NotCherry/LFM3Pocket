@@ -41,6 +41,13 @@
 -keep class com.notcherry.lfm3pocket.HistoryMessage { *; }
 -keep class com.notcherry.lfm3pocket.HistoryMessageFts { *; }
 -keep class com.notcherry.lfm3pocket.HistoryToolOutcome { *; }
+-keep class com.notcherry.lfm3pocket.MeetingTranscriptDatabase { *; }
+-keep class com.notcherry.lfm3pocket.MeetingTranscriptDatabase_Impl { *; }
+-keep class com.notcherry.lfm3pocket.MeetingTranscriptDao { *; }
+-keep class com.notcherry.lfm3pocket.MeetingSessionEntity { *; }
+-keep class com.notcherry.lfm3pocket.TranscriptTurnEntity { *; }
+-keep class com.notcherry.lfm3pocket.SessionSpeakerEntity { *; }
+-keep class com.notcherry.lfm3pocket.EnrolledSpeakerEntity { *; }
 
 # --- WorkManager workers instantiated via reflection ---
 -keep class com.notcherry.lfm3pocket.ReminderWorker {
