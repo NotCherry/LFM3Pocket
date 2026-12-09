@@ -2,7 +2,7 @@
 
 Authoritative visual and interaction guide for the **Atlas** UI epic (tracker [#135](https://github.com/NotCherry/LFM3Pocket/issues/135) / U00). Implementers of `PocketTheme` (#120 / U03) and screen issues (#126–#131) must follow this document.
 
-The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, a single candle accent, serif display type, open text blocks, and a left **Reasoning** rail (collapsed by default, with a one-line preview). It does **not** replace Stage 1 AT-01..AT-09 gates; UI acceptance is tracked as UT-01..UT-08 in [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md).
+The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, a single candle accent for affordances, serif display type, open text blocks, and a left **Reasoning** rail (collapsed by default, with a one-line preview). Speaker marks in Dictation are the exception (§2). It does **not** replace Stage 1 AT-01..AT-09 gates; UI acceptance is tracked as UT-01..UT-08 in [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md).
 
 ---
 
@@ -52,7 +52,7 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 
 **Contrast:** Body text (`ink` on `surface`) must remain clearly readable outdoors-ish; do not drop body below chalk on charcoal. Accent is for affordances, not large filled backgrounds behind paragraphs.
 
-**Speaker identity:** Multi-speaker dictation colors a person with `speaker1`..`speaker4`, in that order, then repeats. Those four tokens are the speaker marks. `danger` stays on destructive actions and `warn` stays on caution (including an overlap badge). `speaker1` uses the candle hex and `speaker2` the sage hex; on a transcript they identify a speaker, while `accent` and `ok` keep their roles everywhere else ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)).
+**Speaker identity:** Multi-speaker dictation colors a person with `speaker1`..`speaker4`, in that order, then repeats. Those four tokens are the exception to the single candle accent, and to the ban on purple UI accents (§10): `speaker3` is a cool blue and `speaker4` is mauve. They paint only the speaker dot beside a name, on a turn and in the speakers sheet. They are never an affordance, a fill, or a CTA. Selected filter chips stay on `accent`. `danger` stays on destructive actions and `warn` stays on caution (including an overlap badge). `speaker1` uses the candle hex and `speaker2` the sage hex; on a transcript they identify a speaker, while `accent` and `ok` keep their roles everywhere else ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)).
 
 **Material3 mapping (U03):**
 
@@ -255,7 +255,7 @@ Home **Dictation** (`home_dictation`) opens a screen for long multi-speaker reco
 
 **Live recording.** The view shows elapsed time, a level waveform, and a voice-activity line: speech detected, or listening in silence. Capture requires the microphone permission. **Stop & refine** saves the recording and opens the transcript. Leaving mid-recording asks whether to stop and save, keep recording, or discard.
 
-**Transcript.** Turns are bordered rows on `surfaceRaised`. A round speaker mark uses `speaker1`..`speaker4` in order, then repeats (§2). The row shows the speaker name, the start time, and the text. Overlap is a caution badge on `warn`; the speaker mark stays a speaker accent. The waveform above the turns is scrubbable. A tap or drag seeks, playback draws a playhead, and while audio is playing the active turn follows that playhead. Tapping a turn seeks to its start. Playback stays in this view. Chips filter the list to one speaker. Search matches turn text and speaker names. An audio-only session shows that the rows are speech regions and that neural transcript text is not available yet. **Delete** on this view asks for confirmation and uses `danger`. Confirming removes the session, its audio, and its exports (§6.13).
+**Transcript.** Turns are bordered rows on `surfaceRaised`. A round speaker mark uses `speaker1`..`speaker4` in order, then repeats (§2). The row shows the speaker name, the start time, and the text. Overlap is a caution badge on `warn`; the speaker mark stays a speaker accent. The turn that contains the playhead uses `surfaceGlow` and an `accent` border. The waveform above the turns is scrubbable. A tap or drag seeks, playback draws a playhead, and while audio is playing the active turn follows that playhead. Tapping a turn seeks to its start. Playback stays in this view. Chips filter the list to one speaker; a selected chip uses `accent`, not a speaker token. Search matches turn text and speaker names. An audio-only session shows that the rows are speech regions and that neural transcript text is not available yet. **Delete** on this view asks for confirmation and uses `danger`. Confirming removes the session, its audio, and its exports (§6.13).
 
 **Sheets.** Bottom sheets (`surfaceRaised`, chalk text) cover four jobs:
 
@@ -280,7 +280,7 @@ Export writes files for video editors and DAWs: SRT, WebVTT, Audacity labels, Ma
 
 Transcription is a pluggable on-device engine. The engine that ships with the app segments speech regions and builds a waveform. It labels the session audio-only. Turn text names each speech region and does not invent what was said. A future optional model pack, checksum-pinned and downloaded in the background ([ADR 0022](adr/0022-background-model-downloads.md)), can supply neural transcription and real speaker embeddings.
 
-The thermal rule protects the recording. At normal heat, live processing stays available. When the device is warm, live processing is reduced. Severe heat is record-only: capture continues, and live transcription and speaker embeddings wait. Status copy for the warm and record-only states ships in English and Polish (section 11).
+The thermal rule applies when live transcription and speaker embeddings ship. Capture today does not consult it, and the engine that ships only segments speech regions. None and light heat keep the normal budget. Moderate heat reduces live processing. Severe heat and anything hotter is record-only: capture continues, and live transcription and speaker embeddings wait. API 26–28 do not report thermal status, so the rule stays idle there. English and Polish copy for the warm and record-only states is already in the string catalogs (section 11).
 
 ---
 
@@ -330,7 +330,7 @@ On parse failure: show plain text; never crash the turn list.
 
 Do **not**:
 
-1. Purple-on-white or purple-to-indigo “AI” gradients; Material default purple primary.
+1. Purple-on-white or purple-to-indigo “AI” gradients; Material default purple primary. The Dictation speaker dot (`speaker3`, `speaker4`, §2) is the allowed exception: a mark beside a name, never a primary, a fill, or a gradient.
 2. Warm cream (`~#F4F1EA`) + terracotta + high-contrast serif broadsheet look.
 3. Neon glow, multi-layer shadows, glassmorphism stacks.
 4. Rounded-full pill clusters and marketing chip rows in the hero.
@@ -354,7 +354,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | Side-by-side rows | Keep import / open / idle / Settings mode switcher / Speech input / GPU offload and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
 | Docks and footers | At that same threshold (`fontScale ≥ 1.3` or width &lt; `320dp`), multi-button chat docks use **horizontally scrollable rows** (`addScrollableButtonRail`) so labels stay one line without ellipsizing and the transcript keeps its height. At rest on every font scale, the chat dock is a single quiet row (**Attach**, **Voice input**, plus contextual **Speak reply** once a reply exists); **Photo**, **Camera**, and **Document** expand on demand in a collapsible tray above it (auto-collapsing on pick or IME open). Settings shows a single full-width Save button per mode ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
-| Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome, including Dictation (the recordings list, live capture, transcript, sheets, and thermal status). Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
+| Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome, including Dictation (the recordings list, live capture, transcript, and sheets). Warm and record-only thermal lines are translated for when §6.13 applies them. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
 | Interface size | Compact / Default / Large (or 80–130% slider) must not reintroduce clipping. Keep wrapping + `minHeight` (`StillwaterReadable`). |
 | New Activity | Every Activity **must** call `InterfaceSize.wrap` from `attachBaseContext` and `InterfaceSize.recreateIfChanged` from `onResume` with the scale captured at attach (see [`docs/adr/0002-interface-size-density.md`](adr/0002-interface-size-density.md)). |
 | Touch targets | Visual chrome may be denser; interactive hit areas stay ≥ **48dp** (Compose `minimumInteractiveComponentSize`, View `InterfaceSize.minTouchPx` using system density). |
