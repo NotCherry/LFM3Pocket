@@ -19,6 +19,7 @@ The table below is the 2026-11-18 snapshot. It is not rewritten. Since that date
 - [#165](https://github.com/NotCherry/LFM3Pocket/issues/165) compact landed in [#221](https://github.com/NotCherry/LFM3Pocket/pull/221) ([ADR 0019](../adr/0019-explicit-conversation-compact.md)).
 - [#166](https://github.com/NotCherry/LFM3Pocket/issues/166) local documents landed in [#223](https://github.com/NotCherry/LFM3Pocket/pull/223) ([ADR 0020](../adr/0020-untrusted-local-documents.md)).
 - [#204](https://github.com/NotCherry/LFM3Pocket/pull/204) merged. A failed confirm pass cannot approve, and unload cancels listen and confirmation before the model is released ([ADR 0006](../adr/0006-voice-actions-loop.md)).
+- In-app hold-to-talk was removed in [#398](https://github.com/NotCherry/LFM3Pocket/pull/398) ([ADR 0059](../adr/0059-in-app-voice-tap-to-record.md), 2026-12-08). Chat uses tap-to-record. Hands-free listen stays for the system assistant and shade Talk. The 2026-11-18 table below is not rewritten.
 
 ## Audit snapshot (2026-11-18, branch `ao/voice-epic/root`)
 

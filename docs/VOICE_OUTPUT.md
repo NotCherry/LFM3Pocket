@@ -12,4 +12,4 @@ The app builds an LFM chat prompt (`SpeechPrompt.tts`) that asks the model to pe
 
 Playback uses `PlaybackController` with an injectable track (production `AudioTrack` via `AndroidSpeechTrack`) and transient audio focus (`AndroidPlaybackFocus`). **Speak reply** generates speech for the last assistant answer through the local Omni path, then plays PCM16 mono; **Stop speech** (and the chat Stop control while playing) cancels playback and releases the track/focus. `PlaybackControllerTest` covers play/stop/focus denial/write failure/close races without opening a real AudioTrack.
 
-The full push-to-talk → transcript → spoken reply journey E2E belongs to V06. Real Omni speech quality on physical ARM64 remains an acceptance gate.
+The full in-app tap-to-record → transcript → spoken reply journey E2E belongs to V06. Real Omni speech quality on physical ARM64 remains an acceptance gate. Hands-free listen is the system assistant and shade Talk ([ADR 0059](adr/0059-in-app-voice-tap-to-record.md)).
