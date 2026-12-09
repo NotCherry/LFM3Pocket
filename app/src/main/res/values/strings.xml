@@ -77,7 +77,7 @@
     <string name="background_heading">BACKGROUND</string>
     <string name="tools_heading">TOOLS</string>
     <string name="context_label">Context</string>
-    <string name="context_hint">512–8192, step 256</string>
+    <string name="context_hint">512–131072, step 256</string>
     <string name="decode_threads_label">Decode threads</string>
     <string name="decode_threads_hint">1–8, default from big/mid CPU cores</string>
     <string name="response_tokens_label">Response tokens</string>

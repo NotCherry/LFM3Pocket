@@ -2,6 +2,10 @@ package com.notcherry.lfm3pocket;
 
 /** Validated resource limits shared by settings, the session and native inference. */
 public final class InferenceSettings {
+    public static final int MIN_CONTEXT_TOKENS = 512;
+    public static final int MAX_CONTEXT_TOKENS = 131072;
+    public static final int CONTEXT_STEP_TOKENS = 256;
+
     /**
      * Compile-time safe defaults. First-run DataStore init overlays topology-based
      * threads via {@link InferenceSettingsStore}; do not read sysfs here.
@@ -40,8 +44,9 @@ public final class InferenceSettings {
 
     public InferenceSettings(int contextTokens, int threads, int maxTokens, boolean promptLookup,
                              ReasoningLevel reasoningLevel, GpuBackend gpuBackend) {
-        if (contextTokens < 512 || contextTokens > 8192 || contextTokens % 256 != 0)
-            throw new IllegalArgumentException("Context must be 512–8192 tokens in steps of 256");
+        if (contextTokens < MIN_CONTEXT_TOKENS || contextTokens > MAX_CONTEXT_TOKENS
+                || contextTokens % CONTEXT_STEP_TOKENS != 0)
+            throw new IllegalArgumentException("Context must be 512–131072 tokens in steps of 256");
         if (threads < CpuTopology.MIN_THREADS || threads > CpuTopology.MAX_THREADS)
             throw new IllegalArgumentException("Threads must be 1–8");
         if (maxTokens < 1 || maxTokens > 2048 || maxTokens >= contextTokens)

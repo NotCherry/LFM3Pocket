@@ -11,6 +11,7 @@
 #include "cpu_topology.h"
 #include "backend_loader.h"
 #include "fd_model_loader.h"
+#include "reasoning_budget.h"
 
 #include <algorithm>
 #include <array>
@@ -1252,7 +1253,7 @@ static jstring run_generate_utf8(
         const std::string & grammar_str, const std::string & grammar_trigger, jobject sink) {
     if (!handle) return make_string(env, "Model has not been loaded");
     if (!prompt || !sink) return make_string(env, "Missing prompt or callback");
-    if (context_tokens < 512 || context_tokens > 8192 || context_tokens % 256 != 0 ||
+    if (!hanami::is_valid_context_tokens(context_tokens) ||
         threads < 1 || threads > 8 || max_tokens < 1 || max_tokens > 2048 || max_tokens >= context_tokens)
         return make_string(env, "Invalid inference resource limits");
     auto state = find_model(handle);
@@ -1556,6 +1557,7 @@ static jstring run_generate_utf8(
     }
     bool ngram_fallback_sequential = false;
     bool ngram_hit_tool_trigger = false;
+    bool ngram_hit_think_trigger = false;
     bool ngram_handoff_needs_reprefill = false;
     if (use_ngram) {
         if (!state->suffix_drafter) {
@@ -1573,10 +1575,14 @@ static jstring run_generate_utf8(
         hanami::SpecDecodeStats stats;
         std::vector<llama_token> session_tokens;
         const std::string stop_trigger = deferred_literal_grammar ? literal_trigger : std::string();
+        bool * think_handoff_ptr = (reasoning_budget < 0
+                && hanami::auto_reasoning_safety_budget(max_tokens) > 0)
+                ? &ngram_hit_think_trigger : nullptr;
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
                 error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill,
-                &state->suffix_history, state->neural_drafter.get(), state->suffix_drafter.get())) {
+                &state->suffix_history, state->neural_drafter.get(), state->suffix_drafter.get(),
+                think_handoff_ptr)) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
@@ -1597,7 +1603,8 @@ static jstring run_generate_utf8(
             }
         }
     }
-    if (ngram_hit_tool_trigger && ngram_handoff_needs_reprefill && error.empty()
+    const bool ngram_handoff = ngram_hit_tool_trigger || ngram_hit_think_trigger;
+    if (ngram_handoff && ngram_handoff_needs_reprefill && error.empty()
         && state->ctx && !state->cancelled.load()) {
         std::vector<llama_token> full = tokens;
         full.insert(full.end(), generated.begin(), generated.end());
@@ -1619,10 +1626,11 @@ static jstring run_generate_utf8(
         } else {
             // Reached context cap at trigger boundary; nothing more to decode sequentially.
             ngram_hit_tool_trigger = false;
+            ngram_hit_think_trigger = false;
         }
     }
-    if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger) && error.empty()
-        && prompt_ready && state->ctx && !state->cancelled.load()) {
+    if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger || ngram_hit_think_trigger)
+        && error.empty() && prompt_ready && state->ctx && !state->cancelled.load()) {
         if (state->neural_drafter) {
             // Sequential-only decode (reasoning budget, grammar handoff, or fallback) never calls
             // draft(); reset draft KV once instead of paying per-token draft injection overhead.
@@ -1631,9 +1639,14 @@ static jstring run_generate_utf8(
         bool grammar_active = (has_lazy_grammar && !deferred_literal_grammar) || ngram_hit_tool_trigger;
         bool grammar_triggered = ngram_hit_tool_trigger;
         std::string trigger_tail;
-        bool in_think = enforce_reasoning_budget && (thinking_prefilled == JNI_TRUE);
-        int think_tokens = 0;
-        std::string think_tail;
+        const int remaining_gen_room = std::min(
+                static_cast<int>(max_tokens) - static_cast<int>(generated.size()),
+                std::max(0, context_tokens - (position + static_cast<int>(generated.size()))));
+        const int active_think_budget =
+                hanami::effective_reasoning_budget(reasoning_budget, remaining_gen_room);
+        hanami::ThinkBlockTracker think_tracker(
+                active_think_budget,
+                (thinking_prefilled == JNI_TRUE) || ngram_hit_think_trigger);
         llama_sampler * sampler = grammar_active
                 ? hanami::make_chat_sampler_with_lazy_grammar(
                         vocab, grammar_str.c_str(), "root", grammar_trigger.c_str())
@@ -1734,20 +1747,9 @@ static jstring run_generate_utf8(
                 break;
             }
             generated.push_back(next);
-            if (enforce_reasoning_budget && n > 0) {
-                think_tail.append(piece, static_cast<size_t>(n));
-                if (think_tail.size() > 32) {
-                    think_tail.erase(0, think_tail.size() - 32);
-                }
-                if (!in_think) {
-                    if (think_tail.find("<think>") != std::string::npos) {
-                        in_think = true;
-                        think_tail.clear();
-                    }
-                } else if (think_tail.find("</think>") != std::string::npos) {
-                    in_think = false;
-                    think_tail.clear();
-                } else if (++think_tokens >= reasoning_budget) {
+            if (active_think_budget > 0 && n > 0) {
+                think_tracker.observe(std::string_view(piece, static_cast<size_t>(n)));
+                if (think_tracker.should_force_close()) {
                     static constexpr const char kCloseThink[] = "</think>\n";
                     int close_count = llama_tokenize(
                             vocab, kCloseThink, static_cast<int32_t>(sizeof(kCloseThink) - 1),
@@ -1786,8 +1788,7 @@ static jstring run_generate_utf8(
                             }
                         }
                     }
-                    in_think = false;
-                    think_tail.clear();
+                    think_tracker.mark_forced_closed();
                 }
             }
             if (static_cast<int>(generated.size()) >= max_tokens) break;
@@ -1802,7 +1803,7 @@ static jstring run_generate_utf8(
         // Cancel / error mid-turn leaves memory inconsistent with any cache claim.
         state->release_session();
     } else if (!has_media && state->ctx && !state->media_dirty && use_ngram
-               && !ngram_fallback_sequential && !ngram_hit_tool_trigger) {
+               && !ngram_fallback_sequential && !ngram_hit_tool_trigger && !ngram_hit_think_trigger) {
         // cached_tokens already set from verified KV session list in the ngram-mod path.
     } else if (!has_media && state->ctx && !state->media_dirty) {
         state->cached_tokens = tokens;
@@ -1856,7 +1857,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
         JNIEnv * env, jclass, jlong handle, jint pp_tokens, jint tg_tokens,
         jint context_tokens, jint threads) {
     if (!handle) return make_string(env, "Model has not been loaded");
-    if (context_tokens < 512 || context_tokens > 8192 || context_tokens % 256 != 0 ||
+    if (!hanami::is_valid_context_tokens(context_tokens) ||
         threads < 1 || threads > 8 || pp_tokens < 16 || pp_tokens > 2048 ||
         tg_tokens < 8 || tg_tokens > 512 || pp_tokens + tg_tokens + 8 >= context_tokens)
         return make_string(env, "Invalid benchmark limits");
@@ -2188,7 +2189,7 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
         jint max_frames, jint context_tokens, jint threads, jobject sink) {
     if (!handle) return make_string(env, "Model has not been loaded");
     if (!prompt || !sink) return make_string(env, "Missing prompt or audio callback");
-    if (context_tokens < 512 || context_tokens > 8192 || context_tokens % 256 != 0 ||
+    if (!hanami::is_valid_context_tokens(context_tokens) ||
         threads < 1 || threads > 8 || max_frames < 1 || max_frames > 4096)
         return make_string(env, "Invalid speech generation limits");
     auto state = find_model(handle);

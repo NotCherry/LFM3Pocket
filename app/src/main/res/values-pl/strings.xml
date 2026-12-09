@@ -76,7 +76,7 @@
     <string name="background_heading">TŁO</string>
     <string name="tools_heading">NARZĘDZIA</string>
     <string name="context_label">Kontekst</string>
-    <string name="context_hint">512–8192, krok 256</string>
+    <string name="context_hint">512–131072, krok 256</string>
     <string name="decode_threads_label">Wątki dekodowania</string>
     <string name="decode_threads_hint">1–8, domyślnie z dużych/średnich rdzeni CPU</string>
     <string name="response_tokens_label">Tokeny odpowiedzi</string>
