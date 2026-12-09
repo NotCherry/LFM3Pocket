@@ -302,8 +302,24 @@ fun DictationScreen(
                         .fillMaxWidth()
                         .padding(horizontal = space.space4, vertical = space.space3),
                 ) {
+                    val audioImportLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.OpenDocument(),
+                    ) { uri ->
+                        if (uri != null) {
+                            controller.importAudioFile(uri) {
+                                mainHandler.post {
+                                    positionMs = 0L
+                                    isPlaying = false
+                                    selectedSpeakerId = null
+                                    mode = DictationViewMode.DETAIL
+                                }
+                            }
+                        }
+                    }
+
                     Button(
                         onClick = { mode = DictationViewMode.LIVE },
+                        enabled = !state.isImporting && !state.isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -317,6 +333,23 @@ fun DictationScreen(
                             } else {
                                 stringResource(R.string.dictation_new_recording)
                             },
+                            style = type.body,
+                        )
+                    }
+                    Spacer(Modifier.height(space.space2))
+                    OutlinedButton(
+                        onClick = { audioImportLauncher.launch(arrayOf("audio/*")) },
+                        enabled = !state.isImporting && !state.isSaving && !state.isRecording,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("${context.packageName}:id/dictation_import_audio"),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, atlas.borderStrong),
+                        colors = StillwaterControls.outlinedColors(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dictation_import_audio),
                             style = type.body,
                         )
                     }

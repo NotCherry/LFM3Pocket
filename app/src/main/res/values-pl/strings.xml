@@ -631,4 +631,8 @@ com.whatsapp</string>
     <string name="dictation_asr_metered_title">Pobrać przez sieć komórkową?</string>
     <string name="dictation_asr_metered_body">Korzystasz z połączenia taryfowego. Czy pobrać teraz model ASR offline?</string>
     <string name="dictation_asr_metered_confirm">Pobierz teraz</string>
+    <string name="dictation_import_audio">Importuj plik audio</string>
+    <string name="dictation_importing_status">Importowanie i konwersja audio do WAV 16 kHz…</string>
+    <string name="dictation_import_truncated">Zaimportowano pierwsze 2 godziny audio (osiągnięto limit długości).</string>
+    <string name="dictation_import_failed">Nie udało się zaimportować audio: %1$s</string>
 </resources>
