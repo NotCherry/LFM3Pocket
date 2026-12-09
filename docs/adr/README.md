@@ -33,12 +33,12 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 
 | ADR | Title | Status |
 | --- | --- | --- |
-| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted (prefill threads amended, [#347](https://github.com/NotCherry/LFM3Pocket/pull/347)) |
+| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted (§1–§2 superseded by [0048](0048-dynamic-arm64-cpu-variants.md); §4 is the SoC thread policy, [#374](https://github.com/NotCherry/LFM3Pocket/pull/374); speculative verification renamed by [0054](0054-stacked-lossless-speculative-decoding.md)) |
 | [0002](0002-interface-size-density.md) | Interface size via density wrap | Accepted (horizontal docks at large font, [0038](0038-large-font-docks-scroll-horizontally.md)) |
 | [0003](0003-turn-write-ahead.md) | Write the chat turn before inference | Accepted (reconstructed retrospectively; tool-outcome rollback noted, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0004](0004-local-crash-log.md) | On-device crash log | Accepted (reconstructed retrospectively) |
 | [0005](0005-prepare-vision-images.md) | Prepare vision images before the projector | Accepted (reconstructed retrospectively) |
-| [0006](0006-voice-actions-loop.md) | Voice actions loop | Accepted |
+| [0006](0006-voice-actions-loop.md) | Voice actions loop | Accepted (in-app hold-to-talk in decision 1 superseded by [0059](0059-in-app-voice-tap-to-record.md)) |
 | [0007](0007-voice-reminders-workmanager.md) | Local reminders via inexact WorkManager | Accepted (reconstructed retrospectively) |
 | 0008 | — | Unused. See below. |
 | 0009 | — | Unused. See below. |
@@ -66,7 +66,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted (stroke-letter query fallback, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
-| [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively) |
+| [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively; amended by [0061](0061-context-ceiling-128k-and-auto-answer-room.md) decisions 1 and 3: Auto and the explicit caps keep room for the visible answer) |
 | [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
@@ -79,17 +79,21 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
-| [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md)) |
-| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md)) |
+| [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md); in-app Voice input gesture clarified by [0059](0059-in-app-voice-tap-to-record.md)) |
+| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md); startup GPU probe superseded by [0051](0051-opt-in-vulkan-gpu-backend.md) and [0052](0052-opt-in-adreno-opencl-backend.md)) |
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
-| [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
+| [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted (CPU-only device list qualified by [0054](0054-stacked-lossless-speculative-decoding.md): empty accelerator list, so the context keeps its threadpool) |
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
 | [0053](0053-targeted-arm64-release-apks.md) | Targeted 4-APK ARM64 GitHub Releases with baseline CPU fallback | Accepted (amends [0048](0048-dynamic-arm64-cpu-variants.md): target variant(s) plus mandatory `android_armv8.0_1`; fail-closed release vs [0037](0037-release-on-merge-keep-five.md)) |
 | [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
 | [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed workspace `fs_write` and bounded direct MCP tool promotion | Accepted (amends [0035](0035-local-workspace-deferred-tools-pdf.md) and [0036](0036-mcp-shortcuts-and-offline-contacts.md): confirmed creation of a new file of any type, never overwriting and never into hidden dot-folders; a few enabled MCP or shortcut tools are offered directly; cleartext HTTP only to loopback (narrows [0036](0036-mcp-shortcuts-and-offline-contacts.md) §4 private-LAN HTTP opt-in)) |
 | [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
 | [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
+| [0058](0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models are read via open SAF descriptors | Accepted |
+| [0059](0059-in-app-voice-tap-to-record.md) | In-app voice input is tap-to-record | Accepted (partially supersedes in-app hold-to-talk in [0006](0006-voice-actions-loop.md) decision 1) |
+| [0060](0060-optional-tstt-c99-stt.md) | Optional tstt C99 offline speech-to-text | Accepted |
+| [0061](0061-context-ceiling-128k-and-auto-answer-room.md) | 128k context ceiling and Auto answer room | Accepted (context ceiling 512–131072, step 256, default 4096; amends [0034](0034-reasoning-level-and-history.md) decisions 1 and 3: Auto keeps room for the visible answer and may draft until a think block opens; explicit caps share that reservation) |
 
 ## Numbering gaps
 

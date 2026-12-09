@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-06
-- Related: [ADR 0024](0024-settings-section-controllers.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md)
+- Related: [ADR 0024](0024-settings-section-controllers.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md), [ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md), [ADR 0058](0058-storage-linked-models-read-via-open-saf-descriptors.md)
 
 ## Context
 

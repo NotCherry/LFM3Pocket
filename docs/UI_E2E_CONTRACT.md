@@ -112,12 +112,14 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 | `image_attachment` | Attachment row |
 | `image_preview` | Attachment preview |
 | `image_remove` | Remove attachment |
+| `audio_attachment` | Pending voice-recording chip |
+| `audio_remove` | Remove pending voice recording |
 | `search_endpoint` | SearXNG endpoint field |
 | `search_enabled` | Search opt-in checkbox |
 
 **Compose `testTag` resource-id style** (package-qualified): same names as above via `"{package}:id/{name}"`. Host/history: `history_open`, `history_new_chat`, `home_new_chat` (and other host tags used by E2E) remain stable under U09/U12.
 
-**Additive IDs (U11/U13/ADR 0047):** `tool_open_settings`, `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner`, `chat_attach_toggle`, `chat_attach_tray`, `settings_mode_normal`, `settings_mode_advanced`, `settings_normal_group`, `settings_advanced_group` — keep discovering the Stage 1 chat IDs above; do not replace them.
+**Additive IDs (U11/U13/ADR 0047, ADR 0059):** `tool_open_settings`, `tool_risk`, `tool_result`, `settings_back`, `chat_overflow`, `chat_new_chat`, `settings_save`, `search_save`, `chat_empty_loading_model`, `chat_empty_loading_button`, `chat_model_loading_banner`, `chat_attach_toggle`, `chat_attach_tray`, `settings_mode_normal`, `settings_mode_advanced`, `settings_normal_group`, `settings_advanced_group`, `audio_attachment`, `audio_remove` — keep discovering the Stage 1 chat IDs above; do not replace them.
 
 **Contextual visibility ([ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)):**
 - `chat_photo`, `chat_camera`, and `chat_document` start collapsed inside `chat_attach_tray`; tap `chat_attach_toggle` (`SettingsScrollHelper.openAttachTray`) before clicking them.

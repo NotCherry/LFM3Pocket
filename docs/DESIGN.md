@@ -154,7 +154,7 @@ Atlas prefers **borders over shadows**.
 - **Placement:** start (left in LTR) of the assistant turn.
 - **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron. While a trace is still streaming, the collapsed control may read as in progress.
 - **Expanded:** mono or `bodySmall` text of cleaned reasoning; `surfaceRaised` + `border`; no purple glow.
-- **Level:** Settings → Inference chooses Auto (the model decides; the default), Off, or Low / Medium / High. The higher levels cap native thinking and still leave room for the answer. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **Level:** Settings → Inference chooses Auto (the default), Off, or Low / Medium / High. Auto lets the model decide whether to think, and a reservation keeps room for the visible answer. The same reservation can shrink the Low, Medium, and High caps below their settings clamp. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
 - Expanding must not steal focus from stream cursor in the answer body.
 - Reasoning content is **never** concatenated into the answer body or into the flat E2E answer lines as raw tags (see sanitizer U06).
 
@@ -172,7 +172,9 @@ Atlas prefers **borders over shadows**.
 
 ### Voice actions (V1)
 
-Hands-free voice rides the same model residency and tool consent as shade Approve/Reject. Push-to-talk and notification **Talk** default to one LFM3-Omni audio pass; tool JSON still arrives only as a model proposal. Settings may instead select optional Cactus Whistle STT, in which case command and confirm transcription run through the text pipeline ([#224](https://github.com/NotCherry/LFM3Pocket/pull/224), [`CACTUS_WHISTLE_STT.md`](CACTUS_WHISTLE_STT.md), [ADR 0021](adr/0021-optional-cactus-whistle-stt.md)). Spoken confirm uses the exact action read-back plus a closed tak/nie (yes/no) lexicon. A failed or cancelled confirm pass rejects, even if the partial text contains an approval word. Mic capture is a foreground type only during listen windows, and unload cancels listen and confirmation before the model goes away. Later tools — local reminders ([ADR 0007](adr/0007-voice-reminders-workmanager.md)) and calendar read/write ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) — use that same consent. When setup or a permission is missing, that confirm step does not start (§6.4). Details: [ADR 0006](adr/0006-voice-actions-loop.md).
+Hands-free voice is reserved for a system-assistant launch (assistant gesture or voice-interaction session) and for notification **Talk**. It rides the same model residency and tool consent as shade Approve/Reject. Those entries default to one LFM3-Omni audio pass; tool JSON still arrives only as a model proposal. The listen window shows **Listening…**, announces that state to TalkBack, and a tap finishes the listen. Settings may instead select optional on-device speech-to-text: Cactus Whistle, or tstt. In either case command and confirm transcription run through the text pipeline ([#224](https://github.com/NotCherry/LFM3Pocket/pull/224), [`CACTUS_WHISTLE_STT.md`](CACTUS_WHISTLE_STT.md), [ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0060](adr/0060-optional-tstt-c99-stt.md)). Spoken confirm uses the exact action read-back plus a closed tak/nie (yes/no) lexicon. A failed or cancelled confirm pass rejects, even if the partial text contains an approval word. Mic capture is a foreground type only during listen windows, and unload cancels listen and confirmation before the model goes away. Later tools — local reminders ([ADR 0007](adr/0007-voice-reminders-workmanager.md)) and calendar read/write ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) — use that same consent. When setup or a permission is missing, that confirm step does not start (§6.4). Details: [ADR 0006](adr/0006-voice-actions-loop.md).
+
+In-app Chat does not start that listen loop. **Voice input** is one tap-to-record flow for both speech backends: tap to start, tap again to stop (§6.5). If a hands-free listen is already active, the same control shows Listening and a tap finishes it. In Omni audio mode a finished recording becomes a pending chip that can be previewed and removed, then sent as a normal turn (§6.6). [ADR 0059](adr/0059-in-app-voice-tap-to-record.md) partially supersedes the in-app hold-to-talk capture in [ADR 0006](adr/0006-voice-actions-loop.md).
 
 ### 6.5 Composer (U11)
 
@@ -180,6 +182,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - Multiline field: chalk caret, `ink` text, placeholder `inkDisabled`.
 - Send uses accent; Stop (`chat_stop`), Compact (`chat_compact`), and Clear (`chat_clear`) appear contextually only when active or relevant rather than cluttering an idle/empty chat.
 - A quiet single-row utility bar sits under the composer with **Attach** (`chat_attach_toggle`), **Voice input** (`voice_record`), and contextual **Speak reply** (`voice_speak`, visible only when a reply exists or speech is active). Photo, Camera, and Document live inside a collapsible attachment tray (`chat_attach_tray`) that expands on tap and auto-collapses when picking or opening the keyboard. At large font or on a narrow screen both rows scroll horizontally (section 11, [ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)).
+- **Voice input** is tap to start and tap to stop. Idle, the label is **Voice input** / **Wejście głosowe**; while capturing, **Stop recording** / **Zatrzymaj nagrywanie**. While a hands-free listen is already active, the same control shows **Listening…** / **Nasłuchiwanie…** and a tap finishes that listen. It does not start one. The recording gesture is the same for optional Cactus Whistle speech-to-text and for LFM3-Omni audio. It is not hold-to-talk ([ADR 0059](adr/0059-in-app-voice-tap-to-record.md)).
 - While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving inference settings dismisses the keyboard so send is not covered after the screen is recreated. Saving search settings leaves the keyboard as it is ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
 ### 6.6 Media chip
@@ -188,6 +191,7 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - Border `border`; no floating sticker overlay on the transcript hero.
 - A photo sent with a turn is copied completely into private storage before inference, so Retry after process death can use it. An incomplete copy is discarded and does not replace a previous file ([ADR 0003](adr/0003-turn-write-ahead.md)).
 - An attached document uses the same bordered chip family under the user turn: the file name while text is being read, then the name with the excerpt size. Follow-up turns may keep a one-line note of which documents are still in context. The excerpt stays untrusted ([ADR 0020](adr/0020-untrusted-local-documents.md), [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
+- A finished in-app voice recording, when the speech backend is LFM3-Omni audio, uses that same bordered chip above the composer (`audio_attachment`, remove `audio_remove`). The label is **Voice recording** / **Nagranie głosowe** and may include the length. Tap previews the clip by handing it to the device's default app. Hanami does not play it in-app. **Remove** / **Usuń** discards it before send. Send submits the recording as a normal conversation turn. Chat and History keep the local transcript, or an explicit note when transcription was unavailable. The recording file is temporary and is deleted when the turn finishes. It is not copied into private storage the way a photo is ([ADR 0003](adr/0003-turn-write-ahead.md), [ADR 0059](adr/0059-in-app-voice-tap-to-record.md)).
 
 ### 6.7 Settings row (U13)
 
@@ -197,11 +201,13 @@ Hands-free voice rides the same model residency and tool consent as shade Approv
 - Keep IDs: `settings_context`, `settings_threads`, `settings_tokens`, `search_*`, `import_*`.
 - **Models & projectors:** The Model section keeps one library of saved models and multimodal projectors. Each entry is a private app copy or a storage link and shows its size when known. When private copies use storage, the section shows that total. Adding another file leaves earlier entries in place. Removal asks for confirmation. Removing a storage link leaves the original file on the device. Removing an app copy deletes that private copy, and when the size is known the confirmation states how much storage that frees. Each model remembers its projector pairing: auto-matched to the most recently added compatible projector in the shared pool, an explicitly chosen projector, or text only. Removing a projector returns any model that had chosen it to auto-match. Startup is **Pinned default** unless the user chooses **Last loaded**. Pinned default keeps the model that starts on open fixed when another model loads, until the user sets a new default. Removing that model moves the role to the most recently used model still saved. When none remain, nothing starts on open. The first saved model is pinned when none is set. Last loaded follows the last model that loaded successfully, including the model already in memory when that mode is chosen. A model enters the library only after that load succeeds, so a failed load does not become the startup default. The same switcher Home opens is also available from the chat overflow menu as **Switch model**. The section states which model starts on open, with its projector, and which model is loaded in memory ([ADR 0056](adr/0056-model-library-projector-pool-and-startup-default.md)).
 - **Speech (optional tiny-voca):** Section `SPEECH` / `MOWA` with English-only checkbox (`settings_tiny_voca_tts`), download/remove pack actions (`settings_tiny_voca_download`, `settings_tiny_voca_remove`), and status line (`settings_tiny_voca_status`). Help text must state that the option is English-only, that a missing pack uses system TTS for English, and that non-English replies keep the Omni voice (ADR 0010).
-- **Optional model downloads:** Cactus Whistle now, and the tiny-voca pack later, are user-initiated background transfers. They continue after the user leaves the app, run one at a time, and show progress in a low-importance notification with Cancel when notification permission is granted; denying `POST_NOTIFICATIONS` does not stop the transfer, only shade progress. The file is checksum-verified before an atomic install. User cancel or hard failure deletes `.partial` and leaves a previously verified model in place; a system interrupt keeps `.partial` and the next attempt downloads from byte zero (no Range resume). Before start, free space is checked. On a metered network (typically mobile data) the user confirms first; without that confirmation nothing is enqueued. A download started on an unmetered network without confirmation stays on unmetered networks and waits if the device switches to a metered one. Selecting or removing that model stays disabled while the download runs ([ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0022](adr/0022-background-model-downloads.md)).
+- **Speech input:** LFM3-Omni audio is the default. Optional Cactus Whistle and optional tstt are separate on-device engines. Recognized text enters the normal text pipeline, and no audio or transcript is uploaded. Labels, status, and help are in English and Polish. The three choices are one in-page row (section 11). tstt weights are not in the install: the user downloads a pinned Tiny or Accurate tier, or selects a local `.tstt` file. The copy stays in app-private storage, apart from the checksum-verified download. Remove deletes that private copy, the same way removing an app copy deletes it ([ADR 0056](adr/0056-model-library-projector-pool-and-startup-default.md)). The pinned tstt tiers are English-only. Settings help is the attribution for those NVIDIA weights ([ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0060](adr/0060-optional-tstt-c99-stt.md)).
+- **Optional model downloads:** Cactus Whistle and tstt now, and the tiny-voca pack later, are user-initiated background transfers. They continue after the user leaves the app, run one at a time, and show progress in a low-importance notification with Cancel when notification permission is granted; denying `POST_NOTIFICATIONS` does not stop the transfer, only shade progress. The file is checksum-verified before an atomic install. User cancel or hard failure deletes `.partial` and leaves a previously verified model in place; a system interrupt keeps `.partial` and the next attempt downloads from byte zero (no Range resume). Before start, free space is checked. On a metered network (typically mobile data) the user confirms first; without that confirmation nothing is enqueued. A download started on an unmetered network without confirmation stays on unmetered networks and waits if the device switches to a metered one. Selecting or removing that model stays disabled while the download runs ([ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0022](adr/0022-background-model-downloads.md), [ADR 0060](adr/0060-optional-tstt-c99-stt.md)).
 - **Images:** Preparation is on by default (longest-side cap, optional square crop, JPEG quality). The user’s source file is never rewritten ([ADR 0005](adr/0005-prepare-vision-images.md)).
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
-- **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **Context:** Inference sets the context window from 512 to 131072 tokens, in steps of 256. The default is 4096. Generation, the speed test, and speech use that same range. A larger window uses more memory; a phone that cannot allocate it reports the failure, and a GPU allocation that fails reloads on CPU. Prefill batch size and the speculative history bound are unchanged ([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
+- **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default: the model decides whether to think, and the answer keeps room. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
 - **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL. The choice saves on tap and applies the next time a model loads. It stays unchanged while a reply is generating. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. The workspace can also create a new file of any type (for example a script, JSON, or CSV) after confirmation, never overwriting an existing file and never into a hidden dot-folder. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md), [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)).
@@ -304,7 +310,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | --- | --- |
 | Text size unit | Use **sp** for readable copy (View `setTextSize` / Compose `.sp`). Never size body or labels in **dp**. |
 | Control height | Prefer `WRAP_CONTENT` with a **`minHeight`** floor. Do not hard-code fixed `dp` heights on buttons that can wrap. |
-| Side-by-side rows | Keep import / open / idle / Settings mode switcher / GPU offload and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
+| Side-by-side rows | Keep import / open / idle / Settings mode switcher / Speech input / GPU offload and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
 | Docks and footers | At that same threshold (`fontScale ≥ 1.3` or width &lt; `320dp`), multi-button chat docks use **horizontally scrollable rows** (`addScrollableButtonRail`) so labels stay one line without ellipsizing and the transcript keeps its height. At rest on every font scale, the chat dock is a single quiet row (**Attach**, **Voice input**, plus contextual **Speak reply** once a reply exists); **Photo**, **Camera**, and **Document** expand on demand in a collapsible tray above it (auto-collapsing on pick or IME open). Settings shows a single full-width Save button per mode ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
 | Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
@@ -328,8 +334,12 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 
 ## 13. Inference performance (concept)
 
-Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides DOTPROD
-kernels and KV reuse ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
+Atlas UI does not surface decode algorithms; inference lives on the Settings host. The context
+window runs from 512 to 131072 tokens in steps of 256, and the default stays 4096. A larger window
+uses more KV memory; a failed allocation is reported, and a GPU context that cannot be allocated
+reloads on CPU. Prefill batch size and the speculative history bound are unchanged
+([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)). Besides text KV
+reuse and the CPU thread policy ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
 is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
 ([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
 The default drafter is a small in-memory multi-length suffix matcher over the current conversation:
@@ -337,10 +347,25 @@ no extra download, its history is cleared on a conversation switch, and it backs
 paying. Users on higher-RAM devices may optionally import a separate compatible draft GGUF, validated
 for vocabulary and architecture compatibility before it is stored. That model runs stacked behind the
 suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
-4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
-multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
-tail that lookup needs, that turn decodes sequentially. CPU-only inference uses the context's own
-persistent threadpool, with no explicitly listed CPU device. Opt-in GPU backends
+4 GB phones. Drafting runs only on turns eligible for speculation. An explicit reasoning budget
+(Low, Medium, or High), a multimodal turn, or a non-literal grammar constraint stays sequential.
+Auto may draft, and hands off to sequential decoding when the model opens a think block, so the
+answer reservation still applies ([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
+If hybrid memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially.
+
+CPU-only inference uses the context's own persistent threadpool, with no explicitly listed CPU device.
+How many cores that pool uses follows the phone's CPU topology
+([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §4,
+[#374](https://github.com/NotCherry/LFM3Pocket/pull/374)). Hanami tells performance cores from
+efficiency cores and pins inference to the fastest cores. On a phone whose efficiency cores are
+identified, prefill and decode stay on the performance cores, so a slow core does not stall the step
+and those efficiency cores stay free for the system. When those cores are not identified, prefill
+keeps the headroom rule used on an all-performance phone. On a phone whose cores are all performance
+cores, prefill leaves cores free for the Android UI and decode uses the fastest of them. A one-thread
+setting stays one thread for both phases. The multimodal projector keeps the 80% / max-6 UI-headroom
+rule ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §4).
+
+Opt-in GPU backends
 ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md))
 may also host the draft model, with CPU fallback. The built-in speed test reports sequential and
 speculative tok/s, and separates prompt processing with and without a draft model. Measured results
@@ -369,9 +394,13 @@ selected CPU variant, the KleidiAI status, and the SME/SME2 hardware capability.
 DOTPROD or I8MM, or that KleidiAI is off or inactive; `hw_sme=` reports hardware SME/SME2 capability,
 not whether SME kernels are running. ADR 0050 records the current toolchain decision:
 Android NDK r29, and llama.cpp `b12927` pinned by commit. Native dependencies are pinned and fetched
-before the build (llama.cpp by commit, KleidiAI by release tag and checksum, and the optional Cactus
-runtime as a checksum-verified prebuilt), so CMake configure needs no network access. Apache-2.0
-notices for KleidiAI and Cactus ship in the app.
+before the build (llama.cpp by commit, KleidiAI by release tag and checksum, the optional Cactus
+runtime as a checksum-verified prebuilt, and the optional tstt C99 engine by release tag and checksum),
+so CMake configure needs no network access. Apache-2.0
+notices for KleidiAI and Cactus ship in the app. When the tstt source is present it is compiled into
+the existing native library, and the MIT engine notice ships in the APK with it (`licenses/tstt/`).
+Phone ARM64 release and CI require that source, and a build without it
+still compiles with that backend unavailable ([ADR 0060](adr/0060-optional-tstt-c99-stt.md)).
 
 Where a phone arm64 build includes GPU support, it ships two experimental GPU backends as separately
 loaded plugins, next to the CPU variants: Vulkan, and Qualcomm Adreno OpenCL. GPU offload is off by
@@ -437,6 +466,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
+| [`adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md) | Text KV residency and SoC-aware CPU threads (§1–§2 static ISA gate superseded by [ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md)) |
 | [`adr/0045-background-system-prompt-kv-prewarm.md`](adr/0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load |
 | [`adr/0046-bounded-tool-loop-and-greeting-bypass.md`](adr/0046-bounded-tool-loop-and-greeting-bypass.md) | Greeting bypass, descriptive tool prompt, per-turn tool budget, budgeted in-turn KV extension |
 | [`adr/0013-atlas-color-tokens-ci-hex-guard.md`](adr/0013-atlas-color-tokens-ci-hex-guard.md) | Normative Atlas color tokens and the CI hex guard |
@@ -446,7 +476,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0022-background-model-downloads.md`](adr/0022-background-model-downloads.md) | Background downloads for optional pinned models |
 | [`adr/0024-settings-section-controllers.md`](adr/0024-settings-section-controllers.md) | Settings sections behind a settings section host |
 | [`adr/0033-opt-in-multi-provider-web-search.md`](adr/0033-opt-in-multi-provider-web-search.md) | Opt-in web search providers |
-| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces |
+| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces (decisions 1 and 3 amended by [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md): Auto and the explicit caps keep room for the answer) |
 | [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text (amended by [ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts (amended by [ADR 0044](adr/0044-mcp-protocol-version-negotiation.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
@@ -462,3 +492,6 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding: in-memory suffix drafter and an opt-in draft model (amends [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)) |
 | [`adr/0055-workspace-fs-write-and-mcp-tool-promotion.md`](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed creation of any new workspace file, bounded direct MCP tool promotion, and loopback-only cleartext HTTP (amends [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md), including the private-LAN HTTP opt-in) |
 | [`adr/0056-model-library-projector-pool-and-startup-default.md`](adr/0056-model-library-projector-pool-and-startup-default.md) | One library of saved models and projectors, per-model projector pairing, and a pinned or last-loaded startup default |
+| [`adr/0057-deterministic-invariant-audit-no-ai-pr-review.md`](adr/0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review |
+| [`adr/0059-in-app-voice-tap-to-record.md`](adr/0059-in-app-voice-tap-to-record.md) | In-app Chat voice input is tap-to-record; an Omni recording is a pending chip sent as a normal turn |
+| [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and one answer reservation for Auto and for the explicit thinking caps (amends [ADR 0034](adr/0034-reasoning-level-and-history.md) decisions 1 and 3) |
