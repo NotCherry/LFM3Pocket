@@ -45,8 +45,14 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 | `codeBg` | `#0A0A09` | Fenced code / mono blocks. |
 | `cursor` | `#E6C27A` | Streaming block cursor `▌`. |
 | `candleInk` | `#1C1508` | Text on candle fills. |
+| `speaker1` | `#E6C27A` | Speaker accent 1. Identity in a dictation transcript. |
+| `speaker2` | `#9DBEA4` | Speaker accent 2. Identity in a dictation transcript. |
+| `speaker3` | `#9BB7D4` | Speaker accent 3. Identity in a dictation transcript. |
+| `speaker4` | `#C6A9D4` | Speaker accent 4. Identity in a dictation transcript. |
 
 **Contrast:** Body text (`ink` on `surface`) must remain clearly readable outdoors-ish; do not drop body below chalk on charcoal. Accent is for affordances, not large filled backgrounds behind paragraphs.
+
+**Speaker identity:** Multi-speaker dictation colors a person with `speaker1`..`speaker4`, in that order, then repeats. Those four tokens are the speaker marks. `danger` stays on destructive actions and `warn` stays on caution (including an overlap badge). `speaker1` uses the candle hex and `speaker2` the sage hex; on a transcript they identify a speaker, while `accent` and `ok` keep their roles everywhere else ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)).
 
 **Material3 mapping (U03):**
 
@@ -136,9 +142,9 @@ Atlas prefers **borders over shadows**.
 - Product name at display scale (hero).
 - One short supporting sentence in `inkMuted`.
 - One model status row between that sentence and the CTA group. [ADR 0056](adr/0056-model-library-projector-pool-and-startup-default.md) calls this same element a readiness strip; it is not a stat strip. It names the model in memory when one is loaded. Otherwise it names the model that starts on open, or says that no model is set up yet. The line shows loading, loaded, or startup-default state, names the paired projector when one is in use (otherwise it keeps the on-device note), and shows how many models are saved when there is more than one. With a saved library, tapping the row opens the model switcher, which states which model starts on open and marks which saved model is loaded. With an empty library, the row opens Settings.
-- CTA group: primary **Open chat** (resume the last live session; accent filled or strong outline), secondary text buttons **New chat** (under **Open chat**), **History**, **Settings**, **About**.
+- CTA group: primary **Open chat** (resume the last live session; accent filled or strong outline), then **New chat** and **Dictation** (§6.12) under it, then text buttons **History**, **Settings**, **About**.
 - No other cards, no stat strip, no inset hero image collage.
-- Preserve E2E: open-chat control (`open_chat`), history open control (`history_open` / existing host tags), the Home new-chat control (`home_new_chat`), and the model status row (`home_import_model`).
+- Preserve E2E: open-chat control (`open_chat`), history open control (`history_open` / existing host tags), the Home new-chat control (`home_new_chat`), the Home dictation control (`home_dictation`), and the model status row (`home_import_model`).
 
 ### 6.2 Chat turn (`ChatTurnList` / U08)
 
@@ -174,7 +180,7 @@ Atlas prefers **borders over shadows**.
 
 Hands-free voice is reserved for a system-assistant launch (assistant gesture or voice-interaction session) and for notification **Talk**. It rides the same model residency and tool consent as shade Approve/Reject. Those entries default to one LFM3-Omni audio pass; tool JSON still arrives only as a model proposal. The listen window shows **Listening…**, announces that state to TalkBack, and a tap finishes the listen. Settings may instead select optional on-device speech-to-text: Cactus Whistle, or tstt. In either case command and confirm transcription run through the text pipeline ([#224](https://github.com/NotCherry/LFM3Pocket/pull/224), [`CACTUS_WHISTLE_STT.md`](CACTUS_WHISTLE_STT.md), [ADR 0021](adr/0021-optional-cactus-whistle-stt.md), [ADR 0060](adr/0060-optional-tstt-c99-stt.md)). Spoken confirm uses the exact action read-back plus a closed tak/nie (yes/no) lexicon. A failed or cancelled confirm pass rejects, even if the partial text contains an approval word. Mic capture is a foreground type only during listen windows, and unload cancels listen and confirmation before the model goes away. Later tools — local reminders ([ADR 0007](adr/0007-voice-reminders-workmanager.md)) and calendar read/write ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)) — use that same consent. When setup or a permission is missing, that confirm step does not start (§6.4). Details: [ADR 0006](adr/0006-voice-actions-loop.md).
 
-In-app Chat does not start that listen loop. **Voice input** is one tap-to-record flow for both speech backends: tap to start, tap again to stop (§6.5). If a hands-free listen is already active, the same control shows Listening and a tap finishes it. In Omni audio mode a finished recording becomes a pending chip that can be previewed and removed, then sent as a normal turn (§6.6). [ADR 0059](adr/0059-in-app-voice-tap-to-record.md) partially supersedes the in-app hold-to-talk capture in [ADR 0006](adr/0006-voice-actions-loop.md).
+In-app Chat does not start that listen loop. **Voice input** is one tap-to-record flow for both speech backends: tap to start, tap again to stop (§6.5). If a hands-free listen is already active, the same control shows Listening and a tap finishes it. In Omni audio mode a finished recording becomes a pending chip that can be previewed and removed, then sent as a normal turn (§6.6). [ADR 0059](adr/0059-in-app-voice-tap-to-record.md) partially supersedes the in-app hold-to-talk capture in [ADR 0006](adr/0006-voice-actions-loop.md). Long multi-speaker capture, annotated transcripts, and export live on the Dictation screen (§6.12, [ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)).
 
 ### 6.5 Composer (U11)
 
@@ -240,6 +246,41 @@ In-app Chat does not start that listen loop. **Voice input** is one tap-to-recor
 - An attached document is untrusted context. That turn does not turn the reply into tool proposals ([ADR 0020](adr/0020-untrusted-local-documents.md)).
 - The chat top-bar **New chat** action (`chat_new_chat`) uses an accent label and meets the Interface size minimum touch target (section 11). TalkBack announces its visible label.
 - User-visible strings for these actions, including the default title of an untitled conversation, ship in English and Polish.
+
+### 6.12 Dictation
+
+Home **Dictation** (`home_dictation`) opens a screen for long multi-speaker recordings ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)). It is its own flow, beside in-app voice input (§6.5) and hands-free voice actions. The screen is full-bleed `surface`, with serif titles, bordered rows, and a candle primary action.
+
+**Recordings.** Each saved session shows its title, duration, and an audio-only label when it has no neural transcript. An empty list invites a new recording. **New dictation** opens live capture; while a recording is already running, that same control returns to it. A row opens the transcript.
+
+**Live recording.** The view shows elapsed time, a level waveform, and a voice-activity line: speech detected, or listening in silence. Capture requires the microphone permission. **Stop & refine** saves the recording and opens the transcript. Leaving mid-recording asks whether to stop and save, keep recording, or discard.
+
+**Transcript.** Turns are bordered rows on `surfaceRaised`. A round speaker mark uses `speaker1`..`speaker4` in order, then repeats (§2). The row shows the speaker name, the start time, and the text. Overlap is a caution badge on `warn`; the speaker mark stays a speaker accent. The waveform above the turns is scrubbable. A tap or drag seeks, playback draws a playhead, and while audio is playing the active turn follows that playhead. Tapping a turn seeks to its start. Playback stays in this view. Chips filter the list to one speaker. Search matches turn text and speaker names. An audio-only session shows that the rows are speech regions and that neural transcript text is not available yet. **Delete** on this view asks for confirmation and uses `danger`. Confirming removes the session, its audio, and its exports (§6.13).
+
+**Sheets.** Bottom sheets (`surfaceRaised`, chalk text) cover four jobs:
+
+- **Summarize locally** offers an executive summary, action items and owners, and key decisions. Each opens Hanami Chat with the transcript attached and a draft prompt, so the on-device model writes the summary.
+- **Send to Hanami Agent** opens chat with the transcript as context, or asks the agent to propose calendar events, reminders, or workspace notes. The attachment follows §6.13.
+- **Export** copies the text or shares a file. Formats and hardening are in §6.13. An audio-only session can still export its timeline.
+- **Speakers** renames speakers, merges two speakers after confirmation, and enrolls a voiceprint. Enroll is enabled only when that speaker already has a real embedding (§6.13).
+
+Summarize and Agent stay disabled on an audio-only session, so region labels stay out of chat.
+
+### 6.13 Dictation data and privacy
+
+Dictation stays on the device ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)). Audio, voiceprints, and transcripts are stored locally and are not uploaded. The user can still export or share a transcript file, or attach that file inside Hanami for the Agent.
+
+A microphone foreground service, with an ongoing notification that recording is local, keeps capture alive when the screen locks, the device rotates, or the user leaves the Dictation screen. Saving and export run as dictation background work, so model inference stays available for chat.
+
+Dictation has its own database, separate from chat history, and its own retention. Deleting a session removes that session, its recorded audio, and its exported files. Chat history is left as it was. An enrolled voiceprint remains in the dictation store for later sessions. Enrollment accepts a real embedding only. With no embedding, the enroll control stays disabled and the store refuses the write. Voiceprints are sensitive biometric data, and Hanami never fabricates one.
+
+A transcript handed to the Agent is an untrusted local document ([ADR 0020](adr/0020-untrusted-local-documents.md)). The model may read it and may propose a tool. The document itself cannot authorize that tool, and confirmation still applies ([ADR 0025](adr/0025-taint-aware-tool-confirmation.md)).
+
+Export writes files for video editors and DAWs: SRT, WebVTT, Audacity labels, Markdown, CSV, and JSON. WebVTT escapes markup characters. CSV neutralizes a value a spreadsheet would treat as a formula. Export file names transliterate diacritics and append a session suffix so two sessions cannot collide.
+
+Transcription is a pluggable on-device engine. The engine that ships with the app segments speech regions and builds a waveform. It labels the session audio-only. Turn text names each speech region and does not invent what was said. A future optional model pack, checksum-pinned and downloaded in the background ([ADR 0022](adr/0022-background-model-downloads.md)), can supply neural transcription and real speaker embeddings.
+
+The thermal rule protects the recording. At normal heat, live processing stays available. When the device is warm, live processing is reduced. Severe heat is record-only: capture continues, and live transcription and speaker embeddings wait. Status copy for the warm and record-only states ships in English and Polish (section 11).
 
 ---
 
@@ -313,7 +354,7 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 | Side-by-side rows | Keep import / open / idle / Settings mode switcher / Speech input / GPU offload and other in-page rows **horizontal** on typical phone widths (~360–411dp) at default font. Stack those rows to a column when `fontScale ≥ 1.3` or width &lt; **320dp**. |
 | Docks and footers | At that same threshold (`fontScale ≥ 1.3` or width &lt; `320dp`), multi-button chat docks use **horizontally scrollable rows** (`addScrollableButtonRail`) so labels stay one line without ellipsizing and the transcript keeps its height. At rest on every font scale, the chat dock is a single quiet row (**Attach**, **Voice input**, plus contextual **Speak reply** once a reply exists); **Photo**, **Camera**, and **Document** expand on demand in a collapsible tray above it (auto-collapsing on pick or IME open). Settings shows a single full-width Save button per mode ([ADR 0038](adr/0038-large-font-docks-scroll-horizontally.md), [ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)). |
 | Truncation | Do not ellipsize chrome labels (buttons, section titles). Dynamic previews (history snippets, long paths) may use bounded `maxLines` + ellipsis. |
-| Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome. Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
+| Locales | Ship **English** (`values/`) and **Polish** (`values-pl/`) for user-visible chrome, including Dictation (the recordings list, live capture, transcript, sheets, and thermal status). Polish strings are often longer — layouts must wrap, not clip. Brand `app_name` stays `translatable="false"`. |
 | Interface size | Compact / Default / Large (or 80–130% slider) must not reintroduce clipping. Keep wrapping + `minHeight` (`StillwaterReadable`). |
 | New Activity | Every Activity **must** call `InterfaceSize.wrap` from `attachBaseContext` and `InterfaceSize.recreateIfChanged` from `onResume` with the scale captured at attach (see [`docs/adr/0002-interface-size-density.md`](adr/0002-interface-size-density.md)). |
 | Touch targets | Visual chrome may be denser; interactive hit areas stay ≥ **48dp** (Compose `minimumInteractiveComponentSize`, View `InterfaceSize.minTouchPx` using system density). |
@@ -495,3 +536,4 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0057-deterministic-invariant-audit-no-ai-pr-review.md`](adr/0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review |
 | [`adr/0059-in-app-voice-tap-to-record.md`](adr/0059-in-app-voice-tap-to-record.md) | In-app Chat voice input is tap-to-record; an Omni recording is a pending chip sent as a normal turn |
 | [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and one answer reservation for Auto and for the explicit thinking caps (amends [ADR 0034](adr/0034-reasoning-level-and-history.md) decisions 1 and 3) |
+| [`adr/0062-on-device-dictation-and-speaker-annotation.md`](adr/0062-on-device-dictation-and-speaker-annotation.md) | On-device multi-speaker dictation: private audio and voiceprints, speaker accents, transcript handoff, and export |
