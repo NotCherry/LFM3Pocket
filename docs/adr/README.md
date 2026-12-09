@@ -90,6 +90,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed workspace `fs_write` and bounded direct MCP tool promotion | Accepted (amends [0035](0035-local-workspace-deferred-tools-pdf.md) and [0036](0036-mcp-shortcuts-and-offline-contacts.md): confirmed creation of a new file of any type, never overwriting and never into hidden dot-folders; a few enabled MCP or shortcut tools are offered directly; cleartext HTTP only to loopback (narrows [0036](0036-mcp-shortcuts-and-offline-contacts.md) §4 private-LAN HTTP opt-in)) |
 | [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
 | [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
+| [0058](0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models are read via open SAF descriptors | Accepted |
 
 ## Numbering gaps
 
