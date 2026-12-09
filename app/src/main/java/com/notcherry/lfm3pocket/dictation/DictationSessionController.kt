@@ -12,9 +12,9 @@ import com.notcherry.lfm3pocket.ModelDownloadManager
 import com.notcherry.lfm3pocket.R
 import com.notcherry.lfm3pocket.RuntimePreferences
 import com.notcherry.lfm3pocket.SessionSpeakerEntity
-import com.notcherry.lfm3pocket.SpeechInputMode
 import com.notcherry.lfm3pocket.TsttModelDownloader
 import com.notcherry.lfm3pocket.TsttModelManifest
+import com.notcherry.lfm3pocket.TsttModelStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -97,6 +97,9 @@ class DictationSessionController private constructor(
     private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "hanami-dictation-io").apply { isDaemon = true }
     }
+    private val asrExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hanami-dictation-asr").apply { isDaemon = true }
+    }
     private val repository = MeetingTranscriptRepository(
         MeetingTranscriptDatabase.get(appContext).dao(),
     )
@@ -109,6 +112,21 @@ class DictationSessionController private constructor(
 
     @Volatile
     private var transcribeCancel: AtomicBoolean? = null
+
+    @Volatile
+    private var previousTsttVariantBeforeDownload: TsttModelManifest.Variant? = null
+
+    @Volatile
+    private var activeDownloadingTsttVariant: TsttModelManifest.Variant? = null
+
+    private fun restorePreviousTsttVariantIfReady() {
+        val prev = previousTsttVariantBeforeDownload
+        previousTsttVariantBeforeDownload = null
+        activeDownloadingTsttVariant = null
+        if (prev != null && TsttModelStore(appContext).isReady(prev)) {
+            RuntimePreferences(appContext).setTsttModelVariant(prev)
+        }
+    }
 
     private fun formatDownloadProgress(name: String?, written: Long, total: Long): String {
         val label = name?.takeIf { it.isNotBlank() } ?: "model"
@@ -125,11 +143,21 @@ class DictationSessionController private constructor(
     private val tsttDownloadCallbacks = object : TsttModelDownloader.UiCallbacks {
         override fun onProgress(name: String, written: Long, total: Long) {
             val label = formatDownloadProgress(name, written, total)
-            _state.update { it.copy(asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, label)) }
+            _state.update { prev ->
+                prev.copy(
+                    asrStatus = prev.asrStatus.copy(
+                        tsttDownloading = true,
+                        downloadingTsttVariant = activeDownloadingTsttVariant ?: prev.asrStatus.downloadingTsttVariant,
+                        downloadProgressText = label,
+                    ),
+                )
+            }
         }
 
         override fun onDone(modelFile: File) {
-            RuntimePreferences(appContext).setSpeechInputMode(SpeechInputMode.TSTT_STT)
+            previousTsttVariantBeforeDownload = null
+            activeDownloadingTsttVariant = null
+            OfflineSttDictationEngine.writeChoice(appContext, DictationAsrChoice.TSTT)
             _state.update {
                 it.copy(
                     asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, null),
@@ -139,6 +167,7 @@ class DictationSessionController private constructor(
         }
 
         override fun onError(message: String) {
+            restorePreviousTsttVariantIfReady()
             _state.update {
                 it.copy(
                     asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, null),
@@ -148,6 +177,7 @@ class DictationSessionController private constructor(
         }
 
         override fun onCancelled() {
+            restorePreviousTsttVariantIfReady()
             _state.update {
                 it.copy(
                     asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, null),
@@ -160,11 +190,18 @@ class DictationSessionController private constructor(
     private val whistleDownloadCallbacks = object : CactusWhistleModelDownloader.UiCallbacks {
         override fun onProgress(name: String, written: Long, total: Long) {
             val label = formatDownloadProgress(name, written, total)
-            _state.update { it.copy(asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, label)) }
+            _state.update { prev ->
+                prev.copy(
+                    asrStatus = prev.asrStatus.copy(
+                        whistleDownloading = true,
+                        downloadProgressText = label,
+                    ),
+                )
+            }
         }
 
         override fun onDone(modelFile: File) {
-            RuntimePreferences(appContext).setSpeechInputMode(SpeechInputMode.CACTUS_WHISTLE_STT)
+            OfflineSttDictationEngine.writeChoice(appContext, DictationAsrChoice.WHISTLE)
             _state.update {
                 it.copy(
                     asrStatus = OfflineSttDictationEngine.inspectStatus(appContext, null),
@@ -209,6 +246,7 @@ class DictationSessionController private constructor(
                 val status = OfflineSttDictationEngine.inspectStatus(
                     appContext,
                     _state.value.asrStatus.downloadProgressText,
+                    activeDownloadingTsttVariant,
                 )
                 _state.update { it.copy(asrStatus = status) }
             } catch (_: Throwable) {
@@ -216,8 +254,8 @@ class DictationSessionController private constructor(
         }
     }
 
-    fun selectAsrEngine(mode: SpeechInputMode) {
-        RuntimePreferences(appContext).setSpeechInputMode(mode)
+    fun selectAsrEngine(choice: DictationAsrChoice) {
+        OfflineSttDictationEngine.writeChoice(appContext, choice)
         refreshAsrStatus()
     }
 
@@ -225,8 +263,17 @@ class DictationSessionController private constructor(
         variant: TsttModelManifest.Variant,
         meteredConfirmed: Boolean,
     ): ModelDownloadManager.StartResult {
-        RuntimePreferences(appContext).setTsttModelVariant(variant)
+        val prefs = RuntimePreferences(appContext)
+        val prev = prefs.tsttModelVariant()
+        previousTsttVariantBeforeDownload = prev
+        activeDownloadingTsttVariant = variant
+        prefs.setTsttModelVariant(variant)
         val result = ModelDownloadManager.getInstance(appContext).startTstt(meteredConfirmed)
+        if (result != ModelDownloadManager.StartResult.STARTED &&
+            result != ModelDownloadManager.StartResult.ALREADY_RUNNING
+        ) {
+            restorePreviousTsttVariantIfReady()
+        }
         refreshAsrStatus()
         return result
     }
@@ -239,6 +286,9 @@ class DictationSessionController private constructor(
 
     fun cancelDownload(kind: ModelDownloadKind) {
         ModelDownloadManager.getInstance(appContext).cancel(kind)
+        if (kind == ModelDownloadKind.TSTT) {
+            restorePreviousTsttVariantIfReady()
+        }
         refreshAsrStatus()
     }
 
@@ -355,7 +405,9 @@ class DictationSessionController private constructor(
                             embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
                         )
                     }
-                val analyzed = OfflineSttDictationEngine(appContext).transcribeAndDiarize(
+                // Save-first (ADR 0063): persist WAV + RECORDED session immediately so a long ASR
+                // pass or background process kill can never lose the user's recording.
+                val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(
                     wavFile = result.wavFile,
                     enrolledProfiles = enrolled,
                     defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
@@ -365,7 +417,6 @@ class DictationSessionController private constructor(
                 )
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
                 val title = appContext.getString(R.string.dictation_default_session_title, stamp)
-                val sessionStatus = if (analyzed.languageHint == "audio") "RECORDED" else "TRANSCRIBED"
                 val id = repository.saveSession(
                     title = title,
                     durationMs = result.durationMs,
@@ -377,21 +428,30 @@ class DictationSessionController private constructor(
                     },
                     centroids = analyzed.centroids,
                     languageHint = analyzed.languageHint,
-                    status = sessionStatus,
+                    status = "RECORDED",
                 )
                 val list = repository.listSessions()
                 val bundle = repository.loadBundle(id)
                 val bars = WavWaveformAndSegmentEngine.extractWaveformBars(result.wavFile, 72)
+                val asrStatus = OfflineSttDictationEngine.inspectStatus(
+                    appContext,
+                    _state.value.asrStatus.downloadProgressText,
+                    activeDownloadingTsttVariant,
+                )
                 _state.update {
                     it.copy(
                         isSaving = false,
                         sessions = list,
                         activeBundle = bundle,
                         waveformBars = bars,
+                        asrStatus = asrStatus,
                         statusMessage = null,
                     )
                 }
                 onSaved(id)
+                if (asrStatus.hasReadyBackend) {
+                    transcribeSession(id)
+                }
             } catch (t: Throwable) {
                 DictationRecordingService.stop(appContext)
                 _state.update {
@@ -519,7 +579,7 @@ class DictationSessionController private constructor(
                 statusMessage = appContext.getString(R.string.dictation_transcribing_status),
             )
         }
-        ioExecutor.execute {
+        asrExecutor.execute {
             try {
                 val bundle = repository.loadBundle(sessionId)
                 if (bundle == null) {
@@ -536,54 +596,75 @@ class DictationSessionController private constructor(
                     }
                     return@execute
                 }
-                val enrolled = MeetingTranscriptDatabase.get(appContext).dao()
-                    .listEnrolledSpeakers()
-                    .map {
-                        EnrolledVoiceprint(
-                            profileId = it.id,
-                            displayName = it.displayName,
-                            embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
-                        )
-                    }
-                val analyzed = OfflineSttDictationEngine(appContext, cancel).transcribeAndDiarize(
+                val outcome = OfflineSttDictationEngine(appContext, cancel).transcribeOffline(
                     wavFile = wavFile,
-                    enrolledProfiles = enrolled,
                     defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
-                    segmentLabelFormatter = { idx ->
-                        appContext.getString(R.string.dictation_audio_segment_label, idx)
-                    },
+                    existingTurns = bundle.alignedTurns(),
                 )
-                if (cancel.get()) {
-                    _state.update { it.copy(isTranscribing = false, statusMessage = null) }
-                    return@execute
-                }
-                val updatedStatus = if (analyzed.languageHint == "audio") "RECORDED" else "TRANSCRIBED"
-                repository.updateSessionTranscript(
-                    sessionId = sessionId,
-                    turns = analyzed.turns,
-                    speakerNames = analyzed.speakerNames,
-                    defaultSpeakerFormatter = { idx ->
-                        appContext.getString(R.string.dictation_default_speaker_name, idx)
-                    },
-                    centroids = analyzed.centroids,
-                    languageHint = analyzed.languageHint,
-                    status = updatedStatus,
-                )
-                val list = repository.listSessions()
-                val refreshed = repository.loadBundle(sessionId)
-                val msg = if (analyzed.languageHint == "audio") {
-                    appContext.getString(R.string.dictation_transcribe_no_speech)
-                } else {
-                    null
-                }
-                _state.update {
-                    it.copy(
-                        isTranscribing = false,
-                        sessions = list,
-                        activeBundle = refreshed,
-                        asrStatus = OfflineSttDictationEngine.inspectStatus(appContext),
-                        statusMessage = msg,
-                    )
+                when (outcome) {
+                    is OfflineTranscribeOutcome.Cancelled -> {
+                        _state.update {
+                            it.copy(
+                                isTranscribing = false,
+                                statusMessage = appContext.getString(R.string.dictation_transcribe_cancelled),
+                            )
+                        }
+                    }
+                    is OfflineTranscribeOutcome.Error -> {
+                        // Never overwrite an existing session transcript on STT error.
+                        _state.update {
+                            it.copy(
+                                isTranscribing = false,
+                                statusMessage = outcome.message,
+                            )
+                        }
+                    }
+                    is OfflineTranscribeOutcome.Unavailable -> {
+                        _state.update {
+                            it.copy(
+                                isTranscribing = false,
+                                statusMessage = outcome.message,
+                            )
+                        }
+                    }
+                    is OfflineTranscribeOutcome.NoSpeech -> {
+                        // Preserve any existing transcript or audio-only segments untouched.
+                        _state.update {
+                            it.copy(
+                                isTranscribing = false,
+                                statusMessage = appContext.getString(R.string.dictation_transcribe_no_speech),
+                            )
+                        }
+                    }
+                    is OfflineTranscribeOutcome.Success -> {
+                        val analyzed = outcome.result
+                        repository.updateSessionTranscript(
+                            sessionId = sessionId,
+                            turns = analyzed.turns,
+                            speakerNames = analyzed.speakerNames,
+                            defaultSpeakerFormatter = { idx ->
+                                appContext.getString(R.string.dictation_default_speaker_name, idx)
+                            },
+                            centroids = analyzed.centroids,
+                            languageHint = analyzed.languageHint,
+                            status = "TRANSCRIBED",
+                        )
+                        val list = repository.listSessions()
+                        val refreshed = repository.loadBundle(sessionId)
+                        _state.update {
+                            it.copy(
+                                isTranscribing = false,
+                                sessions = list,
+                                activeBundle = if (it.activeBundle?.session?.id == sessionId) refreshed else it.activeBundle,
+                                asrStatus = OfflineSttDictationEngine.inspectStatus(
+                                    appContext,
+                                    it.asrStatus.downloadProgressText,
+                                    activeDownloadingTsttVariant,
+                                ),
+                                statusMessage = null,
+                            )
+                        }
+                    }
                 }
             } catch (t: Throwable) {
                 _state.update {

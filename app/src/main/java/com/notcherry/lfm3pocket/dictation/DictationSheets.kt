@@ -544,7 +544,7 @@ internal fun DictationActionSheet(
 internal fun DictationAsrSheet(
     asrStatus: DictationAsrStatus,
     onDismiss: () -> Unit,
-    onSelectEngine: (SpeechInputMode) -> Unit,
+    onSelectEngine: (DictationAsrChoice) -> Unit,
     onDownloadTstt: (TsttModelManifest.Variant, Boolean) -> ModelDownloadManager.StartResult,
     onDownloadWhistle: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelDownload: (ModelDownloadKind) -> Unit,
@@ -601,7 +601,7 @@ internal fun DictationAsrSheet(
             val statusLabel = when (asrStatus.activeBackend) {
                 SpeechInputMode.TSTT_STT -> stringResource(
                     R.string.dictation_asr_ready_tstt,
-                    asrStatus.tsttVariant.wireName,
+                    asrStatus.activeTsttVariant?.wireName ?: "custom",
                 )
                 SpeechInputMode.CACTUS_WHISTLE_STT -> stringResource(R.string.dictation_asr_ready_whistle)
                 else -> stringResource(R.string.dictation_asr_not_installed)
@@ -624,33 +624,33 @@ internal fun DictationAsrSheet(
             AsrModelCard(
                 title = stringResource(R.string.dictation_asr_tstt_tiny_title),
                 description = stringResource(R.string.dictation_asr_tstt_tiny_desc),
-                isReady = asrStatus.tsttReady && asrStatus.tsttVariant == TsttModelManifest.Variant.TINY,
-                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT &&
-                    asrStatus.tsttVariant == TsttModelManifest.Variant.TINY,
-                isDownloading = asrStatus.tsttDownloading && asrStatus.tsttVariant == TsttModelManifest.Variant.TINY,
+                isReady = asrStatus.tsttTinyReady,
+                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttTinyReady,
+                isDownloading = asrStatus.tsttDownloading &&
+                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.TINY,
                 onDownload = {
                     handleStart(
                         onDownloadTstt(TsttModelManifest.Variant.TINY, false),
                     ) { onDownloadTstt(TsttModelManifest.Variant.TINY, true) }
                 },
                 onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
-                onSelect = { onSelectEngine(SpeechInputMode.TSTT_STT) },
+                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
             )
             Spacer(Modifier.height(space.space2))
             AsrModelCard(
                 title = stringResource(R.string.dictation_asr_tstt_accurate_title),
                 description = stringResource(R.string.dictation_asr_tstt_accurate_desc),
-                isReady = asrStatus.tsttReady && asrStatus.tsttVariant == TsttModelManifest.Variant.ACCURATE,
-                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT &&
-                    asrStatus.tsttVariant == TsttModelManifest.Variant.ACCURATE,
-                isDownloading = asrStatus.tsttDownloading && asrStatus.tsttVariant == TsttModelManifest.Variant.ACCURATE,
+                isReady = asrStatus.tsttAccurateReady,
+                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttAccurateReady,
+                isDownloading = asrStatus.tsttDownloading &&
+                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.ACCURATE,
                 onDownload = {
                     handleStart(
                         onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
                     ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
                 },
                 onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
-                onSelect = { onSelectEngine(SpeechInputMode.TSTT_STT) },
+                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
             )
             Spacer(Modifier.height(space.space2))
             AsrModelCard(
@@ -665,7 +665,13 @@ internal fun DictationAsrSheet(
                     ) { onDownloadWhistle(true) }
                 },
                 onCancel = { onCancelDownload(ModelDownloadKind.CACTUS_WHISTLE) },
-                onSelect = { onSelectEngine(SpeechInputMode.CACTUS_WHISTLE_STT) },
+                onSelect = { onSelectEngine(DictationAsrChoice.WHISTLE) },
+            )
+            Spacer(Modifier.height(space.space3))
+            Text(
+                text = stringResource(R.string.dictation_asr_attribution),
+                style = typeRoles.bodySmall,
+                color = atlas.inkMuted,
             )
             Spacer(Modifier.height(space.space5))
         }
@@ -763,7 +769,7 @@ private fun AsrModelCard(
                 ) {
                     Text(stringResource(R.string.dictation_asr_cancel_download), style = typeRoles.bodySmall)
                 }
-            } else {
+            } else if (!isReady) {
                 Button(
                     onClick = onDownload,
                     modifier = Modifier.heightIn(min = 44.dp),

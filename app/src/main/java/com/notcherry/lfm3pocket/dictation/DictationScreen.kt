@@ -549,19 +549,37 @@ fun DictationScreen(
                                 style = type.bodySmall,
                             )
                         }
-                        OutlinedButton(
-                            onClick = { showAsrSheet = true },
-                            modifier = Modifier
-                                .heightIn(min = 44.dp)
-                                .testTag("${context.packageName}:id/dictation_asr_button"),
-                            shape = MaterialTheme.shapes.small,
-                            border = BorderStroke(1.dp, atlas.borderStrong),
-                            colors = StillwaterControls.outlinedColors(),
-                        ) {
-                            Text(
-                                stringResource(R.string.dictation_asr_button),
-                                style = type.bodySmall,
-                            )
+                        if (state.isTranscribing) {
+                            OutlinedButton(
+                                onClick = { controller.cancelTranscription() },
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("${context.packageName}:id/dictation_transcribe_cancel"),
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, atlas.danger),
+                                colors = StillwaterControls.outlinedColors(),
+                            ) {
+                                Text(
+                                    stringResource(R.string.dictation_transcribe_cancel_button),
+                                    style = type.bodySmall,
+                                    color = atlas.danger,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { showAsrSheet = true },
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("${context.packageName}:id/dictation_asr_button"),
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, atlas.borderStrong),
+                                colors = StillwaterControls.outlinedColors(),
+                            ) {
+                                Text(
+                                    stringResource(R.string.dictation_asr_button),
+                                    style = type.bodySmall,
+                                )
+                            }
                         }
                     }
 

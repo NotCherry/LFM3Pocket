@@ -604,7 +604,9 @@ com.whatsapp</string>
     <string name="dictation_retranscribe_button">Re-transcribe</string>
     <string name="dictation_transcribe_setup_button">Download ASR model</string>
     <string name="dictation_transcribing_status">Transcribing offline…</string>
-    <string name="dictation_transcribe_no_speech">No speech text detected; kept audio segments.</string>
+    <string name="dictation_transcribe_cancel_button">Cancel</string>
+    <string name="dictation_transcribe_cancelled">Transcription cancelled.</string>
+    <string name="dictation_transcribe_no_speech">No speech text detected; existing session kept.</string>
     <string name="dictation_sheet_asr_title">Offline ASR models</string>
     <string name="dictation_sheet_asr_hint">Download a pinned offline speech-to-text model to transcribe recordings locally on this device.</string>
     <string name="dictation_asr_ready_tstt">Ready: tstt (%1$s)</string>
@@ -614,8 +616,9 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_tiny_desc">Fast Conformer-CTC Small int8 model from spelabs-ai/tstt.</string>
     <string name="dictation_asr_tstt_accurate_title">tstt Accurate (~117 MB, English)</string>
     <string name="dictation_asr_tstt_accurate_desc">Higher-accuracy Parakeet-TDT/CTC 110M int8 model.</string>
-    <string name="dictation_asr_whistle_title">Cactus Whistle (Multilingual)</string>
-    <string name="dictation_asr_whistle_desc">Offline multilingual STT via Cactus runtime (whistle.cact).</string>
+    <string name="dictation_asr_whistle_title">Cactus Whistle (English)</string>
+    <string name="dictation_asr_whistle_desc">Offline English STT via Cactus runtime (whistle.cact).</string>
+    <string name="dictation_asr_attribution">tstt weights derive from NVIDIA NeMo / Parakeet models (CC-BY-4.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
     <string name="dictation_asr_download">Download</string>
     <string name="dictation_asr_cancel_download">Cancel</string>
     <string name="dictation_asr_use_engine">Use active</string>

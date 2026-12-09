@@ -203,6 +203,49 @@ class DictationWavAndRepositoryTest {
         assertEquals("Alicja", bundle.speakerNameMap()["speaker_1"])
     }
 
+    @Test
+    fun alignSpeakerForWindowAndRetranscribePreserveMultiSpeakerMetadata() {
+        val existingTurns = listOf(
+            AlignedTurn("speaker_1", 0L, 2_000L, "First"),
+            AlignedTurn("speaker_2", 2_200L, 5_000L, "Second"),
+        )
+        assertEquals("speaker_1", OfflineSttDictationEngine.alignSpeakerForWindow(200L, 1_800L, existingTurns))
+        assertEquals("speaker_2", OfflineSttDictationEngine.alignSpeakerForWindow(2_500L, 4_800L, existingTurns))
+        assertEquals("speaker_1", OfflineSttDictationEngine.alignSpeakerForWindow(6_000L, 7_000L, existingTurns))
+
+        val dao = InMemoryMeetingDao()
+        val repo = MeetingTranscriptRepository(dao)
+        val wav = tmp.newFile("multi.wav")
+        wav.writeBytes(DictationAudioRecorder.buildWavHeader(0L))
+
+        val sessionId = repo.saveSession(
+            title = "Duo",
+            durationMs = 6_000L,
+            wavPath = wav.absolutePath,
+            turns = existingTurns,
+            speakerNames = mapOf("speaker_1" to "Anna", "speaker_2" to "Marek"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            centroids = mapOf("speaker_2" to floatArrayOf(0.5f, 0.5f)),
+            languageHint = "en",
+            status = "TRANSCRIBED",
+        )
+
+        // Re-transcribe even if only speaker_1 appears in new turns: speaker_2 metadata must remain intact
+        val updated = repo.updateSessionTranscript(
+            sessionId = sessionId,
+            turns = listOf(AlignedTurn("speaker_1", 0L, 2_000L, "Updated first", isProvisional = false)),
+            speakerNames = mapOf("speaker_1" to "Speaker 1"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            languageHint = "en",
+            status = "TRANSCRIBED",
+        )
+        assertTrue(updated)
+        val bundle = repo.loadBundle(sessionId)!!
+        assertEquals("Anna", bundle.speakerNameMap()["speaker_1"])
+        assertEquals("Marek", bundle.speakerNameMap()["speaker_2"])
+        assertTrue(bundle.speakers.first { it.speakerId == "speaker_2" }.centroidBlob != null)
+    }
+
     private class InMemoryMeetingDao : MeetingTranscriptDao {
         private val sessions = LinkedHashMap<String, MeetingSessionEntity>()
         private val turns = ArrayList<TranscriptTurnEntity>()

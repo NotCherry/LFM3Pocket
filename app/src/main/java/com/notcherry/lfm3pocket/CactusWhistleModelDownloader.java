@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.LongSupplier;
 
@@ -31,7 +32,7 @@ public final class CactusWhistleModelDownloader {
     }
 
     private static final AtomicBoolean IN_FLIGHT = new AtomicBoolean();
-    private static volatile UiCallbacks boundUi;
+    private static final CopyOnWriteArraySet<UiCallbacks> BOUND_UIS = new CopyOnWriteArraySet<>();
     private static volatile String pendingBackgroundError;
 
     private final CactusWhistleModelStore store;
@@ -58,43 +59,45 @@ public final class CactusWhistleModelDownloader {
     }
 
     static void clearBoundUiForTests() {
-        boundUi = null;
+        BOUND_UIS.clear();
     }
 
     public static void bindUi(UiCallbacks callbacks) {
-        boundUi = callbacks;
+        if (callbacks != null) BOUND_UIS.add(callbacks);
     }
 
     public static void unbindUi(UiCallbacks callbacks) {
-        if (boundUi == callbacks) boundUi = null;
+        if (callbacks != null) BOUND_UIS.remove(callbacks);
     }
 
     static void notifyUiProgress(String name, long written, long total) {
-        UiCallbacks ui = boundUi;
-        if (ui != null) ui.onProgress(name, written, total);
+        for (UiCallbacks ui : BOUND_UIS) {
+            ui.onProgress(name, written, total);
+        }
     }
 
     static void notifyUiDone(File modelFile) {
-        UiCallbacks ui = boundUi;
-        if (ui != null) {
-            ui.onDone(modelFile);
+        if (!BOUND_UIS.isEmpty()) {
+            for (UiCallbacks ui : BOUND_UIS) {
+                ui.onDone(modelFile);
+            }
         } else {
             pendingBackgroundError = null;
         }
     }
 
     static void notifyUiError(String message) {
-        UiCallbacks ui = boundUi;
-        if (ui != null) {
-            ui.onError(message);
+        if (!BOUND_UIS.isEmpty()) {
+            for (UiCallbacks ui : BOUND_UIS) {
+                ui.onError(message);
+            }
         } else {
             pendingBackgroundError = message;
         }
     }
 
     static void notifyUiCancelled() {
-        UiCallbacks ui = boundUi;
-        if (ui != null) {
+        for (UiCallbacks ui : BOUND_UIS) {
             ui.onCancelled();
         }
         pendingBackgroundError = null;
@@ -145,22 +148,12 @@ public final class CactusWhistleModelDownloader {
             store.markComplete();
             store.persistDownloadedModelSelection();
             if (progress != null) progress.onDone(target);
-            UiCallbacks ui = boundUi;
-            if (ui != null) {
-                ui.onDone(target);
-            } else {
-                pendingBackgroundError = null;
-            }
+            notifyUiDone(target);
         } catch (Exception failed) {
             store.discardPartial();
             String message = failed.getMessage() == null ? failed.toString() : failed.getMessage();
             if (progress != null) progress.onError(message);
-            UiCallbacks ui = boundUi;
-            if (ui != null) {
-                ui.onError(message);
-            } else {
-                pendingBackgroundError = message;
-            }
+            notifyUiError(message);
         }
     }
 
@@ -176,8 +169,7 @@ public final class CactusWhistleModelDownloader {
         return new Progress() {
             @Override public void onFile(String name, long written, long total) {
                 if (progress != null) progress.onFile(name, written, total);
-                UiCallbacks ui = boundUi;
-                if (ui != null) ui.onProgress(name, written, total);
+                notifyUiProgress(name, written, total);
             }
             @Override public void onDone(File modelFile) { }
             @Override public void onError(String message) { }

@@ -604,7 +604,9 @@ com.whatsapp</string>
     <string name="dictation_retranscribe_button">Transkrybuj ponownie</string>
     <string name="dictation_transcribe_setup_button">Pobierz model ASR</string>
     <string name="dictation_transcribing_status">Transkrybowanie offline…</string>
-    <string name="dictation_transcribe_no_speech">Nie wykryto tekstu mowy; zachowano segmenty audio.</string>
+    <string name="dictation_transcribe_cancel_button">Anuluj</string>
+    <string name="dictation_transcribe_cancelled">Anulowano transkrypcję.</string>
+    <string name="dictation_transcribe_no_speech">Nie wykryto tekstu mowy; zachowano dotychczasową sesję.</string>
     <string name="dictation_sheet_asr_title">Modele ASR offline</string>
     <string name="dictation_sheet_asr_hint">Pobierz przypięty model rozpoznawania mowy offline, aby transkrybować nagrania lokalnie na urządzeniu.</string>
     <string name="dictation_asr_ready_tstt">Gotowy: tstt (%1$s)</string>
@@ -614,8 +616,9 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_tiny_desc">Szybki model Conformer-CTC Small int8 (spelabs-ai/tstt).</string>
     <string name="dictation_asr_tstt_accurate_title">tstt Accurate (~117 MB, angielski)</string>
     <string name="dictation_asr_tstt_accurate_desc">Dokładniejszy model Parakeet-TDT/CTC 110M int8.</string>
-    <string name="dictation_asr_whistle_title">Cactus Whistle (wielojęzyczny)</string>
-    <string name="dictation_asr_whistle_desc">Wielojęzyczny model STT offline dla Cactus (whistle.cact).</string>
+    <string name="dictation_asr_whistle_title">Cactus Whistle (angielski)</string>
+    <string name="dictation_asr_whistle_desc">Model STT offline (angielski) dla Cactus (whistle.cact).</string>
+    <string name="dictation_asr_attribution">Wagi tstt pochodzą z modeli NVIDIA NeMo / Parakeet (CC-BY-4.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
     <string name="dictation_asr_download">Pobierz</string>
     <string name="dictation_asr_cancel_download">Anuluj</string>
     <string name="dictation_asr_use_engine">Użyj</string>
