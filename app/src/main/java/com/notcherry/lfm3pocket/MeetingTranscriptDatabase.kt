@@ -342,6 +342,57 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
         return sessionId
     }
 
+    fun updateSessionTranscript(
+        sessionId: String,
+        turns: List<AlignedTurn>,
+        speakerNames: Map<String, String>,
+        defaultSpeakerFormatter: (index: Int) -> String,
+        centroids: Map<String, FloatArray> = emptyMap(),
+        languageHint: String,
+        status: String = "TRANSCRIBED",
+    ): Boolean {
+        val existing = dao.getSession(sessionId) ?: return false
+        val existingSpeakers = dao.getSpeakers(sessionId).associateBy { it.speakerId }
+        val updatedSession = existing.copy(
+            languageHint = languageHint,
+            status = status,
+        )
+        val turnEntities = turns.mapIndexed { idx, t ->
+            TranscriptTurnEntity(
+                id = UUID.randomUUID().toString(),
+                sessionId = sessionId,
+                sequence = idx,
+                speakerId = t.speakerId,
+                overlapSpeakerId = t.overlapSpeakerId,
+                startMs = t.startMs,
+                endMs = t.endMs,
+                text = t.text,
+                isProvisional = t.isProvisional,
+            )
+        }
+        val distinctSpeakerIds = LinkedHashSet<String>()
+        turns.forEach {
+            distinctSpeakerIds.add(it.speakerId)
+            if (it.overlapSpeakerId != null) distinctSpeakerIds.add(it.overlapSpeakerId)
+        }
+        speakerNames.keys.forEach { distinctSpeakerIds.add(it) }
+        val speakerEntities = distinctSpeakerIds.mapIndexed { idx, spkId ->
+            val prev = existingSpeakers[spkId]
+            SessionSpeakerEntity(
+                sessionId = sessionId,
+                speakerId = spkId,
+                displayName = prev?.displayName?.takeIf { it.isNotBlank() }
+                    ?: speakerNames[spkId]?.takeIf { it.isNotBlank() }
+                    ?: defaultSpeakerFormatter(idx + 1),
+                enrolledProfileId = prev?.enrolledProfileId,
+                centroidBlob = centroids[spkId]?.let { MeetingTranscriptDatabase.floatArrayToBytes(it) }
+                    ?: prev?.centroidBlob,
+            )
+        }
+        dao.saveCompleteSession(updatedSession, turnEntities, speakerEntities)
+        return true
+    }
+
     fun renameSpeaker(sessionId: String, speakerId: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isNotEmpty()) {

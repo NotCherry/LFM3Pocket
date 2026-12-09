@@ -121,6 +121,88 @@ class DictationWavAndRepositoryTest {
         assertFalse(srtFile.exists())
     }
 
+    @Test
+    fun splitLongWindowsChunksMonologuesAndSkipsEmptyRanges() {
+        val chunks = WavWaveformAndSegmentEngine.splitLongWindows(
+            windows = listOf(0L to 65_000L, 70_000L to 70_000L, 80_000L to 90_000L),
+            maxWindowMs = 28_000L,
+        )
+        assertEquals(
+            listOf(
+                0L to 28_000L,
+                28_000L to 56_000L,
+                56_000L to 65_000L,
+                80_000L to 90_000L,
+            ),
+            chunks,
+        )
+    }
+
+    @Test
+    fun readPcm16RangeAsFloatDecodesRequestedWindowAccurately() {
+        val wav = tmp.newFile("slice.wav")
+        // 1.0s @ 16 kHz: first 0.5s = +16384 (~+0.5f), second 0.5s = -16384 (~-0.5f)
+        val totalSamples = 16_000
+        val pcm = ByteArray(totalSamples * 2)
+        fun writeSample(idx: Int, value: Short) {
+            pcm[idx * 2] = (value.toInt() and 0xFF).toByte()
+            pcm[idx * 2 + 1] = ((value.toInt() shr 8) and 0xFF).toByte()
+        }
+        for (i in 0 until 8_000) writeSample(i, 16_384)
+        for (i in 8_000 until 16_000) writeSample(i, -16_384)
+        FileOutputStream(wav).use { out ->
+            out.write(DictationAudioRecorder.buildWavHeader(pcm.size.toLong()))
+            out.write(pcm)
+        }
+
+        val firstHalf = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wav, 100L, 400L)
+        assertEquals(4_800, firstHalf.size)
+        assertEquals(0.5f, firstHalf[0], 0.001f)
+        assertEquals(0.5f, firstHalf.last(), 0.001f)
+
+        val secondHalf = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wav, 600L, 1_500L)
+        assertEquals(6_400, secondHalf.size) // clamped to 1,000 ms
+        assertEquals(-0.5f, secondHalf[0], 0.001f)
+        assertEquals(-0.5f, secondHalf.last(), 0.001f)
+    }
+
+    @Test
+    fun updateSessionTranscriptUpgradesAudioOnlySessionAndPreservesSpeakerNames() {
+        val dao = InMemoryMeetingDao()
+        val repo = MeetingTranscriptRepository(dao)
+        val wav = tmp.newFile("upgrade.wav")
+        wav.writeBytes(DictationAudioRecorder.buildWavHeader(0L))
+
+        val sessionId = repo.saveSession(
+            title = "Standup",
+            durationMs = 4_000L,
+            wavPath = wav.absolutePath,
+            turns = listOf(AlignedTurn("speaker_1", 0L, 3_000L, "Audio segment 1", isProvisional = true)),
+            speakerNames = mapOf("speaker_1" to "Speaker 1"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            languageHint = "audio",
+            status = "RECORDED",
+        )
+        repo.renameSpeaker(sessionId, "speaker_1", "Alicja")
+
+        val updated = repo.updateSessionTranscript(
+            sessionId = sessionId,
+            turns = listOf(AlignedTurn("speaker_1", 0L, 3_000L, "Ship the release today.", isProvisional = false)),
+            speakerNames = mapOf("speaker_1" to "Speaker 1"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            languageHint = "en",
+            status = "TRANSCRIBED",
+        )
+        assertTrue(updated)
+
+        val bundle = repo.loadBundle(sessionId)!!
+        assertFalse(bundle.isAudioOnly)
+        assertEquals("en", bundle.session.languageHint)
+        assertEquals("TRANSCRIBED", bundle.session.status)
+        assertEquals("Ship the release today.", bundle.turns.single().text)
+        assertEquals("Alicja", bundle.speakerNameMap()["speaker_1"])
+    }
+
     private class InMemoryMeetingDao : MeetingTranscriptDao {
         private val sessions = LinkedHashMap<String, MeetingSessionEntity>()
         private val turns = ArrayList<TranscriptTurnEntity>()
