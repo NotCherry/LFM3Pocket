@@ -2,7 +2,7 @@
 
 - Status: Accepted (reconstructed retrospectively); amended by [ADR 0058](0058-context-ceiling-128k-and-auto-answer-room.md)
 - Date: 2026-11-26
-- Amended: 2026-12-09 ([#403](https://github.com/NotCherry/LFM3Pocket/pull/403), [ADR 0058](0058-context-ceiling-128k-and-auto-answer-room.md): Auto still leaves the assistant turn open, and thinking keeps room for the visible answer)
+- Amended: 2026-12-09 ([#403](https://github.com/NotCherry/LFM3Pocket/pull/403), [ADR 0058](0058-context-ceiling-128k-and-auto-answer-room.md): decisions 1 and 3 — Auto still leaves the assistant turn open, and both Auto and the explicit caps keep room for the visible answer under one reservation)
 - Related: [#341](https://github.com/NotCherry/LFM3Pocket/pull/341), [`DESIGN.md`](../DESIGN.md) §6.3 and §9, [`HISTORY_SCHEMA.md`](../HISTORY_SCHEMA.md)
 
 ## Context

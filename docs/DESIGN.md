@@ -154,7 +154,7 @@ Atlas prefers **borders over shadows**.
 - **Placement:** start (left in LTR) of the assistant turn.
 - **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron. While a trace is still streaming, the collapsed control may read as in progress.
 - **Expanded:** mono or `bodySmall` text of cleaned reasoning; `surfaceRaised` + `border`; no purple glow.
-- **Level:** Settings → Inference chooses Auto (the default), Off, or Low / Medium / High. Auto lets the model decide whether to think, and keeps room for the visible answer: the think phase is bounded, including when the remaining context is tight. Low, Medium, and High cap native thinking and still leave room for the answer. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0058](adr/0058-context-ceiling-128k-and-auto-answer-room.md)).
+- **Level:** Settings → Inference chooses Auto (the default), Off, or Low / Medium / High. Auto lets the model decide whether to think, and a reservation keeps room for the visible answer. The same reservation can shrink the Low, Medium, and High caps below their settings clamp. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0058](adr/0058-context-ceiling-128k-and-auto-answer-room.md)).
 - Expanding must not steal focus from stream cursor in the answer body.
 - Reasoning content is **never** concatenated into the answer body or into the flat E2E answer lines as raw tags (see sanitizer U06).
 
@@ -476,7 +476,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0022-background-model-downloads.md`](adr/0022-background-model-downloads.md) | Background downloads for optional pinned models |
 | [`adr/0024-settings-section-controllers.md`](adr/0024-settings-section-controllers.md) | Settings sections behind a settings section host |
 | [`adr/0033-opt-in-multi-provider-web-search.md`](adr/0033-opt-in-multi-provider-web-search.md) | Opt-in web search providers |
-| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces (Auto answer room amended by [ADR 0058](adr/0058-context-ceiling-128k-and-auto-answer-room.md)) |
+| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces (decisions 1 and 3 amended by [ADR 0058](adr/0058-context-ceiling-128k-and-auto-answer-room.md): Auto and the explicit caps keep room for the answer) |
 | [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text (amended by [ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts (amended by [ADR 0044](adr/0044-mcp-protocol-version-negotiation.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
@@ -494,4 +494,4 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0056-model-library-projector-pool-and-startup-default.md`](adr/0056-model-library-projector-pool-and-startup-default.md) | One library of saved models and projectors, per-model projector pairing, and a pinned or last-loaded startup default |
 | [`adr/0057-deterministic-invariant-audit-no-ai-pr-review.md`](adr/0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review |
 | [`adr/0059-in-app-voice-tap-to-record.md`](adr/0059-in-app-voice-tap-to-record.md) | In-app Chat voice input is tap-to-record; an Omni recording is a pending chip sent as a normal turn |
-| [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and a bounded Auto thinking budget that keeps room for the answer (amends [ADR 0034](adr/0034-reasoning-level-and-history.md)) |
+| [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and one answer reservation for Auto and for the explicit thinking caps (amends [ADR 0034](adr/0034-reasoning-level-and-history.md) decisions 1 and 3) |

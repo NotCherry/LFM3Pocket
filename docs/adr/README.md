@@ -66,7 +66,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted (stroke-letter query fallback, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
-| [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively; amended by [0058](0058-context-ceiling-128k-and-auto-answer-room.md): Auto keeps room for the visible answer) |
+| [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively; amended by [0058](0058-context-ceiling-128k-and-auto-answer-room.md) decisions 1 and 3: Auto and the explicit caps keep room for the visible answer) |
 | [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
@@ -93,7 +93,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0058](0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models are read via open SAF descriptors | Accepted |
 | [0059](0059-in-app-voice-tap-to-record.md) | In-app voice input is tap-to-record | Accepted (partially supersedes in-app hold-to-talk in [0006](0006-voice-actions-loop.md) decision 1) |
 | [0060](0060-optional-tstt-c99-stt.md) | Optional tstt C99 offline speech-to-text | Accepted |
-| [0061](0061-context-ceiling-128k-and-auto-answer-room.md) | 128k context ceiling and Auto answer room | Accepted (amends [0034](0034-reasoning-level-and-history.md) decision 1: context ceiling 512–131072, step 256, default 4096; Auto thinking keeps room for the visible answer and may draft until a think block opens) |
+| [0061](0061-context-ceiling-128k-and-auto-answer-room.md) | 128k context ceiling and Auto answer room | Accepted (context ceiling 512–131072, step 256, default 4096; amends [0034](0034-reasoning-level-and-history.md) decisions 1 and 3: Auto keeps room for the visible answer and may draft until a think block opens; explicit caps share that reservation) |
 
 ## Numbering gaps
 
