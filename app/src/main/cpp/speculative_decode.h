@@ -89,7 +89,8 @@ bool generate_ngram_mod(
         bool * handoff_needs_reprefill = nullptr,
         const std::vector<llama_token> * session_prior = nullptr,
         spec::NeuralDrafter * neural_drafter = nullptr,
-        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter = nullptr);
+        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter = nullptr,
+        bool * hit_think_trigger = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

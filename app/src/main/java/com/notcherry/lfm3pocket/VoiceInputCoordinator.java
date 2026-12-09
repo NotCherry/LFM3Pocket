@@ -300,12 +300,19 @@ final class VoiceInputCoordinator {
 
     private boolean ensureSttInputReadyIfSelected() {
         if (!SpeechInputProviders.usesSttTextPipeline(deps.activity)) return true;
+        SpeechInputMode mode = new RuntimePreferences(deps.activity).speechInputMode();
         SttAvailability availability = SpeechInputProviders.current(deps.activity).availability(deps.activity);
         if (availability.available) return true;
+        int missingRes = mode == SpeechInputMode.TSTT_STT
+                ? R.string.speech_input_tstt_status_missing
+                : R.string.speech_input_cactus_status_missing;
+        int unavailRes = mode == SpeechInputMode.TSTT_STT
+                ? R.string.speech_input_tstt_unavailable
+                : R.string.speech_input_cactus_unavailable;
         String detail = availability.message == null || availability.message.isEmpty()
-                ? deps.activity.getString(R.string.speech_input_cactus_status_missing)
+                ? deps.activity.getString(missingRes)
                 : availability.message;
-        deps.setChatStatus.accept(deps.activity.getString(R.string.speech_input_cactus_unavailable, detail));
+        deps.setChatStatus.accept(deps.activity.getString(unavailRes, detail));
         return false;
     }
 

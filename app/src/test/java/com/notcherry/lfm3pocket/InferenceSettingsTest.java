@@ -32,11 +32,15 @@ public class InferenceSettingsTest {
         assertEquals("Context 4096 • Threads 4 • Max 512 • Prompt lookup off • GPU offload (Adreno OpenCL)",
                 opencl.summary());
         new InferenceSettings(8192, 8, 2048);
+        new InferenceSettings(8448, 4, 128);
+        new InferenceSettings(32768, 4, 1024);
+        new InferenceSettings(65536, 4, 1024);
+        new InferenceSettings(131072, 8, 2048);
         new InferenceSettings(512, 1, 1);
     }
 
     @Test public void malformedAndUnsafeLimitsAreRejected(){
-        int[][] invalid = {{0, 4, 128}, {513, 4, 128}, {8448, 4, 128}, {2048, 0, 128}, {2048, 9, 128},
+        int[][] invalid = {{0, 4, 128}, {513, 4, 128}, {131328, 4, 128}, {2048, 0, 128}, {2048, 9, 128},
                 {2048, 4, 0}, {4096, 4, 2049}, {512, 1, 512}, {-1, -1, -1}};
         for (int[] n : invalid) {
             try {

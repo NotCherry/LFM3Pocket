@@ -88,6 +88,17 @@ public final class RuntimePreferences {
         return prefs.getString("cactus_whistle_model", "");
     }
 
+    /** Local tstt model path (.tstt) for optional STT. Empty means unconfigured. */
+    public String tsttModelPath() {
+        return prefs.getString("tstt_model_path", "");
+    }
+
+    /** Selected in-app tstt download variant (defaults to Tiny ~13.9 MB). */
+    public TsttModelManifest.Variant tsttModelVariant() {
+        return TsttModelManifest.Variant.fromWire(
+                prefs.getString("tstt_model_variant", TsttModelManifest.Variant.TINY.wireName));
+    }
+
     /** Optional speculative draft GGUF path (DSpark / DFlash / Draft-Simple). Empty means disabled. */
     public String draftModelPath() {
         return prefs.getString("draft_model_path", "");
@@ -163,6 +174,15 @@ public final class RuntimePreferences {
 
     public void setCactusWhistleModelPath(String path) {
         prefs.edit().putString("cactus_whistle_model", path == null ? "" : path.trim()).apply();
+    }
+
+    public void setTsttModelPath(String path) {
+        prefs.edit().putString("tstt_model_path", path == null ? "" : path.trim()).apply();
+    }
+
+    public void setTsttModelVariant(TsttModelManifest.Variant variant) {
+        TsttModelManifest.Variant value = variant == null ? TsttModelManifest.Variant.TINY : variant;
+        prefs.edit().putString("tstt_model_variant", value.wireName).apply();
     }
 
     public void setDraftModel(String path, String name) {

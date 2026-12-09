@@ -186,7 +186,9 @@ fun SettingsScreen(
             StepperField(
                 stringResource(R.string.context_label),
                 stringResource(R.string.context_hint),
-                contextTokens, onContextChange, 256, 512, 8192, fieldColors,
+                contextTokens, onContextChange,
+                InferenceSettings.CONTEXT_STEP_TOKENS, InferenceSettings.MIN_CONTEXT_TOKENS,
+                InferenceSettings.MAX_CONTEXT_TOKENS, fieldColors,
                 Modifier.fillMaxWidth().testTag(tag("settings_context")),
             )
             StepperField(
