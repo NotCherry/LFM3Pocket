@@ -13,7 +13,7 @@ object StillwaterControls {
     fun buttonColors() = ButtonDefaults.buttonColors(
         containerColor = MaterialTheme.atlasColors.accent,
         contentColor = MaterialTheme.atlasColors.candleInk,
-        disabledContainerColor = MaterialTheme.atlasColors.surfaceRaised,
+        disabledContainerColor = MaterialTheme.atlasColors.surfaceOverlay,
         disabledContentColor = MaterialTheme.atlasColors.inkDisabled,
     )
 
