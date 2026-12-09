@@ -154,7 +154,7 @@ Atlas prefers **borders over shadows**.
 - **Placement:** start (left in LTR) of the assistant turn.
 - **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron. While a trace is still streaming, the collapsed control may read as in progress.
 - **Expanded:** mono or `bodySmall` text of cleaned reasoning; `surfaceRaised` + `border`; no purple glow.
-- **Level:** Settings → Inference chooses Auto (the model decides; the default), Off, or Low / Medium / High. The higher levels cap native thinking and still leave room for the answer. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **Level:** Settings → Inference chooses Auto (the default), Off, or Low / Medium / High. Auto lets the model decide whether to think, and a reservation keeps room for the visible answer. The same reservation can shrink the Low, Medium, and High caps below their settings clamp. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
 - Expanding must not steal focus from stream cursor in the answer body.
 - Reasoning content is **never** concatenated into the answer body or into the flat E2E answer lines as raw tags (see sanitizer U06).
 
@@ -206,7 +206,8 @@ In-app Chat does not start that listen loop. **Voice input** is one tap-to-recor
 - **Images:** Preparation is on by default (longest-side cap, optional square crop, JPEG quality). The user’s source file is never rewritten ([ADR 0005](adr/0005-prepare-vision-images.md)).
 - **Calendar:** Writes require a calendar the user picked here. There is no silent default. Without that pick, or without write access, the tool panel shows the resolved denial in §6.4 ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)).
 - **Loopback:** Prompt-in from the same phone is off by default, token-gated, and cannot approve a tool ([ADR 0015](adr/0015-loopback-api-local-only.md)).
-- **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md)).
+- **Context:** Inference sets the context window from 512 to 131072 tokens, in steps of 256. The default is 4096. Generation, the speed test, and speech use that same range. A larger window uses more memory; a phone that cannot allocate it reports the failure, and a GPU allocation that fails reloads on CPU. Prefill batch size and the speculative history bound are unchanged ([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
+- **Reasoning:** Inference offers Auto, Off, Low, Medium, and High. Auto is the default: the model decides whether to think, and the answer keeps room. The rail in §6.3 shows the trace; the answer body does not ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
 - **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL. The choice saves on tap and applies the next time a model loads. It stays unchanged while a reply is generating. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. The workspace can also create a new file of any type (for example a script, JSON, or CSV) after confirmation, never overwriting an existing file and never into a hidden dot-folder. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md), [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)).
@@ -333,7 +334,11 @@ Stillwater chrome must stay readable when the user enlarges text or display size
 
 ## 13. Inference performance (concept)
 
-Atlas UI does not surface decode algorithms; inference lives on the Settings host. Besides text KV
+Atlas UI does not surface decode algorithms; inference lives on the Settings host. The context
+window runs from 512 to 131072 tokens in steps of 256, and the default stays 4096. A larger window
+uses more KV memory; a failed allocation is reported, and a GPU context that cannot be allocated
+reloads on CPU. Prefill batch size and the speculative history bound are unchanged
+([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)). Besides text KV
 reuse and the CPU thread policy ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
 is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
 ([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
@@ -342,9 +347,11 @@ no extra download, its history is cleared on a conversation switch, and it backs
 paying. Users on higher-RAM devices may optionally import a separate compatible draft GGUF, validated
 for vocabulary and architecture compatibility before it is stored. That model runs stacked behind the
 suffix drafter and backs off when acceptance drops. It is never bundled, and it is not recommended on
-4 GB phones. Drafting runs only on turns eligible for speculation, not on reasoning-budget,
-multimodal, or non-literal grammar-constrained turns. If hybrid memory cannot trim the prompt
-tail that lookup needs, that turn decodes sequentially.
+4 GB phones. Drafting runs only on turns eligible for speculation. An explicit reasoning budget
+(Low, Medium, or High), a multimodal turn, or a non-literal grammar constraint stays sequential.
+Auto may draft, and hands off to sequential decoding when the model opens a think block, so the
+answer reservation still applies ([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
+If hybrid memory cannot trim the prompt tail that lookup needs, that turn decodes sequentially.
 
 CPU-only inference uses the context's own persistent threadpool, with no explicitly listed CPU device.
 How many cores that pool uses follows the phone's CPU topology
@@ -469,7 +476,7 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0022-background-model-downloads.md`](adr/0022-background-model-downloads.md) | Background downloads for optional pinned models |
 | [`adr/0024-settings-section-controllers.md`](adr/0024-settings-section-controllers.md) | Settings sections behind a settings section host |
 | [`adr/0033-opt-in-multi-provider-web-search.md`](adr/0033-opt-in-multi-provider-web-search.md) | Opt-in web search providers |
-| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces |
+| [`adr/0034-reasoning-level-and-history.md`](adr/0034-reasoning-level-and-history.md) | Reasoning level and saved traces (decisions 1 and 3 amended by [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md): Auto and the explicit caps keep room for the answer) |
 | [`adr/0035-local-workspace-deferred-tools-pdf.md`](adr/0035-local-workspace-deferred-tools-pdf.md) | Local workspace, deferred tools, PDF text (amended by [ADR 0046](adr/0046-bounded-tool-loop-and-greeting-bypass.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0036-mcp-shortcuts-and-offline-contacts.md`](adr/0036-mcp-shortcuts-and-offline-contacts.md) | MCP client, shortcuts, offline contacts (amended by [ADR 0044](adr/0044-mcp-protocol-version-negotiation.md) and [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [`adr/0044-mcp-protocol-version-negotiation.md`](adr/0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation and Streamable HTTP only |
@@ -485,4 +492,6 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding: in-memory suffix drafter and an opt-in draft model (amends [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)) |
 | [`adr/0055-workspace-fs-write-and-mcp-tool-promotion.md`](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed creation of any new workspace file, bounded direct MCP tool promotion, and loopback-only cleartext HTTP (amends [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md), including the private-LAN HTTP opt-in) |
 | [`adr/0056-model-library-projector-pool-and-startup-default.md`](adr/0056-model-library-projector-pool-and-startup-default.md) | One library of saved models and projectors, per-model projector pairing, and a pinned or last-loaded startup default |
+| [`adr/0057-deterministic-invariant-audit-no-ai-pr-review.md`](adr/0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review |
 | [`adr/0059-in-app-voice-tap-to-record.md`](adr/0059-in-app-voice-tap-to-record.md) | In-app Chat voice input is tap-to-record; an Omni recording is a pending chip sent as a normal turn |
+| [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and one answer reservation for Auto and for the explicit thinking caps (amends [ADR 0034](adr/0034-reasoning-level-and-history.md) decisions 1 and 3) |

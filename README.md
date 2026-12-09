@@ -161,7 +161,7 @@ Model weights are **never bundled** in the APK so the installer stays small and 
    - Open **Settings → Model** and tap **Import model** (copies into private app storage) or **Open model from storage** (reads directly in-place without duplicating disk space).
    - For LFM3-Omni, also import or open the matching **Projector** (`mmproj-*.gguf`), then tap **Load model**.
 3. **Start chatting offline**
-   - Tune **Context** (`512–8192`, default `4096`), **Decode threads** (`1–8`, auto-detected from CPU topology), **Response tokens** (`1–2048`, default `512`), and **Appearance → Interface size** (`Compact` / `Default` / `Large`, or `80–130%`) anytime in Settings.
+   - Tune **Context** (`512–131072`, step 256, default `4096`), **Decode threads** (`1–8`, auto-detected from CPU topology), **Response tokens** (`1–2048`, default `512`), and **Appearance → Interface size** (`Compact` / `Default` / `Large`, or `80–130%`) anytime in Settings. A larger context uses more memory.
 4. **Unlock optional superpowers (all off by default)**
    - **Local Workspace:** Pick your Obsidian/Notes folder under **Settings → Local Workspace**.
    - **Speech Input / Output:** Download **Cactus Whistle STT** (~16.9 MB) or **tiny-voca** English TTS (~27 MB) directly from Settings (background download with SHA-256 verification).
@@ -227,6 +227,6 @@ A `vMAJOR.MINOR.PATCH` tag on `HEAD` sets `versionName` and `versionCode` automa
 | [`docs/DIAGNOSTICS.md`](docs/DIAGNOSTICS.md) | Local-only diagnostics, crash log &amp; ARM64 benchmark protocol |
 | [`docs/RELEASE.md`](docs/RELEASE.md) &amp; [`docs/RELEASING.md`](docs/RELEASING.md) | Stage 1 CI release gates, APK signing, Obtainium, IzzyOnDroid &amp; F-Droid |
 | [`docs/UI_ACCEPTANCE_MATRIX.md`](docs/UI_ACCEPTANCE_MATRIX.md) &amp; [`docs/UI_E2E_CONTRACT.md`](docs/UI_E2E_CONTRACT.md) | UI acceptance criteria (`UT-01..UT-08`) and E2E selector contract |
-| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0052) |
+| [`docs/adr/README.md`](docs/adr/README.md) | Architecture Decision Records (ADRs 0001–0061) |
 
 </details>
