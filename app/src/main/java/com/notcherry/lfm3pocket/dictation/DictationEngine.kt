@@ -1,7 +1,20 @@
 package com.notcherry.lfm3pocket.dictation
 
+import android.content.Context
+import com.notcherry.lfm3pocket.CactusWhistleBridge
+import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
+import com.notcherry.lfm3pocket.CactusWhistleSttProvider
+import com.notcherry.lfm3pocket.RuntimePreferences
+import com.notcherry.lfm3pocket.SpeechInputMode
+import com.notcherry.lfm3pocket.SttResult
+import com.notcherry.lfm3pocket.TsttBridge
+import com.notcherry.lfm3pocket.TsttModelDownloader
+import com.notcherry.lfm3pocket.TsttModelManifest
+import com.notcherry.lfm3pocket.TsttModelStore
+import com.notcherry.lfm3pocket.TsttSttProvider
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -160,4 +173,306 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
         }
         return windows
     }
+
+    /**
+     * Splits any speech window longer than [maxWindowMs] into contiguous chunks so on-device
+     * STT buffers stay bounded on long monologues.
+     */
+    internal fun splitLongWindows(
+        windows: List<Pair<Long, Long>>,
+        maxWindowMs: Long = 28_000L,
+    ): List<Pair<Long, Long>> {
+        if (maxWindowMs <= 0L) return windows
+        val out = ArrayList<Pair<Long, Long>>(windows.size)
+        for ((startMs, endMs) in windows) {
+            if (endMs <= startMs) continue
+            var cursor = startMs
+            while (cursor < endMs) {
+                val chunkEnd = minOf(endMs, cursor + maxWindowMs)
+                out.add(cursor to chunkEnd)
+                cursor = chunkEnd
+            }
+        }
+        return out
+    }
+
+    /**
+     * Reads a [startMs, endMs] slice of a 16 kHz mono PCM16 WAV file as normalized floats in [-1, 1]
+     * without loading the full recording into memory.
+     */
+    internal fun readPcm16RangeAsFloat(
+        wavFile: File,
+        startMs: Long,
+        endMs: Long,
+    ): FloatArray {
+        if (!wavFile.isFile || wavFile.length() <= DictationAudioRecorder.HEADER_BYTES || endMs <= startMs) {
+            return FloatArray(0)
+        }
+        val totalPcmBytes = wavFile.length() - DictationAudioRecorder.HEADER_BYTES
+        val totalSamples = totalPcmBytes / 2L
+        val startSample = ((startMs.coerceAtLeast(0L) * DictationAudioRecorder.SAMPLE_RATE) / 1000L)
+            .coerceIn(0L, totalSamples)
+        val endSample = ((endMs.coerceAtLeast(startMs) * DictationAudioRecorder.SAMPLE_RATE) / 1000L)
+            .coerceIn(startSample, totalSamples)
+        val count = (endSample - startSample).toInt()
+        if (count <= 0) return FloatArray(0)
+
+        val byteBuf = ByteArray(count * 2)
+        RandomAccessFile(wavFile, "r").use { raf ->
+            raf.seek(DictationAudioRecorder.HEADER_BYTES + startSample * 2L)
+            var offset = 0
+            while (offset < byteBuf.size) {
+                val read = raf.read(byteBuf, offset, byteBuf.size - offset)
+                if (read <= 0) break
+                offset += read
+            }
+            val actualSamples = offset / 2
+            val out = FloatArray(actualSamples)
+            for (i in 0 until actualSamples) {
+                val s = ((byteBuf[i * 2].toInt() and 0xFF) or (byteBuf[i * 2 + 1].toInt() shl 8)).toShort()
+                out[i] = (s / 32768f).coerceIn(-1f, 1f)
+            }
+            return out
+        }
+    }
+}
+
+enum class DictationAsrChoice(val wireName: String) {
+    AUTO("auto"),
+    TSTT("tstt"),
+    WHISTLE("whistle");
+
+    companion object {
+        fun fromWire(raw: String?): DictationAsrChoice =
+            entries.firstOrNull { it.wireName.equals(raw?.trim(), ignoreCase = true) } ?: AUTO
+    }
+}
+
+data class DictationAsrStatus(
+    val selectedChoice: DictationAsrChoice = DictationAsrChoice.AUTO,
+    val activeBackend: SpeechInputMode? = null,
+    val tsttReady: Boolean = false,
+    val tsttTinyReady: Boolean = false,
+    val tsttAccurateReady: Boolean = false,
+    val whistleReady: Boolean = false,
+    val activeTsttVariant: TsttModelManifest.Variant? = null,
+    val tsttDownloading: Boolean = false,
+    val downloadingTsttVariant: TsttModelManifest.Variant? = null,
+    val whistleDownloading: Boolean = false,
+    val downloadProgressText: String? = null,
+) {
+    val hasReadyBackend: Boolean get() = activeBackend != null
+}
+
+sealed interface OfflineTranscribeOutcome {
+    data class Success(val result: DictationTranscriptionEngine.Result) : OfflineTranscribeOutcome
+    data object NoSpeech : OfflineTranscribeOutcome
+    data object Cancelled : OfflineTranscribeOutcome
+    data class Error(val message: String) : OfflineTranscribeOutcome
+    data class Unavailable(val message: String) : OfflineTranscribeOutcome
+}
+
+/**
+ * Offline transcription engine for Dictation Studio that reuses Hanami's installed on-device
+ * English STT providers (`tstt` Tiny/Parakeet-110M or Cactus Whistle) over detected speech
+ * segments (ADR 0063), without mutating Chat's global `speech_input_mode`.
+ */
+class OfflineSttDictationEngine(
+    private val context: Context,
+    private val cancelled: AtomicBoolean = AtomicBoolean(false),
+) : DictationTranscriptionEngine {
+
+    companion object {
+        private const val PREFS_NAME = "dictation_prefs"
+        private const val KEY_ASR_CHOICE = "dictation_asr_choice"
+
+        fun readChoice(context: Context): DictationAsrChoice {
+            val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_ASR_CHOICE, DictationAsrChoice.AUTO.wireName)
+            return DictationAsrChoice.fromWire(raw)
+        }
+
+        fun writeChoice(context: Context, choice: DictationAsrChoice) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_ASR_CHOICE, choice.wireName)
+                .apply()
+        }
+
+        /**
+         * Maps a newly transcribed time window onto the best-overlapping existing turn's speaker
+         * so re-transcribing a multi-speaker session preserves speaker assignments.
+         */
+        internal fun alignSpeakerForWindow(
+            startMs: Long,
+            endMs: Long,
+            existingTurns: List<AlignedTurn>,
+            defaultSpeakerId: String = "speaker_1",
+        ): String {
+            if (existingTurns.isEmpty() || endMs <= startMs) return defaultSpeakerId
+            var bestSpeaker = defaultSpeakerId
+            var bestOverlap = 0L
+            for (turn in existingTurns) {
+                val overlap = minOf(endMs, turn.endMs) - maxOf(startMs, turn.startMs)
+                if (overlap > bestOverlap) {
+                    bestOverlap = overlap
+                    bestSpeaker = turn.speakerId
+                }
+            }
+            return bestSpeaker
+        }
+
+        fun inspectStatus(
+            context: Context,
+            downloadProgressText: String? = null,
+            downloadingTsttVariant: TsttModelManifest.Variant? = null,
+        ): DictationAsrStatus {
+            val choice = readChoice(context)
+            val store = TsttModelStore(context)
+            val tsttTinyReady = store.isReady(TsttModelManifest.Variant.TINY)
+            val tsttAccurateReady = store.isReady(TsttModelManifest.Variant.ACCURATE)
+            val tsttReady = TsttSttProvider().availability(context).available
+            val whistleReady = CactusWhistleSttProvider().availability(context).available
+            val activeTsttVariant = when {
+                tsttAccurateReady -> TsttModelManifest.Variant.ACCURATE
+                tsttTinyReady -> TsttModelManifest.Variant.TINY
+                else -> null
+            }
+            val active = when (choice) {
+                DictationAsrChoice.TSTT -> when {
+                    tsttReady -> SpeechInputMode.TSTT_STT
+                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
+                    else -> null
+                }
+                DictationAsrChoice.WHISTLE -> when {
+                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
+                    tsttReady -> SpeechInputMode.TSTT_STT
+                    else -> null
+                }
+                DictationAsrChoice.AUTO -> when {
+                    tsttReady -> SpeechInputMode.TSTT_STT
+                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
+                    else -> null
+                }
+            }
+            val tsttDownloading = TsttModelDownloader.isDownloading()
+            return DictationAsrStatus(
+                selectedChoice = choice,
+                activeBackend = active,
+                tsttReady = tsttReady,
+                tsttTinyReady = tsttTinyReady,
+                tsttAccurateReady = tsttAccurateReady,
+                whistleReady = whistleReady,
+                activeTsttVariant = activeTsttVariant,
+                tsttDownloading = tsttDownloading,
+                downloadingTsttVariant = if (tsttDownloading) {
+                    downloadingTsttVariant ?: RuntimePreferences(context).tsttModelVariant()
+                } else {
+                    null
+                },
+                whistleDownloading = CactusWhistleModelDownloader.isDownloading(),
+                downloadProgressText = downloadProgressText,
+            )
+        }
+    }
+
+    override val isAudioOnly: Boolean
+        get() = !inspectStatus(context).hasReadyBackend
+
+    fun transcribeOffline(
+        wavFile: File,
+        defaultSpeakerName: String,
+        existingTurns: List<AlignedTurn> = emptyList(),
+    ): OfflineTranscribeOutcome {
+        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+        val status = inspectStatus(context)
+        val backend = status.activeBackend
+            ?: return OfflineTranscribeOutcome.Unavailable("No offline ASR model installed")
+
+        val pcmBytes = (wavFile.length() - DictationAudioRecorder.HEADER_BYTES).coerceAtLeast(0L)
+        val durationMs = (pcmBytes / 2L) * 1000L / DictationAudioRecorder.SAMPLE_RATE
+        if (durationMs <= 0L) return OfflineTranscribeOutcome.NoSpeech
+
+        val prefs = RuntimePreferences(context)
+        val modelPath = when (backend) {
+            SpeechInputMode.TSTT_STT -> prefs.tsttModelPath()
+            SpeechInputMode.CACTUS_WHISTLE_STT -> prefs.cactusWhistleModelPath()
+            else -> ""
+        }
+        val rawWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
+            .ifEmpty { listOf(0L to durationMs) }
+        val windows = WavWaveformAndSegmentEngine.splitLongWindows(rawWindows)
+
+        val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
+        var lastError: String? = null
+        for ((startMs, endMs) in windows) {
+            if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+            val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
+            if (pcm.isEmpty()) continue
+            val stt: SttResult = when (backend) {
+                SpeechInputMode.TSTT_STT -> TsttBridge.transcribe(modelPath, pcm, cancelled)
+                SpeechInputMode.CACTUS_WHISTLE_STT -> CactusWhistleBridge.transcribe(modelPath, pcm, cancelled)
+                else -> SttResult.unavailable("No offline STT backend")
+            }
+            if (cancelled.get() || stt.status == SttResult.Status.CANCELLED) {
+                return OfflineTranscribeOutcome.Cancelled
+            }
+            when (stt.status) {
+                SttResult.Status.OK -> {
+                    val text = stt.text?.trim().orEmpty()
+                    if (text.isNotEmpty()) {
+                        val speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns)
+                        transcribedTurns.add(
+                            AlignedTurn(
+                                speakerId = speakerId,
+                                startMs = startMs,
+                                endMs = endMs.coerceAtLeast(startMs),
+                                text = text,
+                                isProvisional = false,
+                            ),
+                        )
+                    }
+                }
+                SttResult.Status.ERROR, SttResult.Status.UNAVAILABLE -> {
+                    lastError = stt.message?.takeIf { it.isNotBlank() } ?: "Offline ASR error"
+                }
+                SttResult.Status.EMPTY, SttResult.Status.CANCELLED -> Unit
+            }
+        }
+
+        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+        if (transcribedTurns.isEmpty()) {
+            return if (lastError != null) {
+                OfflineTranscribeOutcome.Error(lastError)
+            } else {
+                OfflineTranscribeOutcome.NoSpeech
+            }
+        }
+
+        // Both tstt and Cactus Whistle are English-only per ADR 0021 §5 / ADR 0060 / ADR 0063.
+        return OfflineTranscribeOutcome.Success(
+            DictationTranscriptionEngine.Result(
+                turns = transcribedTurns,
+                speakerNames = mapOf("speaker_1" to defaultSpeakerName),
+                centroids = emptyMap(),
+                languageHint = "en",
+            ),
+        )
+    }
+
+    override fun transcribeAndDiarize(
+        wavFile: File,
+        enrolledProfiles: List<EnrolledVoiceprint>,
+        defaultSpeakerName: String,
+        segmentLabelFormatter: (index: Int) -> String,
+    ): DictationTranscriptionEngine.Result =
+        when (val outcome = transcribeOffline(wavFile, defaultSpeakerName)) {
+            is OfflineTranscribeOutcome.Success -> outcome.result
+            else -> WavWaveformAndSegmentEngine.transcribeAndDiarize(
+                wavFile = wavFile,
+                enrolledProfiles = enrolledProfiles,
+                defaultSpeakerName = defaultSpeakerName,
+                segmentLabelFormatter = segmentLabelFormatter,
+            )
+        }
 }

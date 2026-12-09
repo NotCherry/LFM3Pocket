@@ -108,9 +108,15 @@ fun DictationScreen(
         mutableStateOf(if (state.isRecording) DictationViewMode.LIVE else DictationViewMode.LIST)
     }
     var activeSheet by remember { mutableStateOf<DictationSheetType?>(null) }
+    var showAsrSheet by remember { mutableStateOf(false) }
     var permissionNotice by remember { mutableStateOf<String?>(null) }
     var showRecordingExitDialog by remember { mutableStateOf(false) }
     var deleteConfirmSessionId by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(controller) {
+        controller.bindDownloadCallbacks()
+        onDispose { controller.unbindDownloadCallbacks() }
+    }
 
     // Playback & navigation state
     var isPlaying by remember { mutableStateOf(false) }
@@ -231,7 +237,21 @@ fun DictationScreen(
                 modifier = Modifier.weight(1f).padding(horizontal = space.space2),
             )
 
-            if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
+            if (mode == DictationViewMode.LIST) {
+                TextButton(
+                    onClick = { showAsrSheet = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("${context.packageName}:id/dictation_asr_button"),
+                    colors = StillwaterControls.textButtonColors(),
+                ) {
+                    Text(
+                        stringResource(R.string.dictation_asr_button),
+                        style = type.bodySmall,
+                        color = atlas.accent,
+                    )
+                }
+            } else if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = { activeSheet = DictationSheetType.SPEAKERS },
@@ -297,7 +317,7 @@ fun DictationScreen(
                             } else {
                                 stringResource(R.string.dictation_new_recording)
                             },
-                            style = type.body.copy(color = atlas.candleInk),
+                            style = type.body,
                         )
                     }
                     Spacer(Modifier.height(space.space3))
@@ -429,11 +449,12 @@ fun DictationScreen(
                             enabled = !state.isSaving,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = MaterialTheme.shapes.medium,
+                            border = StillwaterControls.primaryBorder(enabled = !state.isSaving),
                             colors = StillwaterControls.buttonColors(),
                         ) {
                             Text(
                                 stringResource(R.string.dictation_start_recording),
-                                style = type.body.copy(color = atlas.candleInk),
+                                style = type.body,
                             )
                         }
                     } else {
@@ -454,7 +475,7 @@ fun DictationScreen(
                         ) {
                             Text(
                                 stringResource(R.string.dictation_stop_and_refine),
-                                style = type.body.copy(color = atlas.candleInk),
+                                style = type.body,
                             )
                         }
                     }
@@ -491,6 +512,75 @@ fun DictationScreen(
                                 .background(atlas.surfaceRaised)
                                 .padding(horizontal = space.space3, vertical = space.space1),
                         )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = space.space3, vertical = space.space1),
+                        horizontalArrangement = Arrangement.spacedBy(space.space2),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val transcribeEnabled = !state.isTranscribing && !state.isSaving
+                        Button(
+                            onClick = {
+                                if (state.asrStatus.hasReadyBackend) {
+                                    controller.transcribeSession(bundle.session.id)
+                                } else {
+                                    showAsrSheet = true
+                                }
+                            },
+                            enabled = transcribeEnabled,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("${context.packageName}:id/dictation_transcribe_button"),
+                            shape = MaterialTheme.shapes.small,
+                            border = StillwaterControls.primaryBorder(enabled = transcribeEnabled),
+                            colors = StillwaterControls.buttonColors(),
+                        ) {
+                            Text(
+                                text = when {
+                                    state.isTranscribing -> stringResource(R.string.dictation_transcribing_status)
+                                    !state.asrStatus.hasReadyBackend -> stringResource(R.string.dictation_transcribe_setup_button)
+                                    bundle.isAudioOnly -> stringResource(R.string.dictation_transcribe_button)
+                                    else -> stringResource(R.string.dictation_retranscribe_button)
+                                },
+                                style = type.bodySmall,
+                            )
+                        }
+                        if (state.isTranscribing) {
+                            OutlinedButton(
+                                onClick = { controller.cancelTranscription() },
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("${context.packageName}:id/dictation_transcribe_cancel"),
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, atlas.danger),
+                                colors = StillwaterControls.outlinedColors(),
+                            ) {
+                                Text(
+                                    stringResource(R.string.dictation_transcribe_cancel_button),
+                                    style = type.bodySmall,
+                                    color = atlas.danger,
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { showAsrSheet = true },
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("${context.packageName}:id/dictation_asr_button"),
+                                shape = MaterialTheme.shapes.small,
+                                border = BorderStroke(1.dp, atlas.borderStrong),
+                                colors = StillwaterControls.outlinedColors(),
+                            ) {
+                                Text(
+                                    stringResource(R.string.dictation_asr_button),
+                                    style = type.bodySmall,
+                                )
+                            }
+                        }
                     }
 
                     // Compact Sticky Audio Player + Touch-Scrubbable Waveform
@@ -580,7 +670,7 @@ fun DictationScreen(
                                         } else {
                                             stringResource(R.string.dictation_play)
                                         },
-                                        style = type.bodySmall.copy(color = atlas.candleInk),
+                                        style = type.bodySmall,
                                     )
                                 }
                                 OutlinedButton(
@@ -885,6 +975,19 @@ fun DictationScreen(
                 }
             }
         }
+    }
+
+    // Offline ASR models download & selection sheet
+    if (showAsrSheet) {
+        DictationAsrSheet(
+            asrStatus = state.asrStatus,
+            onDismiss = { showAsrSheet = false },
+            onSelectEngine = { modeSelection -> controller.selectAsrEngine(modeSelection) },
+            onDownloadTstt = { variant, metered -> controller.startTsttDownload(variant, metered) },
+            onDownloadWhistle = { metered -> controller.startWhistleDownload(metered) },
+            onCancelDownload = { kind -> controller.cancelDownload(kind) },
+            onNotice = { msg -> permissionNotice = msg },
+        )
     }
 
     // Back-press confirmation while recording is active
