@@ -74,6 +74,41 @@ final class ModelDownloadDialogs {
         handleStart(outcome, manager, ModelDownloadKind.CACTUS_WHISTLE, deps.paintWhistleStatus);
     }
 
+    void downloadTsttModel() {
+        CharSequence[] items = new CharSequence[]{
+                deps.activity.getString(R.string.speech_input_tstt_variant_tiny),
+                deps.activity.getString(R.string.speech_input_tstt_variant_accurate)
+        };
+        StillwaterUi.showDialog(new AlertDialog.Builder(deps.activity)
+                .setTitle(R.string.speech_input_tstt_choose_title)
+                .setItems(items, (dialog, which) -> {
+                    TsttModelManifest.Variant chosen = which == 1
+                            ? TsttModelManifest.Variant.ACCURATE
+                            : TsttModelManifest.Variant.TINY;
+                    new RuntimePreferences(deps.activity).setTsttModelVariant(chosen);
+                    startTsttDownload();
+                })
+                .setNegativeButton(R.string.cancel, null));
+    }
+
+    private void startTsttDownload() {
+        deps.requestNotificationPermission.run();
+        ModelDownloadManager manager = ModelDownloadManager.getInstance(deps.activity);
+        ModelDownloadManager.StartResult outcome = manager.startTstt(false);
+        if (outcome == ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION) {
+            StillwaterUi.showDialog(new AlertDialog.Builder(deps.activity)
+                    .setTitle(R.string.model_download_metered_title)
+                    .setMessage(R.string.model_download_metered_message)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        ModelDownloadManager.StartResult retry = manager.startTstt(true);
+                        handleStart(retry, manager, ModelDownloadKind.TSTT, deps.paintWhistleStatus);
+                    })
+                    .setNegativeButton(R.string.cancel, null));
+            return;
+        }
+        handleStart(outcome, manager, ModelDownloadKind.TSTT, deps.paintWhistleStatus);
+    }
+
     private void handleStart(ModelDownloadManager.StartResult outcome, ModelDownloadManager manager,
             ModelDownloadKind kind, Runnable onRunningOrStarted) {
         if (!deps.isChatShellReady.getAsBoolean()) return;

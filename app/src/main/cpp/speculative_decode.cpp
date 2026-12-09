@@ -312,8 +312,10 @@ bool generate_ngram_mod(
         bool * handoff_needs_reprefill,
         const std::vector<llama_token> * session_prior,
         spec::NeuralDrafter * neural_drafter,
-        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter) {
+        spec::AdaptiveSuffixDrafter * reusable_suffix_drafter,
+        bool * hit_think_trigger) {
     if (hit_stop_trigger) *hit_stop_trigger = false;
+    if (hit_think_trigger) *hit_think_trigger = false;
     if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
     if (prompt_tokens.empty()) {
         error = "Empty prompt for speculative decode";
@@ -418,7 +420,10 @@ bool generate_ngram_mod(
     int dbg_suffix_calls = 0, dbg_suffix_drafted = 0, dbg_suffix_accepted = 0;
     int dbg_inject_fail = 0;
     bool has_eos = false;
-    const bool watch_trigger = !stop_trigger.empty();
+    const bool watch_stop = !stop_trigger.empty();
+    const bool watch_think = hit_think_trigger != nullptr;
+    const bool watch_trigger = watch_stop || watch_think;
+    const size_t trigger_keep = std::max<size_t>(16, stop_trigger.size());
     std::string trigger_tail;
     generated.clear();
     llama_memory_t mem = llama_get_memory(ctx);
@@ -582,7 +587,16 @@ bool generate_ngram_mod(
 
             if (watch_trigger && !piece_text.empty()) {
                 trigger_tail.append(piece_text);
-                if (trigger_tail.find(stop_trigger) != std::string::npos) {
+                const bool matched_stop = watch_stop && trigger_tail.find(stop_trigger) != std::string::npos;
+                bool matched_think = false;
+                if (!matched_stop && watch_think) {
+                    const size_t open_pos = trigger_tail.rfind("<think>");
+                    if (open_pos != std::string::npos
+                            && trigger_tail.find("</think>", open_pos + 7) == std::string::npos) {
+                        matched_think = true;
+                    }
+                }
+                if (matched_stop || matched_think) {
                     const int eval_pos = batch_id_last_pos + i + 1;
                     bool handoff_ready = trim_kv_tail(eval_pos);
                     if (handoff_ready && eval_pos < context_tokens) {
@@ -599,20 +613,24 @@ bool generate_ngram_mod(
                     if (!handoff_ready) {
                         if (handoff_needs_reprefill) {
                             // Hybrid memory could not partial-trim at eval_pos: ask caller to
-                            // clear KV and re-prefill prompt + generated before grammar continue.
+                            // clear KV and re-prefill prompt + generated before sequential continue.
                             *handoff_needs_reprefill = true;
-                            if (hit_stop_trigger) *hit_stop_trigger = true;
+                            if (matched_stop && hit_stop_trigger) *hit_stop_trigger = true;
+                            if (matched_think && hit_think_trigger) *hit_think_trigger = true;
                         } else {
-                            error = "Cannot trim KV tail during tool grammar handoff";
+                            error = matched_stop
+                                    ? "Cannot trim KV tail during tool grammar handoff"
+                                    : "Cannot trim KV tail during thinking handoff";
                         }
                         has_eos = true;
                         break;
                     }
-                    if (hit_stop_trigger) *hit_stop_trigger = true;
+                    if (matched_stop && hit_stop_trigger) *hit_stop_trigger = true;
+                    if (matched_think && hit_think_trigger) *hit_think_trigger = true;
                     has_eos = true;
                     break;
-                } else if (trigger_tail.size() > stop_trigger.size() * 2) {
-                    trigger_tail.erase(0, trigger_tail.size() - stop_trigger.size());
+                } else if (trigger_tail.size() > trigger_keep * 2) {
+                    trigger_tail.erase(0, trigger_tail.size() - trigger_keep);
                 }
             }
 

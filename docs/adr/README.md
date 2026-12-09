@@ -33,7 +33,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 
 | ADR | Title | Status |
 | --- | --- | --- |
-| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted (prefill threads amended, [#347](https://github.com/NotCherry/LFM3Pocket/pull/347)) |
+| [0001](0001-arm64-dotprod-and-kv-residency.md) | arm64 DOTPROD kernels and text KV residency | Accepted (§1–§2 superseded by [0048](0048-dynamic-arm64-cpu-variants.md); §4 is the SoC thread policy, [#374](https://github.com/NotCherry/LFM3Pocket/pull/374); speculative verification renamed by [0054](0054-stacked-lossless-speculative-decoding.md)) |
 | [0002](0002-interface-size-density.md) | Interface size via density wrap | Accepted (horizontal docks at large font, [0038](0038-large-font-docks-scroll-horizontally.md)) |
 | [0003](0003-turn-write-ahead.md) | Write the chat turn before inference | Accepted (reconstructed retrospectively; tool-outcome rollback noted, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0004](0004-local-crash-log.md) | On-device crash log | Accepted (reconstructed retrospectively) |
@@ -80,10 +80,10 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
 | [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md)) |
-| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md)) |
+| [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md); startup GPU probe superseded by [0051](0051-opt-in-vulkan-gpu-backend.md) and [0052](0052-opt-in-adreno-opencl-backend.md)) |
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
-| [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted |
+| [0051](0051-opt-in-vulkan-gpu-backend.md) | Opt-in Vulkan GPU backend (`libggml-vulkan.so`) with lazy `dlopen` and Arm Mali cooperative-matrix guard | Accepted (CPU-only device list qualified by [0054](0054-stacked-lossless-speculative-decoding.md): empty accelerator list, so the context keeps its threadpool) |
 | [0052](0052-opt-in-adreno-opencl-backend.md) | Opt-in Qualcomm Adreno OpenCL backend (`libggml-opencl.so`) with strict device capability gate | Accepted |
 | [0053](0053-targeted-arm64-release-apks.md) | Targeted 4-APK ARM64 GitHub Releases with baseline CPU fallback | Accepted (amends [0048](0048-dynamic-arm64-cpu-variants.md): target variant(s) plus mandatory `android_armv8.0_1`; fail-closed release vs [0037](0037-release-on-merge-keep-five.md)) |
 | [0054](0054-stacked-lossless-speculative-decoding.md) | Stacked lossless speculative decoding | Accepted (amends [0011](0011-ngram-mod-prompt-lookup.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |

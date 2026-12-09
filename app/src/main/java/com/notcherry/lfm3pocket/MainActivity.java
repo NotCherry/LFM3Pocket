@@ -57,6 +57,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private static final int PICK_WORKSPACE_TREE = 55;
     private static final int REQUEST_READ_CONTACTS = 56;
     private static final int PICK_DRAFT_MODEL = 57;
+    private static final int PICK_TSTT_MODEL = 58;
 
     private ExecutorService worker;
     /** Dedicated non-inference I/O pool for attachments and Settings probes so hanami-infer never stalls. */
@@ -207,21 +208,13 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         InterfaceSize.recreateIfChanged(this, attachedInterfaceScale);
         if (appearanceSettings != null) appearanceSettings.syncControls();
         if (integrationsSettingsSection != null) {
-            CactusWhistleModelDownloader.bindUi(integrationsSettingsSection.cactusWhistleDownloadUi());
-            TinyVocaPackDownloader.bindUi(integrationsSettingsSection.tinyVocaDownloadUi());
-            if (CactusWhistleModelDownloader.isDownloading()) integrationsSettingsSection.paintSpeechInputControls();
-            if (TinyVocaPackDownloader.isDownloading()) integrationsSettingsSection.paintTinyVocaPackStatus();
+            integrationsSettingsSection.bindDownloadUis();
         }
-        String pendingWhistleError = CactusWhistleModelDownloader.consumePendingBackgroundError();
-        if (pendingWhistleError != null) setChatStatus(pendingWhistleError);
-        String pendingTinyVocaError = TinyVocaPackDownloader.consumePendingBackgroundError();
-        if (pendingTinyVocaError != null) setChatStatus(pendingTinyVocaError);
     }
 
     @Override protected void onPause() {
         if (integrationsSettingsSection != null) {
-            CactusWhistleModelDownloader.unbindUi(integrationsSettingsSection.cactusWhistleDownloadUi());
-            TinyVocaPackDownloader.unbindUi(integrationsSettingsSection.tinyVocaDownloadUi());
+            integrationsSettingsSection.unbindDownloadUis();
         }
         super.onPause();
     }
@@ -670,6 +663,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                     updateControls();
                 }, calendarPickerHelper::pickCalendarTarget,
                 this::pickWhistleModel, modelDownloadDialogs::downloadCactusWhistleModel,
+                this::pickTsttModel, modelDownloadDialogs::downloadTsttModel,
                 modelDownloadDialogs::downloadTinyVocaPack,
                 this::runOnUiThread, this::setChatStatus));
         integrationsSettingsSection.mount(advancedGroup, ink, inkMuted);
@@ -891,6 +885,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         startActivityForResult(pick, PICK_WHISTLE_MODEL);
     }
 
+    private void pickTsttModel() {
+        if (isBusy() || TsttModelDownloader.isDownloading()) return;
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick, PICK_TSTT_MODEL);
+    }
+
     private void pickWorkspaceFolder() {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -992,6 +994,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
         if (code == PICK_WHISTLE_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
             modelImportCoordinator.importWhistleModel(data.getData());
+            return;
+        }
+        if (code == PICK_TSTT_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
+            modelImportCoordinator.importTsttModel(data.getData());
             return;
         }
         if (code == PICK_DRAFT_MODEL && result == RESULT_OK && data != null && data.getData() != null) {

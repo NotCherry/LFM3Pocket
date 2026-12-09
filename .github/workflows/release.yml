@@ -71,6 +71,7 @@ jobs:
           python3 .github/scripts/prune-old-releases.py --self-test
           python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
           python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+          python3 .github/scripts/assert-tstt-runtime-in-apk.py --self-test
           python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
           python3 .github/scripts/assert-apk-android-compat.py --self-test
           python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
@@ -269,6 +270,15 @@ jobs:
       - name: Fetch Cactus Whistle runtime (arm64-v8a)
         if: steps.meta.outputs.source == 'build'
         run: bash scripts/fetch-cactus.sh
+      - name: Cache tstt C99 STT sources
+        if: steps.meta.outputs.source == 'build'
+        uses: actions/cache@v4
+        with:
+          path: third_party/tstt
+          key: tstt-${{ hashFiles('vendor/TSTT_TAG', 'vendor/TSTT_SHA256', 'scripts/fetch-tstt.sh') }}
+      - name: Fetch tstt C99 STT sources
+        if: steps.meta.outputs.source == 'build'
+        run: bash scripts/fetch-tstt.sh
       - name: Cache Arm KleidiAI sources
         if: steps.meta.outputs.source == 'build'
         uses: actions/cache@v4
@@ -355,6 +365,7 @@ jobs:
           HANAMI_KEY_PASSWORD: ${{ steps.signing.outputs.mode == 'signed' && secrets.HANAMI_KEY_PASSWORD || '' }}
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_TSTT: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
           HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
@@ -392,6 +403,7 @@ jobs:
               -Phanami.versionName="$VERSION_NAME" \
               -Phanami.versionCode="$VERSION_CODE" \
               -Phanami.requireCactus=ON \
+              -Phanami.requireTstt=ON \
               -Phanami.requireKleidiai=ON \
               -Phanami.ggmlVulkan="$gpu_plugins" \
               -Phanami.requirePinnedVulkanHeaders=ON \
@@ -412,6 +424,7 @@ jobs:
             fi
             python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$asset" --abis arm64-v8a
             python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$asset"
+            python3 .github/scripts/assert-tstt-runtime-in-apk.py "release-out/$asset"
             if [ "$gpu_plugins" = 'ON' ]; then
               python3 .github/scripts/assert-cpu-variants-in-apk.py \
                 --require-kleidiai --require-vulkan --require-opencl \
@@ -449,6 +462,7 @@ jobs:
         env:
           HANAMI_REQUIRE_DIZIONE: '1'
           HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_TSTT: 'ON'
           HANAMI_REQUIRE_KLEIDIAI: 'ON'
           HANAMI_GGML_VULKAN: 'ON'
           HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
@@ -460,6 +474,7 @@ jobs:
           ccache -z || true
           gradle :app:assemblePhoneDebug --no-daemon --stacktrace \
             -Phanami.requireCactus=ON \
+            -Phanami.requireTstt=ON \
             -Phanami.requireKleidiai=ON \
             -Phanami.ggmlVulkan=ON \
             -Phanami.requirePinnedVulkanHeaders=ON \
@@ -472,6 +487,7 @@ jobs:
           cp "$src" "release-out/$ASSET"
           python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$ASSET" --abis arm64-v8a
           python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$ASSET"
+          python3 .github/scripts/assert-tstt-runtime-in-apk.py "release-out/$ASSET"
           python3 .github/scripts/assert-cpu-variants-in-apk.py --require-kleidiai --require-vulkan --require-opencl "release-out/$ASSET"
           python3 .github/scripts/assert-apk-android-compat.py --require-aapt2 --forbid-sideload-fraud-triggers "release-out/$ASSET"
           sha256sum "release-out/$ASSET" | tee "release-out/$ASSET.sha256"

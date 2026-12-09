@@ -42,8 +42,9 @@ Hanami implements a lightweight, pure-Java **Model Context Protocol (MCP) Stream
 3. Tap **Sync tools**. Loopback (`127.0.0.1` / `localhost`) works completely offline even in Airplane Mode.
 
 ### B. Self-Hosted Homelab MCP on Private LAN (Home Assistant, n8n, MetaMCP)
-1. Prefer `https://` via Tailscale/Caddy/reverse proxy, or enable **Allow local LAN HTTP** only for private RFC1918 addresses (`10.x`, `192.168.x`, `172.16-31.x`, `*.local`).
-2. Add your optional Bearer token and tap **Sync tools**.
+1. Use `https://` via Tailscale, Caddy, or another reverse proxy. Cleartext HTTP is permitted only to `127.0.0.1` and `localhost` ([ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)).
+2. Settings still shows **Allow local LAN HTTP**. Turning it on lets a private-LAN `http://` URL pass the address check. The network security config then refuses the cleartext connection, so the switch does not reach a LAN server. Removing the switch is a code follow-up, not part of this documentation change.
+3. Add your optional Bearer token and tap **Sync tools**.
 
 ### C. Optional Remote HTTPS MCP Hubs (Composio MCP, GitHub MCP, Notion MCP)
 - Any remote MCP server over **`https://`** works out of the box without any vendor SDK:

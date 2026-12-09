@@ -28,6 +28,7 @@ python3 .github/scripts/prune-old-releases.py --self-test
 python3 .github/scripts/assert-release-ci-gate.py --self-test
 python3 .github/scripts/assert-dizione-jni-in-apk.py --self-test
 python3 .github/scripts/assert-cactus-runtime-in-apk.py --self-test
+python3 .github/scripts/assert-tstt-runtime-in-apk.py --self-test
 python3 .github/scripts/assert-cpu-variants-in-apk.py --self-test
 python3 .github/scripts/assert-apk-android-compat.py --self-test
 python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
@@ -36,6 +37,7 @@ python3 .github/scripts/antigravity-pr-review.py --self-test
 
 echo "==> 2/6 Shell syntax checks"
 bash -n scripts/fetch-cactus.sh
+bash -n scripts/fetch-tstt.sh
 bash -n scripts/fetch-kleidiai.sh
 bash -n scripts/build-dizione-jni.sh
 bash -n .github/scripts/run-jni-smoke.sh
@@ -52,7 +54,8 @@ if command -v g++ >/dev/null 2>&1; then
     LOADER_BIN="$(mktemp)"
     SUFFIX_BIN="$(mktemp)"
     FDLOAD_BIN="$(mktemp)"
-    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN" "$SUFFIX_BIN" "$FDLOAD_BIN"' EXIT
+    REASON_BIN="$(mktemp)"
+    trap 'rm -f "$TOPO_BIN" "$LOADER_BIN" "$SUFFIX_BIN" "$FDLOAD_BIN" "$REASON_BIN"' EXIT
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/cpu_topology_test.cpp -o "$TOPO_BIN"
     "$TOPO_BIN" app/src/test/resources/cpu_topology_parity_vectors.tsv
@@ -65,6 +68,9 @@ if command -v g++ >/dev/null 2>&1; then
     g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
       app/src/test/cpp/fd_model_loader_test.cpp -o "$FDLOAD_BIN"
     "$FDLOAD_BIN"
+    g++ -std=c++17 -Wall -Wextra -Werror -Iapp/src/main/cpp \
+      app/src/test/cpp/reasoning_budget_test.cpp -o "$REASON_BIN"
+    "$REASON_BIN"
   )
 elif [ "${CI:-false}" = "true" ]; then
   echo "ERROR: g++ is required in CI to run C++ host tests" >&2

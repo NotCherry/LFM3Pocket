@@ -101,7 +101,9 @@ final class InferenceSettingsSection {
                 host.getString(R.string.inference_heading));
         settingsContextField = host.addSettingInput(inferenceCard, host.getString(R.string.context_label),
                 host.getString(R.string.context_hint),
-                initial.contextTokens, R.id.settings_context, 256, 512, 8192);
+                initial.contextTokens, R.id.settings_context,
+                InferenceSettings.CONTEXT_STEP_TOKENS, InferenceSettings.MIN_CONTEXT_TOKENS,
+                InferenceSettings.MAX_CONTEXT_TOKENS);
         settingsThreadsField = host.addSettingInput(inferenceCard, host.getString(R.string.decode_threads_label),
                 host.getString(R.string.decode_threads_hint),
                 initial.threads, R.id.settings_threads, 1, 1, 8);

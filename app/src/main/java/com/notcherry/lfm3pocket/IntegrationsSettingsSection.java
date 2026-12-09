@@ -24,18 +24,23 @@ final class IntegrationsSettingsSection {
         final Runnable pickCalendarTarget;
         final Runnable pickWhistleModel;
         final Runnable downloadCactusWhistleModel;
+        final Runnable pickTsttModel;
+        final Runnable downloadTsttModel;
         final Runnable downloadTinyVocaPack;
         final Consumer<Runnable> runOnUiThread;
         final Consumer<CharSequence> chatStatus;
 
         Deps(Supplier<RuntimePreferences> preferences, Runnable updateControls, Runnable pickCalendarTarget,
-                Runnable pickWhistleModel, Runnable downloadCactusWhistleModel, Runnable downloadTinyVocaPack,
+                Runnable pickWhistleModel, Runnable downloadCactusWhistleModel,
+                Runnable pickTsttModel, Runnable downloadTsttModel, Runnable downloadTinyVocaPack,
                 Consumer<Runnable> runOnUiThread, Consumer<CharSequence> chatStatus) {
             this.preferences = preferences;
             this.updateControls = updateControls;
             this.pickCalendarTarget = pickCalendarTarget;
             this.pickWhistleModel = pickWhistleModel;
             this.downloadCactusWhistleModel = downloadCactusWhistleModel;
+            this.pickTsttModel = pickTsttModel;
+            this.downloadTsttModel = downloadTsttModel;
             this.downloadTinyVocaPack = downloadTinyVocaPack;
             this.runOnUiThread = runOnUiThread;
             this.chatStatus = chatStatus;
@@ -56,11 +61,19 @@ final class IntegrationsSettingsSection {
     private Button tinyVocaRemoveButton;
     private Button speechInputOmniButton;
     private Button speechInputWhistleButton;
+    private Button speechInputTsttButton;
+    private LinearLayout speechInputCactusContainer;
     private TextView speechInputCactusStatus;
     private Button speechInputCactusDownloadButton;
     private Button speechInputCactusCancelButton;
     private Button speechInputCactusPickButton;
     private Button speechInputCactusClearButton;
+    private LinearLayout speechInputTsttContainer;
+    private TextView speechInputTsttStatus;
+    private Button speechInputTsttDownloadButton;
+    private Button speechInputTsttCancelButton;
+    private Button speechInputTsttPickButton;
+    private Button speechInputTsttClearButton;
     private final CactusWhistleModelDownloader.UiCallbacks cactusWhistleDownloadUi =
             new CactusWhistleModelDownloader.UiCallbacks() {
                 @Override public void onProgress(String name, long written, long total) {
@@ -78,6 +91,38 @@ final class IntegrationsSettingsSection {
                         paintSpeechInputControls();
                         deps.updateControls.run();
                         deps.chatStatus.accept(host.getString(R.string.speech_input_cactus_status_ready));
+                    });
+                }
+                @Override public void onError(String message) {
+                    deps.runOnUiThread.accept(() -> {
+                        paintSpeechInputControls();
+                        deps.chatStatus.accept(message);
+                    });
+                }
+                @Override public void onCancelled() {
+                    deps.runOnUiThread.accept(() -> {
+                        paintSpeechInputControls();
+                        deps.chatStatus.accept(host.getString(R.string.model_download_cancelled));
+                    });
+                }
+            };
+    private final TsttModelDownloader.UiCallbacks tsttDownloadUi =
+            new TsttModelDownloader.UiCallbacks() {
+                @Override public void onProgress(String name, long written, long total) {
+                    deps.runOnUiThread.accept(() -> {
+                        if (speechInputTsttStatus != null) {
+                            String label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total);
+                            speechInputTsttStatus.setText(
+                                    host.getString(R.string.speech_input_cactus_downloading, label));
+                        }
+                    });
+                }
+                @Override public void onDone(File modelFile) {
+                    deps.runOnUiThread.accept(() -> {
+                        deps.preferences.get().setTsttModelPath(modelFile.getAbsolutePath());
+                        paintSpeechInputControls();
+                        deps.updateControls.run();
+                        deps.chatStatus.accept(host.getString(R.string.speech_input_tstt_status_ready));
                     });
                 }
                 @Override public void onError(String message) {
@@ -127,6 +172,28 @@ final class IntegrationsSettingsSection {
     IntegrationsSettingsSection(MainActivitySettingsHost host, Deps deps) {
         this.host = host;
         this.deps = deps;
+    }
+
+    void bindDownloadUis() {
+        CactusWhistleModelDownloader.bindUi(cactusWhistleDownloadUi);
+        TsttModelDownloader.bindUi(tsttDownloadUi);
+        TinyVocaPackDownloader.bindUi(tinyVocaDownloadUi);
+        if (CactusWhistleModelDownloader.isDownloading() || TsttModelDownloader.isDownloading()) {
+            paintSpeechInputControls();
+        }
+        if (TinyVocaPackDownloader.isDownloading()) paintTinyVocaPackStatus();
+        String pendingWhistleError = CactusWhistleModelDownloader.consumePendingBackgroundError();
+        if (pendingWhistleError != null) deps.chatStatus.accept(pendingWhistleError);
+        String pendingTsttError = TsttModelDownloader.consumePendingBackgroundError();
+        if (pendingTsttError != null) deps.chatStatus.accept(pendingTsttError);
+        String pendingTinyVocaError = TinyVocaPackDownloader.consumePendingBackgroundError();
+        if (pendingTinyVocaError != null) deps.chatStatus.accept(pendingTinyVocaError);
+    }
+
+    void unbindDownloadUis() {
+        CactusWhistleModelDownloader.unbindUi(cactusWhistleDownloadUi);
+        TsttModelDownloader.unbindUi(tsttDownloadUi);
+        TinyVocaPackDownloader.unbindUi(tinyVocaDownloadUi);
     }
 
     CactusWhistleModelDownloader.UiCallbacks cactusWhistleDownloadUi() {
@@ -253,6 +320,8 @@ final class IntegrationsSettingsSection {
 
         speechInputOmniButton = host.button(host.getString(R.string.speech_input_omni));
         speechInputWhistleButton = host.button(host.getString(R.string.speech_input_cactus_whistle));
+        speechInputTsttButton = host.button(host.getString(R.string.speech_input_tstt));
+        speechInputTsttButton.setId(R.id.settings_speech_input_tstt);
         speechInputOmniButton.setOnClickListener(v -> {
             deps.preferences.get().setSpeechInputMode(SpeechInputMode.OMNI_AUDIO);
             paintSpeechInputControls();
@@ -263,8 +332,17 @@ final class IntegrationsSettingsSection {
             paintSpeechInputControls();
             deps.updateControls.run();
         });
-        StillwaterReadable.addFlexibleButtonRow(
-                speechCard, host.settingsActivity(), 48, speechInputOmniButton, speechInputWhistleButton);
+        speechInputTsttButton.setOnClickListener(v -> {
+            deps.preferences.get().setSpeechInputMode(SpeechInputMode.TSTT_STT);
+            paintSpeechInputControls();
+            deps.updateControls.run();
+        });
+        StillwaterReadable.addFlexibleButtonRow(speechCard, host.settingsActivity(), 48,
+                speechInputOmniButton, speechInputWhistleButton, speechInputTsttButton);
+
+        speechInputCactusContainer = new LinearLayout(host.settingsActivity());
+        speechInputCactusContainer.setOrientation(LinearLayout.VERTICAL);
+        speechCard.addView(speechInputCactusContainer, new LinearLayout.LayoutParams(-1, -2));
 
         speechInputCactusStatus = host.label(host.getString(R.string.speech_input_cactus_status_missing), 13, ink);
         speechInputCactusStatus.setId(R.id.settings_cactus_whistle_status);
@@ -272,13 +350,13 @@ final class IntegrationsSettingsSection {
         StillwaterReadable.prepareWrappingLabel(speechInputCactusStatus);
         LinearLayout.LayoutParams whistleStatusParams = new LinearLayout.LayoutParams(-1, -2);
         whistleStatusParams.topMargin = host.dp(12);
-        speechCard.addView(speechInputCactusStatus, whistleStatusParams);
+        speechInputCactusContainer.addView(speechInputCactusStatus, whistleStatusParams);
 
         speechInputCactusDownloadButton = host.button(host.getString(R.string.speech_input_cactus_download));
         speechInputCactusDownloadButton.setId(R.id.settings_cactus_whistle_download);
         StillwaterUi.outlined(speechInputCactusDownloadButton);
         speechInputCactusDownloadButton.setOnClickListener(v -> deps.downloadCactusWhistleModel.run());
-        StillwaterReadable.addFlexibleFullWidth(speechCard, speechInputCactusDownloadButton, 48);
+        StillwaterReadable.addFlexibleFullWidth(speechInputCactusContainer, speechInputCactusDownloadButton, 48);
 
         speechInputCactusCancelButton = host.button(host.getString(R.string.model_download_cancel));
         speechInputCactusCancelButton.setId(R.id.settings_cactus_whistle_cancel);
@@ -287,7 +365,7 @@ final class IntegrationsSettingsSection {
             ModelDownloadManager.getInstance(host.settingsActivity()).cancel(ModelDownloadKind.CACTUS_WHISTLE);
             paintSpeechInputControls();
         });
-        StillwaterReadable.addFlexibleFullWidth(speechCard, speechInputCactusCancelButton, 48);
+        StillwaterReadable.addFlexibleFullWidth(speechInputCactusContainer, speechInputCactusCancelButton, 48);
 
         speechInputCactusPickButton = host.button(host.getString(R.string.speech_input_cactus_pick));
         speechInputCactusPickButton.setId(R.id.settings_cactus_whistle_pick);
@@ -304,9 +382,55 @@ final class IntegrationsSettingsSection {
             paintSpeechInputControls();
             deps.updateControls.run();
         });
-        StillwaterReadable.addFlexibleButtonRow(speechCard, host.settingsActivity(), 48,
+        StillwaterReadable.addFlexibleButtonRow(speechInputCactusContainer, host.settingsActivity(), 48,
                 speechInputCactusPickButton, speechInputCactusClearButton);
-        StillwaterUi.settingsHelp(speechCard, host.getString(R.string.speech_input_cactus_help));
+        StillwaterUi.settingsHelp(speechInputCactusContainer, host.getString(R.string.speech_input_cactus_help));
+
+        speechInputTsttContainer = new LinearLayout(host.settingsActivity());
+        speechInputTsttContainer.setOrientation(LinearLayout.VERTICAL);
+        speechCard.addView(speechInputTsttContainer, new LinearLayout.LayoutParams(-1, -2));
+
+        speechInputTsttStatus = host.label(host.getString(R.string.speech_input_tstt_status_missing), 13, ink);
+        speechInputTsttStatus.setId(R.id.settings_tstt_status);
+        StillwaterUi.styleCodeBlock(speechInputTsttStatus);
+        StillwaterReadable.prepareWrappingLabel(speechInputTsttStatus);
+        LinearLayout.LayoutParams tsttStatusParams = new LinearLayout.LayoutParams(-1, -2);
+        tsttStatusParams.topMargin = host.dp(12);
+        speechInputTsttContainer.addView(speechInputTsttStatus, tsttStatusParams);
+
+        speechInputTsttDownloadButton = host.button(host.getString(R.string.speech_input_tstt_download));
+        speechInputTsttDownloadButton.setId(R.id.settings_tstt_download);
+        StillwaterUi.outlined(speechInputTsttDownloadButton);
+        speechInputTsttDownloadButton.setOnClickListener(v -> deps.downloadTsttModel.run());
+        StillwaterReadable.addFlexibleFullWidth(speechInputTsttContainer, speechInputTsttDownloadButton, 48);
+
+        speechInputTsttCancelButton = host.button(host.getString(R.string.model_download_cancel));
+        speechInputTsttCancelButton.setId(R.id.settings_tstt_cancel);
+        StillwaterUi.dangerOutlined(speechInputTsttCancelButton);
+        speechInputTsttCancelButton.setOnClickListener(v -> {
+            ModelDownloadManager.getInstance(host.settingsActivity()).cancel(ModelDownloadKind.TSTT);
+            paintSpeechInputControls();
+        });
+        StillwaterReadable.addFlexibleFullWidth(speechInputTsttContainer, speechInputTsttCancelButton, 48);
+
+        speechInputTsttPickButton = host.button(host.getString(R.string.speech_input_tstt_pick));
+        speechInputTsttPickButton.setId(R.id.settings_tstt_pick);
+        StillwaterUi.outlined(speechInputTsttPickButton);
+        speechInputTsttPickButton.setOnClickListener(v -> deps.pickTsttModel.run());
+
+        speechInputTsttClearButton = host.button(host.getString(R.string.speech_input_tstt_clear));
+        speechInputTsttClearButton.setId(R.id.settings_tstt_clear);
+        StillwaterUi.dangerOutlined(speechInputTsttClearButton);
+        speechInputTsttClearButton.setOnClickListener(v -> {
+            deps.preferences.get().setTsttModelPath("");
+            new TsttModelStore(host.settingsActivity()).clear();
+            TsttBridge.resetLoadedModel();
+            paintSpeechInputControls();
+            deps.updateControls.run();
+        });
+        StillwaterReadable.addFlexibleButtonRow(speechInputTsttContainer, host.settingsActivity(), 48,
+                speechInputTsttPickButton, speechInputTsttClearButton);
+        StillwaterUi.settingsHelp(speechInputTsttContainer, host.getString(R.string.speech_input_tstt_help));
 
         StillwaterUi.settingsDivider(speechCard);
 
@@ -410,6 +534,7 @@ final class IntegrationsSettingsSection {
         SpeechInputMode mode = prefs.speechInputMode();
         StillwaterUi.segmented(speechInputOmniButton, mode == SpeechInputMode.OMNI_AUDIO);
         StillwaterUi.segmented(speechInputWhistleButton, mode == SpeechInputMode.CACTUS_WHISTLE_STT);
+        StillwaterUi.segmented(speechInputTsttButton, mode == SpeechInputMode.TSTT_STT);
         CactusWhistleModelStore store = new CactusWhistleModelStore(host.settingsActivity());
         String path = prefs.cactusWhistleModelPath();
         boolean hasPath = path != null && !path.trim().isEmpty();
@@ -423,6 +548,10 @@ final class IntegrationsSettingsSection {
             hasPath = true;
         }
         boolean downloading = CactusWhistleModelDownloader.isDownloading();
+        if (speechInputCactusContainer != null) {
+            speechInputCactusContainer.setVisibility(
+                    mode == SpeechInputMode.CACTUS_WHISTLE_STT || downloading ? View.VISIBLE : View.GONE);
+        }
         if (speechInputCactusStatus != null) {
             if (downloading) {
                 CharSequence current = speechInputCactusStatus.getText();
@@ -458,6 +587,65 @@ final class IntegrationsSettingsSection {
         }
         if (speechInputCactusClearButton != null) {
             speechInputCactusClearButton.setEnabled(!downloading && (hasPath || store.isReady()));
+        }
+
+        paintTsttControls(prefs, mode);
+    }
+
+    private void paintTsttControls(RuntimePreferences prefs, SpeechInputMode mode) {
+        TsttModelStore store = new TsttModelStore(host.settingsActivity());
+        String path = prefs.tsttModelPath();
+        boolean hasPath = path != null && !path.trim().isEmpty();
+        if (hasPath && !new File(path).isFile()) {
+            prefs.setTsttModelPath("");
+            hasPath = false;
+        }
+        File readyManaged = store.readyModelFile();
+        if (!hasPath && readyManaged != null) {
+            path = readyManaged.getAbsolutePath();
+            prefs.setTsttModelPath(path);
+            hasPath = true;
+        }
+        boolean downloading = TsttModelDownloader.isDownloading();
+        if (speechInputTsttContainer != null) {
+            speechInputTsttContainer.setVisibility(
+                    mode == SpeechInputMode.TSTT_STT || downloading ? View.VISIBLE : View.GONE);
+        }
+        if (speechInputTsttStatus != null) {
+            if (downloading) {
+                CharSequence current = speechInputTsttStatus.getText();
+                String currentStr = current == null ? "" : current.toString();
+                if (!currentStr.contains("%")) {
+                    speechInputTsttStatus.setText(host.getString(R.string.model_download_starting));
+                }
+            } else {
+                SttAvailability availability = TsttBridge.availability(path);
+                String label;
+                if (!hasPath) {
+                    label = host.getString(R.string.speech_input_tstt_model_none);
+                } else if (availability.available) {
+                    String readyMsg = mode == SpeechInputMode.TSTT_STT
+                            ? host.getString(R.string.speech_input_tstt_status_ready)
+                            : host.getString(R.string.speech_input_tstt_ready_select_mode);
+                    label = new File(path).getName() + " · " + readyMsg;
+                } else {
+                    label = new File(path).getName() + " · " + availability.message;
+                }
+                speechInputTsttStatus.setText(label);
+            }
+        }
+        if (speechInputTsttDownloadButton != null) {
+            speechInputTsttDownloadButton.setEnabled(!downloading && readyManaged == null);
+        }
+        if (speechInputTsttCancelButton != null) {
+            speechInputTsttCancelButton.setEnabled(downloading);
+            speechInputTsttCancelButton.setVisibility(downloading ? View.VISIBLE : View.GONE);
+        }
+        if (speechInputTsttPickButton != null) {
+            speechInputTsttPickButton.setEnabled(!downloading);
+        }
+        if (speechInputTsttClearButton != null) {
+            speechInputTsttClearButton.setEnabled(!downloading && (hasPath || readyManaged != null));
         }
     }
 

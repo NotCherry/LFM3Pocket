@@ -15,5 +15,10 @@ public class SpeechInputModeTest {
         assertEquals(SpeechInputMode.OMNI_AUDIO, SpeechInputMode.fromWire("omni_audio"));
         assertEquals(SpeechInputMode.CACTUS_WHISTLE_STT, SpeechInputMode.fromWire("cactus_whistle_stt"));
         assertEquals(SpeechInputMode.CACTUS_WHISTLE_STT, SpeechInputMode.fromWire("CACTUS_WHISTLE_STT"));
+        assertEquals(SpeechInputMode.TSTT_STT, SpeechInputMode.fromWire("tstt_stt"));
+        assertEquals(SpeechInputMode.TSTT_STT, SpeechInputMode.fromWire("TSTT_STT"));
+        org.junit.Assert.assertFalse(SpeechInputMode.OMNI_AUDIO.usesSttTextPipeline());
+        org.junit.Assert.assertTrue(SpeechInputMode.CACTUS_WHISTLE_STT.usesSttTextPipeline());
+        org.junit.Assert.assertTrue(SpeechInputMode.TSTT_STT.usesSttTextPipeline());
     }
 }

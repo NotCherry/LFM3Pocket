@@ -16,7 +16,7 @@ Separately, profiling revealed a severe CPU prefill regression (~11.5× slowdown
 ## Decision
 
 1. **Fix CPU-only device selection (`--device none` idiom):**
-   - `cpu_only_device_list()` returns `{ nullptr }` so `llama_context` uses its own threadpool-attached `backend_cpu`, and `attach_persistent_threadpools` saves/restores the caller's exact `sched_getaffinity` CPU mask on detach.
+   - `cpu_only_device_list()` returns `{ nullptr }` so `llama_context` uses its own threadpool-attached `backend_cpu`, and `attach_persistent_threadpools` saves/restores the caller's exact `sched_getaffinity` CPU mask on detach. Speculative verification stays on the pinned decode threadpool ([ADR 0001](0001-arm64-dotprod-and-kv-residency.md) §4).
 2. **Replace `common/ngram-mod.cpp` with standalone `AdaptiveSuffixDrafter` (amends [ADR 0011](0011-ngram-mod-prompt-lookup.md) §1 & §3):**
    - Remove the direct `common/ngram-mod.cpp` build dependency from `CMakeLists.txt`.
    - Use a self-contained 4-tier suffix matcher (`n = 12, 6, 4, 3`, 65,536 slots per tier ≈ **2 MB RAM**, reused across turns inside `ModelHandle`, zero extra model weights) with online O(1) per-token indexing, conversation-scoped cross-turn history (cleared on conversation switch), and aggressive exponential backoff cooldown on short tiers (`n <= 4`) so unpredictable novel prose avoids verification drag.

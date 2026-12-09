@@ -73,6 +73,9 @@ public final class ModelDownloadManager {
         if (kind == ModelDownloadKind.TINY_VOCA) {
             return new TinyVocaPackDownloadTask(context);
         }
+        if (kind == ModelDownloadKind.TSTT) {
+            return new TsttModelDownloadTask(context);
+        }
         return null;
     }
 
@@ -86,6 +89,10 @@ public final class ModelDownloadManager {
 
     public StartResult startTinyVoca(boolean meteredConfirmed) {
         return start(ModelDownloadKind.TINY_VOCA, meteredConfirmed);
+    }
+
+    public StartResult startTstt(boolean meteredConfirmed) {
+        return start(ModelDownloadKind.TSTT, meteredConfirmed);
     }
 
     public StartResult start(ModelDownloadKind kind, boolean meteredConfirmed) {
@@ -174,6 +181,7 @@ public final class ModelDownloadManager {
     private static int jobId(ModelDownloadKind kind) {
         if (kind == ModelDownloadKind.CACTUS_WHISTLE) return ModelDownloadJobService.JOB_ID_WHISTLE;
         if (kind == ModelDownloadKind.TINY_VOCA) return ModelDownloadJobService.JOB_ID_TINY_VOCA;
+        if (kind == ModelDownloadKind.TSTT) return ModelDownloadJobService.JOB_ID_TSTT;
         return 34_000 + kind.ordinal();
     }
 

@@ -5,12 +5,18 @@ public enum SpeechInputMode {
     /** Existing LFM3-Omni audio-in path (default). */
     OMNI_AUDIO("omni_audio"),
     /** Optional Cactus Whistle on-device STT -> text pipeline. */
-    CACTUS_WHISTLE_STT("cactus_whistle_stt");
+    CACTUS_WHISTLE_STT("cactus_whistle_stt"),
+    /** Optional spelabs-ai/tstt C99 on-device STT -> text pipeline. */
+    TSTT_STT("tstt_stt");
 
     public final String wireName;
 
     SpeechInputMode(String wireName) {
         this.wireName = wireName;
+    }
+
+    public boolean usesSttTextPipeline() {
+        return this == CACTUS_WHISTLE_STT || this == TSTT_STT;
     }
 
     public static SpeechInputMode fromWire(String value) {
