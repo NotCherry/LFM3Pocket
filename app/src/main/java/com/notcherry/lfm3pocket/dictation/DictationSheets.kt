@@ -44,8 +44,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.MeetingSessionBundle
+import com.notcherry.lfm3pocket.ModelDownloadKind
+import com.notcherry.lfm3pocket.ModelDownloadManager
 import com.notcherry.lfm3pocket.R
 import com.notcherry.lfm3pocket.SessionSpeakerEntity
+import com.notcherry.lfm3pocket.SpeechInputMode
+import com.notcherry.lfm3pocket.TsttModelManifest
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
@@ -531,6 +535,261 @@ internal fun DictationActionSheet(
                 }
             }
             Spacer(Modifier.height(space.space5))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DictationAsrSheet(
+    asrStatus: DictationAsrStatus,
+    onDismiss: () -> Unit,
+    onSelectEngine: (DictationAsrChoice) -> Unit,
+    onDownloadTstt: (TsttModelManifest.Variant, Boolean) -> ModelDownloadManager.StartResult,
+    onDownloadWhistle: (Boolean) -> ModelDownloadManager.StartResult,
+    onCancelDownload: (ModelDownloadKind) -> Unit,
+    onNotice: (String) -> Unit,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val typeRoles = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var pendingMeteredAction by remember { mutableStateOf<(() -> ModelDownloadManager.StartResult)?>(null) }
+
+    val startedMsg = stringResource(R.string.dictation_asr_download_started)
+    val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
+    val failedMsg = stringResource(R.string.dictation_asr_download_failed)
+
+    fun handleStart(
+        result: ModelDownloadManager.StartResult,
+        retryMetered: () -> ModelDownloadManager.StartResult,
+    ) {
+        when (result) {
+            ModelDownloadManager.StartResult.STARTED -> onNotice(startedMsg)
+            ModelDownloadManager.StartResult.ALREADY_RUNNING -> onNotice(startedMsg)
+            ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION -> pendingMeteredAction = retryMetered
+            ModelDownloadManager.StartResult.INSUFFICIENT_SPACE -> onNotice(spaceMsg)
+            ModelDownloadManager.StartResult.SCHEDULE_FAILED -> onNotice(failedMsg)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = atlas.surfaceRaised,
+        contentColor = atlas.ink,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = space.space4, vertical = space.space2),
+        ) {
+            Text(
+                text = stringResource(R.string.dictation_sheet_asr_title),
+                style = typeRoles.title,
+                color = atlas.ink,
+            )
+            Spacer(Modifier.height(space.space1))
+            Text(
+                text = stringResource(R.string.dictation_sheet_asr_hint),
+                style = typeRoles.bodySmall,
+                color = atlas.inkMuted,
+            )
+            Spacer(Modifier.height(space.space2))
+
+            val statusLabel = when (asrStatus.activeBackend) {
+                SpeechInputMode.TSTT_STT -> stringResource(
+                    R.string.dictation_asr_ready_tstt,
+                    asrStatus.activeTsttVariant?.wireName ?: "custom",
+                )
+                SpeechInputMode.CACTUS_WHISTLE_STT -> stringResource(R.string.dictation_asr_ready_whistle)
+                else -> stringResource(R.string.dictation_asr_not_installed)
+            }
+            Text(
+                text = statusLabel,
+                style = typeRoles.bodySmall,
+                color = if (asrStatus.hasReadyBackend) atlas.ok else atlas.warn,
+            )
+            if (!asrStatus.downloadProgressText.isNullOrBlank()) {
+                Spacer(Modifier.height(space.space1))
+                Text(
+                    text = asrStatus.downloadProgressText,
+                    style = typeRoles.mono,
+                    color = atlas.accent,
+                )
+            }
+            Spacer(Modifier.height(space.space3))
+
+            AsrModelCard(
+                title = stringResource(R.string.dictation_asr_tstt_tiny_title),
+                description = stringResource(R.string.dictation_asr_tstt_tiny_desc),
+                isReady = asrStatus.tsttTinyReady,
+                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttTinyReady,
+                isDownloading = asrStatus.tsttDownloading &&
+                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.TINY,
+                onDownload = {
+                    handleStart(
+                        onDownloadTstt(TsttModelManifest.Variant.TINY, false),
+                    ) { onDownloadTstt(TsttModelManifest.Variant.TINY, true) }
+                },
+                onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
+                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
+            )
+            Spacer(Modifier.height(space.space2))
+            AsrModelCard(
+                title = stringResource(R.string.dictation_asr_tstt_accurate_title),
+                description = stringResource(R.string.dictation_asr_tstt_accurate_desc),
+                isReady = asrStatus.tsttAccurateReady,
+                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttAccurateReady,
+                isDownloading = asrStatus.tsttDownloading &&
+                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.ACCURATE,
+                onDownload = {
+                    handleStart(
+                        onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
+                    ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
+                },
+                onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
+                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
+            )
+            Spacer(Modifier.height(space.space2))
+            AsrModelCard(
+                title = stringResource(R.string.dictation_asr_whistle_title),
+                description = stringResource(R.string.dictation_asr_whistle_desc),
+                isReady = asrStatus.whistleReady,
+                isActive = asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT,
+                isDownloading = asrStatus.whistleDownloading,
+                onDownload = {
+                    handleStart(
+                        onDownloadWhistle(false),
+                    ) { onDownloadWhistle(true) }
+                },
+                onCancel = { onCancelDownload(ModelDownloadKind.CACTUS_WHISTLE) },
+                onSelect = { onSelectEngine(DictationAsrChoice.WHISTLE) },
+            )
+            Spacer(Modifier.height(space.space3))
+            Text(
+                text = stringResource(R.string.dictation_asr_attribution),
+                style = typeRoles.bodySmall,
+                color = atlas.inkMuted,
+            )
+            Spacer(Modifier.height(space.space5))
+        }
+    }
+
+    if (pendingMeteredAction != null) {
+        AlertDialog(
+            onDismissRequest = { pendingMeteredAction = null },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_asr_metered_title)) },
+            text = { Text(stringResource(R.string.dictation_asr_metered_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val action = pendingMeteredAction
+                        pendingMeteredAction = null
+                        if (action != null) {
+                            handleStart(action(), action)
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_asr_metered_confirm), color = atlas.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingMeteredAction = null }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AsrModelCard(
+    title: String,
+    description: String,
+    isReady: Boolean,
+    isActive: Boolean,
+    isDownloading: Boolean,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onSelect: () -> Unit,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val typeRoles = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(atlas.surface, MaterialTheme.shapes.medium)
+            .border(1.dp, if (isActive) atlas.accent else atlas.border, MaterialTheme.shapes.medium)
+            .padding(space.space3),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = typeRoles.body,
+                color = atlas.ink,
+                modifier = Modifier.weight(1f),
+            )
+            if (isActive) {
+                Text(
+                    text = stringResource(R.string.dictation_asr_active_badge),
+                    style = typeRoles.label,
+                    color = atlas.ok,
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = description,
+            style = typeRoles.bodySmall,
+            color = atlas.inkMuted,
+        )
+        Spacer(Modifier.height(space.space2))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(space.space2),
+        ) {
+            if (isDownloading) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, atlas.danger),
+                    colors = StillwaterControls.outlinedColors(),
+                ) {
+                    Text(stringResource(R.string.dictation_asr_cancel_download), style = typeRoles.bodySmall)
+                }
+            } else if (!isReady) {
+                Button(
+                    onClick = onDownload,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = MaterialTheme.shapes.small,
+                    colors = StillwaterControls.buttonColors(),
+                ) {
+                    Text(stringResource(R.string.dictation_asr_download), style = typeRoles.bodySmall)
+                }
+            }
+            if (isReady && !isActive) {
+                OutlinedButton(
+                    onClick = onSelect,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, atlas.borderStrong),
+                    colors = StillwaterControls.outlinedColors(),
+                ) {
+                    Text(stringResource(R.string.dictation_asr_use_engine), style = typeRoles.bodySmall)
+                }
+            }
         }
     }
 }
