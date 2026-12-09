@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,9 +94,13 @@ internal fun DictationActionSheet(
                     )
                     Spacer(Modifier.height(space.space1))
                     Text(
-                        text = stringResource(R.string.dictation_sheet_summary_hint),
+                        text = if (bundle.isAudioOnly) {
+                            stringResource(R.string.dictation_audio_only_notice)
+                        } else {
+                            stringResource(R.string.dictation_sheet_summary_hint)
+                        },
                         style = typeRoles.bodySmall,
-                        color = atlas.inkMuted,
+                        color = if (bundle.isAudioOnly) atlas.warn else atlas.inkMuted,
                     )
                     Spacer(Modifier.height(space.space3))
 
@@ -106,6 +110,7 @@ internal fun DictationActionSheet(
 
                     Button(
                         onClick = { onOpenInChat(summaryPrompt) },
+                        enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
                         colors = StillwaterControls.buttonColors(),
@@ -118,6 +123,7 @@ internal fun DictationActionSheet(
                     Spacer(Modifier.height(space.space2))
                     OutlinedButton(
                         onClick = { onOpenInChat(actionPrompt) },
+                        enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, atlas.borderStrong),
@@ -128,6 +134,7 @@ internal fun DictationActionSheet(
                     Spacer(Modifier.height(space.space2))
                     OutlinedButton(
                         onClick = { onOpenInChat(decisionsPrompt) },
+                        enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, atlas.borderStrong),
@@ -145,13 +152,17 @@ internal fun DictationActionSheet(
                     )
                     Spacer(Modifier.height(space.space1))
                     Text(
-                        text = stringResource(R.string.dictation_sheet_agent_hint),
+                        text = if (bundle.isAudioOnly) {
+                            stringResource(R.string.dictation_audio_only_notice)
+                        } else {
+                            stringResource(R.string.dictation_sheet_agent_hint)
+                        },
                         style = typeRoles.bodySmall,
-                        color = atlas.inkMuted,
+                        color = if (bundle.isAudioOnly) atlas.warn else atlas.inkMuted,
                     )
                     Spacer(Modifier.height(space.space3))
 
-                    val fileName = "${DictationFileHandoff.sanitizeFileStem(bundle.session.title)}.md"
+                    val fileName = "${DictationFileHandoff.sanitizeFileStem(bundle.session.title, bundle.session.id)}.md"
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -174,6 +185,7 @@ internal fun DictationActionSheet(
 
                     Button(
                         onClick = { onOpenInChat(openPrompt) },
+                        enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
                         colors = StillwaterControls.buttonColors(),
@@ -186,6 +198,7 @@ internal fun DictationActionSheet(
                     Spacer(Modifier.height(space.space2))
                     OutlinedButton(
                         onClick = { onOpenInChat(toolsPrompt) },
+                        enabled = !bundle.isAudioOnly,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = MaterialTheme.shapes.medium,
                         border = BorderStroke(1.dp, atlas.borderStrong),
@@ -332,6 +345,13 @@ internal fun DictationActionSheet(
                             bundle.speakers.forEach { put(it.speakerId, it.displayName) }
                         }
                     }
+                    var mergeSourceId by remember(bundle.speakers) {
+                        mutableStateOf(bundle.speakers.lastOrNull()?.speakerId)
+                    }
+                    var mergeTargetId by remember(bundle.speakers) {
+                        mutableStateOf(bundle.speakers.firstOrNull()?.speakerId)
+                    }
+                    var confirmMerge by remember { mutableStateOf(false) }
 
                     Text(
                         text = stringResource(R.string.dictation_sheet_speakers_title),
@@ -347,6 +367,7 @@ internal fun DictationActionSheet(
                     Spacer(Modifier.height(space.space3))
 
                     bundle.speakers.forEachIndexed { idx, speaker ->
+                        val hasEmbedding = speaker.centroidBlob != null && speaker.centroidBlob.size >= 4
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -365,18 +386,80 @@ internal fun DictationActionSheet(
                             )
                             TextButton(
                                 onClick = { onEnrollSpeaker(speaker) },
+                                enabled = hasEmbedding,
                                 modifier = Modifier.minimumInteractiveComponentSize(),
                                 colors = StillwaterControls.textButtonColors(),
                             ) {
                                 Text(
-                                    text = if (speaker.enrolledProfileId != null) {
-                                        stringResource(R.string.dictation_speaker_enrolled)
-                                    } else {
-                                        stringResource(R.string.dictation_speaker_enroll)
+                                    text = when {
+                                        speaker.enrolledProfileId != null ->
+                                            stringResource(R.string.dictation_speaker_enrolled)
+                                        hasEmbedding ->
+                                            stringResource(R.string.dictation_speaker_enroll)
+                                        else ->
+                                            stringResource(R.string.dictation_speaker_no_embedding)
                                     },
                                     style = typeRoles.bodySmall,
-                                    color = if (speaker.enrolledProfileId != null) atlas.ok else atlas.accent,
+                                    color = when {
+                                        speaker.enrolledProfileId != null -> atlas.ok
+                                        hasEmbedding -> atlas.accent
+                                        else -> atlas.inkDisabled
+                                    },
                                 )
+                            }
+                        }
+                        Spacer(Modifier.height(space.space2))
+                    }
+
+                    if (bundle.speakers.size >= 2) {
+                        Spacer(Modifier.height(space.space2))
+                        Text(
+                            text = stringResource(R.string.dictation_merge_section_title),
+                            style = typeRoles.label,
+                            color = atlas.inkSoft,
+                        )
+                        Spacer(Modifier.height(space.space1))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(space.space1),
+                            verticalArrangement = Arrangement.spacedBy(space.space1),
+                        ) {
+                            bundle.speakers.forEach { sp ->
+                                val isSrc = sp.speakerId == mergeSourceId
+                                OutlinedButton(
+                                    onClick = { mergeSourceId = sp.speakerId },
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, if (isSrc) atlas.accent else atlas.border),
+                                    colors = StillwaterControls.outlinedColors(),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dictation_merge_from_chip, sp.displayName),
+                                        style = typeRoles.bodySmall,
+                                        color = if (isSrc) atlas.accent else atlas.inkSoft,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(space.space1))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(space.space1),
+                            verticalArrangement = Arrangement.spacedBy(space.space1),
+                        ) {
+                            bundle.speakers.forEach { sp ->
+                                val isDst = sp.speakerId == mergeTargetId
+                                OutlinedButton(
+                                    onClick = { mergeTargetId = sp.speakerId },
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, if (isDst) atlas.ok else atlas.border),
+                                    colors = StillwaterControls.outlinedColors(),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.dictation_merge_into_chip, sp.displayName),
+                                        style = typeRoles.bodySmall,
+                                        color = if (isDst) atlas.ok else atlas.inkSoft,
+                                    )
+                                }
                             }
                         }
                         Spacer(Modifier.height(space.space2))
@@ -388,17 +471,16 @@ internal fun DictationActionSheet(
                     ) {
                         if (bundle.speakers.size >= 2) {
                             OutlinedButton(
-                                onClick = {
-                                    val src = bundle.speakers.last().speakerId
-                                    val dst = bundle.speakers[bundle.speakers.size - 2].speakerId
-                                    onMergeSpeakers(src, dst)
-                                },
+                                onClick = { confirmMerge = true },
+                                enabled = mergeSourceId != null &&
+                                    mergeTargetId != null &&
+                                    mergeSourceId != mergeTargetId,
                                 modifier = Modifier.heightIn(min = 48.dp),
                                 shape = MaterialTheme.shapes.medium,
                                 border = BorderStroke(1.dp, atlas.borderStrong),
                                 colors = StillwaterControls.outlinedColors(),
                             ) {
-                                Text(stringResource(R.string.dictation_action_merge_last), style = typeRoles.bodySmall)
+                                Text(stringResource(R.string.dictation_action_merge_selected), style = typeRoles.bodySmall)
                             }
                         }
                         Button(
@@ -413,6 +495,34 @@ internal fun DictationActionSheet(
                             )
                         }
                     }
+
+                    if (confirmMerge && mergeSourceId != null && mergeTargetId != null && mergeSourceId != mergeTargetId) {
+                        val srcName = editedNames[mergeSourceId] ?: mergeSourceId.orEmpty()
+                        val dstName = editedNames[mergeTargetId] ?: mergeTargetId.orEmpty()
+                        AlertDialog(
+                            onDismissRequest = { confirmMerge = false },
+                            containerColor = atlas.surfaceOverlay,
+                            titleContentColor = atlas.ink,
+                            textContentColor = atlas.inkSoft,
+                            title = { Text(stringResource(R.string.dictation_merge_confirm_title)) },
+                            text = { Text(stringResource(R.string.dictation_merge_confirm_body, srcName, dstName)) },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        confirmMerge = false
+                                        onMergeSpeakers(mergeSourceId!!, mergeTargetId!!)
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.dictation_action_merge_selected), color = atlas.accent)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmMerge = false }) {
+                                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                                }
+                            },
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(space.space5))
@@ -424,9 +534,9 @@ internal fun DictationActionSheet(
 internal fun speakerAccentColor(index: Int): androidx.compose.ui.graphics.Color {
     val atlas = MaterialTheme.atlasColors
     return when (index % 4) {
-        0 -> atlas.accent
-        1 -> atlas.ok
-        2 -> atlas.danger
-        else -> atlas.warn
+        0 -> atlas.speaker1
+        1 -> atlas.speaker2
+        2 -> atlas.speaker3
+        else -> atlas.speaker4
     }
 }

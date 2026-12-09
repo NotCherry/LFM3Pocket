@@ -121,6 +121,11 @@
                 android:value="on_device_language_model" />
         </service>
         <service
+            android:name=".dictation.DictationRecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="true" />
+        <service
             android:name=".HanamiVoiceInteractionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">

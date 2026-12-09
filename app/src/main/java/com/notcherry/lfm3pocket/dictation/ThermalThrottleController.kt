@@ -39,6 +39,7 @@ class ThermalThrottleController(
 
     fun start() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (api29Listener != null) return
         val pm = powerManager ?: return
         val initial = ThermalThrottlePolicy.resolve(pm.currentThermalStatus)
         currentMode = initial

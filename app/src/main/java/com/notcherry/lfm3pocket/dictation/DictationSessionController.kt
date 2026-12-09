@@ -1,0 +1,380 @@
+package com.notcherry.lfm3pocket.dictation
+
+import android.content.Context
+import android.content.Intent
+import com.notcherry.lfm3pocket.MeetingSessionBundle
+import com.notcherry.lfm3pocket.MeetingSessionEntity
+import com.notcherry.lfm3pocket.MeetingTranscriptDatabase
+import com.notcherry.lfm3pocket.MeetingTranscriptRepository
+import com.notcherry.lfm3pocket.R
+import com.notcherry.lfm3pocket.SessionSpeakerEntity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * Process-scoped dictation session controller.
+ *
+ * Owns [DictationAudioRecorder], the microphone [DictationRecordingService], and a
+ * dedicated `hanami-dictation-io` executor (never `ModelRuntime.worker()`).
+ * Recording, WAV checkpointing, DB writes, and file exports survive screen rotation,
+ * backgrounding, and leaving `DictationScreen`.
+ */
+class DictationSessionController private constructor(
+    private val appContext: Context,
+) {
+    companion object {
+        @Volatile
+        private var instance: DictationSessionController? = null
+
+        fun get(context: Context): DictationSessionController =
+            instance ?: synchronized(this) {
+                instance ?: DictationSessionController(context.applicationContext)
+                    .also { instance = it }
+            }
+    }
+
+    data class UiState(
+        val sessions: List<MeetingSessionEntity> = emptyList(),
+        val activeBundle: MeetingSessionBundle? = null,
+        val waveformBars: FloatArray = FloatArray(72) { 0.14f },
+        val isRecording: Boolean = false,
+        val isSaving: Boolean = false,
+        val liveElapsedMs: Long = 0L,
+        val liveSpeechActive: Boolean = false,
+        val liveBars: List<Float> = List(56) { 0.08f },
+        val statusMessage: String? = null,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is UiState) return false
+            return sessions == other.sessions &&
+                activeBundle == other.activeBundle &&
+                waveformBars.contentEquals(other.waveformBars) &&
+                isRecording == other.isRecording &&
+                isSaving == other.isSaving &&
+                liveElapsedMs == other.liveElapsedMs &&
+                liveSpeechActive == other.liveSpeechActive &&
+                liveBars == other.liveBars &&
+                statusMessage == other.statusMessage
+        }
+
+        override fun hashCode(): Int {
+            var result = sessions.hashCode()
+            result = 31 * result + (activeBundle?.hashCode() ?: 0)
+            result = 31 * result + waveformBars.contentHashCode()
+            result = 31 * result + isRecording.hashCode()
+            result = 31 * result + isSaving.hashCode()
+            result = 31 * result + liveElapsedMs.hashCode()
+            result = 31 * result + liveSpeechActive.hashCode()
+            result = 31 * result + liveBars.hashCode()
+            result = 31 * result + (statusMessage?.hashCode() ?: 0)
+            return result
+        }
+    }
+
+    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hanami-dictation-io").apply { isDaemon = true }
+    }
+    private val repository = MeetingTranscriptRepository(
+        MeetingTranscriptDatabase.get(appContext).dao(),
+    )
+    private val recorder = DictationAudioRecorder()
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    @Volatile
+    private var activeRecordingFile: File? = null
+
+    fun clearStatus() {
+        _state.update { it.copy(statusMessage = null) }
+    }
+
+    fun refreshSessions(openSessionId: String? = null, onOpened: (() -> Unit)? = null) {
+        ioExecutor.execute {
+            try {
+                val list = repository.listSessions()
+                val bundle = openSessionId?.let { repository.loadBundle(it) }
+                val bars = bundle?.let {
+                    WavWaveformAndSegmentEngine.extractWaveformBars(File(it.session.wavPath), 72)
+                }
+                _state.update { prev ->
+                    prev.copy(
+                        sessions = list,
+                        activeBundle = bundle ?: prev.activeBundle?.let { existing ->
+                            if (list.any { it.id == existing.session.id }) {
+                                repository.loadBundle(existing.session.id)
+                            } else {
+                                null
+                            }
+                        },
+                        waveformBars = bars ?: prev.waveformBars,
+                    )
+                }
+                if (bundle != null && onOpened != null) onOpened()
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun startRecording(): Boolean {
+        if (recorder.isRecording() || _state.value.isSaving) return false
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val wavFile = File(File(appContext.filesDir, "dictation/recordings"), "rec_$stamp.wav")
+        activeRecordingFile = wavFile
+        DictationRecordingService.start(appContext)
+        _state.update {
+            it.copy(
+                liveElapsedMs = 0L,
+                liveSpeechActive = false,
+                liveBars = List(56) { 0.08f },
+                statusMessage = null,
+            )
+        }
+        val started = recorder.start(
+            outputFile = wavFile,
+            onLevel = { rms, elapsed, speech ->
+                _state.update { prev ->
+                    val nextBars = if (prev.liveBars.size >= 56) {
+                        prev.liveBars.drop(1) + rms
+                    } else {
+                        prev.liveBars + rms
+                    }
+                    prev.copy(
+                        liveElapsedMs = elapsed,
+                        liveSpeechActive = speech,
+                        liveBars = nextBars,
+                    )
+                }
+            },
+            onError = { err ->
+                DictationRecordingService.stop(appContext)
+                _state.update {
+                    it.copy(
+                        isRecording = false,
+                        statusMessage = appContext.getString(R.string.dictation_recording_error, err),
+                    )
+                }
+            },
+        )
+        if (started) {
+            _state.update { it.copy(isRecording = true) }
+        } else {
+            DictationRecordingService.stop(appContext)
+            activeRecordingFile = null
+        }
+        return started
+    }
+
+    fun stopAndSaveRecording(onSaved: (sessionId: String) -> Unit) {
+        if (!recorder.isRecording() && !_state.value.isRecording) return
+        _state.update {
+            it.copy(
+                isRecording = false,
+                isSaving = true,
+                statusMessage = appContext.getString(R.string.dictation_refining_status),
+            )
+        }
+        ioExecutor.execute {
+            try {
+                val result = recorder.stop()
+                DictationRecordingService.stop(appContext)
+                activeRecordingFile = null
+                if (result == null || !result.wavFile.isFile) {
+                    _state.update {
+                        it.copy(
+                            isSaving = false,
+                            statusMessage = appContext.getString(R.string.dictation_recording_empty),
+                        )
+                    }
+                    return@execute
+                }
+                val enrolled = MeetingTranscriptDatabase.get(appContext).dao()
+                    .listEnrolledSpeakers()
+                    .map {
+                        EnrolledVoiceprint(
+                            profileId = it.id,
+                            displayName = it.displayName,
+                            embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
+                        )
+                    }
+                val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(
+                    wavFile = result.wavFile,
+                    enrolledProfiles = enrolled,
+                    defaultSpeakerName = appContext.getString(R.string.dictation_default_speaker_name, 1),
+                    segmentLabelFormatter = { idx ->
+                        appContext.getString(R.string.dictation_audio_segment_label, idx)
+                    },
+                )
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
+                val title = appContext.getString(R.string.dictation_default_session_title, stamp)
+                val id = repository.saveSession(
+                    title = title,
+                    durationMs = result.durationMs,
+                    wavPath = result.wavFile.absolutePath,
+                    turns = analyzed.turns,
+                    speakerNames = analyzed.speakerNames,
+                    defaultSpeakerFormatter = { idx ->
+                        appContext.getString(R.string.dictation_default_speaker_name, idx)
+                    },
+                    centroids = analyzed.centroids,
+                    languageHint = analyzed.languageHint,
+                    status = "RECORDED",
+                )
+                val list = repository.listSessions()
+                val bundle = repository.loadBundle(id)
+                val bars = WavWaveformAndSegmentEngine.extractWaveformBars(result.wavFile, 72)
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        sessions = list,
+                        activeBundle = bundle,
+                        waveformBars = bars,
+                        statusMessage = null,
+                    )
+                }
+                onSaved(id)
+            } catch (t: Throwable) {
+                DictationRecordingService.stop(appContext)
+                _state.update {
+                    it.copy(
+                        isSaving = false,
+                        statusMessage = t.message
+                            ?: appContext.getString(R.string.dictation_save_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun discardActiveRecording(onDiscarded: () -> Unit) {
+        _state.update { it.copy(isRecording = false, isSaving = false, statusMessage = null) }
+        ioExecutor.execute {
+            try {
+                val fileToDelete = activeRecordingFile
+                recorder.stop()
+                DictationRecordingService.stop(appContext)
+                activeRecordingFile = null
+                if (fileToDelete != null && fileToDelete.exists()) {
+                    fileToDelete.delete()
+                }
+            } catch (_: Throwable) {
+            } finally {
+                onDiscarded()
+            }
+        }
+    }
+
+    fun renameSpeakers(sessionId: String, updated: Map<String, String>) {
+        ioExecutor.execute {
+            try {
+                updated.forEach { (id, name) -> repository.renameSpeaker(sessionId, id, name) }
+                refreshSessions(openSessionId = sessionId)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun mergeSpeakers(sessionId: String, sourceId: String, targetId: String) {
+        ioExecutor.execute {
+            try {
+                repository.mergeSpeakers(sessionId, sourceId, targetId)
+                refreshSessions(openSessionId = sessionId)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun enrollSpeaker(sessionId: String, speaker: SessionSpeakerEntity) {
+        ioExecutor.execute {
+            try {
+                val ok = repository.enrollSpeaker(sessionId, speaker)
+                if (!ok) {
+                    _state.update {
+                        it.copy(statusMessage = appContext.getString(R.string.dictation_enroll_requires_embedding))
+                    }
+                } else {
+                    refreshSessions(openSessionId = sessionId)
+                }
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun deleteSession(sessionId: String, onDeleted: () -> Unit) {
+        ioExecutor.execute {
+            try {
+                repository.deleteSession(sessionId, DictationFileHandoff.exportsDirectory(appContext))
+                val list = repository.listSessions()
+                _state.update { prev ->
+                    prev.copy(
+                        sessions = list,
+                        activeBundle = if (prev.activeBundle?.session?.id == sessionId) null else prev.activeBundle,
+                    )
+                }
+                onDeleted()
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun exportFileAsync(
+        bundle: MeetingSessionBundle,
+        format: ExportFormat,
+        content: String,
+        chooserTitle: String,
+        onReadyIntent: (Intent) -> Unit,
+    ) {
+        ioExecutor.execute {
+            try {
+                val file = DictationFileHandoff.writeExportFile(
+                    context = appContext,
+                    sessionId = bundle.session.id,
+                    sessionTitle = bundle.session.title,
+                    format = format,
+                    content = content,
+                )
+                val intent = DictationFileHandoff.buildShareExportIntent(
+                    context = appContext,
+                    file = file,
+                    format = format,
+                    chooserTitle = chooserTitle,
+                )
+                onReadyIntent(intent)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun prepareChatHandoffAsync(
+        bundle: MeetingSessionBundle,
+        draftPrompt: String,
+        onReadyIntent: (Intent) -> Unit,
+    ) {
+        ioExecutor.execute {
+            try {
+                val intent = DictationFileHandoff.prepareHanamiChatIntent(
+                    context = appContext,
+                    bundle = bundle,
+                    draftPrompt = draftPrompt,
+                )
+                onReadyIntent(intent)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+}

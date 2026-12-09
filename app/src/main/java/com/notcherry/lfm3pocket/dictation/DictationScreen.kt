@@ -2,6 +2,7 @@ package com.notcherry.lfm3pocket.dictation
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -33,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -44,10 +46,10 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,10 +66,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.notcherry.lfm3pocket.MeetingSessionBundle
-import com.notcherry.lfm3pocket.MeetingSessionEntity
-import com.notcherry.lfm3pocket.MeetingTranscriptDatabase
-import com.notcherry.lfm3pocket.MeetingTranscriptRepository
 import com.notcherry.lfm3pocket.R
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
@@ -75,10 +73,7 @@ import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import kotlinx.coroutines.delay
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.concurrent.Executors
 
 private enum class DictationViewMode {
     LIST,
@@ -90,9 +85,9 @@ private enum class DictationViewMode {
  * Dedicated mobile-first Dictation & Multi-Speaker Studio screen integrated into
  * Hanami's Compose navigation (`ComposeHostActivity`).
  *
- * Strictly uses Atlas color tokens (zero ad-hoc hex), runs all I/O and audio processing
- * on a dedicated `hanami-dictation-io` executor (never `ModelRuntime.worker()`), and
- * degrades cleanly under thermal pressure via [ThermalThrottleController].
+ * Observes process-scoped [DictationSessionController] so 15–60 minute recordings,
+ * microphone foreground service notifications, DB commits, and exports survive
+ * configuration changes, screen lock, and leaving this screen.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -104,24 +99,18 @@ fun DictationScreen(
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
 
-    val ioExecutor = remember {
-        Executors.newSingleThreadExecutor { r ->
-            Thread(r, "hanami-dictation-io").apply { isDaemon = true }
-        }
-    }
-    val repository = remember(context) {
-        MeetingTranscriptRepository(MeetingTranscriptDatabase.get(context).dao())
-    }
-    val recorder = remember { DictationAudioRecorder() }
+    val controller = remember(context) { DictationSessionController.get(context) }
+    val state by controller.state.collectAsState()
     val player = remember { DictationAudioPlayer() }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
-    var mode by remember { mutableStateOf(DictationViewMode.LIST) }
-    var sessions by remember { mutableStateOf<List<MeetingSessionEntity>>(emptyList()) }
-    var activeBundle by remember { mutableStateOf<MeetingSessionBundle?>(null) }
-    var waveformBars by remember { mutableStateOf(FloatArray(72) { 0.14f }) }
+    var mode by remember {
+        mutableStateOf(if (state.isRecording) DictationViewMode.LIVE else DictationViewMode.LIST)
+    }
     var activeSheet by remember { mutableStateOf<DictationSheetType?>(null) }
-    var statusBanner by remember { mutableStateOf<String?>(null) }
-    var thermalMode by remember { mutableStateOf(ThermalExecutionMode.NORMAL) }
+    var permissionNotice by remember { mutableStateOf<String?>(null) }
+    var showRecordingExitDialog by remember { mutableStateOf(false) }
+    var deleteConfirmSessionId by remember { mutableStateOf<String?>(null) }
 
     // Playback & navigation state
     var isPlaying by remember { mutableStateOf(false) }
@@ -131,77 +120,14 @@ fun DictationScreen(
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    // Live capture state
-    var isRecording by remember { mutableStateOf(false) }
-    var liveElapsedMs by remember { mutableLongStateOf(0L) }
-    var liveSpeechActive by remember { mutableStateOf(false) }
-    val liveBars = remember { mutableStateListOf<Float>().apply { repeat(56) { add(0.08f) } } }
-
-    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-
-    fun refreshSessions(openId: String? = null) {
-        ioExecutor.execute {
-            try {
-                val list = repository.listSessions()
-                val loadedBundle = openId?.let { repository.loadBundle(it) }
-                val bars = loadedBundle?.let {
-                    WavWaveformAndSegmentEngine.extractWaveformBars(File(it.session.wavPath), 72)
-                }
-                mainHandler.post {
-                    sessions = list
-                    if (loadedBundle != null) {
-                        activeBundle = loadedBundle
-                        if (bars != null) waveformBars = bars
-                        positionMs = 0L
-                        isPlaying = false
-                        selectedSpeakerId = null
-                        mode = DictationViewMode.DETAIL
-                    }
-                }
-            } catch (t: Throwable) {
-                mainHandler.post { statusBanner = t.message }
-            }
-        }
-    }
-
-    fun startRecordingInternal() {
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val wavFile = File(File(context.filesDir, "dictation/recordings"), "rec_$stamp.wav")
-        liveElapsedMs = 0L
-        liveSpeechActive = false
-        for (i in liveBars.indices) liveBars[i] = 0.08f
-        val ok = recorder.start(
-            outputFile = wavFile,
-            onLevel = { rms, elapsed, speech ->
-                mainHandler.post {
-                    liveElapsedMs = elapsed
-                    liveSpeechActive = speech
-                    if (liveBars.isNotEmpty()) {
-                        liveBars.removeAt(0)
-                        liveBars.add(rms)
-                    }
-                }
-            },
-            onError = { err ->
-                mainHandler.post {
-                    isRecording = false
-                    statusBanner = err
-                }
-            },
-        )
-        if (ok) {
-            isRecording = true
-            statusBanner = null
-        }
-    }
-
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            startRecordingInternal()
+            permissionNotice = null
+            controller.startRecording()
         } else {
-            statusBanner = context.getString(R.string.dictation_mic_permission_needed)
+            permissionNotice = context.getString(R.string.dictation_mic_permission_needed)
         }
     }
 
@@ -211,74 +137,44 @@ fun DictationScreen(
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            startRecordingInternal()
+            permissionNotice = null
+            controller.startRecording()
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
-    fun stopAndProcessRecording() {
-        if (!isRecording) return
-        isRecording = false
-        statusBanner = context.getString(R.string.dictation_refining_status)
-        ioExecutor.execute {
-            try {
-                val result = recorder.stop()
-                if (result == null || !result.wavFile.isFile) {
-                    mainHandler.post {
-                        statusBanner = context.getString(R.string.dictation_recording_empty)
-                        mode = DictationViewMode.LIST
-                    }
-                    return@execute
-                }
-                val enrolled = MeetingTranscriptDatabase.get(context).dao()
-                    .listEnrolledSpeakers()
-                    .map {
-                        EnrolledVoiceprint(
-                            profileId = it.id,
-                            displayName = it.displayName,
-                            embedding = MeetingTranscriptDatabase.bytesToFloatArray(it.embeddingBlob),
-                        )
-                    }
-                val analyzed = WavWaveformAndSegmentEngine.transcribeAndDiarize(result.wavFile, enrolled)
-                val title = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
-                val id = repository.saveSession(
-                    title = "Dictation $title",
-                    durationMs = result.durationMs,
-                    wavPath = result.wavFile.absolutePath,
-                    turns = analyzed.turns,
-                    speakerNames = analyzed.speakerNames,
-                    centroids = analyzed.centroids,
-                    languageHint = analyzed.languageHint,
-                )
-                mainHandler.post { statusBanner = null }
-                refreshSessions(openId = id)
-            } catch (t: Throwable) {
-                mainHandler.post {
-                    statusBanner = t.message ?: "Failed to finalize recording"
+    fun handleBackAction() {
+        when (mode) {
+            DictationViewMode.DETAIL -> {
+                player.pause()
+                isPlaying = false
+                mode = DictationViewMode.LIST
+            }
+            DictationViewMode.LIVE -> {
+                if (state.isRecording) {
+                    showRecordingExitDialog = true
+                } else {
                     mode = DictationViewMode.LIST
                 }
             }
+            DictationViewMode.LIST -> onBackToHome()
         }
     }
 
-    // Lifecycle & thermal monitoring
-    DisposableEffect(context) {
-        val thermal = ThermalThrottleController(context) { next ->
-            mainHandler.post { thermalMode = next }
-        }
-        thermal.start()
-        refreshSessions()
+    BackHandler(enabled = mode != DictationViewMode.LIST) {
+        handleBackAction()
+    }
+
+    DisposableEffect(controller) {
+        controller.refreshSessions()
         onDispose {
-            thermal.close()
-            recorder.stop()
+            // Only release the local UI MediaPlayer; never stop active recording or shut down IO!
             player.close()
-            ioExecutor.shutdownNow()
         }
     }
 
-    // Playback position ticker
-    LaunchedEffect(isPlaying, activeBundle) {
+    LaunchedEffect(isPlaying, state.activeBundle) {
         while (isPlaying) {
             positionMs = player.currentPositionMs()
             if (!player.isPlaying()) {
@@ -304,21 +200,7 @@ fun DictationScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             TextButton(
-                onClick = {
-                    if (mode == DictationViewMode.DETAIL) {
-                        player.pause()
-                        isPlaying = false
-                        mode = DictationViewMode.LIST
-                    } else if (mode == DictationViewMode.LIVE) {
-                        if (isRecording) {
-                            recorder.stop()
-                            isRecording = false
-                        }
-                        mode = DictationViewMode.LIST
-                    } else {
-                        onBackToHome()
-                    }
-                },
+                onClick = { handleBackAction() },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("${context.packageName}:id/dictation_back"),
@@ -339,7 +221,7 @@ fun DictationScreen(
                 text = when (mode) {
                     DictationViewMode.LIST -> stringResource(R.string.dictation_title)
                     DictationViewMode.LIVE -> stringResource(R.string.dictation_live_title)
-                    DictationViewMode.DETAIL -> activeBundle?.session?.title
+                    DictationViewMode.DETAIL -> state.activeBundle?.session?.title
                         ?: stringResource(R.string.dictation_title)
                 },
                 style = type.title,
@@ -349,39 +231,38 @@ fun DictationScreen(
                 modifier = Modifier.weight(1f).padding(horizontal = space.space2),
             )
 
-            if (mode == DictationViewMode.DETAIL && activeBundle != null) {
-                TextButton(
-                    onClick = { activeSheet = DictationSheetType.SPEAKERS },
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                    colors = StillwaterControls.textButtonColors(),
-                ) {
-                    Text(
-                        stringResource(R.string.dictation_speakers_button),
-                        style = type.bodySmall,
-                        color = atlas.accent,
-                    )
+            if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { activeSheet = DictationSheetType.SPEAKERS },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        colors = StillwaterControls.textButtonColors(),
+                    ) {
+                        Text(
+                            stringResource(R.string.dictation_speakers_button),
+                            style = type.bodySmall,
+                            color = atlas.accent,
+                        )
+                    }
+                    TextButton(
+                        onClick = { deleteConfirmSessionId = state.activeBundle?.session?.id },
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        colors = StillwaterControls.textButtonColors(),
+                    ) {
+                        Text(
+                            stringResource(R.string.dictation_delete_button),
+                            style = type.bodySmall,
+                            color = atlas.danger,
+                        )
+                    }
                 }
             }
         }
         HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
 
-        // Optional status or thermal banner
-        if (thermalMode != ThermalExecutionMode.NORMAL) {
-            Text(
-                text = if (thermalMode == ThermalExecutionMode.RECORD_ONLY) {
-                    stringResource(R.string.dictation_thermal_record_only)
-                } else {
-                    stringResource(R.string.dictation_thermal_throttled)
-                },
-                style = type.bodySmall,
-                color = atlas.warn,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(atlas.surfaceRaised)
-                    .padding(horizontal = space.space4, vertical = space.space2),
-            )
-        }
-        statusBanner?.let { msg ->
+        // Status / permission banners
+        val banner = permissionNotice ?: state.statusMessage
+        banner?.let { msg ->
             Text(
                 text = msg,
                 style = type.bodySmall,
@@ -411,13 +292,17 @@ fun DictationScreen(
                         colors = StillwaterControls.buttonColors(),
                     ) {
                         Text(
-                            stringResource(R.string.dictation_new_recording),
+                            text = if (state.isRecording) {
+                                stringResource(R.string.dictation_resume_active_recording)
+                            } else {
+                                stringResource(R.string.dictation_new_recording)
+                            },
                             style = type.body.copy(color = atlas.candleInk),
                         )
                     }
                     Spacer(Modifier.height(space.space3))
 
-                    if (sessions.isEmpty()) {
+                    if (state.sessions.isEmpty()) {
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center,
@@ -433,13 +318,22 @@ fun DictationScreen(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(space.space2),
                         ) {
-                            items(sessions, key = { it.id }) { session ->
+                            items(state.sessions, key = { it.id }) { session ->
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                                         .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                                        .clickable { refreshSessions(openId = session.id) }
+                                        .clickable {
+                                            controller.refreshSessions(openSessionId = session.id) {
+                                                mainHandler.post {
+                                                    positionMs = 0L
+                                                    isPlaying = false
+                                                    selectedSpeakerId = null
+                                                    mode = DictationViewMode.DETAIL
+                                                }
+                                            }
+                                        }
                                         .padding(space.space3),
                                 ) {
                                     Row(
@@ -464,7 +358,11 @@ fun DictationScreen(
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "${session.languageHint.uppercase(Locale.US)} • ${session.status}",
+                                        text = if (session.languageHint == "audio") {
+                                            stringResource(R.string.dictation_status_audio_only)
+                                        } else {
+                                            "${session.languageHint.uppercase(Locale.US)} • ${session.status}"
+                                        },
                                         style = type.bodySmall,
                                         color = atlas.inkMuted,
                                     )
@@ -484,23 +382,22 @@ fun DictationScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = TranscriptExporter.formatMmSs(liveElapsedMs),
+                        text = TranscriptExporter.formatMmSs(state.liveElapsedMs),
                         style = type.title,
                         color = atlas.ink,
                     )
                     Spacer(Modifier.height(space.space1))
                     Text(
-                        text = if (liveSpeechActive) {
+                        text = if (state.liveSpeechActive) {
                             stringResource(R.string.dictation_vad_speech)
                         } else {
                             stringResource(R.string.dictation_vad_idle)
                         },
                         style = type.bodySmall,
-                        color = if (liveSpeechActive) atlas.ok else atlas.inkMuted,
+                        color = if (state.liveSpeechActive) atlas.ok else atlas.inkMuted,
                     )
                     Spacer(Modifier.height(space.space4))
 
-                    // Real-time scrolling waveform
                     val activeColor = atlas.accent
                     val idleColor = atlas.border
                     Canvas(
@@ -511,8 +408,9 @@ fun DictationScreen(
                             .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                             .padding(space.space2),
                     ) {
-                        val barW = size.width / liveBars.size.coerceAtLeast(1)
-                        liveBars.forEachIndexed { i, v ->
+                        val bars = state.liveBars
+                        val barW = size.width / bars.size.coerceAtLeast(1)
+                        bars.forEachIndexed { i, v ->
                             val barH = (v * size.height).coerceAtLeast(4f)
                             val top = (size.height - barH) / 2f
                             drawRect(
@@ -525,9 +423,10 @@ fun DictationScreen(
 
                     Spacer(Modifier.weight(1f))
 
-                    if (!isRecording) {
+                    if (!state.isRecording) {
                         Button(
                             onClick = { requestStartRecording() },
+                            enabled = !state.isSaving,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = MaterialTheme.shapes.medium,
                             colors = StillwaterControls.buttonColors(),
@@ -539,7 +438,16 @@ fun DictationScreen(
                         }
                     } else {
                         Button(
-                            onClick = { stopAndProcessRecording() },
+                            onClick = {
+                                controller.stopAndSaveRecording {
+                                    mainHandler.post {
+                                        positionMs = 0L
+                                        isPlaying = false
+                                        selectedSpeakerId = null
+                                        mode = DictationViewMode.DETAIL
+                                    }
+                                }
+                            },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                             shape = MaterialTheme.shapes.medium,
                             colors = StillwaterControls.buttonColors(),
@@ -554,7 +462,7 @@ fun DictationScreen(
             }
 
             DictationViewMode.DETAIL -> {
-                val bundle = activeBundle
+                val bundle = state.activeBundle
                 if (bundle != null) {
                     val speakerIndexMap = remember(bundle.speakers) {
                         bundle.speakers.mapIndexed { idx, s -> s.speakerId to idx }.toMap()
@@ -573,6 +481,18 @@ fun DictationScreen(
                         positionMs = clamped
                     }
 
+                    if (bundle.isAudioOnly) {
+                        Text(
+                            text = stringResource(R.string.dictation_audio_only_notice),
+                            style = type.bodySmall,
+                            color = atlas.inkMuted,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(atlas.surfaceRaised)
+                                .padding(horizontal = space.space3, vertical = space.space1),
+                        )
+                    }
+
                     // Compact Sticky Audio Player + Touch-Scrubbable Waveform
                     Column(
                         modifier = Modifier
@@ -584,6 +504,7 @@ fun DictationScreen(
                     ) {
                         val playedColor = atlas.accent
                         val unplayedColor = atlas.borderStrong
+                        val waveformBars = state.waveformBars
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -929,7 +850,7 @@ fun DictationScreen(
                         }
                     }
 
-                    // Active Bottom Sheet
+                    // Active Bottom Sheet (all file I/O offloaded to background executor)
                     activeSheet?.let { sheet ->
                         DictationActionSheet(
                             type = sheet,
@@ -937,61 +858,109 @@ fun DictationScreen(
                             onDismiss = { activeSheet = null },
                             onOpenInChat = { prompt ->
                                 activeSheet = null
-                                DictationFileHandoff.openInHanamiChatWithContext(context, bundle, prompt)
+                                controller.prepareChatHandoffAsync(bundle, prompt) { intent ->
+                                    mainHandler.post { context.startActivity(intent) }
+                                }
                             },
                             onExportFile = { format, _, content ->
                                 activeSheet = null
-                                val file = DictationFileHandoff.writeExportFile(
-                                    context,
-                                    bundle.session.title,
-                                    format,
-                                    content,
-                                )
-                                DictationFileHandoff.shareExportFile(
-                                    context,
-                                    file,
-                                    format,
-                                    context.getString(R.string.dictation_sheet_export_title),
-                                )
+                                val chooser = context.getString(R.string.dictation_sheet_export_title)
+                                controller.exportFileAsync(bundle, format, content, chooser) { intent ->
+                                    mainHandler.post { context.startActivity(intent) }
+                                }
                             },
                             onSaveSpeakerNames = { updated ->
                                 activeSheet = null
-                                ioExecutor.execute {
-                                    try {
-                                        updated.forEach { (id, name) ->
-                                            repository.renameSpeaker(bundle.session.id, id, name)
-                                        }
-                                        refreshSessions(openId = bundle.session.id)
-                                    } catch (t: Throwable) {
-                                        mainHandler.post { statusBanner = t.message }
-                                    }
-                                }
+                                controller.renameSpeakers(bundle.session.id, updated)
                             },
                             onMergeSpeakers = { src, dst ->
                                 activeSheet = null
-                                ioExecutor.execute {
-                                    try {
-                                        repository.mergeSpeakers(bundle.session.id, src, dst)
-                                        refreshSessions(openId = bundle.session.id)
-                                    } catch (t: Throwable) {
-                                        mainHandler.post { statusBanner = t.message }
-                                    }
-                                }
+                                controller.mergeSpeakers(bundle.session.id, src, dst)
                             },
                             onEnrollSpeaker = { speaker ->
-                                ioExecutor.execute {
-                                    try {
-                                        repository.enrollSpeaker(bundle.session.id, speaker)
-                                        refreshSessions(openId = bundle.session.id)
-                                    } catch (t: Throwable) {
-                                        mainHandler.post { statusBanner = t.message }
-                                    }
-                                }
+                                controller.enrollSpeaker(bundle.session.id, speaker)
                             },
                         )
                     }
                 }
             }
         }
+    }
+
+    // Back-press confirmation while recording is active
+    if (showRecordingExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showRecordingExitDialog = false },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_leave_recording_title)) },
+            text = { Text(stringResource(R.string.dictation_leave_recording_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRecordingExitDialog = false
+                        controller.stopAndSaveRecording {
+                            mainHandler.post { mode = DictationViewMode.DETAIL }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_stop_and_refine), color = atlas.accent)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            showRecordingExitDialog = false
+                            controller.discardActiveRecording {
+                                mainHandler.post { mode = DictationViewMode.LIST }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.dictation_discard_recording), color = atlas.danger)
+                    }
+                    TextButton(
+                        onClick = {
+                            showRecordingExitDialog = false
+                            mode = DictationViewMode.LIST
+                        },
+                    ) {
+                        Text(stringResource(R.string.dictation_keep_in_background), color = atlas.inkSoft)
+                    }
+                }
+            },
+        )
+    }
+
+    // Delete session confirmation dialog (removes SQLite rows + WAV + exports)
+    deleteConfirmSessionId?.let { targetId ->
+        AlertDialog(
+            onDismissRequest = { deleteConfirmSessionId = null },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.dictation_delete_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteConfirmSessionId = null
+                        player.pause()
+                        isPlaying = false
+                        controller.deleteSession(targetId) {
+                            mainHandler.post { mode = DictationViewMode.LIST }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_delete_button), color = atlas.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmSessionId = null }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
     }
 }

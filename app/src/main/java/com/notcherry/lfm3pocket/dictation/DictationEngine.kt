@@ -6,19 +6,20 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Pluggable offline transcription + diarization engine contract.
+ * Pluggable offline transcription + diarization engine contract (ADR 0058).
  *
- * Phase 1 ships [WavWaveformAndSegmentEngine] so recorded 16 kHz WAV sessions
- * work immediately offline for waveform scrubbing, speech-region segmentation,
- * speaker editing, Agent handoff, and multi-format export. Once the optional
- * SHA-256-pinned Parakeet TDT 0.6B v3 + pyannote-3.0 + CAM++ pack is installed,
- * a `SherpaOnnxDictationEngine` plugs directly into this interface.
+ * Phase 1 ships [WavWaveformAndSegmentEngine] for offline 16 kHz WAV waveform extraction
+ * and speech-region segmentation (audio-only mode). A future neural pack (Parakeet TDT 0.6B v3
+ * + Silero VAD v5 + pyannote-3.0 + CAM++) plugs directly into this interface.
  */
 interface DictationTranscriptionEngine {
-    val engineLabel: String
+    val isAudioOnly: Boolean
+
     fun transcribeAndDiarize(
         wavFile: File,
         enrolledProfiles: List<EnrolledVoiceprint>,
+        defaultSpeakerName: String,
+        segmentLabelFormatter: (index: Int) -> String,
     ): Result
 
     data class Result(
@@ -30,17 +31,17 @@ interface DictationTranscriptionEngine {
 }
 
 object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
-    override val engineLabel: String = "Offline Speech Segmenter (Parakeet TDT v3 pack optional)"
+    override val isAudioOnly: Boolean = true
 
     /**
      * Downsamples a 16 kHz mono PCM16 WAV file into [barCount] normalized amplitude bars
      * for rendering the touch-scrubbable waveform without loading the whole file into RAM.
      */
     fun extractWaveformBars(wavFile: File, barCount: Int = 72): FloatArray {
-        if (!wavFile.isFile || wavFile.length() <= 44L || barCount <= 0) {
+        if (!wavFile.isFile || wavFile.length() <= DictationAudioRecorder.HEADER_BYTES || barCount <= 0) {
             return FloatArray(barCount.coerceAtLeast(1)) { 0.12f }
         }
-        val pcmBytes = wavFile.length() - 44L
+        val pcmBytes = wavFile.length() - DictationAudioRecorder.HEADER_BYTES
         val totalSamples = pcmBytes / 2L
         if (totalSamples <= 0L) return FloatArray(barCount) { 0.12f }
 
@@ -48,10 +49,9 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
         val bars = FloatArray(barCount)
         val buf = ByteArray(4096)
         RandomAccessFile(wavFile, "r").use { raf ->
-            raf.seek(44L)
             for (b in 0 until barCount) {
                 val targetBytes = minOf(samplesPerBar * 2L, 4096L).toInt()
-                val startByte = 44L + (b.toLong() * samplesPerBar * 2L)
+                val startByte = DictationAudioRecorder.HEADER_BYTES + (b.toLong() * samplesPerBar * 2L)
                 if (startByte >= wavFile.length()) {
                     bars[b] = 0.08f
                     continue
@@ -78,20 +78,20 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
     override fun transcribeAndDiarize(
         wavFile: File,
         enrolledProfiles: List<EnrolledVoiceprint>,
+        defaultSpeakerName: String,
+        segmentLabelFormatter: (index: Int) -> String,
     ): DictationTranscriptionEngine.Result {
-        val pcmBytes = (wavFile.length() - 44L).coerceAtLeast(0L)
+        val pcmBytes = (wavFile.length() - DictationAudioRecorder.HEADER_BYTES).coerceAtLeast(0L)
         val durationMs = (pcmBytes / 2L) * 1000L / DictationAudioRecorder.SAMPLE_RATE
         if (durationMs <= 0L) {
             return DictationTranscriptionEngine.Result(
                 turns = emptyList(),
                 speakerNames = emptyMap(),
                 centroids = emptyMap(),
-                languageHint = "auto",
+                languageHint = "audio",
             )
         }
 
-        // Detect active speech windows using 32 ms energy frames so recorded audio
-        // immediately produces seekable timeline segments even before Parakeet weights are downloaded.
         val segments = detectSpeechWindows(wavFile)
         val effectiveSegments = if (segments.isEmpty()) {
             listOf(0L to durationMs)
@@ -104,19 +104,19 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
                 speakerId = "speaker_1",
                 startMs = startMs,
                 endMs = endMs.coerceAtLeast(startMs),
-                text = "[Recorded audio segment ${idx + 1} — install Parakeet TDT v3 pack in Settings for local 25-language neural transcription]",
+                text = segmentLabelFormatter(idx + 1),
                 isProvisional = true,
             )
         }
         return DictationTranscriptionEngine.Result(
             turns = turns,
-            speakerNames = mapOf("speaker_1" to "Speaker 1"),
+            speakerNames = mapOf("speaker_1" to defaultSpeakerName),
             centroids = emptyMap(),
-            languageHint = "auto",
+            languageHint = "audio",
         )
     }
 
-    private fun detectSpeechWindows(wavFile: File): List<Pair<Long, Long>> {
+    internal fun detectSpeechWindows(wavFile: File): List<Pair<Long, Long>> {
         val frameSamples = 512 // 32 ms @ 16 kHz
         val frameBytes = ByteArray(frameSamples * 2)
         val windows = ArrayList<Pair<Long, Long>>()
@@ -126,8 +126,8 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
         var frameIdx = 0L
 
         RandomAccessFile(wavFile, "r").use { raf ->
-            if (raf.length() <= 44L) return emptyList()
-            raf.seek(44L)
+            if (raf.length() <= DictationAudioRecorder.HEADER_BYTES) return emptyList()
+            raf.seek(DictationAudioRecorder.HEADER_BYTES.toLong())
             while (true) {
                 val read = raf.read(frameBytes)
                 if (read < 2) break

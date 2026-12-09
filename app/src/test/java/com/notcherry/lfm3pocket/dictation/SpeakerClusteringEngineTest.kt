@@ -67,4 +67,25 @@ class SpeakerClusteringEngineTest {
         assertEquals("Anna", result.matchedProfiles["speaker_1"]?.displayName)
         assertTrue("speaker_2" !in result.matchedProfiles)
     }
+
+    @Test
+    fun publicCosineSimilarityHandlesUnnormalizedVectors() {
+        val a = floatArrayOf(10f, 0f, 0f)
+        val b = floatArrayOf(5f, 0f, 0f)
+        val c = floatArrayOf(0f, 7f, 0f)
+        assertEquals(1.0f, SpeakerClusteringEngine.cosineSimilarity(a, b), 1e-5f)
+        assertEquals(0.0f, SpeakerClusteringEngine.cosineSimilarity(a, c), 1e-5f)
+    }
+
+    @Test
+    fun incrementalClusteringHandlesLargeSegmentCountsFast() {
+        val input = (0 until 200).map { i ->
+            val spk = i % 3
+            val vec = FloatArray(16) { d -> if (d == spk) 1.0f else 0.02f }
+            SpeakerEmbeddingSegment(i * 2_000L, i * 2_000L + 1_500L, vec)
+        }
+        val result = SpeakerClusteringEngine.cluster(input)
+        assertEquals(3, result.centroids.size)
+        assertEquals(200, result.segments.size)
+    }
 }

@@ -1,7 +1,6 @@
 package com.notcherry.lfm3pocket
 
 import android.content.Context
-import com.notcherry.lfm3pocket.dictation.AlignedTurn
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -14,6 +13,9 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import com.notcherry.lfm3pocket.dictation.AlignedTurn
+import com.notcherry.lfm3pocket.dictation.DictationFileHandoff
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -25,8 +27,8 @@ data class MeetingSessionEntity(
     val createdAt: Long,
     val durationMs: Long,
     val wavPath: String,
-    val languageHint: String = "auto",
-    val status: String = "COMPLETED",
+    val languageHint: String = "audio",
+    val status: String = "RECORDED",
 )
 
 @Entity(
@@ -149,6 +151,9 @@ interface MeetingTranscriptDao {
     @Query("UPDATE transcript_turns SET overlapSpeakerId = NULL WHERE sessionId = :sessionId AND overlapSpeakerId = :sourceSpeakerId")
     fun clearOverlapSpeaker(sessionId: String, sourceSpeakerId: String)
 
+    @Query("UPDATE transcript_turns SET overlapSpeakerId = NULL WHERE sessionId = :sessionId AND overlapSpeakerId = speakerId")
+    fun clearSelfOverlaps(sessionId: String)
+
     @Query("SELECT * FROM session_speakers WHERE sessionId = :sessionId ORDER BY speakerId ASC")
     fun getSpeakers(sessionId: String): List<SessionSpeakerEntity>
 
@@ -190,7 +195,18 @@ interface MeetingTranscriptDao {
         if (sourceSpeakerId == targetSpeakerId) return
         reassignTurnSpeaker(sessionId, sourceSpeakerId, targetSpeakerId)
         clearOverlapSpeaker(sessionId, sourceSpeakerId)
+        clearSelfOverlaps(sessionId)
         deleteSpeaker(sessionId, sourceSpeakerId)
+    }
+
+    @Transaction
+    fun enrollSpeakerAtomic(
+        sessionId: String,
+        speakerId: String,
+        profile: EnrolledSpeakerEntity,
+    ) {
+        upsertEnrolledSpeaker(profile)
+        linkSpeakerProfile(sessionId, speakerId, profile.id)
     }
 }
 
@@ -243,6 +259,8 @@ data class MeetingSessionBundle(
     val turns: List<TranscriptTurnEntity>,
     val speakers: List<SessionSpeakerEntity>,
 ) {
+    val isAudioOnly: Boolean get() = session.languageHint == "audio"
+
     fun speakerNameMap(): Map<String, String> =
         speakers.associate { it.speakerId to it.displayName }
 
@@ -276,8 +294,10 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
         wavPath: String,
         turns: List<AlignedTurn>,
         speakerNames: Map<String, String>,
+        defaultSpeakerFormatter: (index: Int) -> String,
         centroids: Map<String, FloatArray> = emptyMap(),
-        languageHint: String = "auto",
+        languageHint: String = "audio",
+        status: String = "RECORDED",
     ): String {
         val sessionId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
@@ -288,7 +308,7 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
             durationMs = durationMs.coerceAtLeast(0L),
             wavPath = wavPath,
             languageHint = languageHint,
-            status = "COMPLETED",
+            status = status,
         )
         val turnEntities = turns.mapIndexed { idx, t ->
             TranscriptTurnEntity(
@@ -313,7 +333,8 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
             SessionSpeakerEntity(
                 sessionId = sessionId,
                 speakerId = spkId,
-                displayName = speakerNames[spkId]?.takeIf { it.isNotBlank() } ?: "Speaker ${idx + 1}",
+                displayName = speakerNames[spkId]?.takeIf { it.isNotBlank() }
+                    ?: defaultSpeakerFormatter(idx + 1),
                 centroidBlob = centroids[spkId]?.let { MeetingTranscriptDatabase.floatArrayToBytes(it) },
             )
         }
@@ -332,21 +353,48 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
         dao.mergeSpeakers(sessionId, sourceSpeakerId, targetSpeakerId)
     }
 
-    fun enrollSpeaker(sessionId: String, speaker: SessionSpeakerEntity) {
-        val blob = speaker.centroidBlob ?: MeetingTranscriptDatabase.floatArrayToBytes(FloatArray(4) { 0.5f })
+    /**
+     * Enrolls a local speaker voiceprint atomically. Refuses to fabricate synthetic
+     * embeddings when [SessionSpeakerEntity.centroidBlob] is absent or empty.
+     */
+    fun enrollSpeaker(sessionId: String, speaker: SessionSpeakerEntity): Boolean {
+        val blob = speaker.centroidBlob
+        if (blob == null || blob.size < 4) return false
         val profileId = speaker.enrolledProfileId ?: UUID.randomUUID().toString()
-        dao.upsertEnrolledSpeaker(
-            EnrolledSpeakerEntity(
-                id = profileId,
-                displayName = speaker.displayName,
-                embeddingBlob = blob,
-                updatedAt = System.currentTimeMillis(),
-            ),
+        val profile = EnrolledSpeakerEntity(
+            id = profileId,
+            displayName = speaker.displayName,
+            embeddingBlob = blob,
+            updatedAt = System.currentTimeMillis(),
         )
-        dao.linkSpeakerProfile(sessionId, speaker.speakerId, profileId)
+        dao.enrollSpeakerAtomic(sessionId, speaker.speakerId, profile)
+        return true
     }
 
-    fun deleteSession(sessionId: String) {
+    /**
+     * Deletes the session record from SQLite and removes its recorded WAV file and
+     * any exported artifacts belonging to this session from app-private storage.
+     */
+    fun deleteSession(sessionId: String, exportsDir: File? = null) {
+        val session = dao.getSession(sessionId)
         dao.deleteSession(sessionId)
+        if (session != null) {
+            if (session.wavPath.isNotBlank()) {
+                try {
+                    File(session.wavPath).delete()
+                } catch (_: Throwable) {
+                }
+            }
+            if (exportsDir != null && exportsDir.isDirectory) {
+                val stemPrefix = DictationFileHandoff.sanitizeFileStem(session.title, session.id)
+                exportsDir.listFiles { f -> f.isFile && f.name.startsWith("$stemPrefix.") }
+                    ?.forEach { file ->
+                        try {
+                            file.delete()
+                        } catch (_: Throwable) {
+                        }
+                    }
+            }
+        }
     }
 }

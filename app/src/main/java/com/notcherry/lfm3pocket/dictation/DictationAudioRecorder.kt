@@ -21,8 +21,29 @@ class DictationAudioRecorder {
         const val SAMPLE_RATE = 16_000
         private const val CHANNELS = 1
         private const val BITS_PER_SAMPLE = 16
-        private const val HEADER_BYTES = 44
+        const val HEADER_BYTES = 44
         private const val CHECKPOINT_INTERVAL_SAMPLES = SAMPLE_RATE * 10
+
+        internal fun buildWavHeader(pcmBytes: Long): ByteArray {
+            val safePcm = pcmBytes.coerceAtLeast(0L)
+            val header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+            val byteRate = SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8)
+            val blockAlign = (CHANNELS * (BITS_PER_SAMPLE / 8)).toShort()
+            header.put("RIFF".toByteArray(Charsets.US_ASCII))
+            header.putInt((36L + safePcm).toInt())
+            header.put("WAVE".toByteArray(Charsets.US_ASCII))
+            header.put("fmt ".toByteArray(Charsets.US_ASCII))
+            header.putInt(16)
+            header.putShort(1) // PCM
+            header.putShort(CHANNELS.toShort())
+            header.putInt(SAMPLE_RATE)
+            header.putInt(byteRate)
+            header.putShort(blockAlign)
+            header.putShort(BITS_PER_SAMPLE.toShort())
+            header.put("data".toByteArray(Charsets.US_ASCII))
+            header.putInt(safePcm.toInt())
+            return header.array()
+        }
     }
 
     data class RecordingResult(
@@ -36,6 +57,8 @@ class DictationAudioRecorder {
     private var captureThread: Thread? = null
     @Volatile
     private var lastResult: RecordingResult? = null
+    @Volatile
+    private var completedCleanly: Boolean = false
 
     fun isRecording(): Boolean = recording.get()
 
@@ -46,6 +69,8 @@ class DictationAudioRecorder {
         onError: (String) -> Unit,
     ): Boolean {
         if (!recording.compareAndSet(false, true)) return false
+        lastResult = null
+        completedCleanly = false
         outputFile.parentFile?.mkdirs()
 
         val minBuf = AudioRecord.getMinBufferSize(
@@ -55,7 +80,7 @@ class DictationAudioRecorder {
         )
         if (minBuf <= 0) {
             recording.set(false)
-            onError("AudioRecord unsupported on this device")
+            onError("AudioRecord unsupported ($minBuf)")
             return false
         }
 
@@ -70,14 +95,14 @@ class DictationAudioRecorder {
             )
         } catch (t: Throwable) {
             recording.set(false)
-            onError(t.message ?: "Could not initialize microphone")
+            onError(t.message ?: "AudioRecord init failed")
             return false
         }
 
         if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
             audioRecord.release()
             recording.set(false)
-            onError("Microphone failed to initialize")
+            onError("AudioRecord not initialized")
             return false
         }
 
@@ -85,11 +110,17 @@ class DictationAudioRecorder {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             var raf: RandomAccessFile? = null
             var totalSamples = 0L
+            var hadError = false
             try {
                 raf = RandomAccessFile(outputFile, "rw")
                 raf.setLength(0L)
                 raf.write(ByteArray(HEADER_BYTES))
                 audioRecord.startRecording()
+                if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    hadError = true
+                    onError("AudioRecord failed to enter recording state")
+                    return@Thread
+                }
 
                 val shortBuf = ShortArray(512) // 32 ms frame @ 16 kHz (matches Silero VAD v5)
                 val byteBuf = ByteArray(shortBuf.size * 2)
@@ -97,7 +128,12 @@ class DictationAudioRecorder {
 
                 while (recording.get()) {
                     val read = audioRecord.read(shortBuf, 0, shortBuf.size)
-                    if (read <= 0) continue
+                    if (read < 0) {
+                        hadError = true
+                        onError("AudioRecord read error ($read)")
+                        break
+                    }
+                    if (read == 0) continue
 
                     var sumSq = 0.0
                     for (i in 0 until read) {
@@ -121,16 +157,22 @@ class DictationAudioRecorder {
                     onLevel(normalized, elapsedMs, rms >= 0.015f)
                 }
                 patchWavHeader(raf, totalSamples * 2L)
-                lastResult = RecordingResult(
-                    wavFile = outputFile,
-                    durationMs = (totalSamples * 1000L) / SAMPLE_RATE,
-                    totalSamples = totalSamples,
-                )
+                if (!hadError && totalSamples > 0L) {
+                    lastResult = RecordingResult(
+                        wavFile = outputFile,
+                        durationMs = (totalSamples * 1000L) / SAMPLE_RATE,
+                        totalSamples = totalSamples,
+                    )
+                    completedCleanly = true
+                }
             } catch (t: Throwable) {
+                hadError = true
                 onError(t.message ?: "Recording failed")
             } finally {
                 try {
-                    audioRecord.stop()
+                    if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        audioRecord.stop()
+                    }
                 } catch (_: Throwable) {
                 }
                 try {
@@ -150,6 +192,11 @@ class DictationAudioRecorder {
         return true
     }
 
+    /**
+     * Signals recording to stop and waits for the capture thread to flush the WAV header.
+     * Must be invoked from a background thread (never the UI thread).
+     * Returns `null` if recording failed, produced zero samples, or timed out waiting to join.
+     */
     fun stop(): RecordingResult? {
         recording.set(false)
         val t = captureThread
@@ -159,31 +206,19 @@ class DictationAudioRecorder {
                 t.join(2_000L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+                return null
+            }
+            if (t.isAlive) {
+                return null
             }
         }
-        return lastResult
+        return if (completedCleanly) lastResult else null
     }
 
     private fun patchWavHeader(raf: RandomAccessFile, pcmBytes: Long) {
         val pos = raf.filePointer
-        val header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
-        val byteRate = SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8)
-        val blockAlign = (CHANNELS * (BITS_PER_SAMPLE / 8)).toShort()
-        header.put("RIFF".toByteArray(Charsets.US_ASCII))
-        header.putInt((36L + pcmBytes).toInt())
-        header.put("WAVE".toByteArray(Charsets.US_ASCII))
-        header.put("fmt ".toByteArray(Charsets.US_ASCII))
-        header.putInt(16)
-        header.putShort(1) // PCM
-        header.putShort(CHANNELS.toShort())
-        header.putInt(SAMPLE_RATE)
-        header.putInt(byteRate)
-        header.putShort(blockAlign)
-        header.putShort(BITS_PER_SAMPLE.toShort())
-        header.put("data".toByteArray(Charsets.US_ASCII))
-        header.putInt(pcmBytes.toInt())
         raf.seek(0L)
-        raf.write(header.array())
+        raf.write(buildWavHeader(pcmBytes))
         raf.seek(pos)
     }
 }

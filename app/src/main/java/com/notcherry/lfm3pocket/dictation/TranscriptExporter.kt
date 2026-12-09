@@ -61,13 +61,13 @@ object TranscriptExporter {
     ): String {
         val sb = StringBuilder("WEBVTT\n\n")
         turns.forEach { turn ->
-            val spk = resolveSpeaker(turn.speakerId, names)
-            val ovl = turn.overlapSpeakerId?.let { resolveSpeaker(it, names) }
+            val spk = escapeVtt(resolveSpeaker(turn.speakerId, names))
+            val ovl = turn.overlapSpeakerId?.let { escapeVtt(resolveSpeaker(it, names)) }
             sb.append(formatVttTimestamp(turn.startMs))
                 .append(" --> ")
                 .append(formatVttTimestamp(turn.endMs))
                 .append('\n')
-            val body = turn.text.trim()
+            val body = escapeVtt(turn.text.trim())
             if (options.includeSpeakerNames) {
                 val tag = if (options.includeOverlapTags && ovl != null) "$spk + $ovl" else spk
                 sb.append("<v ").append(tag).append('>').append(body).append("</v>\n\n")
@@ -77,6 +77,11 @@ object TranscriptExporter {
         }
         return sb.toString().trimEnd() + "\n"
     }
+
+    private fun escapeVtt(raw: String): String =
+        raw.replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
 
     private fun exportAudacityLabels(
         turns: List<AlignedTurn>,
@@ -198,7 +203,12 @@ object TranscriptExporter {
     }
 
     private fun csvEscape(value: String): String {
-        val escaped = value.replace("\"", "\"\"")
+        val neutralized = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$value"
+        } else {
+            value
+        }
+        val escaped = neutralized.replace("\"", "\"\"")
         return "\"$escaped\""
     }
 }
