@@ -1,4 +1,4 @@
-# ADR 0058 — On-Device Multi-Speaker Dictation & Speaker Annotation
+# ADR 0062 — On-Device Multi-Speaker Dictation & Speaker Annotation
 
 - Status: Accepted
 - Date: 2026-12-09

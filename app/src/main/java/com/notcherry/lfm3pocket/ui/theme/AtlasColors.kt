@@ -32,7 +32,7 @@ data class AtlasColors(
     val codeBg: Color = Color(0xFF0A0A09),
     val cursor: Color = Color(0xFFE6C27A),
     val candleInk: Color = Color(0xFF1C1508),
-    /** Neutral speaker differentiation accents for multi-speaker dictation (ADR 0058). */
+    /** Neutral speaker differentiation accents for multi-speaker dictation (ADR 0062). */
     val speaker1: Color = Color(0xFFE6C27A),
     val speaker2: Color = Color(0xFF9DBEA4),
     val speaker3: Color = Color(0xFF9BB7D4),

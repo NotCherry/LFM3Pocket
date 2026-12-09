@@ -6,7 +6,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Pluggable offline transcription + diarization engine contract (ADR 0058).
+ * Pluggable offline transcription + diarization engine contract (ADR 0062).
  *
  * Phase 1 ships [WavWaveformAndSegmentEngine] for offline 16 kHz WAV waveform extraction
  * and speech-region segmentation (audio-only mode). A future neural pack (Parakeet TDT 0.6B v3

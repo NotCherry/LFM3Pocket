@@ -17,7 +17,7 @@ import com.notcherry.lfm3pocket.R
 /**
  * Dedicated microphone foreground service for long-running (15–60 min) dictation
  * sessions so Android 9–16 continues delivering microphone audio while the screen is
- * locked or the app is backgrounded (ADR 0058).
+ * locked or the app is backgrounded (ADR 0062).
  */
 class DictationRecordingService : Service() {
     companion object {
