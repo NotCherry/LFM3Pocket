@@ -1,6 +1,6 @@
 # ADR 0001 — arm64 DOTPROD kernels and text KV residency
 
-- Status: Accepted
+- Status: Accepted (§1–§2 superseded by [ADR 0048](0048-dynamic-arm64-cpu-variants.md))
 - Date: 2026-11-16
 - PR: #172
 - Amended: 2026-11-29 ([#347](https://github.com/NotCherry/LFM3Pocket/pull/347) decoupled `n_threads_batch` for prompt prefill while keeping single-token decode and `ngram-mod` draft verification on decode threads)
@@ -8,7 +8,8 @@
 - Amended: 2026-12-01 ([#370](https://github.com/NotCherry/LFM3Pocket/pull/370), [#372](https://github.com/NotCherry/LFM3Pocket/pull/372): gated speculative background KV pre-warming behind memory headroom, trim cooldown, and active tool-mode likelihood; prioritized memory stability over cold Turn-1 TTFT on tight-RAM devices)
 - Amended: 2026-12-02 ([#374](https://github.com/NotCherry/LFM3Pocket/pull/374): upgraded topology detection to a 3-tier classifier — MIDR, EAS `cpu_capacity`, frequency fallback — over `/sys/devices/system/cpu/possible` with Java↔C++ parity tests; ordered affinity masks descending by core performance so `strict_cpu` always pins fastest cores first; pinned `MIXED` prefill exclusively to performance cores and kept `ALL_BIG` prefill at 80%/max-6 pinned to leave Android UI headroom)
 - Amended: 2026-12-02 ([#376](https://github.com/NotCherry/LFM3Pocket/pull/376), [ADR 0049](0049-offline-arm-kleidiai.md): the `GGML_CPU_KLEIDIAI` `OFF` row in §1 is superseded; phone `arm64-v8a` builds enable Arm KleidiAI from a pinned, checksum-verified offline source)
-- Related: [ADR 0045](0045-background-system-prompt-kv-prewarm.md) ([#368](https://github.com/NotCherry/LFM3Pocket/pull/368) background system-prompt KV pre-warm after model load), [ADR 0048](0048-dynamic-arm64-cpu-variants.md) (supersedes §1–§2 static arm64 ISA gate with dynamic `GGML_BACKEND_DL` variants `android_armv8.6_1` / `8.2_2` / `8.0_1`), [ADR 0049](0049-offline-arm-kleidiai.md) (offline-vendored Arm KleidiAI micro-kernels; supersedes the `GGML_CPU_KLEIDIAI` row in §1), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) (NDK r29 + `llama.cpp b12927` toolchain & SME/SME2 diagnostics), [ADR 0051](0051-opt-in-vulkan-gpu-backend.md) (opt-in lazy-loaded Vulkan GPU backend with CPU fallback)
+- Amended: 2026-12-07 ([#396](https://github.com/NotCherry/LFM3Pocket/pull/396), [ADR 0054](0054-stacked-lossless-speculative-decoding.md): §4 draft verification is the adaptive suffix drafter and the optional neural draft model, still bound to the pinned decode threadpool)
+- Related: [ADR 0045](0045-background-system-prompt-kv-prewarm.md) ([#368](https://github.com/NotCherry/LFM3Pocket/pull/368) background system-prompt KV pre-warm after model load), [ADR 0048](0048-dynamic-arm64-cpu-variants.md) (supersedes §1–§2 static arm64 ISA gate with dynamic `GGML_BACKEND_DL` variants `android_armv8.6_1` / `8.2_2` / `8.0_1`), [ADR 0049](0049-offline-arm-kleidiai.md) (offline-vendored Arm KleidiAI micro-kernels; supersedes the `GGML_CPU_KLEIDIAI` row in §1), [ADR 0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) (NDK r29 + `llama.cpp b12927` toolchain & SME/SME2 diagnostics), [ADR 0051](0051-opt-in-vulkan-gpu-backend.md) (opt-in lazy-loaded Vulkan GPU backend with CPU fallback), [ADR 0054](0054-stacked-lossless-speculative-decoding.md) (speculative verification still uses the §4 decode threadpool)
 
 ## Context
 
@@ -28,6 +29,8 @@ hybrid memory for shared prompt prefixes. That conflicts with the Phase-1 note i
 
 ### 1. Compile flags (phone `arm64-v8a`)
 
+**Superseded by [ADR 0048](0048-dynamic-arm64-cpu-variants.md).** Phone `arm64-v8a` builds no longer ship one static library compiled for `armv8.2-a+fp16+dotprod`. The table records the flags as of [#365](https://github.com/NotCherry/LFM3Pocket/pull/365). The KleidiAI row was superseded by [ADR 0049](0049-offline-arm-kleidiai.md).
+
 | Flag | Value | Why |
 | --- | --- | --- |
 | `GGML_NATIVE` | `OFF` | Required for cross-compile / F-Droid |
@@ -40,26 +43,28 @@ hybrid memory for shared prompt prefixes. That conflicts with the Phase-1 note i
 
 ### 2. Devices without DOTPROD or vector FP16 (`asimdhp`)
 
-Amended 2026-12-01 ([#365](https://github.com/NotCherry/LFM3Pocket/pull/365)).
+**Superseded by [ADR 0048](0048-dynamic-arm64-cpu-variants.md).** A phone without DOTPROD or vector FP16 is not refused. It loads the ARMv8.0 baseline and can run a model. The steps below are the gate [#365](https://github.com/NotCherry/LFM3Pocket/pull/365) shipped and [#375](https://github.com/NotCherry/LFM3Pocket/pull/375) removed. Load fails with a readable error only when no CPU backend loads.
 
-The phone flavor **requires** both DOTPROD (`asimddp`) and ARMv8.2-A vector FP16
+The phone flavor **required** both DOTPROD (`asimddp`) and ARMv8.2-A vector FP16
 arithmetic (`asimdhp`, Cortex-A75/A76 / Snapdragon 845-class and newer; every
 ARMv8.2-A+DOTPROD SoC ships `asimdhp` alongside `asimddp`). Older cores
 (A53/A57/A72/A73) or devices exposing only scalar `fphp` without `asimdhp` would
 hit `SIGILL` inside ggml vector kernels.
 
-They still **use the app** without crashing:
+They still **used the app** without crashing, by refusing the model load:
 
-1. Java checks `/proc/cpuinfo` `Features` lines by exact whole-token match for
-   both `asimddp`/`dotprod` (`CpuTopology.hasDotProd`) and `asimdhp`
-   (`CpuTopology.hasFp16`, intentionally excluding scalar-only `fphp`) before
-   calling into decode-heavy JNI (`NativeInferenceEngine.loadModel`).
-2. If either feature is missing, load fails with a clear English message instead
-   of starting inference.
+1. ~~Java checks `/proc/cpuinfo` `Features` lines by exact whole-token match for
+   both `asimddp`/`dotprod` and `asimdhp` before calling into model load.~~
+   Model load no longer depends on that feature check ([ADR 0048](0048-dynamic-arm64-cpu-variants.md)).
+   The feature words remain diagnostics, and optional Cactus Whistle stays gated on DOTPROD.
+2. ~~If either feature is missing, load fails with a clear English message instead
+   of starting inference.~~ Superseded by [ADR 0048](0048-dynamic-arm64-cpu-variants.md):
+   the ARMv8.0 baseline runs the model.
 3. x86_64 `smoke` / emulator builds do not set `GGML_CPU_ARM_ARCH`, so CI is
    unaffected.
-4. A future PocketPal-style multi-`.so` ladder can widen support without changing
-   this ADR’s baseline.
+4. ~~A future PocketPal-style multi-`.so` ladder can widen support without changing
+   this ADR’s baseline.~~ That ladder is [ADR 0048](0048-dynamic-arm64-cpu-variants.md).
+   It replaced this section’s baseline.
 
 ### 3. Persistent text KV / hybrid memory
 
@@ -127,9 +132,9 @@ Pinning and thread-count invariants:
   smaller than the cluster size (for example, 6-thread decode on an 8-core
   Oryon SoC or manual thread overrides), Prime/Big cores are always assigned
   first instead of the lowest CPU indices.
-- **Single-token decode and `ngram-mod` draft verification** always run on the
-  pinned decode threadpool (`ScopedVerifyThreadpool` binds
-  `threadpool_batch = decode_pool` during `ngram-mod` verification). On
+- **Single-token decode and speculative draft verification** always run on the
+  pinned decode threadpool. Verification covers the adaptive suffix drafter and
+  the optional neural draft model ([ADR 0054](0054-stacked-lossless-speculative-decoding.md)). On
   ≥3-cluster `ALL_BIG` SoCs (such as `1×X925 + 3×X4 + 4×A720`), decode pins to
   the top two clusters (`4` cores); on 2-cluster `ALL_BIG` SoCs (such as
   `2×Oryon-Prime + 6×Oryon-Perf`), decode uses ~80% of cores (`6` on 8-core)
@@ -156,9 +161,11 @@ Pinning and thread-count invariants:
 
 ## Consequences
 
-- Phone APKs are faster on supported SoCs (both DOTPROD GEMM and vector FP16
-  attention/KV ops, with persistent big-core threadpools); unsupported SoCs get
-  a readable error.
+- Phone APKs keep persistent performance-core threadpools. Kernel choice follows
+  the CPU variant and KleidiAI path ([ADR 0048](0048-dynamic-arm64-cpu-variants.md),
+  [ADR 0049](0049-offline-arm-kleidiai.md)). ~~Unsupported SoCs get a readable error.~~
+  A phone without DOTPROD loads the ARMv8.0 baseline ([ADR 0048](0048-dynamic-arm64-cpu-variants.md)).
+  Load fails with a readable error only when no CPU backend loads.
 - Note on FP16 accumulation: with `__ARM_FEATURE_FP16_VECTOR_ARITHMETIC`, ggml
   uses 8-wide F16 FMA (`fmla v0.8h`) on F16 vector dot products (the same path
   used by upstream llama.cpp / llama.rn `v8_2_dotprod` builds); quantized GEMM
@@ -167,6 +174,6 @@ Pinning and thread-count invariants:
   SWA system-prompt checkpoint allows.
 - Peak RAM during prefill is lower with `n_ubatch <= 512`, and trim still
   releases the session.
-- Decode and `ngram-mod` draft verification stay off little cores on 2-cluster
+- Decode and speculative draft verification stay off little cores on 2-cluster
   and ≥3-cluster SoCs alike. The measured tok/s table stays in
   [`PERF_ARM64.md`](../PERF_ARM64.md).
