@@ -2,6 +2,8 @@
 
 Status: **V1 shipped on `main`; V2–V6 and next work remain open**. Plan PR [#149](https://github.com/NotCherry/LFM3Pocket/pull/149) merged 2026-11-18; V1 implementation PR [#180](https://github.com/NotCherry/LFM3Pocket/pull/180) merged 2026-11-17 (closes #153–#158). Design record and ordered work breakdown below remain the reference for remaining phases. Builds on [`background-mode.md`](background-mode.md) and [`ANDROID_TOOLS.md`](../ANDROID_TOOLS.md).
 
+**In-app capture (2026-12-08):** the in-app hold-to-talk row below is historical. Chat **Voice input** is tap-to-record for every speech backend. The hands-free listen loop is only for a system-assistant launch and shade Talk ([ADR 0059](../adr/0059-in-app-voice-tap-to-record.md), [#398](https://github.com/NotCherry/LFM3Pocket/pull/398)). The rest of this plan is unchanged.
+
 **Epic:** [#167 Voice actions](https://github.com/NotCherry/LFM3Pocket/issues/167)  
 **Issue index / audit snapshot:** [`voice-actions-issues.md`](voice-actions-issues.md)
 

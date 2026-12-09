@@ -38,7 +38,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0003](0003-turn-write-ahead.md) | Write the chat turn before inference | Accepted (reconstructed retrospectively; tool-outcome rollback noted, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0004](0004-local-crash-log.md) | On-device crash log | Accepted (reconstructed retrospectively) |
 | [0005](0005-prepare-vision-images.md) | Prepare vision images before the projector | Accepted (reconstructed retrospectively) |
-| [0006](0006-voice-actions-loop.md) | Voice actions loop | Accepted |
+| [0006](0006-voice-actions-loop.md) | Voice actions loop | Accepted (in-app hold-to-talk in decision 1 superseded by [0059](0059-in-app-voice-tap-to-record.md)) |
 | [0007](0007-voice-reminders-workmanager.md) | Local reminders via inexact WorkManager | Accepted (reconstructed retrospectively) |
 | 0008 | — | Unused. See below. |
 | 0009 | — | Unused. See below. |
@@ -79,7 +79,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0044](0044-mcp-protocol-version-negotiation.md) | MCP protocol version negotiation | Accepted |
 | [0045](0045-background-system-prompt-kv-prewarm.md) | Background system-prompt KV pre-warm after model load | Accepted (resource-gated, [#370](https://github.com/NotCherry/LFM3Pocket/pull/370); prompt-budget qualified by [0046](0046-bounded-tool-loop-and-greeting-bypass.md)) |
 | [0046](0046-bounded-tool-loop-and-greeting-bypass.md) | Bounded tool loop and greeting bypass | Accepted |
-| [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md)) |
+| [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) | Quiet chat dock, Normal/Advanced Settings modes, and Enhanced Stillwater geometry | Accepted (partially supersedes [0038](0038-large-font-docks-scroll-horizontally.md); amends [0024](0024-settings-section-controllers.md); in-app Voice input gesture clarified by [0059](0059-in-app-voice-tap-to-record.md)) |
 | [0048](0048-dynamic-arm64-cpu-variants.md) | Dynamic multi-variant ARM64 CPU backends (`GGML_BACKEND_DL`) | Accepted (supersedes arm64 static ISA gate in [0001](0001-arm64-dotprod-and-kv-residency.md) §1–§2; amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378); amended by [0053](0053-targeted-arm64-release-apks.md); startup GPU probe superseded by [0051](0051-opt-in-vulkan-gpu-backend.md) and [0052](0052-opt-in-adreno-opencl-backend.md)) |
 | [0049](0049-offline-arm-kleidiai.md) | Offline-vendored Arm KleidiAI micro-kernels (`GGML_CPU_KLEIDIAI`) | Accepted (amended [#378](https://github.com/NotCherry/LFM3Pocket/pull/378)) |
 | [0050](0050-ndk-r29-and-llamacpp-b12927-toolchain.md) | Android NDK r29 (`29.0.14206865`) and `llama.cpp b12927` toolchain upgrade | Accepted |
@@ -91,6 +91,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0056](0056-model-library-projector-pool-and-startup-default.md) | Unified model & projector library, startup default modes, and storage retention | Accepted |
 | [0057](0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review | Accepted |
 | [0058](0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models are read via open SAF descriptors | Accepted |
+| [0059](0059-in-app-voice-tap-to-record.md) | In-app voice input is tap-to-record | Accepted (partially supersedes in-app hold-to-talk in [0006](0006-voice-actions-loop.md) decision 1) |
 
 ## Numbering gaps
 
@@ -103,6 +104,7 @@ Parallel work in November 2026 claimed numbers on branches that did not all land
 | 0007 | Drafted on `cursor/voice-v2-reminder-e0c8` (`1f71946`, never merged). A later commit on that branch preferred exact alarms. `main` has the earlier decision: inexact WorkManager, merged in [#219](https://github.com/NotCherry/LFM3Pocket/pull/219). [0007](0007-voice-reminders-workmanager.md) follows `main`, not the unmerged exact-alarm revision. |
 | 0008 | Drafted as ADR 0001 (`e7f573f`) and renumbered to 0008 on `cursor/self-hosted-runner-fallback-328e` (`aba364c`) for a cherry-tree self-hosted CI fallback. That branch never merged. Workflows on `main` run on `ubuntu-latest` only. The number stays unused so a future self-hosted decision can take a new number instead of reviving an unmerged draft. |
 | 0009 | Never written. No commit adds a file or mentions an ADR 0009. [0010](0010-tiny-voca-english-tts.md) and [0011](0011-ngram-mod-prompt-lookup.md) merged while 0003–0008 were still claimed off `main`, so the sequence jumped. |
+| 0058 | Reserved for the storage-linked model record in [#399](https://github.com/NotCherry/LFM3Pocket/pull/399). Not on `main` when [0059](0059-in-app-voice-tap-to-record.md) was numbered, so this index skips it. The number stays with that record. |
 
 One decision from the same period already has its own topic doc, and is now implemented in [ADR 0051](0051-opt-in-vulkan-gpu-backend.md):
 

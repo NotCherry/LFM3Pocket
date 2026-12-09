@@ -26,7 +26,7 @@ Hanami is offline-first: core local chat with a user-imported GGUF model require
 | Permission / Capability | First Enforced | Used By | Behavior When Denied |
 | --- | --- | --- | --- |
 | `POST_NOTIFICATIONS` | Android 13 (API 33) | Persistent model-residency notification, download progress, local reminders (`set_reminder`) | Chat continues in foreground; shade controls and reminders warn that notifications are disabled. |
-| `RECORD_AUDIO` | Android 6+ (API 23) / FGS mic gate API 34+ | Push-to-talk & hands-free voice (`ModelRuntimeService` mic FGS) | Voice capture unavailable; text chat and `SPECIAL_USE` model residency unaffected. |
+| `RECORD_AUDIO` | Android 6+ (API 23) / FGS mic gate API 34+ | In-app tap-to-record and hands-free voice (system assistant and shade Talk; `ModelRuntimeService` mic FGS during a listen window) | Voice capture unavailable; text chat and `SPECIAL_USE` model residency unaffected. |
 | `CAMERA` (`required="false"`) | Android 6+ (API 23) | In-app photo capture (`CameraCaptureActivity`) | Photo picker / SAF image import remains available. |
 | `READ_CALENDAR` / `WRITE_CALENDAR` | Android 6+ (API 23) | Calendar tools (`list_events`, `create_event`, `update_event`, `delete_event`) | Calendar tools fail closed; writes also require a Settings-picked writable calendar ([ADR 0014](adr/0014-calendar-tools-picked-calendar.md)). |
 | `READ_CONTACTS` | Android 6+ (API 23) / CP2 strict SQL API 37+ | Offline `lookup_contact` tool (`AndroidContactsGateway`) | Lookup fails closed without querying `ContactsContract`. |

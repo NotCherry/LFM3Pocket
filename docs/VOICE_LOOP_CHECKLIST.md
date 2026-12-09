@@ -4,6 +4,8 @@ See [voice-actions plan](plans/voice-actions.md) and [issue index/audit](plans/v
 
 **Audit note (2026-11-18):** V1 implementation shipped in [#180](https://github.com/NotCherry/LFM3Pocket/pull/180) and [#158](https://github.com/NotCherry/LFM3Pocket/issues/158) is closed, but no physical arm64 run has been recorded in this repository yet. Each case below remains **NOT_RUN / unrecorded** until evidence is added.
 
+**In-app Chat (2026-12-08):** Voice input is tap-to-record, not hold-to-talk ([ADR 0059](adr/0059-in-app-voice-tap-to-record.md), [#398](https://github.com/NotCherry/LFM3Pocket/pull/398)). “PTT” in VL-01 means the hands-free listen used by shade Talk and a system-assistant launch, not the in-app Voice button.
+
 | ID | Action | Expect | Status (2026-11-18) |
 | --- | --- | --- | --- |
 | VL-01 | Omni loaded; Polish PTT command | Grounded local reply; no network STT | NOT_RUN / unrecorded |
