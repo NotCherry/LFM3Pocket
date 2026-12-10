@@ -169,6 +169,9 @@ interface MeetingTranscriptDao {
     @Query("DELETE FROM session_speakers WHERE sessionId = :sessionId AND speakerId = :speakerId")
     fun deleteSpeaker(sessionId: String, speakerId: String)
 
+    @Query("DELETE FROM session_speakers WHERE sessionId = :sessionId")
+    fun deleteSpeakers(sessionId: String)
+
     @Query("SELECT * FROM enrolled_speakers ORDER BY displayName ASC")
     fun listEnrolledSpeakers(): List<EnrolledSpeakerEntity>
 
@@ -218,31 +221,125 @@ interface MeetingTranscriptDao {
         defaultSpeakerFormatter: (index: Int) -> String,
         languageHint: String,
         status: String,
+        enrolledProfileIds: Map<String, String> = emptyMap(),
+        replaceSpeakers: Boolean = false,
     ): Boolean {
         val existing = getSession(sessionId) ?: return false
-        val existingSpeakers = getSpeakers(sessionId).associateBy { it.speakerId }
+        val existingSpeakersList = getSpeakers(sessionId)
+        val existingSpeakers = existingSpeakersList.associateBy { it.speakerId }
+        val existingTurns = if (replaceSpeakers) getTurns(sessionId) else emptyList()
         val updatedSession = existing.copy(
             languageHint = languageHint,
             status = status,
         )
         val distinctSpeakerIds = LinkedHashSet<String>()
-        existingSpeakers.keys.forEach { distinctSpeakerIds.add(it) }
+        if (!replaceSpeakers) {
+            existingSpeakers.keys.forEach { distinctSpeakerIds.add(it) }
+        }
         turns.forEach {
             distinctSpeakerIds.add(it.speakerId)
             if (it.overlapSpeakerId != null) distinctSpeakerIds.add(it.overlapSpeakerId)
         }
         speakerNames.keys.forEach { distinctSpeakerIds.add(it) }
+
+        // Carry over only custom (non-default) user-renamed speaker names with strict 1:1 matching:
+        // Pass 1: greedy 1:1 cosine similarity on centroids (>= 0.72).
+        // Pass 2: greedy 1:1 temporal overlap fallback for legacy sessions where centroidBlob == null.
+        val carriedCustomNames = HashMap<String, String>()
+        if (replaceSpeakers && existingSpeakersList.isNotEmpty()) {
+            val defaultNameSet = (1..maxOf(existingSpeakersList.size, distinctSpeakerIds.size, 16))
+                .map { defaultSpeakerFormatter(it).trim() }
+                .toHashSet()
+            val customOldSpeakers = existingSpeakersList.filter { prev ->
+                val trimmed = prev.displayName.trim()
+                trimmed.isNotEmpty() && trimmed !in defaultNameSet
+            }
+            val usedNew = HashSet<String>()
+            val usedOld = HashSet<String>()
+            // Enrolled voiceprint matches take priority over carried-over names
+            enrolledProfileIds.keys.forEach { usedNew.add(it) }
+
+            // Pass 1: 1:1 centroid cosine matching
+            val centroidCandidates = ArrayList<Triple<String, SessionSpeakerEntity, Float>>()
+            for (newSpkId in distinctSpeakerIds) {
+                if (newSpkId in usedNew) continue
+                val newVec = MeetingTranscriptDatabase.bytesToFloatArray(centroidBlobs[newSpkId])
+                if (newVec.isEmpty()) continue
+                for (oldSpk in customOldSpeakers) {
+                    val oldVec = MeetingTranscriptDatabase.bytesToFloatArray(oldSpk.centroidBlob)
+                    if (oldVec.isEmpty() || oldVec.size != newVec.size) continue
+                    val sim = com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.cosineSimilarity(newVec, oldVec)
+                    if (sim >= com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.DEFAULT_ENROLLMENT_COSINE_THRESHOLD) {
+                        centroidCandidates.add(Triple(newSpkId, oldSpk, sim))
+                    }
+                }
+            }
+            centroidCandidates.sortByDescending { it.third }
+            for ((newSpkId, oldSpk, _) in centroidCandidates) {
+                if (newSpkId in usedNew || oldSpk.speakerId in usedOld) continue
+                carriedCustomNames[newSpkId] = oldSpk.displayName.trim()
+                usedNew.add(newSpkId)
+                usedOld.add(oldSpk.speakerId)
+            }
+
+            // Pass 2: 1:1 temporal overlap fallback for legacy sessions (centroidBlob == null)
+            if (existingTurns.isNotEmpty()) {
+                val oldTurnsBySpeaker = existingTurns.groupBy { it.speakerId }
+                val newTurnsBySpeaker = turns.groupBy { it.speakerId }
+                val overlapCandidates = ArrayList<Triple<String, SessionSpeakerEntity, Long>>()
+                for (newSpkId in distinctSpeakerIds) {
+                    if (newSpkId in usedNew) continue
+                    val newTurnsForSpk = newTurnsBySpeaker[newSpkId].orEmpty()
+                    if (newTurnsForSpk.isEmpty()) continue
+                    for (oldSpk in customOldSpeakers) {
+                        if (oldSpk.speakerId in usedOld) continue
+                        val oldTurnsForSpk = oldTurnsBySpeaker[oldSpk.speakerId].orEmpty()
+                        if (oldTurnsForSpk.isEmpty()) continue
+                        var overlapMs = 0L
+                        for (nt in newTurnsForSpk) {
+                            for (ot in oldTurnsForSpk) {
+                                val lo = maxOf(nt.startMs, ot.startMs)
+                                val hi = minOf(nt.endMs, ot.endMs)
+                                if (hi > lo) overlapMs += (hi - lo)
+                            }
+                        }
+                        if (overlapMs > 0L) {
+                            overlapCandidates.add(Triple(newSpkId, oldSpk, overlapMs))
+                        }
+                    }
+                }
+                overlapCandidates.sortByDescending { it.third }
+                for ((newSpkId, oldSpk, _) in overlapCandidates) {
+                    if (newSpkId in usedNew || oldSpk.speakerId in usedOld) continue
+                    carriedCustomNames[newSpkId] = oldSpk.displayName.trim()
+                    usedNew.add(newSpkId)
+                    usedOld.add(oldSpk.speakerId)
+                }
+            }
+        }
+
         val speakerEntities = distinctSpeakerIds.mapIndexed { idx, spkId ->
             val prev = existingSpeakers[spkId]
+            val newCentroidBlob = centroidBlobs[spkId]
+            val matchedEnrolledId = enrolledProfileIds[spkId]
+            val carriedName = carriedCustomNames[spkId]
+            val resolvedName = when {
+                matchedEnrolledId != null -> speakerNames[spkId]?.takeIf { it.isNotBlank() }
+                carriedName != null -> carriedName
+                !replaceSpeakers && prev?.displayName?.isNotBlank() == true -> prev.displayName
+                else -> speakerNames[spkId]?.takeIf { it.isNotBlank() }
+            } ?: defaultSpeakerFormatter(idx + 1)
+
             SessionSpeakerEntity(
                 sessionId = sessionId,
                 speakerId = spkId,
-                displayName = prev?.displayName?.takeIf { it.isNotBlank() }
-                    ?: speakerNames[spkId]?.takeIf { it.isNotBlank() }
-                    ?: defaultSpeakerFormatter(idx + 1),
-                enrolledProfileId = prev?.enrolledProfileId,
-                centroidBlob = centroidBlobs[spkId] ?: prev?.centroidBlob,
+                displayName = resolvedName,
+                enrolledProfileId = matchedEnrolledId ?: if (!replaceSpeakers) prev?.enrolledProfileId else null,
+                centroidBlob = newCentroidBlob ?: if (!replaceSpeakers) prev?.centroidBlob else null,
             )
+        }
+        if (replaceSpeakers) {
+            deleteSpeakers(sessionId)
         }
         saveCompleteSession(updatedSession, turns, speakerEntities)
         return true
@@ -389,6 +486,8 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
         centroids: Map<String, FloatArray> = emptyMap(),
         languageHint: String,
         status: String = "TRANSCRIBED",
+        enrolledProfileIds: Map<String, String> = emptyMap(),
+        replaceSpeakers: Boolean = false,
     ): Boolean {
         val turnEntities = turns.mapIndexed { idx, t ->
             TranscriptTurnEntity(
@@ -414,6 +513,8 @@ class MeetingTranscriptRepository(private val dao: MeetingTranscriptDao) {
             defaultSpeakerFormatter = defaultSpeakerFormatter,
             languageHint = languageHint,
             status = status,
+            enrolledProfileIds = enrolledProfileIds,
+            replaceSpeakers = replaceSpeakers,
         )
     }
 

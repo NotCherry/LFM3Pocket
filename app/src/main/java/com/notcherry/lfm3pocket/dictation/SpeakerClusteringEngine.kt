@@ -46,7 +46,7 @@ object SpeakerClusteringEngine {
 
         val cleanIndices = embeddings.indices.filter { idx ->
             val seg = embeddings[idx]
-            !seg.isOverlap && seg.durationMs >= minCleanSegmentMs && seg.embedding.isNotEmpty()
+            !seg.isOverlap && seg.effectiveDurationMs >= minCleanSegmentMs && seg.embedding.isNotEmpty()
         }
 
         val seedIndices = if (cleanIndices.isNotEmpty()) cleanIndices else embeddings.indices.filter {

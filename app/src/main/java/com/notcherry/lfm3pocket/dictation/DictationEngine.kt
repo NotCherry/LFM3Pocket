@@ -1,11 +1,13 @@
 package com.notcherry.lfm3pocket.dictation
 
 import android.content.Context
+import android.util.Log
 import com.notcherry.lfm3pocket.CactusWhistleBridge
 import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
 import com.notcherry.lfm3pocket.CactusWhistleSttProvider
 import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.RuntimePreferences
+import com.notcherry.lfm3pocket.SpeakerDiarizationDownloadTask
 import com.notcherry.lfm3pocket.SpeechInputMode
 import com.notcherry.lfm3pocket.SttResult
 import com.notcherry.lfm3pocket.TsttBridge
@@ -23,8 +25,9 @@ import kotlin.math.sqrt
  * Pluggable offline transcription + diarization engine contract (ADR 0062).
  *
  * Phase 1 ships [WavWaveformAndSegmentEngine] for offline 16 kHz WAV waveform extraction
- * and speech-region segmentation (audio-only mode). A future neural pack (Parakeet TDT 0.6B v3
- * + Silero VAD v5 + pyannote-3.0 + CAM++) plugs directly into this interface.
+ * and speech-region segmentation (audio-only mode). Phase 2 pairs [OfflineSttDictationEngine]
+ * with [NeuralSpeakerDiarizer] (`pyannote-segmentation-3.0` + `3D-Speaker CAM++`, ADR 0066)
+ * and [TranscriptAligner] for on-device multi-speaker attribution and biometric voiceprints.
  */
 interface DictationTranscriptionEngine {
     val isAudioOnly: Boolean
@@ -41,6 +44,8 @@ interface DictationTranscriptionEngine {
         val speakerNames: Map<String, String>,
         val centroids: Map<String, FloatArray>,
         val languageHint: String,
+        val matchedProfiles: Map<String, String> = emptyMap(),
+        val diarizationWarning: String? = null,
     )
 }
 
@@ -256,6 +261,8 @@ data class DictationAsrStatus(
     val parakeetV3Ready: Boolean = false,
     val parakeetV3Active: Boolean = false,
     val parakeetV3Downloading: Boolean = false,
+    val diarizationReady: Boolean = false,
+    val diarizationDownloading: Boolean = false,
     val tsttReady: Boolean = false,
     val tsttTinyReady: Boolean = false,
     val tsttAccurateReady: Boolean = false,
@@ -269,6 +276,11 @@ data class DictationAsrStatus(
     val hasReadyBackend: Boolean get() = parakeetV3Active || activeBackend != null
 }
 
+enum class TranscribeStage {
+    DIARIZING,
+    TRANSCRIBING,
+}
+
 sealed interface OfflineTranscribeOutcome {
     data class Success(val result: DictationTranscriptionEngine.Result) : OfflineTranscribeOutcome
     data object NoSpeech : OfflineTranscribeOutcome
@@ -278,8 +290,9 @@ sealed interface OfflineTranscribeOutcome {
 }
 
 /**
- * Offline transcription engine for Dictation Studio supporting:
- * - NVIDIA Parakeet TDT 0.6B v3 INT8 via ONNX Runtime (Polish + 25 European languages; ADR 0065)
+ * Offline transcription & neural diarization engine for Dictation Studio supporting:
+ * - Optional neural speaker diarization (`pyannote-segmentation-3.0` + `3D-Speaker CAM++`, ADR 0066)
+ * - NVIDIA Parakeet TDT 0.6B v3 INT8 via ONNX Runtime with word-level timestamps (ADR 0065)
  * - Hanami's pinned English STT backends (`tstt` Tiny/Parakeet-110M and Cactus Whistle; ADR 0063)
  * without mutating Chat's global `speech_input_mode`.
  */
@@ -307,7 +320,7 @@ class OfflineSttDictationEngine(
 
         /**
          * Maps a newly transcribed time window onto the best-overlapping existing turn's speaker
-         * so re-transcribing a multi-speaker session preserves speaker assignments.
+         * so re-transcribing a multi-speaker session without diarization preserves assignments.
          */
         internal fun alignSpeakerForWindow(
             startMs: Long,
@@ -372,6 +385,7 @@ class OfflineSttDictationEngine(
         ): DictationAsrStatus {
             val choice = readChoice(context)
             val parakeetV3Ready = ParakeetTdtV3Store(context).isReady()
+            val diarizationReady = SpeakerDiarizationStore(context).isReady()
             val store = TsttModelStore(context)
             val tsttTinyReady = store.isReady(TsttModelManifest.Variant.TINY)
             val tsttAccurateReady = store.isReady(TsttModelManifest.Variant.ACCURATE)
@@ -396,6 +410,8 @@ class OfflineSttDictationEngine(
                 parakeetV3Ready = parakeetV3Ready,
                 parakeetV3Active = resolved.parakeetV3Active,
                 parakeetV3Downloading = ParakeetTdtV3DownloadTask.isDownloading(),
+                diarizationReady = diarizationReady,
+                diarizationDownloading = SpeakerDiarizationDownloadTask.isDownloading(),
                 tsttReady = tsttReady,
                 tsttTinyReady = tsttTinyReady,
                 tsttAccurateReady = tsttAccurateReady,
@@ -411,6 +427,50 @@ class OfflineSttDictationEngine(
                 downloadProgressText = downloadProgressText,
             )
         }
+
+        internal fun buildSpeakerNames(
+            turns: List<AlignedTurn>,
+            matchedProfiles: Map<String, EnrolledVoiceprint>,
+            defaultSpeakerName: String,
+            speakerNameFormatter: ((Int) -> String)?,
+        ): Map<String, String> {
+            val ids = LinkedHashSet<String>()
+            turns.forEach {
+                ids.add(it.speakerId)
+                if (it.overlapSpeakerId != null) ids.add(it.overlapSpeakerId)
+            }
+            if (ids.isEmpty()) return mapOf("speaker_1" to defaultSpeakerName)
+            val names = LinkedHashMap<String, String>()
+            ids.forEachIndexed { idx, spkId ->
+                val matched = matchedProfiles[spkId]?.displayName?.takeIf { it.isNotBlank() }
+                names[spkId] = matched
+                    ?: speakerNameFormatter?.invoke(idx + 1)
+                    ?: if (idx == 0) defaultSpeakerName else "Speaker ${idx + 1}"
+            }
+            return names
+        }
+
+        internal fun resolveUnknownSpeakers(
+            turns: List<AlignedTurn>,
+            diarizationSegments: List<DiarizationSegment>,
+        ): List<AlignedTurn> {
+            if (diarizationSegments.isEmpty()) return turns
+            return turns.map { turn ->
+                if (turn.speakerId != TranscriptAligner.UNKNOWN_SPEAKER_ID) {
+                    turn
+                } else {
+                    val mid = (turn.startMs + turn.endMs) / 2L
+                    val nearest = diarizationSegments.minByOrNull { seg ->
+                        when {
+                            mid < seg.startMs -> seg.startMs - mid
+                            mid > seg.endMs -> mid - seg.endMs
+                            else -> 0L
+                        }
+                    }?.speakerId ?: "speaker_1"
+                    turn.copy(speakerId = nearest)
+                }
+            }
+        }
     }
 
     override val isAudioOnly: Boolean
@@ -420,6 +480,9 @@ class OfflineSttDictationEngine(
         wavFile: File,
         defaultSpeakerName: String,
         existingTurns: List<AlignedTurn> = emptyList(),
+        enrolledProfiles: List<EnrolledVoiceprint> = emptyList(),
+        speakerNameFormatter: ((Int) -> String)? = null,
+        onStageChanged: ((TranscribeStage) -> Unit)? = null,
     ): OfflineTranscribeOutcome {
         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
         val status = inspectStatus(context)
@@ -431,13 +494,67 @@ class OfflineSttDictationEngine(
         val durationMs = (pcmBytes / 2L) * 1000L / DictationAudioRecorder.SAMPLE_RATE
         if (durationMs <= 0L) return OfflineTranscribeOutcome.NoSpeech
 
-        val rawWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
-            .ifEmpty { listOf(0L to durationMs) }
         val maxChunkMs = if (status.parakeetV3Active) 24_000L else 28_000L
-        val windows = WavWaveformAndSegmentEngine.splitLongWindows(rawWindows, maxChunkMs)
+
+        // Phase 1: Neural Speaker Diarization (pyannote-segmentation-3.0 + 3D-Speaker CAM++).
+        // Runs and closes all diarization ONNX sessions BEFORE opening ~800 MB Parakeet TDT v3.
+        var diarization: NeuralSpeakerDiarizer.DiarizationResult? = null
+        var diarizationWarning: String? = null
+        val diarizationStore = SpeakerDiarizationStore(context)
+        if (diarizationStore.isReady()) {
+            onStageChanged?.invoke(TranscribeStage.DIARIZING)
+            try {
+                val res = NeuralSpeakerDiarizer.diarize(
+                    wavFile = wavFile,
+                    store = diarizationStore,
+                    enrolledProfiles = enrolledProfiles,
+                    cancelled = cancelled,
+                    context = context,
+                    maxAsrChunkMs = maxChunkMs,
+                )
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                if (res.segments.isNotEmpty()) {
+                    diarization = res
+                }
+            } catch (oom: OutOfMemoryError) {
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                Log.w("OfflineSttDictation", "Neural diarization ran out of memory; falling back to single-speaker mode", oom)
+                diarization = null
+                diarizationWarning = "OutOfMemoryError"
+            } catch (e: Exception) {
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                Log.w("OfflineSttDictation", "Neural diarization failed; falling back to single-speaker mode", e)
+                diarization = null
+                diarizationWarning = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            }
+        }
+
+        onStageChanged?.invoke(TranscribeStage.TRANSCRIBING)
+
+        val vadWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
+        val windows = if (diarization != null) {
+            // Union pyannote regions with energy-VAD windows so quiet/short speech is never dropped.
+            NeuralSpeakerDiarizer.mergeSpeechRegions(
+                pyannoteRegions = diarization.speechRegions,
+                vadRegions = vadWindows,
+                totalDurationMs = durationMs,
+                maxChunkMs = maxChunkMs,
+            ).ifEmpty { listOf(0L to durationMs) }
+        } else {
+            val rawWindows = vadWindows.ifEmpty { listOf(0L to durationMs) }
+            WavWaveformAndSegmentEngine.splitLongWindows(rawWindows, maxChunkMs)
+        }
 
         if (status.parakeetV3Active) {
-            return transcribeWithParakeetV3(wavFile, windows, defaultSpeakerName, existingTurns)
+            return transcribeWithParakeetV3(
+                wavFile = wavFile,
+                windows = windows,
+                defaultSpeakerName = defaultSpeakerName,
+                existingTurns = existingTurns,
+                diarization = diarization,
+                speakerNameFormatter = speakerNameFormatter,
+                diarizationWarning = diarizationWarning,
+            )
         }
 
         val backend = status.activeBackend
@@ -449,9 +566,20 @@ class OfflineSttDictationEngine(
             else -> ""
         }
 
-        val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
+        val speakerWindows: List<Pair<Pair<Long, Long>, String?>> = if (diarization != null) {
+            NeuralSpeakerDiarizer.buildSpeakerPureAsrWindows(
+                segments = diarization.segments,
+                totalDurationMs = durationMs,
+                maxChunkMs = maxChunkMs,
+            ).map { (it.startMs to it.endMs) to it.speakerId }
+        } else {
+            windows.map { it to null }
+        }
+
+        val transcribedTurns = ArrayList<AlignedTurn>(speakerWindows.size)
         var lastError: String? = null
-        for ((startMs, endMs) in windows) {
+        for ((window, diarizedSpeaker) in speakerWindows) {
+            val (startMs, endMs) = window
             if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
             val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
             if (pcm.isEmpty()) continue
@@ -467,7 +595,8 @@ class OfflineSttDictationEngine(
                 SttResult.Status.OK -> {
                     val text = stt.text?.trim().orEmpty()
                     if (text.isNotEmpty()) {
-                        val speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns)
+                        val speakerId = diarizedSpeaker
+                            ?: alignSpeakerForWindow(startMs, endMs, existingTurns)
                         transcribedTurns.add(
                             AlignedTurn(
                                 speakerId = speakerId,
@@ -495,13 +624,22 @@ class OfflineSttDictationEngine(
             }
         }
 
+        val speakerNames = buildSpeakerNames(
+            turns = transcribedTurns,
+            matchedProfiles = diarization?.matchedProfiles ?: emptyMap(),
+            defaultSpeakerName = defaultSpeakerName,
+            speakerNameFormatter = speakerNameFormatter,
+        )
+
         // Both tstt and Cactus Whistle are English-only per ADR 0021 §5 / ADR 0060 / ADR 0063.
         return OfflineTranscribeOutcome.Success(
             DictationTranscriptionEngine.Result(
                 turns = transcribedTurns,
-                speakerNames = mapOf("speaker_1" to defaultSpeakerName),
-                centroids = emptyMap(),
+                speakerNames = speakerNames,
+                centroids = diarization?.centroids ?: emptyMap(),
                 languageHint = "en",
+                matchedProfiles = diarization?.matchedProfiles?.mapValues { it.value.profileId } ?: emptyMap(),
+                diarizationWarning = diarizationWarning,
             ),
         )
     }
@@ -511,31 +649,41 @@ class OfflineSttDictationEngine(
         windows: List<Pair<Long, Long>>,
         defaultSpeakerName: String,
         existingTurns: List<AlignedTurn>,
+        diarization: NeuralSpeakerDiarizer.DiarizationResult?,
+        speakerNameFormatter: ((Int) -> String)?,
+        diarizationWarning: String?,
     ): OfflineTranscribeOutcome {
         val store = ParakeetTdtV3Store(context)
         if (!store.isReady()) {
             return OfflineTranscribeOutcome.Unavailable("Parakeet TDT v3 model pack is not installed")
         }
         val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
+        val allTimedWords = ArrayList<TimedWord>()
         try {
             ParakeetTdtOnnxEngine.open(context, store).use { engine ->
                 for ((startMs, endMs) in windows) {
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                     val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
                     if (pcm.isEmpty()) continue
-                    val text = engine.transcribeChunk(pcm, cancelled).trim()
-                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                    if (text.isNotEmpty()) {
-                        val speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns)
-                        transcribedTurns.add(
-                            AlignedTurn(
-                                speakerId = speakerId,
-                                startMs = startMs,
-                                endMs = endMs.coerceAtLeast(startMs),
-                                text = text,
-                                isProvisional = false,
-                            ),
-                        )
+                    if (diarization != null) {
+                        val words = engine.transcribeChunkWithTimestamps(pcm, startMs, cancelled)
+                        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                        allTimedWords.addAll(words)
+                    } else {
+                        val text = engine.transcribeChunk(pcm, cancelled).trim()
+                        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                        if (text.isNotEmpty()) {
+                            val speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns)
+                            transcribedTurns.add(
+                                AlignedTurn(
+                                    speakerId = speakerId,
+                                    startMs = startMs,
+                                    endMs = endMs.coerceAtLeast(startMs),
+                                    text = text,
+                                    isProvisional = false,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -545,6 +693,35 @@ class OfflineSttDictationEngine(
         }
 
         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+
+        if (diarization != null) {
+            if (allTimedWords.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+            val aligned = resolveUnknownSpeakers(
+                turns = TranscriptAligner.align(
+                    words = allTimedWords,
+                    segments = diarization.segments,
+                ),
+                diarizationSegments = diarization.segments,
+            )
+            if (aligned.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+            val speakerNames = buildSpeakerNames(
+                turns = aligned,
+                matchedProfiles = diarization.matchedProfiles,
+                defaultSpeakerName = defaultSpeakerName,
+                speakerNameFormatter = speakerNameFormatter,
+            )
+            return OfflineTranscribeOutcome.Success(
+                DictationTranscriptionEngine.Result(
+                    turns = aligned,
+                    speakerNames = speakerNames,
+                    centroids = diarization.centroids,
+                    languageHint = "multi",
+                    matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
+                    diarizationWarning = diarizationWarning,
+                ),
+            )
+        }
+
         if (transcribedTurns.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
         return OfflineTranscribeOutcome.Success(
             DictationTranscriptionEngine.Result(
@@ -552,6 +729,7 @@ class OfflineSttDictationEngine(
                 speakerNames = mapOf("speaker_1" to defaultSpeakerName),
                 centroids = emptyMap(),
                 languageHint = "multi",
+                diarizationWarning = diarizationWarning,
             ),
         )
     }
@@ -562,7 +740,7 @@ class OfflineSttDictationEngine(
         defaultSpeakerName: String,
         segmentLabelFormatter: (index: Int) -> String,
     ): DictationTranscriptionEngine.Result =
-        when (val outcome = transcribeOffline(wavFile, defaultSpeakerName)) {
+        when (val outcome = transcribeOffline(wavFile, defaultSpeakerName, enrolledProfiles = enrolledProfiles)) {
             is OfflineTranscribeOutcome.Success -> outcome.result
             else -> WavWaveformAndSegmentEngine.transcribeAndDiarize(
                 wavFile = wavFile,

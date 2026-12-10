@@ -548,6 +548,9 @@ internal fun DictationAsrSheet(
     onDownloadParakeetV3: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelParakeetV3: () -> Unit,
     onRemoveParakeetV3: () -> Unit,
+    onDownloadDiarization: (Boolean) -> ModelDownloadManager.StartResult,
+    onCancelDiarization: () -> Unit,
+    onRemoveDiarization: () -> Unit,
     onDownloadTstt: (TsttModelManifest.Variant, Boolean) -> ModelDownloadManager.StartResult,
     onDownloadWhistle: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelDownload: (ModelDownloadKind) -> Unit,
@@ -559,6 +562,7 @@ internal fun DictationAsrSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingMeteredAction by remember { mutableStateOf<(() -> ModelDownloadManager.StartResult)?>(null) }
     var showRemoveParakeetConfirm by remember { mutableStateOf(false) }
+    var showRemoveDiarizationConfirm by remember { mutableStateOf(false) }
 
     val startedMsg = stringResource(R.string.dictation_asr_download_started)
     val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
@@ -617,6 +621,16 @@ internal fun DictationAsrSheet(
                 style = typeRoles.bodySmall,
                 color = if (asrStatus.hasReadyBackend) atlas.ok else atlas.warn,
             )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (asrStatus.diarizationReady) {
+                    stringResource(R.string.dictation_diarization_ready_badge)
+                } else {
+                    stringResource(R.string.dictation_diarization_not_installed)
+                },
+                style = typeRoles.bodySmall,
+                color = if (asrStatus.diarizationReady) atlas.ok else atlas.inkMuted,
+            )
             if (!asrStatus.downloadProgressText.isNullOrBlank()) {
                 Spacer(Modifier.height(space.space1))
                 Text(
@@ -627,6 +641,22 @@ internal fun DictationAsrSheet(
             }
             Spacer(Modifier.height(space.space3))
 
+            AsrModelCard(
+                title = stringResource(R.string.dictation_diarization_title),
+                description = stringResource(R.string.dictation_diarization_desc),
+                isReady = asrStatus.diarizationReady,
+                isActive = asrStatus.diarizationReady,
+                isDownloading = asrStatus.diarizationDownloading,
+                onDownload = {
+                    handleStart(
+                        onDownloadDiarization(false),
+                    ) { onDownloadDiarization(true) }
+                },
+                onCancel = onCancelDiarization,
+                onSelect = {},
+                onRemove = if (asrStatus.diarizationReady) ({ showRemoveDiarizationConfirm = true }) else null,
+            )
+            Spacer(Modifier.height(space.space2))
             AsrModelCard(
                 title = stringResource(R.string.dictation_asr_parakeet_v3_title),
                 description = stringResource(R.string.dictation_asr_parakeet_v3_desc),
@@ -719,6 +749,32 @@ internal fun DictationAsrSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveParakeetConfirm = false }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
+    }
+
+    if (showRemoveDiarizationConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDiarizationConfirm = false },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_diarization_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.dictation_diarization_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveDiarizationConfirm = false
+                        onRemoveDiarization()
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_asr_remove), color = atlas.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDiarizationConfirm = false }) {
                     Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
                 }
             },

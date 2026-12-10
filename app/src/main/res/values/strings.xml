@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Higher-accuracy Parakeet-TDT/CTC 110M int8 model.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (English)</string>
     <string name="dictation_asr_whistle_desc">Offline English STT via Cactus runtime (whistle.cact).</string>
-    <string name="dictation_asr_attribution">Parakeet TDT 0.6B v3 weights are by NVIDIA (CC-BY-4.0), ONNX export by k2-fsa/sherpa-onnx (Apache-2.0); tstt weights also derive from NVIDIA NeMo / Parakeet (CC-BY-4.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
+    <string name="dictation_asr_attribution">Parakeet TDT 0.6B v3 weights are by NVIDIA (CC-BY-4.0), ONNX export by k2-fsa/sherpa-onnx (Apache-2.0); tstt weights also derive from NVIDIA NeMo / Parakeet (CC-BY-4.0); speaker diarization uses pyannote/segmentation-3.0 (MIT) and Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
     <string name="dictation_asr_download">Download</string>
     <string name="dictation_asr_cancel_download">Cancel</string>
     <string name="dictation_asr_use_engine">Use active</string>
@@ -645,4 +645,14 @@ com.whatsapp</string>
     <string name="dictation_asr_remove_confirm_title">Remove Parakeet TDT v3?</string>
     <string name="dictation_asr_remove_confirm_body">Delete the ~671 MB Parakeet TDT v3 model pack from app storage? You can download it again later.</string>
     <string name="dictation_status_multilingual">Multilingual (25 EU)</string>
+    <string name="dictation_diarization_title">Multi-Speaker Diarization (~34 MB)</string>
+    <string name="dictation_diarization_desc">Detects multiple speakers, overlapping speech, and 192-dim on-device voiceprints (pyannote-3.0 + 3D-Speaker CAM++). Works with Polish, English, and all ASR models.</string>
+    <string name="dictation_diarization_ready_badge">Multi-speaker active</string>
+    <string name="dictation_diarization_not_installed">Diarization: not installed (single-speaker mode)</string>
+    <string name="dictation_diarization_download_done">Multi-speaker diarization ready. Tap Re-transcribe to separate speakers.</string>
+    <string name="dictation_diarizing_status">Detecting speakers offline…</string>
+    <string name="dictation_diarization_remove_confirm_title">Remove Diarization pack?</string>
+    <string name="dictation_diarization_remove_confirm_body">Delete the ~34 MB speaker diarization pack? Future transcriptions will run in single-speaker mode until reinstalled.</string>
+    <string name="dictation_diarization_missing_hint">Single-speaker mode — install Multi-Speaker Diarization (~34 MB) in Models for automatic speaker separation &amp; voiceprints.</string>
+    <string name="dictation_diarization_fallback_notice">Speaker diarization failed — transcribed in single-speaker mode.</string>
 </resources>

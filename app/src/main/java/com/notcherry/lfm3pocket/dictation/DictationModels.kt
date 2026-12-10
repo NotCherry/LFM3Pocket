@@ -52,6 +52,8 @@ data class SpeakerEmbeddingSegment(
     val endMs: Long,
     val embedding: FloatArray,
     val isOverlap: Boolean = false,
+    /** Actual clean speech duration fed into the embedder (excludes silence gaps between spans). */
+    val effectiveDurationMs: Long = (endMs - startMs).coerceAtLeast(0L),
 ) {
     val durationMs: Long get() = endMs - startMs
 
@@ -61,6 +63,7 @@ data class SpeakerEmbeddingSegment(
         return startMs == other.startMs &&
             endMs == other.endMs &&
             isOverlap == other.isOverlap &&
+            effectiveDurationMs == other.effectiveDurationMs &&
             embedding.contentEquals(other.embedding)
     }
 
@@ -69,6 +72,7 @@ data class SpeakerEmbeddingSegment(
         result = 31 * result + endMs.hashCode()
         result = 31 * result + embedding.contentHashCode()
         result = 31 * result + isOverlap.hashCode()
+        result = 31 * result + effectiveDurationMs.hashCode()
         return result
     }
 }

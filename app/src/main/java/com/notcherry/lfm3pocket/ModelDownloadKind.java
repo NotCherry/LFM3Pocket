@@ -5,7 +5,8 @@ public enum ModelDownloadKind {
     CACTUS_WHISTLE,
     TINY_VOCA,
     TSTT,
-    PARAKEET_V3;
+    PARAKEET_V3,
+    SPEAKER_DIARIZATION;
 
     public String workUniqueName() {
         return "model_download_" + name().toLowerCase(java.util.Locale.ROOT);
