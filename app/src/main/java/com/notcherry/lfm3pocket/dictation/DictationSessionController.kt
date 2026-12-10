@@ -10,6 +10,8 @@ import com.notcherry.lfm3pocket.MeetingTranscriptDatabase
 import com.notcherry.lfm3pocket.MeetingTranscriptRepository
 import com.notcherry.lfm3pocket.ModelDownloadKind
 import com.notcherry.lfm3pocket.ModelDownloadManager
+import com.notcherry.lfm3pocket.NemotronStreamingAsrDownloadTask
+import com.notcherry.lfm3pocket.NemotronStreamingDiarizerDownloadTask
 import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.R
 import com.notcherry.lfm3pocket.RuntimePreferences
@@ -64,6 +66,9 @@ class DictationSessionController private constructor(
         val liveElapsedMs: Long = 0L,
         val liveSpeechActive: Boolean = false,
         val liveBars: List<Float> = List(56) { 0.08f },
+        val liveCaptionsEnabled: Boolean = true,
+        val liveLanguage: LiveLanguageHint = LiveLanguageHint.AUTO,
+        val liveSnapshot: LiveTranscriptSnapshot = LiveTranscriptSnapshot(),
         val statusMessage: String? = null,
     ) {
         override fun equals(other: Any?): Boolean {
@@ -80,6 +85,9 @@ class DictationSessionController private constructor(
                 liveElapsedMs == other.liveElapsedMs &&
                 liveSpeechActive == other.liveSpeechActive &&
                 liveBars == other.liveBars &&
+                liveCaptionsEnabled == other.liveCaptionsEnabled &&
+                liveLanguage == other.liveLanguage &&
+                liveSnapshot == other.liveSnapshot &&
                 statusMessage == other.statusMessage
         }
 
@@ -95,6 +103,9 @@ class DictationSessionController private constructor(
             result = 31 * result + liveElapsedMs.hashCode()
             result = 31 * result + liveSpeechActive.hashCode()
             result = 31 * result + liveBars.hashCode()
+            result = 31 * result + liveCaptionsEnabled.hashCode()
+            result = 31 * result + liveLanguage.hashCode()
+            result = 31 * result + liveSnapshot.hashCode()
             result = 31 * result + (statusMessage?.hashCode() ?: 0)
             return result
         }
@@ -110,7 +121,14 @@ class DictationSessionController private constructor(
         MeetingTranscriptDatabase.get(appContext).dao(),
     )
     private val recorder = DictationAudioRecorder()
-    private val _state = MutableStateFlow(UiState())
+    private val liveCoordinator = LiveDictationCoordinator(appContext)
+    private val dictationPrefs = appContext.getSharedPreferences("dictation_prefs", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        UiState(
+            liveCaptionsEnabled = dictationPrefs.getBoolean("dictation_live_captions_enabled", true),
+            liveLanguage = LiveLanguageHint.fromWire(dictationPrefs.getString("dictation_live_language", LiveLanguageHint.AUTO.wireName)),
+        ),
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     @Volatile
@@ -326,11 +344,91 @@ class DictationSessionController private constructor(
         }
     }
 
+    private val nemotronLiveAsrDownloadCallbacks = object : CactusWhistleModelDownloader.UiCallbacks {
+        override fun onProgress(name: String, written: Long, total: Long) {
+            val label = formatDownloadProgress(name, written, total)
+            _state.update { prev ->
+                prev.copy(
+                    asrStatus = prev.asrStatus.copy(
+                        nemotronLiveAsrDownloading = true,
+                        downloadProgressText = label,
+                    ),
+                )
+            }
+        }
+
+        override fun onDone(modelFile: File) {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_live_asr_download_done),
+                )
+            }
+        }
+
+        override fun onError(message: String) {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update { it.copy(asrStatus = updatedStatus, statusMessage = message) }
+        }
+
+        override fun onCancelled() {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_asr_download_cancelled),
+                )
+            }
+        }
+    }
+
+    private val nemotronLiveDiarDownloadCallbacks = object : CactusWhistleModelDownloader.UiCallbacks {
+        override fun onProgress(name: String, written: Long, total: Long) {
+            val label = formatDownloadProgress(name, written, total)
+            _state.update { prev ->
+                prev.copy(
+                    asrStatus = prev.asrStatus.copy(
+                        nemotronLiveDiarDownloading = true,
+                        downloadProgressText = label,
+                    ),
+                )
+            }
+        }
+
+        override fun onDone(modelFile: File) {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_live_diar_download_done),
+                )
+            }
+        }
+
+        override fun onError(message: String) {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update { it.copy(asrStatus = updatedStatus, statusMessage = message) }
+        }
+
+        override fun onCancelled() {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_asr_download_cancelled),
+                )
+            }
+        }
+    }
+
     fun bindDownloadCallbacks() {
         TsttModelDownloader.bindUi(tsttDownloadCallbacks)
         CactusWhistleModelDownloader.bindUi(whistleDownloadCallbacks)
         ParakeetTdtV3DownloadTask.bindUi(parakeetDownloadCallbacks)
         SpeakerDiarizationDownloadTask.bindUi(diarizationDownloadCallbacks)
+        NemotronStreamingAsrDownloadTask.bindUi(nemotronLiveAsrDownloadCallbacks)
+        NemotronStreamingDiarizerDownloadTask.bindUi(nemotronLiveDiarDownloadCallbacks)
         refreshAsrStatus()
     }
 
@@ -339,6 +437,8 @@ class DictationSessionController private constructor(
         CactusWhistleModelDownloader.unbindUi(whistleDownloadCallbacks)
         ParakeetTdtV3DownloadTask.unbindUi(parakeetDownloadCallbacks)
         SpeakerDiarizationDownloadTask.unbindUi(diarizationDownloadCallbacks)
+        NemotronStreamingAsrDownloadTask.unbindUi(nemotronLiveAsrDownloadCallbacks)
+        NemotronStreamingDiarizerDownloadTask.unbindUi(nemotronLiveDiarDownloadCallbacks)
     }
 
     fun refreshAsrStatus(overrideProgress: String? = null) {
@@ -437,6 +537,68 @@ class DictationSessionController private constructor(
         }
     }
 
+    fun startNemotronLiveAsrDownload(meteredConfirmed: Boolean): ModelDownloadManager.StartResult {
+        val result = ModelDownloadManager.getInstance(appContext).startNemotronStreamingAsr(meteredConfirmed)
+        refreshAsrStatus()
+        return result
+    }
+
+    fun cancelNemotronLiveAsrDownload() {
+        cancelDownload(ModelDownloadKind.NEMOTRON_STREAMING_ASR)
+    }
+
+    fun removeNemotronLiveAsr() {
+        if (NemotronStreamingAsrDownloadTask.isDownloading()) {
+            cancelDownload(ModelDownloadKind.NEMOTRON_STREAMING_ASR)
+            return
+        }
+        ioExecutor.execute {
+            try {
+                if (NemotronStreamingAsrDownloadTask.isDownloading()) return@execute
+                VerifiedOnnxPackStore.forNemotronStreamingAsr(appContext).clear()
+                refreshAsrStatus(null)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun startNemotronLiveDiarDownload(meteredConfirmed: Boolean): ModelDownloadManager.StartResult {
+        val result = ModelDownloadManager.getInstance(appContext).startNemotronStreamingDiar(meteredConfirmed)
+        refreshAsrStatus()
+        return result
+    }
+
+    fun cancelNemotronLiveDiarDownload() {
+        cancelDownload(ModelDownloadKind.NEMOTRON_STREAMING_DIAR)
+    }
+
+    fun removeNemotronLiveDiar() {
+        if (NemotronStreamingDiarizerDownloadTask.isDownloading()) {
+            cancelDownload(ModelDownloadKind.NEMOTRON_STREAMING_DIAR)
+            return
+        }
+        ioExecutor.execute {
+            try {
+                if (NemotronStreamingDiarizerDownloadTask.isDownloading()) return@execute
+                VerifiedOnnxPackStore.forNemotronStreamingDiarizer(appContext).clear()
+                refreshAsrStatus(null)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
+    }
+
+    fun setLiveCaptionsEnabled(enabled: Boolean) {
+        dictationPrefs.edit().putBoolean("dictation_live_captions_enabled", enabled).apply()
+        _state.update { it.copy(liveCaptionsEnabled = enabled) }
+    }
+
+    fun setLiveLanguage(hint: LiveLanguageHint) {
+        dictationPrefs.edit().putString("dictation_live_language", hint.wireName).apply()
+        _state.update { it.copy(liveLanguage = hint) }
+    }
+
     fun cancelDownload(kind: ModelDownloadKind) {
         ModelDownloadManager.getInstance(appContext).cancel(kind)
         if (kind == ModelDownloadKind.TSTT) {
@@ -483,13 +645,22 @@ class DictationSessionController private constructor(
         val wavFile = File(File(appContext.filesDir, "dictation/recordings"), "rec_$stamp.wav")
         activeRecordingFile = wavFile
         DictationRecordingService.start(appContext)
+        val snapshot = _state.value
         _state.update {
             it.copy(
                 liveElapsedMs = 0L,
                 liveSpeechActive = false,
                 liveBars = List(56) { 0.08f },
+                liveSnapshot = LiveTranscriptSnapshot(),
                 statusMessage = null,
             )
+        }
+        val liveStarted = if (snapshot.liveCaptionsEnabled && snapshot.asrStatus.nemotronLiveAsrReady) {
+            liveCoordinator.start(snapshot.liveLanguage) { liveSnap ->
+                _state.update { it.copy(liveSnapshot = liveSnap) }
+            }
+        } else {
+            false
         }
         val started = recorder.start(
             outputFile = wavFile,
@@ -508,6 +679,9 @@ class DictationSessionController private constructor(
                 }
             },
             onError = { err ->
+                if (liveStarted) {
+                    liveCoordinator.stopAndFinalize(discard = true)
+                }
                 DictationRecordingService.stop(appContext)
                 _state.update {
                     it.copy(
@@ -516,10 +690,18 @@ class DictationSessionController private constructor(
                     )
                 }
             },
+            onPcmFrame = if (liveStarted) {
+                { buf, n -> liveCoordinator.pushPcm16(buf, n) }
+            } else {
+                null
+            },
         )
         if (started) {
             _state.update { it.copy(isRecording = true) }
         } else {
+            if (liveStarted) {
+                liveCoordinator.stopAndFinalize(discard = true)
+            }
             DictationRecordingService.stop(appContext)
             activeRecordingFile = null
         }
@@ -528,6 +710,7 @@ class DictationSessionController private constructor(
 
     fun stopAndSaveRecording(onSaved: (sessionId: String) -> Unit) {
         if (!recorder.isRecording() && !_state.value.isRecording) return
+        val selectedLiveLang = _state.value.liveLanguage
         _state.update {
             it.copy(
                 isRecording = false,
@@ -538,12 +721,14 @@ class DictationSessionController private constructor(
         ioExecutor.execute {
             try {
                 val result = recorder.stop()
+                val finalLive = liveCoordinator.stopAndFinalize(discard = false)
                 DictationRecordingService.stop(appContext)
                 activeRecordingFile = null
                 if (result == null || !result.wavFile.isFile) {
                     _state.update {
                         it.copy(
                             isSaving = false,
+                            liveSnapshot = LiveTranscriptSnapshot(),
                             statusMessage = appContext.getString(R.string.dictation_recording_empty),
                         )
                     }
@@ -551,16 +736,69 @@ class DictationSessionController private constructor(
                 }
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
                 val title = appContext.getString(R.string.dictation_default_session_title, stamp)
-                val savedId = persistAnalyzedWavAndRefresh(
-                    title = title,
-                    durationMs = result.durationMs,
-                    wavFile = result.wavFile,
-                    clearSaving = true,
-                    clearImporting = false,
-                    overrideStatus = null,
-                    onSaved = onSaved,
-                )
-                maybeStartAutoTranscription(savedId)
+                val liveTurns = finalLive.snapshot.allTurns().map { it.copy(isProvisional = false) }
+                // Only accept live turns as final when live mode finished cleanly with zero drops,
+                // zero thermal/OOM/runtime aborts, no join timeout, and full audio coverage.
+                val liveCoveredAudio = finalLive.streamCursorMs >= (result.durationMs - 2_500L).coerceAtLeast(0L)
+                val canCommitLiveAsFinal = finalLive.isCleanComplete && liveCoveredAudio && liveTurns.isNotEmpty()
+                if (canCommitLiveAsFinal) {
+                    val speakerFormatter: (Int) -> String = { idx ->
+                        appContext.getString(R.string.dictation_default_speaker_name, idx)
+                    }
+                    val speakerNames = OfflineSttDictationEngine.buildSpeakerNames(
+                        turns = liveTurns,
+                        matchedProfiles = emptyMap(),
+                        defaultSpeakerName = speakerFormatter(1),
+                        speakerNameFormatter = speakerFormatter,
+                    )
+                    val resolvedLangHint = when (selectedLiveLang) {
+                        LiveLanguageHint.POLISH -> "pl"
+                        LiveLanguageHint.ENGLISH -> "en"
+                        LiveLanguageHint.AUTO -> "multi"
+                    }
+                    val savedId = repository.saveSession(
+                        title = title,
+                        durationMs = result.durationMs,
+                        wavPath = result.wavFile.absolutePath,
+                        turns = liveTurns,
+                        speakerNames = speakerNames,
+                        defaultSpeakerFormatter = speakerFormatter,
+                        centroids = emptyMap(),
+                        languageHint = resolvedLangHint,
+                        status = "LIVE_TRANSCRIBED",
+                    )
+                    val list = repository.listSessions()
+                    val bundle = repository.loadBundle(savedId)
+                    val bars = WavWaveformAndSegmentEngine.extractWaveformBars(result.wavFile, 72)
+                    val asrStatus = OfflineSttDictationEngine.inspectStatus(
+                        appContext,
+                        _state.value.asrStatus.downloadProgressText,
+                        activeDownloadingTsttVariant,
+                    )
+                    _state.update {
+                        it.copy(
+                            isSaving = false,
+                            liveSnapshot = LiveTranscriptSnapshot(),
+                            sessions = list,
+                            activeBundle = bundle,
+                            waveformBars = bars,
+                            asrStatus = asrStatus,
+                            statusMessage = null,
+                        )
+                    }
+                    onSaved(savedId)
+                } else {
+                    val savedId = persistAnalyzedWavAndRefresh(
+                        title = title,
+                        durationMs = result.durationMs,
+                        wavFile = result.wavFile,
+                        clearSaving = true,
+                        clearImporting = false,
+                        overrideStatus = null,
+                        onSaved = onSaved,
+                    )
+                    maybeStartAutoTranscription(savedId)
+                }
             } catch (t: Throwable) {
                 DictationRecordingService.stop(appContext)
                 _state.update {
@@ -575,11 +813,19 @@ class DictationSessionController private constructor(
     }
 
     fun discardActiveRecording(onDiscarded: () -> Unit) {
-        _state.update { it.copy(isRecording = false, isSaving = false, statusMessage = null) }
+        _state.update {
+            it.copy(
+                isRecording = false,
+                isSaving = false,
+                liveSnapshot = LiveTranscriptSnapshot(),
+                statusMessage = null,
+            )
+        }
         ioExecutor.execute {
             try {
                 val fileToDelete = activeRecordingFile
                 recorder.stop()
+                liveCoordinator.stopAndFinalize(discard = true)
                 DictationRecordingService.stop(appContext)
                 activeRecordingFile = null
                 if (fileToDelete != null && fileToDelete.exists()) {
