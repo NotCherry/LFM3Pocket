@@ -1,7 +1,8 @@
-# ADR 0067 — Non-destructive inference-time audio conditioning
+# ADR 0068 — Non-destructive inference-time audio conditioning
 
 - Status: Accepted (implemented in [#413](https://github.com/NotCherry/LFM3Pocket/pull/413))
 - Date: 2026-12-10
+- Numbering: Decided and implemented before [ADR 0067](0067-live-streaming-asr-and-diarization.md), and numbered 0068 after that live-streaming record took 0067 on `main`.
 - Related: [ADR 0062](0062-on-device-dictation-and-speaker-annotation.md), [ADR 0063](0063-dictation-offline-asr-reuse.md), [ADR 0064](0064-dictation-external-audio-import.md), [ADR 0065](0065-parakeet-tdt-v3-multilingual-asr.md), [ADR 0066](0066-on-device-neural-speaker-diarization.md)
 
 ## Context
