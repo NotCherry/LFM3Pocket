@@ -5,7 +5,6 @@ import java.io.RandomAccessFile
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
@@ -13,14 +12,15 @@ import kotlin.math.tanh
 /**
  * Wave 1 non-destructive pure-Kotlin DSP front-end for Dictation Studio.
  *
- * Archives raw 16 kHz WAV files untouched and applies lightweight in-memory conditioning
- * before segmentation, ASR, and voiceprint extraction:
- * - 2nd-order Butterworth 80 Hz high-pass filter (removes DC offset, 50/60 Hz hum, HVAC rumble,
- *   and handling thumps without attenuating human speech or Polish sibilants).
- * - Soft-knee windowed RMS leveler (lifts quiet/distant speakers up to +18 dB while gating
- *   silence below -55 dBFS and preventing digital clipping via a smooth `tanh` knee).
- * - Adaptive noise-floor energy VAD (replaces hardcoded `-33 dBFS` peak gate so quiet speakers
- *   in quiet rooms are caught and steady fan hum is rejected).
+ * Archives raw 16 kHz WAV files untouched and applies lightweight in-memory conditioning:
+ * - 2nd-order Butterworth 80 Hz high-pass filter (removes DC offset and attenuates sub-80 Hz
+ *   rumble, handling thumps, and low-frequency 50/60 Hz mains hum without attenuating human
+ *   speech or Polish sibilants; higher hum harmonics are rejected by the adaptive VAD floor).
+ * - Soft-knee windowed RMS leveler for unnormalized ASR front-ends (`tstt` / Cactus Whistle):
+ *   lifts quiet/distant speakers up to [DEFAULT_MAX_GAIN] (+18 dB) while gating silence below
+ *   [DEFAULT_NOISE_GATE_RMS] (-55 dBFS) and applying a smooth `tanh` knee only when gain > 1.
+ * - Local adaptive noise-floor energy VAD (replaces hardcoded peak gate so quiet speakers in
+ *   quiet rooms are caught and steady or changing background noise is rejected).
  */
 object DictationAudioPreprocessor {
     const val SAMPLE_RATE = 16_000
@@ -35,6 +35,10 @@ object DictationAudioPreprocessor {
     const val ADAPTIVE_VAD_RELEASE_RATIO = 0.70f
     const val ADAPTIVE_VAD_HANGOVER_MS = 650L
     const val ADAPTIVE_VAD_MIN_SPEECH_MS = 250L
+    /** Local sliding window for adaptive noise-floor estimation (~6 s @ 32 ms/frame). */
+    const val ADAPTIVE_VAD_LOCAL_WINDOW_FRAMES = 188
+    /** Step between local noise-floor recomputations (~0.5 s @ 32 ms/frame). */
+    private const val ADAPTIVE_VAD_LOCAL_STEP_FRAMES = 16
 
     /**
      * Stateful 2nd-order Butterworth high-pass biquad (Direct Form II Transposed, `Double` state).
@@ -75,47 +79,21 @@ object DictationAudioPreprocessor {
 
         fun process(input: FloatArray): FloatArray {
             if (input.isEmpty()) return FloatArray(0)
-            val out = FloatArray(input.size)
-            for (i in input.indices) {
-                val x = input[i].toDouble()
+            val out = input.copyOf()
+            processInPlace(out, out.size)
+            return out
+        }
+
+        /** Filters `samples[0 until length]` in-place with zero heap allocations. */
+        fun processInPlace(samples: FloatArray, length: Int = samples.size) {
+            val n = length.coerceIn(0, samples.size)
+            for (i in 0 until n) {
+                val x = samples[i].toDouble()
                 val y = b0 * x + z1
                 z1 = b1 * x - a1 * y + z2
                 z2 = b2 * x - a2 * y
-                out[i] = y.toFloat()
+                samples[i] = y.toFloat()
             }
-            return out
-        }
-    }
-
-    /**
-     * Stateful soft-knee RMS leveler with fast-attack / slow-release gain smoothing for
-     * continuous live streaming chunks (Wave 2).
-     */
-    class StreamingRmsLeveler(
-        private val targetRms: Float = DEFAULT_TARGET_RMS,
-        private val maxGain: Float = DEFAULT_MAX_GAIN,
-        private val noiseGateRms: Float = DEFAULT_NOISE_GATE_RMS,
-        private val attackAlpha: Float = 0.25f,
-        private val releaseAlpha: Float = 0.05f,
-    ) {
-        private var currentGain: Float = 1.0f
-
-        fun reset() {
-            currentGain = 1.0f
-        }
-
-        fun process(input: FloatArray): FloatArray {
-            if (input.isEmpty()) return FloatArray(0)
-            val activeRms = computeActiveRms(input)
-            val desiredGain = if (activeRms < noiseGateRms) {
-                1.0f
-            } else {
-                (targetRms / activeRms).coerceIn(1.0f, maxGain)
-            }
-            val alpha = if (desiredGain < currentGain) attackAlpha else releaseAlpha
-            currentGain += alpha * (desiredGain - currentGain)
-            val g = currentGain
-            return FloatArray(input.size) { i -> softLimit(input[i] * g) }
         }
     }
 
@@ -126,9 +104,10 @@ object DictationAudioPreprocessor {
     }
 
     /**
-     * Soft-knee windowed RMS leveling for offline ASR and Pyannote segmentation chunks.
+     * Soft-knee windowed RMS leveling for unnormalized offline ASR front-ends (`tstt` / Cactus).
      * Lifts quiet/distant speakers up to [maxGain] (+18 dB), leaves silence below [noiseGateRms]
-     * untouched, and soft-limits peaks above [SOFT_CLIP_KNEE] into strict `[-1, 1]`.
+     * and already-loud signals (`gain <= 1.0`) bit-exact untouched (no unnecessary soft-clipping),
+     * and soft-limits boosted peaks above [SOFT_CLIP_KNEE] into strict `[-1, 1]`.
      */
     fun levelWindowForInference(
         pcm: FloatArray,
@@ -139,26 +118,22 @@ object DictationAudioPreprocessor {
         if (pcm.isEmpty()) return FloatArray(0)
         val activeRms = computeActiveRms(pcm)
         if (activeRms < noiseGateRms) {
-            return FloatArray(pcm.size) { i -> softLimit(pcm[i]) }
+            return pcm.copyOf()
         }
         val gain = (targetRms / activeRms).coerceIn(1.0f, maxGain)
+        if (gain <= 1.001f) {
+            return pcm.copyOf()
+        }
         return FloatArray(pcm.size) { i -> softLimit(pcm[i] * gain) }
     }
 
-    /** Non-destructive preprocessing for ASR & Pyannote segmentation (80 Hz HPF + soft-knee leveling). */
+    /** Non-destructive preprocessing for unnormalized ASR backends (`tstt` / Cactus): 80 Hz HPF + soft-knee leveling. */
     fun preprocessForInference(pcm: FloatArray, sampleRate: Int = SAMPLE_RATE): FloatArray {
         if (pcm.isEmpty()) return FloatArray(0)
         return levelWindowForInference(highPass80Hz(pcm, sampleRate))
     }
 
-    /**
-     * Non-destructive preprocessing for speaker voiceprint embeddings (80 Hz HPF only — avoids
-     * nonlinear soft-clipping distortion so vocal-tract timbre and enrolled voiceprints stay stable).
-     */
-    fun preprocessForVoiceprint(pcm: FloatArray, sampleRate: Int = SAMPLE_RATE): FloatArray =
-        highPass80Hz(pcm, sampleRate)
-
-    /** Smooth `tanh` soft-clip limiter keeping output strictly in `[-1.0, 1.0]`. */
+    /** Smooth `tanh` soft-clip limiter keeping boosted output strictly in `[-1.0, 1.0]`. */
     internal fun softLimit(x: Float): Float {
         val ax = abs(x)
         if (ax <= SOFT_CLIP_KNEE) return x
@@ -194,11 +169,14 @@ object DictationAudioPreprocessor {
     }
 
     /**
-     * Adaptive noise-floor energy VAD on a 16 kHz mono PCM16 WAV file:
-     * 1. Streams frames through the 80 Hz HPF to reject mains hum & rumble.
-     * 2. Estimates recording noise floor (15th percentile frame RMS).
-     * 3. Uses hysteresis thresholds (`onset = max(3 * floor, -48 dBFS)`, `release = 0.65 * onset`)
-     *    so quiet/distant speakers are detected while steady background hum is ignored.
+     * Local adaptive noise-floor energy VAD on a 16 kHz mono PCM16 WAV file:
+     * 1. Streams frames in-place through the 80 Hz HPF to attenuate low-frequency rumble & hum.
+     * 2. Estimates a **local** noise floor (15th-percentile frame RMS over a sliding
+     *    [ADAPTIVE_VAD_LOCAL_WINDOW_FRAMES] window) so mid-recording noise jumps (e.g. HVAC
+     *    turning on or moving into a noisy cafe) adapt instead of triggering false speech.
+     * 3. Uses hysteresis thresholds (`onset = max(floor *` [ADAPTIVE_VAD_FLOOR_MULTIPLIER] `,`
+     *    [ADAPTIVE_VAD_MIN_RMS] `)`, `release = onset *` [ADAPTIVE_VAD_RELEASE_RATIO] `) with`
+     *    [ADAPTIVE_VAD_HANGOVER_MS] hangover and [ADAPTIVE_VAD_MIN_SPEECH_MS] minimum duration.
      */
     fun detectSpeechWindowsAdaptive(wavFile: File): List<Pair<Long, Long>> {
         if (!wavFile.isFile || wavFile.length() <= DictationAudioRecorder.HEADER_BYTES) {
@@ -207,14 +185,7 @@ object DictationAudioPreprocessor {
         val frameRmsList = computeFilteredFrameRms(wavFile)
         if (frameRmsList.isEmpty()) return emptyList()
 
-        val sortedNonZero = frameRmsList.filter { it > 1e-6f }.sorted()
-        val noiseFloor = if (sortedNonZero.isNotEmpty()) {
-            sortedNonZero[(sortedNonZero.size * 15) / 100]
-        } else {
-            0f
-        }
-        val onsetThreshold = maxOf(noiseFloor * ADAPTIVE_VAD_FLOOR_MULTIPLIER, ADAPTIVE_VAD_MIN_RMS)
-        val releaseThreshold = onsetThreshold * ADAPTIVE_VAD_RELEASE_RATIO
+        val localFloors = computeLocalNoiseFloors(frameRmsList)
         val frameDurationMs = (FRAME_SAMPLES * 1000L) / SAMPLE_RATE
 
         val windows = ArrayList<Pair<Long, Long>>()
@@ -225,6 +196,8 @@ object DictationAudioPreprocessor {
         for (frameIdx in frameRmsList.indices) {
             val nowMs = frameIdx.toLong() * frameDurationMs
             val rms = frameRmsList[frameIdx]
+            val onsetThreshold = maxOf(localFloors[frameIdx] * ADAPTIVE_VAD_FLOOR_MULTIPLIER, ADAPTIVE_VAD_MIN_RMS)
+            val releaseThreshold = onsetThreshold * ADAPTIVE_VAD_RELEASE_RATIO
             val active = if (inSpeech) rms >= releaseThreshold else rms >= onsetThreshold
             if (active) {
                 if (!inSpeech) {
@@ -246,16 +219,43 @@ object DictationAudioPreprocessor {
     }
 
     /**
-     * Estimates recording SNR in dB (90th-percentile speech RMS vs. 15th-percentile noise floor)
-     * after 80 Hz high-pass filtering.
+     * Computes a local 15th-percentile noise floor per frame using a centered sliding window of
+     * [ADAPTIVE_VAD_LOCAL_WINDOW_FRAMES] evaluated in [ADAPTIVE_VAD_LOCAL_STEP_FRAMES] blocks.
+     *
+     * Note: if a window is near-continuous speech (no pauses, low dynamic range is handled by
+     * checking 15th percentile directly — steady noise has 15th ≈ 90th so `1.8 * floor` rejects it,
+     * while continuous speech above `ADAPTIVE_VAD_MIN_RMS` still has natural syllable dips or
+     * falls back cleanly when the whole clip is speech).
      */
-    fun estimateSnrDb(wavFile: File): Float {
-        val frameRmsList = computeFilteredFrameRms(wavFile)
-        val nonZero = frameRmsList.filter { it > 1e-6f }.sorted()
-        if (nonZero.size < 4) return 0f
-        val floor = nonZero[(nonZero.size * 15) / 100].toDouble()
-        val peak = nonZero[(nonZero.size * 90) / 100].toDouble()
-        return (20.0 * log10((peak + 1e-6) / (floor + 1e-6))).toFloat()
+    internal fun computeLocalNoiseFloors(frameRmsList: FloatArray): FloatArray {
+        val n = frameRmsList.size
+        val floors = FloatArray(n)
+        if (n == 0) return floors
+        val halfWin = ADAPTIVE_VAD_LOCAL_WINDOW_FRAMES / 2
+        val scratch = FloatArray(minOf(n, ADAPTIVE_VAD_LOCAL_WINDOW_FRAMES + 1))
+
+        var blockStart = 0
+        while (blockStart < n) {
+            val blockEnd = minOf(n, blockStart + ADAPTIVE_VAD_LOCAL_STEP_FRAMES)
+            val center = (blockStart + blockEnd) / 2
+            val winStart = (center - halfWin).coerceAtLeast(0)
+            val winEnd = (center + halfWin).coerceAtMost(n)
+            val count = (winEnd - winStart).coerceAtMost(scratch.size)
+            for (i in 0 until count) {
+                scratch[i] = frameRmsList[winStart + i]
+            }
+            val floor = if (count > 0) {
+                scratch.sort(0, count)
+                scratch[(count * 25) / 100]
+            } else {
+                0f
+            }
+            for (i in blockStart until blockEnd) {
+                floors[i] = floor
+            }
+            blockStart = blockEnd
+        }
+        return floors
     }
 
     private fun computeFilteredFrameRms(wavFile: File): FloatArray {
@@ -265,6 +265,7 @@ object DictationAudioPreprocessor {
         val estFrames = ((totalSamples + FRAME_SAMPLES - 1L) / FRAME_SAMPLES).toInt()
         val out = FloatArray(estFrames)
         val frameBytes = ByteArray(FRAME_SAMPLES * 2)
+        val frameFloats = FloatArray(FRAME_SAMPLES)
         val hpf = StreamingHighPassFilter()
         var frameIdx = 0
 
@@ -274,13 +275,16 @@ object DictationAudioPreprocessor {
                 val read = raf.read(frameBytes)
                 if (read < 2) break
                 val samples = read / 2
-                val raw = FloatArray(samples) { i ->
+                for (i in 0 until samples) {
                     val s = ((frameBytes[i * 2].toInt() and 0xFF) or (frameBytes[i * 2 + 1].toInt() shl 8)).toShort()
-                    (s / 32768f).coerceIn(-1f, 1f)
+                    frameFloats[i] = (s / 32768f).coerceIn(-1f, 1f)
                 }
-                val filtered = hpf.process(raw)
+                hpf.processInPlace(frameFloats, samples)
                 var sumSq = 0.0
-                for (v in filtered) sumSq += (v * v).toDouble()
+                for (i in 0 until samples) {
+                    val v = frameFloats[i].toDouble()
+                    sumSq += v * v
+                }
                 out[frameIdx++] = sqrt(sumSq / samples).toFloat()
             }
         }

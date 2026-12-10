@@ -666,7 +666,7 @@ class OfflineSttDictationEngine(
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                     val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
                     if (rawPcm.isEmpty()) continue
-                    val pcm = DictationAudioPreprocessor.preprocessForInference(rawPcm)
+                    val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
                     if (diarization != null) {
                         val words = engine.transcribeChunkWithTimestamps(pcm, startMs, cancelled)
                         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled

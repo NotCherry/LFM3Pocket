@@ -107,16 +107,15 @@ object NeuralSpeakerDiarizer {
                     val sourceSpans = if (useClean) cleanSpans else activeSpans
                     val rawPcm = collectPcmSpans(wavFile, sourceSpans, MAX_EMBED_AUDIO_MS)
                     if (rawPcm.size < CamPlusSpeakerEmbeddingEngine.MIN_EMBED_SAMPLES) continue
-                    val pcm = DictationAudioPreprocessor.preprocessForVoiceprint(rawPcm)
 
-                    val emb = embEngine.extractEmbedding(pcm, cancelled)
+                    val emb = embEngine.extractEmbedding(rawPcm, cancelled)
                     if (cancelled.get()) return DiarizationResult(emptyList(), emptyMap(), emptyMap(), emptyList())
                     if (emb.isEmpty()) continue
 
                     val spanStart = sourceSpans.first().first
                     val spanEnd = sourceSpans.last().second.coerceAtLeast(spanStart + 1L)
                     // Use actual audio duration fed into CAM++ (excluding silence gaps between spans)
-                    val effectiveMs = (pcm.size.toLong() * 1000L) / PyannoteSegmentationEngine.SAMPLE_RATE
+                    val effectiveMs = (rawPcm.size.toLong() * 1000L) / PyannoteSegmentationEngine.SAMPLE_RATE
                     keys.add(WindowSpeakerKey(winIdx, localSpk))
                     embeddingSegments.add(
                         SpeakerEmbeddingSegment(

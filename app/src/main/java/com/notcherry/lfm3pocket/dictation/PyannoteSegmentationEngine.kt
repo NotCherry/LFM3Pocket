@@ -220,7 +220,7 @@ class PyannoteSegmentationEngine private constructor(
             if (validDurationMs < 100L && windows.isNotEmpty()) break
 
             val rawChunk = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
-            val chunk = DictationAudioPreprocessor.preprocessForInference(rawChunk)
+            val chunk = DictationAudioPreprocessor.highPass80Hz(rawChunk)
             inputBuf.fill(0f)
             val copyLen = minOf(chunk.size, windowSamples)
             System.arraycopy(chunk, 0, inputBuf, 0, copyLen)
