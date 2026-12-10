@@ -531,7 +531,7 @@ class OfflineSttDictationEngine(
 
         onStageChanged?.invoke(TranscribeStage.TRANSCRIBING)
 
-        val vadWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
+        val vadWindows = DictationAudioPreprocessor.detectSpeechWindowsAdaptive(wavFile)
         val windows = if (diarization != null) {
             // Union pyannote regions with energy-VAD windows so quiet/short speech is never dropped.
             NeuralSpeakerDiarizer.mergeSpeechRegions(
@@ -581,8 +581,9 @@ class OfflineSttDictationEngine(
         for ((window, diarizedSpeaker) in speakerWindows) {
             val (startMs, endMs) = window
             if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-            val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
-            if (pcm.isEmpty()) continue
+            val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
+            if (rawPcm.isEmpty()) continue
+            val pcm = DictationAudioPreprocessor.preprocessForInference(rawPcm)
             val stt: SttResult = when (backend) {
                 SpeechInputMode.TSTT_STT -> TsttBridge.transcribe(modelPath, pcm, cancelled)
                 SpeechInputMode.CACTUS_WHISTLE_STT -> CactusWhistleBridge.transcribe(modelPath, pcm, cancelled)
@@ -663,8 +664,9 @@ class OfflineSttDictationEngine(
             ParakeetTdtOnnxEngine.open(context, store).use { engine ->
                 for ((startMs, endMs) in windows) {
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                    val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
-                    if (pcm.isEmpty()) continue
+                    val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
+                    if (rawPcm.isEmpty()) continue
+                    val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
                     if (diarization != null) {
                         val words = engine.transcribeChunkWithTimestamps(pcm, startMs, cancelled)
                         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
