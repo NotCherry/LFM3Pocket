@@ -1,6 +1,7 @@
 package com.notcherry.lfm3pocket.dictation
 
 import android.content.Context
+import android.util.Log
 import com.notcherry.lfm3pocket.CactusWhistleBridge
 import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
 import com.notcherry.lfm3pocket.CactusWhistleSttProvider
@@ -44,6 +45,7 @@ interface DictationTranscriptionEngine {
         val centroids: Map<String, FloatArray>,
         val languageHint: String,
         val matchedProfiles: Map<String, String> = emptyMap(),
+        val diarizationWarning: String? = null,
     )
 }
 
@@ -497,6 +499,7 @@ class OfflineSttDictationEngine(
         // Phase 1: Neural Speaker Diarization (pyannote-segmentation-3.0 + 3D-Speaker CAM++).
         // Runs and closes all diarization ONNX sessions BEFORE opening ~800 MB Parakeet TDT v3.
         var diarization: NeuralSpeakerDiarizer.DiarizationResult? = null
+        var diarizationWarning: String? = null
         val diarizationStore = SpeakerDiarizationStore(context)
         if (diarizationStore.isReady()) {
             onStageChanged?.invoke(TranscribeStage.DIARIZING)
@@ -506,24 +509,39 @@ class OfflineSttDictationEngine(
                     store = diarizationStore,
                     enrolledProfiles = enrolledProfiles,
                     cancelled = cancelled,
+                    context = context,
                     maxAsrChunkMs = maxChunkMs,
                 )
                 if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                 if (res.segments.isNotEmpty()) {
                     diarization = res
                 }
-            } catch (t: Throwable) {
+            } catch (oom: OutOfMemoryError) {
                 if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                // Fall back to ASR-only segmentation rather than failing the whole transcription.
+                Log.w("OfflineSttDictation", "Neural diarization ran out of memory; falling back to single-speaker mode", oom)
                 diarization = null
+                diarizationWarning = "OutOfMemoryError"
+            } catch (e: Exception) {
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                Log.w("OfflineSttDictation", "Neural diarization failed; falling back to single-speaker mode", e)
+                diarization = null
+                diarizationWarning = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             }
         }
 
         onStageChanged?.invoke(TranscribeStage.TRANSCRIBING)
 
-        val windows = diarization?.speechRegions?.takeIf { it.isNotEmpty() } ?: run {
-            val rawWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
-                .ifEmpty { listOf(0L to durationMs) }
+        val vadWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
+        val windows = if (diarization != null) {
+            // Union pyannote regions with energy-VAD windows so quiet/short speech is never dropped.
+            NeuralSpeakerDiarizer.mergeSpeechRegions(
+                pyannoteRegions = diarization.speechRegions,
+                vadRegions = vadWindows,
+                totalDurationMs = durationMs,
+                maxChunkMs = maxChunkMs,
+            ).ifEmpty { listOf(0L to durationMs) }
+        } else {
+            val rawWindows = vadWindows.ifEmpty { listOf(0L to durationMs) }
             WavWaveformAndSegmentEngine.splitLongWindows(rawWindows, maxChunkMs)
         }
 
@@ -535,6 +553,7 @@ class OfflineSttDictationEngine(
                 existingTurns = existingTurns,
                 diarization = diarization,
                 speakerNameFormatter = speakerNameFormatter,
+                diarizationWarning = diarizationWarning,
             )
         }
 
@@ -620,6 +639,7 @@ class OfflineSttDictationEngine(
                 centroids = diarization?.centroids ?: emptyMap(),
                 languageHint = "en",
                 matchedProfiles = diarization?.matchedProfiles?.mapValues { it.value.profileId } ?: emptyMap(),
+                diarizationWarning = diarizationWarning,
             ),
         )
     }
@@ -631,6 +651,7 @@ class OfflineSttDictationEngine(
         existingTurns: List<AlignedTurn>,
         diarization: NeuralSpeakerDiarizer.DiarizationResult?,
         speakerNameFormatter: ((Int) -> String)?,
+        diarizationWarning: String?,
     ): OfflineTranscribeOutcome {
         val store = ParakeetTdtV3Store(context)
         if (!store.isReady()) {
@@ -696,6 +717,7 @@ class OfflineSttDictationEngine(
                     centroids = diarization.centroids,
                     languageHint = "multi",
                     matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
+                    diarizationWarning = diarizationWarning,
                 ),
             )
         }
@@ -707,6 +729,7 @@ class OfflineSttDictationEngine(
                 speakerNames = mapOf("speaker_1" to defaultSpeakerName),
                 centroids = emptyMap(),
                 languageHint = "multi",
+                diarizationWarning = diarizationWarning,
             ),
         )
     }

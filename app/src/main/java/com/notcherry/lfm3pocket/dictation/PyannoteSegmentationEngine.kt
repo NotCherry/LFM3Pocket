@@ -87,6 +87,7 @@ class PyannoteSegmentationEngine private constructor(
             windowStartMs: Long,
             validDurationMs: Long,
             frameShiftSamples: Int = DEFAULT_FRAME_SHIFT_SAMPLES,
+            receptiveFieldSamples: Int = DEFAULT_RECEPTIVE_FIELD_SAMPLES,
             sampleRate: Int = SAMPLE_RATE,
         ): SegmentationWindow {
             require(numFrames >= 0) { "numFrames must be >= 0" }
@@ -95,6 +96,8 @@ class PyannoteSegmentationEngine private constructor(
             }
 
             val frameDurationMs = (frameShiftSamples.toDouble() * 1000.0) / sampleRate.toDouble()
+            // Center of SincNet receptive field (rf / 2 ≈ 30.97 ms) avoids systematic ~31 ms early shift.
+            val frameCenterOffsetMs = (receptiveFieldSamples.toDouble() * 500.0) / sampleRate.toDouble()
             val frameMasks = IntArray(numFrames)
             val cleanSpansByLocal = Array(NUM_LOCAL_SPEAKERS) { ArrayList<Pair<Long, Long>>() }
             val activeSpansByLocal = Array(NUM_LOCAL_SPEAKERS) { ArrayList<Pair<Long, Long>>() }
@@ -104,8 +107,8 @@ class PyannoteSegmentationEngine private constructor(
             val activeStart = LongArray(NUM_LOCAL_SPEAKERS) { -1L }
 
             for (f in 0 until numFrames) {
-                val frameStartMs = windowStartMs + (f * frameDurationMs).toLong()
-                if (frameStartMs >= validEndMs) {
+                val frameCenterMs = windowStartMs + (f * frameDurationMs + frameCenterOffsetMs).toLong()
+                if (frameCenterMs >= validEndMs) {
                     frameMasks[f] = 0
                     continue
                 }
@@ -129,17 +132,17 @@ class PyannoteSegmentationEngine private constructor(
                     val isClean = isSingle && isActive
 
                     if (isClean) {
-                        if (cleanStart[spk] < 0L) cleanStart[spk] = frameStartMs
+                        if (cleanStart[spk] < 0L) cleanStart[spk] = frameCenterMs
                     } else if (cleanStart[spk] >= 0L) {
-                        val endMs = frameStartMs.coerceAtMost(validEndMs)
+                        val endMs = frameCenterMs.coerceAtMost(validEndMs)
                         if (endMs > cleanStart[spk]) cleanSpansByLocal[spk].add(cleanStart[spk] to endMs)
                         cleanStart[spk] = -1L
                     }
 
                     if (isActive) {
-                        if (activeStart[spk] < 0L) activeStart[spk] = frameStartMs
+                        if (activeStart[spk] < 0L) activeStart[spk] = frameCenterMs
                     } else if (activeStart[spk] >= 0L) {
-                        val endMs = frameStartMs.coerceAtMost(validEndMs)
+                        val endMs = frameCenterMs.coerceAtMost(validEndMs)
                         if (endMs > activeStart[spk]) activeSpansByLocal[spk].add(activeStart[spk] to endMs)
                         activeStart[spk] = -1L
                     }
@@ -160,6 +163,7 @@ class PyannoteSegmentationEngine private constructor(
                 windowStartMs = windowStartMs,
                 validEndMs = validEndMs,
                 frameDurationMs = frameDurationMs,
+                frameCenterOffsetMs = frameCenterOffsetMs,
                 frameMasks = frameMasks,
                 cleanSpansByLocal = cleanSpansByLocal,
                 activeSpansByLocal = activeSpansByLocal,
@@ -171,6 +175,7 @@ class PyannoteSegmentationEngine private constructor(
         val windowStartMs: Long,
         val validEndMs: Long,
         val frameDurationMs: Double,
+        val frameCenterOffsetMs: Double = (DEFAULT_RECEPTIVE_FIELD_SAMPLES.toDouble() * 500.0) / SAMPLE_RATE.toDouble(),
         /** Per-frame bitmask (`bit 0 = s0, bit 1 = s1, bit 2 = s2`). Two bits set => overlap. */
         val frameMasks: IntArray,
         val cleanSpansByLocal: Array<ArrayList<Pair<Long, Long>>>,
@@ -239,6 +244,7 @@ class PyannoteSegmentationEngine private constructor(
                     windowStartMs = startMs,
                     validDurationMs = validDurationMs,
                     frameShiftSamples = frameShiftSamples,
+                    receptiveFieldSamples = receptiveFieldSamples,
                 ),
             )
 

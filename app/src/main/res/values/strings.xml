@@ -654,4 +654,5 @@ com.whatsapp</string>
     <string name="dictation_diarization_remove_confirm_title">Remove Diarization pack?</string>
     <string name="dictation_diarization_remove_confirm_body">Delete the ~34 MB speaker diarization pack? Future transcriptions will run in single-speaker mode until reinstalled.</string>
     <string name="dictation_diarization_missing_hint">Single-speaker mode — install Multi-Speaker Diarization (~34 MB) in Models for automatic speaker separation &amp; voiceprints.</string>
+    <string name="dictation_diarization_fallback_notice">Speaker diarization failed — transcribed in single-speaker mode.</string>
 </resources>

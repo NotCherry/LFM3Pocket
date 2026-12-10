@@ -654,4 +654,5 @@ com.whatsapp</string>
     <string name="dictation_diarization_remove_confirm_title">Usunąć pakiet diaryzacji?</string>
     <string name="dictation_diarization_remove_confirm_body">Usunąć pakiet diaryzacji mówców (~34 MB)? Kolejne transkrypcje będą działać w trybie jednego mówcy do czasu ponownej instalacji.</string>
     <string name="dictation_diarization_missing_hint">Tryb jednego mówcy — zainstaluj Diaryzację wielu mówców (~34 MB) w Modelach, aby automatycznie rozdzielać mówców i rozpoznawać głosy.</string>
+    <string name="dictation_diarization_fallback_notice">Diaryzacja mówców nie powiodła się — transkrybowano w trybie jednego mówcy.</string>
 </resources>

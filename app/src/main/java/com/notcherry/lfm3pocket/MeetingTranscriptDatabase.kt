@@ -227,6 +227,7 @@ interface MeetingTranscriptDao {
         val existing = getSession(sessionId) ?: return false
         val existingSpeakersList = getSpeakers(sessionId)
         val existingSpeakers = existingSpeakersList.associateBy { it.speakerId }
+        val existingTurns = if (replaceSpeakers) getTurns(sessionId) else emptyList()
         val updatedSession = existing.copy(
             languageHint = languageHint,
             status = status,
@@ -241,33 +242,87 @@ interface MeetingTranscriptDao {
         }
         speakerNames.keys.forEach { distinctSpeakerIds.add(it) }
 
-        // Carry over custom user-renamed display names across re-diarization when centroids match.
-        val prevNamedByCentroid = if (replaceSpeakers) {
-            existingSpeakersList.mapNotNull { prev ->
-                val vec = MeetingTranscriptDatabase.bytesToFloatArray(prev.centroidBlob)
-                if (vec.isNotEmpty() && prev.displayName.isNotBlank()) prev to vec else null
+        // Carry over only custom (non-default) user-renamed speaker names with strict 1:1 matching:
+        // Pass 1: greedy 1:1 cosine similarity on centroids (>= 0.72).
+        // Pass 2: greedy 1:1 temporal overlap fallback for legacy sessions where centroidBlob == null.
+        val carriedCustomNames = HashMap<String, String>()
+        if (replaceSpeakers && existingSpeakersList.isNotEmpty()) {
+            val defaultNameSet = (1..maxOf(existingSpeakersList.size, distinctSpeakerIds.size, 16))
+                .map { defaultSpeakerFormatter(it).trim() }
+                .toHashSet()
+            val customOldSpeakers = existingSpeakersList.filter { prev ->
+                val trimmed = prev.displayName.trim()
+                trimmed.isNotEmpty() && trimmed !in defaultNameSet
             }
-        } else {
-            emptyList()
+            val usedNew = HashSet<String>()
+            val usedOld = HashSet<String>()
+            // Enrolled voiceprint matches take priority over carried-over names
+            enrolledProfileIds.keys.forEach { usedNew.add(it) }
+
+            // Pass 1: 1:1 centroid cosine matching
+            val centroidCandidates = ArrayList<Triple<String, SessionSpeakerEntity, Float>>()
+            for (newSpkId in distinctSpeakerIds) {
+                if (newSpkId in usedNew) continue
+                val newVec = MeetingTranscriptDatabase.bytesToFloatArray(centroidBlobs[newSpkId])
+                if (newVec.isEmpty()) continue
+                for (oldSpk in customOldSpeakers) {
+                    val oldVec = MeetingTranscriptDatabase.bytesToFloatArray(oldSpk.centroidBlob)
+                    if (oldVec.isEmpty() || oldVec.size != newVec.size) continue
+                    val sim = com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.cosineSimilarity(newVec, oldVec)
+                    if (sim >= com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.DEFAULT_ENROLLMENT_COSINE_THRESHOLD) {
+                        centroidCandidates.add(Triple(newSpkId, oldSpk, sim))
+                    }
+                }
+            }
+            centroidCandidates.sortByDescending { it.third }
+            for ((newSpkId, oldSpk, _) in centroidCandidates) {
+                if (newSpkId in usedNew || oldSpk.speakerId in usedOld) continue
+                carriedCustomNames[newSpkId] = oldSpk.displayName.trim()
+                usedNew.add(newSpkId)
+                usedOld.add(oldSpk.speakerId)
+            }
+
+            // Pass 2: 1:1 temporal overlap fallback for legacy sessions (centroidBlob == null)
+            if (existingTurns.isNotEmpty()) {
+                val oldTurnsBySpeaker = existingTurns.groupBy { it.speakerId }
+                val newTurnsBySpeaker = turns.groupBy { it.speakerId }
+                val overlapCandidates = ArrayList<Triple<String, SessionSpeakerEntity, Long>>()
+                for (newSpkId in distinctSpeakerIds) {
+                    if (newSpkId in usedNew) continue
+                    val newTurnsForSpk = newTurnsBySpeaker[newSpkId].orEmpty()
+                    if (newTurnsForSpk.isEmpty()) continue
+                    for (oldSpk in customOldSpeakers) {
+                        if (oldSpk.speakerId in usedOld) continue
+                        val oldTurnsForSpk = oldTurnsBySpeaker[oldSpk.speakerId].orEmpty()
+                        if (oldTurnsForSpk.isEmpty()) continue
+                        var overlapMs = 0L
+                        for (nt in newTurnsForSpk) {
+                            for (ot in oldTurnsForSpk) {
+                                val lo = maxOf(nt.startMs, ot.startMs)
+                                val hi = minOf(nt.endMs, ot.endMs)
+                                if (hi > lo) overlapMs += (hi - lo)
+                            }
+                        }
+                        if (overlapMs > 0L) {
+                            overlapCandidates.add(Triple(newSpkId, oldSpk, overlapMs))
+                        }
+                    }
+                }
+                overlapCandidates.sortByDescending { it.third }
+                for ((newSpkId, oldSpk, _) in overlapCandidates) {
+                    if (newSpkId in usedNew || oldSpk.speakerId in usedOld) continue
+                    carriedCustomNames[newSpkId] = oldSpk.displayName.trim()
+                    usedNew.add(newSpkId)
+                    usedOld.add(oldSpk.speakerId)
+                }
+            }
         }
 
         val speakerEntities = distinctSpeakerIds.mapIndexed { idx, spkId ->
             val prev = existingSpeakers[spkId]
             val newCentroidBlob = centroidBlobs[spkId]
             val matchedEnrolledId = enrolledProfileIds[spkId]
-            val carriedName = if (replaceSpeakers && matchedEnrolledId == null && newCentroidBlob != null) {
-                val newVec = MeetingTranscriptDatabase.bytesToFloatArray(newCentroidBlob)
-                prevNamedByCentroid
-                    .map { (oldSpk, oldVec) ->
-                        oldSpk to com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.cosineSimilarity(newVec, oldVec)
-                    }
-                    .filter { it.second >= com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.DEFAULT_ENROLLMENT_COSINE_THRESHOLD }
-                    .maxByOrNull { it.second }
-                    ?.first
-                    ?.displayName
-            } else {
-                null
-            }
+            val carriedName = carriedCustomNames[spkId]
             val resolvedName = when {
                 matchedEnrolledId != null -> speakerNames[spkId]?.takeIf { it.isNotBlank() }
                 carriedName != null -> carriedName

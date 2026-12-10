@@ -958,7 +958,11 @@ class DictationSessionController private constructor(
                                     it.asrStatus.downloadProgressText,
                                     activeDownloadingTsttVariant,
                                 ),
-                                statusMessage = null,
+                                statusMessage = if (analyzed.diarizationWarning != null) {
+                                    appContext.getString(R.string.dictation_diarization_fallback_notice)
+                                } else {
+                                    null
+                                },
                             )
                         }
                     }

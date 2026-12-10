@@ -318,17 +318,165 @@ class NeuralSpeakerDiarizationTest {
     }
 
     @Test
-    fun buildSpeakerPureAsrWindowsRespectsSpeakerBoundariesAndMaxChunk() {
+    fun kaldiFbankMatchesKaldiNativeFbankGoldenReferenceWithin1e3() {
+        // 100 ms deterministic dual-tone @ 16 kHz -> 8 frames x 80 bins.
+        // Golden values generated directly by C++ kaldi-native-fbank (dither=0, povey, preemph=0.97,
+        // remove_dc_offset=true, snip_edges=true, 80 HTK mel bins 20..8000 Hz, use_energy=false).
+        val pcm = FloatArray(1_600) { i ->
+            (0.4 * sin(2.0 * PI * 300.0 * i / 16_000.0) + 0.2 * sin(2.0 * PI * 1200.0 * i / 16_000.0)).toFloat()
+        }
+        val raw = KaldiFbankExtractor.extract(pcm, scaleToPcm16 = false, subtractGlobalMean = false)
+        assertEquals(8, raw.frameCount)
+        val probeBins = intArrayOf(0, 10, 20, 40, 60, 79)
+        val goldenFrame0 = floatArrayOf(-6.134995f, 3.082054f, -12.281705f, -12.50918f, -15.942385f, -15.942385f)
+        for (k in probeBins.indices) {
+            val bin = probeBins[k]
+            assertEquals(
+                "Kaldi Fbank raw frame0 bin $bin must match kaldi-native-fbank",
+                goldenFrame0[k],
+                raw.data[bin],
+                1e-3f,
+            )
+            assertEquals(
+                "Kaldi Fbank raw frame4 bin $bin must match kaldi-native-fbank",
+                goldenFrame0[k],
+                raw.data[4 * 80 + bin],
+                1e-3f,
+            )
+        }
+    }
+
+    @Test
+    fun buildAsrSpeechRegionsAndMergeSpeechRegionsAreStrictlyDisjointAndPreserveVadSpeech() {
+        // Overlapping segments + close turns + long monologue (> 24 s)
+        val segs = listOf(
+            DiarizationSegment("speaker_1", 0L, 12_000L),
+            DiarizationSegment("speaker_2", 11_000L, 26_000L), // overlaps speaker_1 and crosses 24 s
+            DiarizationSegment("speaker_1", 26_200L, 30_000L), // gap < 300 ms (padded regions touch)
+        )
+        val regions = NeuralSpeakerDiarizer.buildAsrSpeechRegions(segs, totalDurationMs = 40_000L, maxChunkMs = 24_000L)
+        assertTrue(regions.size >= 2)
+        for (i in 0 until regions.lastIndex) {
+            assertTrue(
+                "Regions must be strictly disjoint (no duplicate ASR): ${regions[i]} vs ${regions[i + 1]}",
+                regions[i].second <= regions[i + 1].first,
+            )
+        }
+
+        // Energy-VAD catches a quiet speaker at 34..37 s that pyannote missed
+        val vadRegions = listOf(1_000L to 5_000L, 34_000L to 37_000L)
+        val union = NeuralSpeakerDiarizer.mergeSpeechRegions(regions, vadRegions, totalDurationMs = 40_000L, maxChunkMs = 24_000L)
+        assertTrue("Quiet VAD-only speech at 34..37 s must be preserved", union.any { (s, e) -> s <= 34_000L && e >= 37_000L })
+        for (i in 0 until union.lastIndex) {
+            assertTrue("Union regions must remain strictly disjoint", union[i].second <= union[i + 1].first)
+        }
+    }
+
+    @Test
+    fun buildSpeakerPureAsrWindowsResolvesOverlapsAndNeverOverlapsBoundaries() {
         val segs = listOf(
             DiarizationSegment("speaker_1", 0L, 5_000L),
             DiarizationSegment("speaker_1", 5_500L, 10_000L), // merges with prev (gap 500 ms <= 1200 ms)
-            DiarizationSegment("speaker_2", 10_100L, 14_000L), // new speaker -> separate window
+            DiarizationSegment("speaker_2", 8_000L, 14_000L), // overlaps speaker_1 on 8..10 s!
+            DiarizationSegment("speaker_1", 14_050L, 18_000L), // only 50 ms gap after speaker_2
         )
-        val windows = NeuralSpeakerDiarizer.buildSpeakerPureAsrWindows(segs, totalDurationMs = 15_000L)
-        assertEquals(2, windows.size)
-        assertEquals("speaker_1", windows[0].speakerId)
-        assertEquals("speaker_2", windows[1].speakerId)
-        assertNotNull(windows[0])
+        val windows = NeuralSpeakerDiarizer.buildSpeakerPureAsrWindows(segs, totalDurationMs = 20_000L)
+        assertTrue(windows.size >= 3)
+        for (i in 0 until windows.lastIndex) {
+            assertTrue(
+                "Speaker-pure windows must be strictly disjoint (no duplicate text): ${windows[i]} vs ${windows[i + 1]}",
+                windows[i].endMs <= windows[i + 1].startMs,
+            )
+        }
+    }
+
+    @Test
+    fun effectiveDurationPreventsSparseShortSpansFromSeedingAhc() {
+        val embA = FloatArray(192) { i -> if (i < 96) 1f else 0f }
+        val embB = FloatArray(192) { i -> if (i >= 96) 1f else 0f }
+        val noisyBlip = FloatArray(192) { i -> if (i % 2 == 0) 1f else -1f }
+
+        // Blip has 2.3 s envelope (start=0, end=2300) but only 320 ms of actual speech -> NOT a clean seed!
+        val segs = listOf(
+            SpeakerEmbeddingSegment(0L, 2_300L, noisyBlip, isOverlap = false, effectiveDurationMs = 320L),
+            SpeakerEmbeddingSegment(3_000L, 5_000L, embA, isOverlap = false, effectiveDurationMs = 2_000L),
+            SpeakerEmbeddingSegment(6_000L, 8_000L, embB, isOverlap = false, effectiveDurationMs = 2_000L),
+        )
+        val clustered = SpeakerClusteringEngine.cluster(
+            embeddings = segs,
+            minCleanSegmentMs = NeuralSpeakerDiarizer.MIN_CLEAN_SEED_MS,
+            clusterSimilarityThreshold = NeuralSpeakerDiarizer.CAM_PLUS_CLUSTER_THRESHOLD,
+        )
+        // Only the 2 genuine >= 800 ms segments seed clusters; the sparse 320 ms blip does NOT create a 3rd speaker
+        assertEquals(2, clustered.centroids.size)
+    }
+
+    @Test
+    fun centerWeightedVotingBreaksBoundaryDisagreementWithoutSyntheticOverlap() {
+        val framesPerWin = 589
+        val frameMs = 10_000.0 / framesPerWin
+        // Window 0 (0..10 s): says local s0 = speaker_1 across 0..10 s
+        // Window 1 (5..15 s): says local s0 = speaker_2 across 5..15 s (disagrees on 5..10 s!)
+        fun constantWin(startMs: Long, endMs: Long): PyannoteSegmentationEngine.SegmentationWindow {
+            val logits = FloatArray(framesPerWin * 7) { -10f }
+            for (f in 0 until framesPerWin) logits[f * 7 + 1] = 0f
+            return PyannoteSegmentationEngine.decodePowersetWindow(logits, framesPerWin, startMs, endMs - startMs)
+        }
+        val win0 = constantWin(0L, 10_000L)
+        val win1 = constantWin(5_000L, 15_000L)
+        val localToGlobal = mapOf(
+            NeuralSpeakerDiarizer.WindowSpeakerKey(0, 0) to "speaker_1",
+            NeuralSpeakerDiarizer.WindowSpeakerKey(1, 0) to "speaker_2",
+        )
+        val stitched = NeuralSpeakerDiarizer.stitchGlobalTimeline(listOf(win0, win1), localToGlobal, 15_000L)
+        // Verify ZERO synthetic overlap between speaker_1 and speaker_2 on 5..10 s!
+        val s1 = stitched.filter { it.speakerId == "speaker_1" }
+        val s2 = stitched.filter { it.speakerId == "speaker_2" }
+        assertTrue(s1.isNotEmpty() && s2.isNotEmpty())
+        for (a in s1) {
+            for (b in s2) {
+                val overlap = minOf(a.endMs, b.endMs) - maxOf(a.startMs, b.startMs)
+                assertTrue("Disagreement between 2 windows must not fabricate overlap (got ${overlap}ms)", overlap <= 0L)
+            }
+        }
+    }
+
+    @Test
+    fun boundedAhcSeedCapHandlesLongRecordingWith1000Embeddings() {
+        val embA = FloatArray(192) { i -> if (i < 96) 1f else 0f }
+        val embB = FloatArray(192) { i -> if (i >= 96) 1f else 0f }
+        val framesPerWin = 100
+        val logits = FloatArray(framesPerWin * 7) { -10f }
+        for (f in 0 until framesPerWin) logits[f * 7 + 1] = 0f
+        val win = PyannoteSegmentationEngine.decodePowersetWindow(logits, framesPerWin, 0L, 10_000L)
+
+        // 1,000 embeddings (simulating > 1 h recording) capped to 60 seeds for fast AHC
+        val keys = ArrayList<NeuralSpeakerDiarizer.WindowSpeakerKey>(1_000)
+        val embs = ArrayList<SpeakerEmbeddingSegment>(1_000)
+        for (i in 0 until 1_000) {
+            keys.add(NeuralSpeakerDiarizer.WindowSpeakerKey(0, i % 3))
+            val t = i * 5_000L
+            embs.add(
+                SpeakerEmbeddingSegment(
+                    startMs = t,
+                    endMs = t + 2_000L,
+                    embedding = if (i % 2 == 0) embA else embB,
+                    isOverlap = false,
+                    effectiveDurationMs = 2_000L,
+                ),
+            )
+        }
+        val res = NeuralSpeakerDiarizer.clusterAndStitch(
+            windows = listOf(win),
+            keys = keys,
+            embeddingSegments = embs,
+            enrolledProfiles = emptyList(),
+            totalDurationMs = 10_000L,
+            maxAhcSeeds = 60,
+        )
+        assertEquals(2, res.centroids.size)
+        assertNotNull(res.centroids["speaker_1"])
+        assertNotNull(res.centroids["speaker_2"])
     }
 
     private fun sha256Hex(bytes: ByteArray): String =

@@ -306,6 +306,51 @@ class DictationWavAndRepositoryTest {
         assertEquals("prof_1", afterSecond.speakers.first { it.speakerId == "speaker_1" }.enrolledProfileId)
     }
 
+    @Test
+    fun updateSessionTranscriptLegacyNullCentroidPreservesCustomNamesOneToOneWithoutDefaultLeak() {
+        val dao = InMemoryMeetingDao()
+        val repo = MeetingTranscriptRepository(dao)
+        val wavFile = tmp.newFile("legacy_null_centroid.wav")
+        val embA = FloatArray(192) { i -> if (i < 96) 1f else 0f }
+        val embB = FloatArray(192) { i -> if (i >= 96) 1f else 0f }
+
+        // Legacy session with centroidBlob == null: user renamed speaker_1 -> "Dawid", kept speaker_2 default "Speaker 2"
+        val sessionId = repo.saveSession(
+            title = "Legacy Session",
+            durationMs = 10_000L,
+            wavPath = wavFile.absolutePath,
+            turns = listOf(
+                AlignedTurn("speaker_1", 0L, 4_000L, "Cześć"),
+                AlignedTurn("speaker_2", 4_200L, 9_000L, "Hej"),
+            ),
+            speakerNames = mapOf("speaker_1" to "Dawid", "speaker_2" to "Speaker 2"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            centroids = emptyMap(), // centroidBlob == null!
+            languageHint = "multi",
+        )
+
+        // Fresh neural diarization flips IDs (new speaker_1 is on 4.2..9s, new speaker_2 is on 0..4s)
+        assertTrue(
+            repo.updateSessionTranscript(
+                sessionId = sessionId,
+                turns = listOf(
+                    AlignedTurn("speaker_1", 4_200L, 9_000L, "Hej!"),
+                    AlignedTurn("speaker_2", 0L, 4_000L, "Cześć!"),
+                ),
+                speakerNames = mapOf("speaker_1" to "Speaker 1", "speaker_2" to "Speaker 2"),
+                defaultSpeakerFormatter = { "Speaker $it" },
+                centroids = mapOf("speaker_1" to embB, "speaker_2" to embA),
+                languageHint = "multi",
+                replaceSpeakers = true,
+            ),
+        )
+        val updated = repo.loadBundle(sessionId)!!
+        // Custom name "Dawid" follows temporal overlap onto new speaker_2 strictly 1:1
+        assertEquals("Dawid", updated.speakerNameMap()["speaker_2"])
+        // Default name "Speaker 2" was NOT leaked onto new speaker_1
+        assertEquals("Speaker 1", updated.speakerNameMap()["speaker_1"])
+    }
+
     private class InMemoryMeetingDao : MeetingTranscriptDao {
         private val sessions = LinkedHashMap<String, MeetingSessionEntity>()
         private val turns = ArrayList<TranscriptTurnEntity>()
