@@ -96,6 +96,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0061](0061-context-ceiling-128k-and-auto-answer-room.md) | 128k context ceiling and Auto answer room | Accepted (context ceiling 512–131072, step 256, default 4096; amends [0034](0034-reasoning-level-and-history.md) decisions 1 and 3: Auto keeps room for the visible answer and may draft until a think block opens; explicit caps share that reservation) |
 | [0062](0062-on-device-dictation-and-speaker-annotation.md) | On-device multi-speaker dictation and speaker annotation | Accepted |
 | [0063](0063-dictation-offline-asr-reuse.md) | Reuse pinned offline STT backends in Dictation Studio | Accepted (relates to [0062](0062-on-device-dictation-and-speaker-annotation.md), [0060](0060-optional-tstt-c99-stt.md), [0021](0021-optional-cactus-whistle-stt.md), and [0022](0022-background-model-downloads.md)) |
+| [0064](0064-dictation-external-audio-import.md) | Offline external audio file import in Dictation Studio | Accepted (relates to [0062](0062-on-device-dictation-and-speaker-annotation.md), [0063](0063-dictation-offline-asr-reuse.md), [0020](0020-untrusted-local-documents.md), and [0022](0022-background-model-downloads.md)) |
 
 ## Numbering gaps
 
