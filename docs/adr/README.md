@@ -94,7 +94,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0059](0059-in-app-voice-tap-to-record.md) | In-app voice input is tap-to-record | Accepted (partially supersedes in-app hold-to-talk in [0006](0006-voice-actions-loop.md) decision 1) |
 | [0060](0060-optional-tstt-c99-stt.md) | Optional tstt C99 offline speech-to-text | Accepted |
 | [0061](0061-context-ceiling-128k-and-auto-answer-room.md) | 128k context ceiling and Auto answer room | Accepted (context ceiling 512–131072, step 256, default 4096; amends [0034](0034-reasoning-level-and-history.md) decisions 1 and 3: Auto keeps room for the visible answer and may draft until a think block opens; explicit caps share that reservation) |
-| [0062](0062-on-device-dictation-and-speaker-annotation.md) | On-device dictation and multi-speaker annotation studio | Accepted |
+| [0062](0062-on-device-dictation-and-speaker-annotation.md) | On-device dictation and multi-speaker annotation studio | Accepted (Phase 2 diarization implemented by [0066](0066-on-device-neural-speaker-diarization.md); sherpa-onnx follow-up in Consequences replaced by direct ONNX Runtime execution) |
 | [0063](0063-dictation-offline-asr-reuse.md) | Dictation Studio offline ASR reuse (`tstt` / Cactus Whistle) | Accepted (amended by [0065](0065-parakeet-tdt-v3-multilingual-asr.md) §1 for optional multilingual Parakeet TDT v3) |
 | [0064](0064-dictation-external-audio-import.md) | Dictation Studio offline external audio file import | Accepted |
 | [0065](0065-parakeet-tdt-v3-multilingual-asr.md) | Offline Polish & 25-language ASR via Parakeet TDT 0.6B v3 INT8 (ONNX Runtime) | Accepted (amends [0063](0063-dictation-offline-asr-reuse.md) §1) |
