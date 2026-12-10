@@ -1,6 +1,6 @@
 # ADR 0065 — Offline Polish & 25-Language ASR via Parakeet TDT 0.6B v3 INT8 (ONNX Runtime)
 
-- Status: Accepted (amends [ADR 0063](0063-dictation-offline-asr-reuse.md) §1 to expand Dictation Studio beyond English-only backends)
+- Status: Accepted (amends [ADR 0063](0063-dictation-offline-asr-reuse.md) §1 to expand Dictation Studio beyond English-only backends; live streaming captions are a separate optional engine in [ADR 0067](0067-live-streaming-asr-and-diarization.md))
 - Date: 2026-12-10
 - Related: [ADR 0021](0021-optional-cactus-whistle-stt.md), [ADR 0022](0022-background-model-downloads.md), [ADR 0060](0060-optional-tstt-c99-stt.md), [ADR 0062](0062-on-device-dictation-and-speaker-annotation.md), [ADR 0063](0063-dictation-offline-asr-reuse.md)
 
