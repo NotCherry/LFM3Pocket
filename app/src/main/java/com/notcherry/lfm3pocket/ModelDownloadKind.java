@@ -6,7 +6,9 @@ public enum ModelDownloadKind {
     TINY_VOCA,
     TSTT,
     PARAKEET_V3,
-    SPEAKER_DIARIZATION;
+    SPEAKER_DIARIZATION,
+    NEMOTRON_STREAMING_ASR,
+    NEMOTRON_STREAMING_DIAR;
 
     public String workUniqueName() {
         return "model_download_" + name().toLowerCase(java.util.Locale.ROOT);

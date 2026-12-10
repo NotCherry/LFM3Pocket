@@ -551,6 +551,12 @@ internal fun DictationAsrSheet(
     onDownloadDiarization: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelDiarization: () -> Unit,
     onRemoveDiarization: () -> Unit,
+    onDownloadNemotronLiveAsr: (Boolean) -> ModelDownloadManager.StartResult,
+    onCancelNemotronLiveAsr: () -> Unit,
+    onRemoveNemotronLiveAsr: () -> Unit,
+    onDownloadNemotronLiveDiar: (Boolean) -> ModelDownloadManager.StartResult,
+    onCancelNemotronLiveDiar: () -> Unit,
+    onRemoveNemotronLiveDiar: () -> Unit,
     onDownloadTstt: (TsttModelManifest.Variant, Boolean) -> ModelDownloadManager.StartResult,
     onDownloadWhistle: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelDownload: (ModelDownloadKind) -> Unit,
@@ -563,6 +569,8 @@ internal fun DictationAsrSheet(
     var pendingMeteredAction by remember { mutableStateOf<(() -> ModelDownloadManager.StartResult)?>(null) }
     var showRemoveParakeetConfirm by remember { mutableStateOf(false) }
     var showRemoveDiarizationConfirm by remember { mutableStateOf(false) }
+    var showRemoveLiveAsrConfirm by remember { mutableStateOf(false) }
+    var showRemoveLiveDiarConfirm by remember { mutableStateOf(false) }
 
     val startedMsg = stringResource(R.string.dictation_asr_download_started)
     val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
@@ -641,6 +649,38 @@ internal fun DictationAsrSheet(
             }
             Spacer(Modifier.height(space.space3))
 
+            AsrModelCard(
+                title = stringResource(R.string.dictation_live_asr_title),
+                description = stringResource(R.string.dictation_live_asr_desc),
+                isReady = asrStatus.nemotronLiveAsrReady,
+                isActive = asrStatus.nemotronLiveAsrReady,
+                isDownloading = asrStatus.nemotronLiveAsrDownloading,
+                onDownload = {
+                    handleStart(
+                        onDownloadNemotronLiveAsr(false),
+                    ) { onDownloadNemotronLiveAsr(true) }
+                },
+                onCancel = onCancelNemotronLiveAsr,
+                onSelect = {},
+                onRemove = if (asrStatus.nemotronLiveAsrReady) ({ showRemoveLiveAsrConfirm = true }) else null,
+            )
+            Spacer(Modifier.height(space.space2))
+            AsrModelCard(
+                title = stringResource(R.string.dictation_live_diar_title),
+                description = stringResource(R.string.dictation_live_diar_desc),
+                isReady = asrStatus.nemotronLiveDiarReady,
+                isActive = asrStatus.nemotronLiveDiarReady,
+                isDownloading = asrStatus.nemotronLiveDiarDownloading,
+                onDownload = {
+                    handleStart(
+                        onDownloadNemotronLiveDiar(false),
+                    ) { onDownloadNemotronLiveDiar(true) }
+                },
+                onCancel = onCancelNemotronLiveDiar,
+                onSelect = {},
+                onRemove = if (asrStatus.nemotronLiveDiarReady) ({ showRemoveLiveDiarConfirm = true }) else null,
+            )
+            Spacer(Modifier.height(space.space2))
             AsrModelCard(
                 title = stringResource(R.string.dictation_diarization_title),
                 description = stringResource(R.string.dictation_diarization_desc),
@@ -775,6 +815,58 @@ internal fun DictationAsrSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveDiarizationConfirm = false }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
+    }
+
+    if (showRemoveLiveAsrConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveLiveAsrConfirm = false },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_live_asr_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.dictation_live_asr_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveLiveAsrConfirm = false
+                        onRemoveNemotronLiveAsr()
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_asr_remove), color = atlas.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveLiveAsrConfirm = false }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
+    }
+
+    if (showRemoveLiveDiarConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveLiveDiarConfirm = false },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_live_diar_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.dictation_live_diar_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveLiveDiarConfirm = false
+                        onRemoveNemotronLiveDiar()
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_asr_remove), color = atlas.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveLiveDiarConfirm = false }) {
                     Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
                 }
             },

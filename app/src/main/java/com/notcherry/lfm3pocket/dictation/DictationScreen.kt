@@ -438,11 +438,20 @@ fun DictationScreen(
             }
 
             DictationViewMode.LIVE -> {
+                val liveListState = rememberLazyListState()
+                val committedCount = state.liveSnapshot.committedTurns.size
+                val hasTentative = state.liveSnapshot.tentativeTurn != null
+                LaunchedEffect(committedCount, hasTentative) {
+                    val total = committedCount + if (hasTentative) 1 else 0
+                    if (total > 0) {
+                        liveListState.animateScrollToItem(total - 1)
+                    }
+                }
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = space.space4, vertical = space.space4),
+                        .padding(horizontal = space.space4, vertical = space.space3),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -460,14 +469,14 @@ fun DictationScreen(
                         style = type.bodySmall,
                         color = if (state.liveSpeechActive) atlas.ok else atlas.inkMuted,
                     )
-                    Spacer(Modifier.height(space.space4))
+                    Spacer(Modifier.height(space.space2))
 
                     val activeColor = atlas.accent
                     val idleColor = atlas.border
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(96.dp)
+                            .height(72.dp)
                             .background(atlas.codeBg, MaterialTheme.shapes.medium)
                             .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                             .padding(space.space2),
@@ -485,7 +494,192 @@ fun DictationScreen(
                         }
                     }
 
-                    Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.height(space.space2))
+
+                    // Live Captions toggle + Language pills (wrapped in FlowRow for fontScale = 2.0)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(space.space2),
+                        verticalArrangement = Arrangement.spacedBy(space.space1),
+                    ) {
+                        val captionsReady = state.asrStatus.nemotronLiveAsrReady
+                        val captionsActive = captionsReady && state.liveCaptionsEnabled
+                        OutlinedButton(
+                            onClick = {
+                                if (captionsReady) {
+                                    controller.setLiveCaptionsEnabled(!state.liveCaptionsEnabled)
+                                } else {
+                                    showAsrSheet = true
+                                }
+                            },
+                            enabled = !state.isRecording,
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, if (captionsActive) atlas.accent else atlas.border),
+                            colors = if (captionsActive) {
+                                StillwaterControls.buttonColors()
+                            } else {
+                                StillwaterControls.outlinedColors()
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(R.string.dictation_live_captions_toggle),
+                                style = type.bodySmall,
+                                color = if (captionsActive) atlas.candleInk else atlas.inkSoft,
+                            )
+                        }
+                        if (captionsActive) {
+                            listOf(
+                                LiveLanguageHint.AUTO to R.string.dictation_live_lang_auto,
+                                LiveLanguageHint.POLISH to R.string.dictation_live_lang_pl,
+                                LiveLanguageHint.ENGLISH to R.string.dictation_live_lang_en,
+                            ).forEach { (hint, labelRes) ->
+                                val selected = state.liveLanguage == hint
+                                OutlinedButton(
+                                    onClick = { controller.setLiveLanguage(hint) },
+                                    enabled = !state.isRecording,
+                                    shape = MaterialTheme.shapes.small,
+                                    border = BorderStroke(1.dp, if (selected) atlas.accent else atlas.border),
+                                    colors = StillwaterControls.outlinedColors(),
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        style = type.bodySmall,
+                                        color = if (selected) atlas.accent else atlas.inkSoft,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Thermal status notice when device warms up
+                    when (state.liveSnapshot.thermalMode) {
+                        ThermalExecutionMode.THROTTLED -> {
+                            Spacer(Modifier.height(space.space1))
+                            Text(
+                                text = stringResource(R.string.dictation_live_thermal_throttled),
+                                style = type.bodySmall,
+                                color = atlas.warn,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        ThermalExecutionMode.RECORD_ONLY -> {
+                            Spacer(Modifier.height(space.space1))
+                            Text(
+                                text = stringResource(R.string.dictation_live_thermal_paused),
+                                style = type.bodySmall,
+                                color = atlas.danger,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        ThermalExecutionMode.NORMAL -> Unit
+                    }
+
+                    Spacer(Modifier.height(space.space2))
+
+                    // Live Scrolling Diarized Captions Pane
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
+                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+                            .padding(space.space3),
+                    ) {
+                        val snap = state.liveSnapshot
+                        if (!state.asrStatus.nemotronLiveAsrReady) {
+                            Text(
+                                text = stringResource(R.string.dictation_live_install_hint),
+                                style = type.bodySmall,
+                                color = atlas.inkMuted,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .clickable { showAsrSheet = true },
+                            )
+                        } else if (!snap.hasText) {
+                            Text(
+                                text = stringResource(R.string.dictation_live_waiting_speech),
+                                style = type.bodySmall,
+                                color = atlas.inkMuted,
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            val speakerOrder = remember(snap.committedTurns, snap.tentativeTurn) {
+                                val ids = LinkedHashSet<String>()
+                                snap.committedTurns.forEach { ids.add(it.speakerId) }
+                                snap.tentativeTurn?.let { ids.add(it.speakerId) }
+                                ids.mapIndexed { idx, id -> id to idx }.toMap()
+                            }
+                            LazyColumn(
+                                state = liveListState,
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(space.space2),
+                            ) {
+                                items(snap.committedTurns) { turn ->
+                                    val idx = speakerOrder[turn.speakerId] ?: 0
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(atlas.surface, MaterialTheme.shapes.small)
+                                            .border(1.dp, atlas.borderSubtle, MaterialTheme.shapes.small)
+                                            .padding(space.space2),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(space.space1),
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(8.dp)
+                                                    .background(speakerAccentColor(idx), CircleShape),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.dictation_default_speaker_name, idx + 1),
+                                                style = type.label,
+                                                color = speakerAccentColor(idx),
+                                            )
+                                            Text(
+                                                text = TranscriptExporter.formatMmSs(turn.startMs),
+                                                style = type.mono,
+                                                color = atlas.inkMuted,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = turn.text,
+                                            style = type.body,
+                                            color = atlas.ink,
+                                        )
+                                    }
+                                }
+                                snap.tentativeTurn?.let { tent ->
+                                    item(key = "tentative_tail") {
+                                        val idx = speakerOrder[tent.speakerId] ?: 0
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(atlas.codeBg, MaterialTheme.shapes.small)
+                                                .border(1.dp, atlas.borderSubtle, MaterialTheme.shapes.small)
+                                                .padding(space.space2),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.dictation_default_speaker_name, idx + 1),
+                                                style = type.label,
+                                                color = atlas.inkMuted,
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = tent.text,
+                                                style = type.body.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                                                color = atlas.inkMuted,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(space.space3))
 
                     if (!state.isRecording) {
                         Button(
@@ -1045,6 +1239,12 @@ fun DictationScreen(
             onDownloadDiarization = { metered -> controller.startDiarizationDownload(metered) },
             onCancelDiarization = { controller.cancelDiarizationDownload() },
             onRemoveDiarization = { controller.removeDiarizationPack() },
+            onDownloadNemotronLiveAsr = { metered -> controller.startNemotronLiveAsrDownload(metered) },
+            onCancelNemotronLiveAsr = { controller.cancelNemotronLiveAsrDownload() },
+            onRemoveNemotronLiveAsr = { controller.removeNemotronLiveAsr() },
+            onDownloadNemotronLiveDiar = { metered -> controller.startNemotronLiveDiarDownload(metered) },
+            onCancelNemotronLiveDiar = { controller.cancelNemotronLiveDiarDownload() },
+            onRemoveNemotronLiveDiar = { controller.removeNemotronLiveDiar() },
             onDownloadTstt = { variant, metered -> controller.startTsttDownload(variant, metered) },
             onDownloadWhistle = { metered -> controller.startWhistleDownload(metered) },
             onCancelDownload = { kind -> controller.cancelDownload(kind) },
