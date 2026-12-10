@@ -9,10 +9,14 @@ import kotlin.math.sin
 /**
  * Shared stateful 128-bin 10 ms Slaney log-mel spectrogram extractor for Wave 2 live streaming.
  *
- * Computes 128-bin log-mel frames **once** per incoming audio chunk (retaining the 240-sample
- * overlap tail across chunk boundaries so frames are seamless) and feeds **both**:
- * - `NemotronStreamingAsrEngine` (560 ms chunk = 56 mel frames, `[1, 128, T]` channel-first)
- * - `NemotronStreamingDiarizer` (8-speaker Sortformer, `[1, T, 128]` frame-first)
+ * Applies continuous signal-level pre-emphasis (`y[n] = x[n] - 0.97 * x[n-1]` carried across
+ * chunk boundaries, matching NeMo `AudioToMelSpectrogramPreprocessor`) BEFORE 25 ms / 10 ms
+ * Hann-windowed framing (`n_fft = 512`, `win = 400`, `hop = 160`, `log_guard = 2^-24`, Slaney
+ * 128-bin filterbank 0–8000 Hz).
+ *
+ * Computes features **once** per incoming audio chunk and exposes:
+ * - [MelChunk.frameMajor] (`[frameCount, 128]`) for `NemotronStreamingDiarizer`
+ * - [MelChunk.toChannelFirst] (`[128, frameCount]`) for `NemotronStreamingAsrEngine`
  */
 class StreamingMelExtractor {
     companion object {
@@ -21,7 +25,7 @@ class StreamingMelExtractor {
         const val FRAME_LENGTH = 400 // 25 ms @ 16 kHz
         const val FRAME_SHIFT = 160 // 10 ms @ 16 kHz
         const val N_FFT = 512
-        private const val PREEMPH = 0.97f
+        const val PREEMPH = 0.97f
         private const val LOG_GUARD = 5.9604645e-8 // 2^-24 (NeMo AudioToMelSpectrogramPreprocessor)
 
         private val hannWindow: FloatArray by lazy {
@@ -137,37 +141,55 @@ class StreamingMelExtractor {
         }
     }
 
-    private var carryover = FloatArray(0)
+    private var carryoverPreemph = FloatArray(0)
+    private var prevRawSample: Float = 0f
+    private var hasPrevSample: Boolean = false
     private val real = DoubleArray(N_FFT)
     private val imag = DoubleArray(N_FFT)
     private val power = DoubleArray(N_FFT / 2 + 1)
 
     fun reset() {
-        carryover = FloatArray(0)
+        carryoverPreemph = FloatArray(0)
+        prevRawSample = 0f
+        hasPrevSample = false
     }
 
     /**
-     * Appends [pcmChunk] to carryover samples and extracts all complete 10 ms mel frames.
-     * Any trailing `< FRAME_LENGTH` samples are carried seamlessly into the next call.
+     * Applies continuous pre-emphasis to [pcmChunk], appends to carryover samples, and extracts
+     * all complete 10 ms mel frames. Trailing `< FRAME_LENGTH` pre-emphasized samples are carried
+     * seamlessly into the next call so streaming output is bit-compatible with single-pass batch
+     * extraction.
      */
     fun acceptSamples(pcmChunk: FloatArray): MelChunk {
         if (pcmChunk.isEmpty()) return MelChunk(FloatArray(0), 0)
-        val combined = if (carryover.isEmpty()) {
-            pcmChunk
+
+        // Apply signal-level pre-emphasis continuously across chunk boundaries (NeMo style)
+        val preChunk = FloatArray(pcmChunk.size)
+        var prev = if (hasPrevSample) prevRawSample else 0f
+        for (i in pcmChunk.indices) {
+            val curr = pcmChunk[i]
+            preChunk[i] = if (i == 0 && !hasPrevSample) curr else (curr - PREEMPH * prev)
+            prev = curr
+        }
+        prevRawSample = prev
+        hasPrevSample = true
+
+        val combined = if (carryoverPreemph.isEmpty()) {
+            preChunk
         } else {
-            FloatArray(carryover.size + pcmChunk.size).also { dst ->
-                System.arraycopy(carryover, 0, dst, 0, carryover.size)
-                System.arraycopy(pcmChunk, 0, dst, carryover.size, pcmChunk.size)
+            FloatArray(carryoverPreemph.size + preChunk.size).also { dst ->
+                System.arraycopy(carryoverPreemph, 0, dst, 0, carryoverPreemph.size)
+                System.arraycopy(preChunk, 0, dst, carryoverPreemph.size, preChunk.size)
             }
         }
         if (combined.size < FRAME_LENGTH) {
-            carryover = combined.copyOf()
+            carryoverPreemph = combined.copyOf()
             return MelChunk(FloatArray(0), 0)
         }
 
         val frameCount = 1 + (combined.size - FRAME_LENGTH) / FRAME_SHIFT
         val consumedSamples = frameCount * FRAME_SHIFT
-        carryover = combined.copyOfRange(consumedSamples, combined.size)
+        carryoverPreemph = combined.copyOfRange(consumedSamples, combined.size)
 
         val out = FloatArray(frameCount * NUM_MEL_BINS)
         val window = hannWindow
@@ -177,12 +199,8 @@ class StreamingMelExtractor {
             val start = t * FRAME_SHIFT
             real.fill(0.0)
             imag.fill(0.0)
-            var prev = combined[start]
             for (n in 0 until FRAME_LENGTH) {
-                val curr = combined[start + n]
-                val pre = curr - PREEMPH * prev
-                prev = curr
-                real[n] = (pre * window[n]).toDouble()
+                real[n] = (combined[start + n] * window[n]).toDouble()
             }
             fftRadix2(real, imag)
             for (k in 0..N_FFT / 2) {

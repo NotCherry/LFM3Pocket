@@ -122,7 +122,13 @@ class DictationSessionController private constructor(
     )
     private val recorder = DictationAudioRecorder()
     private val liveCoordinator = LiveDictationCoordinator(appContext)
-    private val _state = MutableStateFlow(UiState())
+    private val dictationPrefs = appContext.getSharedPreferences("dictation_prefs", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        UiState(
+            liveCaptionsEnabled = dictationPrefs.getBoolean("dictation_live_captions_enabled", true),
+            liveLanguage = LiveLanguageHint.fromWire(dictationPrefs.getString("dictation_live_language", LiveLanguageHint.AUTO.wireName)),
+        ),
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     @Volatile
@@ -584,10 +590,12 @@ class DictationSessionController private constructor(
     }
 
     fun setLiveCaptionsEnabled(enabled: Boolean) {
+        dictationPrefs.edit().putBoolean("dictation_live_captions_enabled", enabled).apply()
         _state.update { it.copy(liveCaptionsEnabled = enabled) }
     }
 
     fun setLiveLanguage(hint: LiveLanguageHint) {
+        dictationPrefs.edit().putString("dictation_live_language", hint.wireName).apply()
         _state.update { it.copy(liveLanguage = hint) }
     }
 
@@ -683,7 +691,7 @@ class DictationSessionController private constructor(
                 }
             },
             onPcmFrame = if (liveStarted) {
-                { buf, n -> liveCoordinator.ringBuffer.pushPcm16(buf, n) }
+                { buf, n -> liveCoordinator.pushPcm16(buf, n) }
             } else {
                 null
             },
@@ -702,6 +710,7 @@ class DictationSessionController private constructor(
 
     fun stopAndSaveRecording(onSaved: (sessionId: String) -> Unit) {
         if (!recorder.isRecording() && !_state.value.isRecording) return
+        val selectedLiveLang = _state.value.liveLanguage
         _state.update {
             it.copy(
                 isRecording = false,
@@ -727,8 +736,12 @@ class DictationSessionController private constructor(
                 }
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
                 val title = appContext.getString(R.string.dictation_default_session_title, stamp)
-                val liveTurns = finalLive.allTurns().map { it.copy(isProvisional = false) }
-                if (liveTurns.isNotEmpty()) {
+                val liveTurns = finalLive.snapshot.allTurns().map { it.copy(isProvisional = false) }
+                // Only accept live turns as final when live mode finished cleanly with zero drops,
+                // zero thermal/OOM/runtime aborts, no join timeout, and full audio coverage.
+                val liveCoveredAudio = finalLive.streamCursorMs >= (result.durationMs - 2_500L).coerceAtLeast(0L)
+                val canCommitLiveAsFinal = finalLive.isCleanComplete && liveCoveredAudio && liveTurns.isNotEmpty()
+                if (canCommitLiveAsFinal) {
                     val speakerFormatter: (Int) -> String = { idx ->
                         appContext.getString(R.string.dictation_default_speaker_name, idx)
                     }
@@ -738,6 +751,11 @@ class DictationSessionController private constructor(
                         defaultSpeakerName = speakerFormatter(1),
                         speakerNameFormatter = speakerFormatter,
                     )
+                    val resolvedLangHint = when (selectedLiveLang) {
+                        LiveLanguageHint.POLISH -> "pl"
+                        LiveLanguageHint.ENGLISH -> "en"
+                        LiveLanguageHint.AUTO -> "multi"
+                    }
                     val savedId = repository.saveSession(
                         title = title,
                         durationMs = result.durationMs,
@@ -746,7 +764,7 @@ class DictationSessionController private constructor(
                         speakerNames = speakerNames,
                         defaultSpeakerFormatter = speakerFormatter,
                         centroids = emptyMap(),
-                        languageHint = "multi",
+                        languageHint = resolvedLangHint,
                         status = "LIVE_TRANSCRIBED",
                     )
                     val list = repository.listSessions()

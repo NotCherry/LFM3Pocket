@@ -4,20 +4,29 @@ import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/** Typed live-streaming notices mapped to localized UI strings (never raw ORT exception text). */
+enum class LiveNotice {
+    NONE,
+    THERMAL_THROTTLED,
+    THERMAL_PAUSED,
+    OUT_OF_MEMORY,
+    RUNTIME_ERROR,
+}
 
 /**
  * Snapshot pushed to the Dictation recording UI on every 560 ms live streaming step.
  *
- * Separates finalized speaker bubbles ([committedTurns]) from the active 0–1.2 s live
- * hypothesis tail ([tentativeTurn]) so captions feel instant (~500 ms) without jarring
- * speaker flicker.
+ * Separates immutable finalized speaker bubbles ([committedTurns]) from the active 0–1.2 s live
+ * hypothesis tail ([tentativeTurn]) so captions feel instant (~500 ms) without speaker flicker.
  */
 data class LiveTranscriptSnapshot(
     val committedTurns: List<AlignedTurn> = emptyList(),
     val tentativeTurn: AlignedTurn? = null,
     val detectedSpeakerCount: Int = 0,
     val thermalMode: ThermalExecutionMode = ThermalExecutionMode.NORMAL,
-    val notice: String? = null,
+    val notice: LiveNotice = LiveNotice.NONE,
 ) {
     val hasText: Boolean get() = committedTurns.isNotEmpty() || tentativeTurn != null
 
@@ -26,15 +35,29 @@ data class LiveTranscriptSnapshot(
 }
 
 /**
- * Orchestrates Wave 2 real-time live multi-speaker transcription while recording:
- * - Reads 560 ms chunks (`8,960` samples) from [StreamingAudioRingBuffer] on a dedicated
- *   `hanami-dictation-live` thread (never touches `ModelRuntime.worker()`).
- * - Runs Wave 1 DSP (`StreamingHighPassFilter` + `StreamingRmsLeveler`) + shared 128-bin
+ * Finalization metadata returned by [LiveDictationCoordinator.stopAndFinalize] so
+ * [DictationSessionController] only persists `LIVE_TRANSCRIBED` when the live stream completed
+ * cleanly with zero drops, zero errors, and full audio coverage.
+ */
+data class LiveFinalizeResult(
+    val snapshot: LiveTranscriptSnapshot = LiveTranscriptSnapshot(),
+    val isCleanComplete: Boolean = false,
+    val streamCursorMs: Long = 0L,
+    val droppedSamples: Long = 0L,
+    val timedOut: Boolean = false,
+)
+
+/**
+ * Orchestrates Wave 2 real-time live multi-speaker transcription while recording (ADR 0067):
+ * - Allocates a fresh [StreamingAudioRingBuffer] and monotonic session token per [start] call so
+ *   a finishing worker thread can never collide with a subsequent session or emit stale UI updates.
+ * - Runs Wave 1 `StreamingHighPassFilter` (in-place, zero GC churn) + shared 128-bin
  *   [StreamingMelExtractor] **once** per chunk.
- * - Feeds [NemotronStreamingAsrEngine] (`pl-PL` + 39 locales) and [NemotronStreamingDiarizer]
- *   (8-speaker live Sortformer) concurrently, governed by [ThermalThrottleController].
- * - Fuses live words & 8-speaker segments via [LiveCaptionSynchronizer] and closes all ONNX
- *   sessions cleanly on [stopAndFinalize].
+ * - Feeds [NemotronStreamingAsrEngine] (exact `chunkMelFrames` slices) and experimental
+ *   [NemotronStreamingDiarizer] (keeping diarizer clock synchronized via `skipFrames` during
+ *   `THROTTLED` mode or ring-buffer drops).
+ * - Fuses words & segments incrementally in `O(N)` total time via [LiveCaptionSynchronizer],
+ *   freezing committed turns so they never flicker or recompute across 60-minute sessions.
  */
 class LiveDictationCoordinator(
     private val context: Context,
@@ -54,18 +77,28 @@ class LiveDictationCoordinator(
     }
 
     /**
-     * Pure-Kotlin synchronizer fusing streaming [TimedWord]s and live [DiarizationSegment]s into
-     * finalized [LiveTranscriptSnapshot.committedTurns] and a live [LiveTranscriptSnapshot.tentativeTurn].
+     * Incremental `O(N)` synchronizer fusing streaming [TimedWord]s and live [DiarizationSegment]s.
+     *
+     * Once a turn passes [commitLagMs] or ends with sentence punctuation (`.?!`), it is frozen
+     * permanently into [frozenTurns] and its words are removed from the active alignment window.
+     * Subsequent chunks only align the small active window, keeping CPU constant across 60-minute
+     * recordings and guaranteeing committed speaker bubbles never retroactively flip.
      */
     internal class LiveCaptionSynchronizer(
         private val commitLagMs: Long = COMMIT_LAG_MS,
     ) {
-        private val allWords = ArrayList<TimedWord>()
-        private val allSegments = ArrayList<DiarizationSegment>()
+        private val frozenTurns = ArrayList<AlignedTurn>()
+        private val seenSpeakers = LinkedHashSet<String>()
+        private val pendingWords = ArrayList<TimedWord>()
+        private val pendingSegments = ArrayList<DiarizationSegment>()
+        private var committedWatermarkMs = 0L
 
         fun reset() {
-            allWords.clear()
-            allSegments.clear()
+            frozenTurns.clear()
+            seenSpeakers.clear()
+            pendingWords.clear()
+            pendingSegments.clear()
+            committedWatermarkMs = 0L
         }
 
         fun ingest(
@@ -73,57 +106,85 @@ class LiveDictationCoordinator(
             newSegments: List<DiarizationSegment>,
             streamCursorMs: Long,
             thermalMode: ThermalExecutionMode = ThermalExecutionMode.NORMAL,
-            notice: String? = null,
+            notice: LiveNotice = LiveNotice.NONE,
             finalizeAll: Boolean = false,
         ): LiveTranscriptSnapshot {
-            if (newWords.isNotEmpty()) allWords.addAll(newWords)
-            if (newSegments.isNotEmpty()) allSegments.addAll(newSegments)
-            if (allWords.isEmpty()) {
-                return LiveTranscriptSnapshot(thermalMode = thermalMode, notice = notice)
+            if (newWords.isNotEmpty()) pendingWords.addAll(newWords)
+            if (newSegments.isNotEmpty()) pendingSegments.addAll(newSegments)
+
+            if (pendingWords.isEmpty()) {
+                return LiveTranscriptSnapshot(
+                    committedTurns = frozenTurns.toList(),
+                    tentativeTurn = null,
+                    detectedSpeakerCount = seenSpeakers.size,
+                    thermalMode = thermalMode,
+                    notice = notice,
+                )
             }
 
-            val effectiveSegments = if (allSegments.isEmpty()) {
-                val end = maxOf(streamCursorMs, allWords.maxOf { it.endMs }).coerceAtLeast(1L)
-                listOf(DiarizationSegment("speaker_1", 0L, end))
+            val effectiveSegments = if (pendingSegments.isEmpty()) {
+                val end = maxOf(streamCursorMs, pendingWords.maxOf { it.endMs }).coerceAtLeast(committedWatermarkMs + 1L)
+                listOf(DiarizationSegment("speaker_1", committedWatermarkMs, end))
             } else {
-                allSegments
+                pendingSegments
             }
 
-            val aligned = OfflineSttDictationEngine.resolveUnknownSpeakers(
-                turns = TranscriptAligner.align(words = allWords, segments = effectiveSegments),
+            val activeAligned = OfflineSttDictationEngine.resolveUnknownSpeakers(
+                turns = TranscriptAligner.align(words = pendingWords, segments = effectiveSegments),
                 diarizationSegments = effectiveSegments,
             )
-            val speakers = aligned.map { it.speakerId }.distinct().size
-            if (finalizeAll || aligned.isEmpty()) {
+
+            if (finalizeAll) {
+                for (t in activeAligned) {
+                    val finalized = t.copy(isProvisional = false)
+                    frozenTurns.add(finalized)
+                    seenSpeakers.add(finalized.speakerId)
+                }
+                pendingWords.clear()
+                pendingSegments.clear()
+                committedWatermarkMs = streamCursorMs
                 return LiveTranscriptSnapshot(
-                    committedTurns = aligned.map { it.copy(isProvisional = false) },
+                    committedTurns = frozenTurns.toList(),
                     tentativeTurn = null,
-                    detectedSpeakerCount = speakers,
+                    detectedSpeakerCount = seenSpeakers.size,
                     thermalMode = thermalMode,
                     notice = notice,
                 )
             }
 
             val cutoffMs = (streamCursorMs - commitLagMs).coerceAtLeast(0L)
-            val last = aligned.last()
-            val lastIsTentative = last.endMs > cutoffMs && !endsWithSentencePunctuation(last.text)
-            return if (lastIsTentative) {
-                LiveTranscriptSnapshot(
-                    committedTurns = aligned.dropLast(1).map { it.copy(isProvisional = false) },
-                    tentativeTurn = last.copy(isProvisional = true),
-                    detectedSpeakerCount = speakers,
-                    thermalMode = thermalMode,
-                    notice = notice,
-                )
-            } else {
-                LiveTranscriptSnapshot(
-                    committedTurns = aligned.map { it.copy(isProvisional = false) },
-                    tentativeTurn = null,
-                    detectedSpeakerCount = speakers,
-                    thermalMode = thermalMode,
-                    notice = notice,
-                )
+            var tentative: AlignedTurn? = null
+            var newlyFrozenEndMs = committedWatermarkMs
+
+            for (i in activeAligned.indices) {
+                val turn = activeAligned[i]
+                val isLast = i == activeAligned.lastIndex
+                val isTentative = isLast && turn.endMs > cutoffMs && !endsWithSentencePunctuation(turn.text)
+                if (isTentative) {
+                    tentative = turn.copy(isProvisional = true)
+                    seenSpeakers.add(tentative.speakerId)
+                } else {
+                    val frozen = turn.copy(isProvisional = false)
+                    frozenTurns.add(frozen)
+                    seenSpeakers.add(frozen.speakerId)
+                    newlyFrozenEndMs = maxOf(newlyFrozenEndMs, frozen.endMs)
+                }
             }
+
+            if (newlyFrozenEndMs > committedWatermarkMs) {
+                committedWatermarkMs = newlyFrozenEndMs
+                pendingWords.removeAll { it.endMs <= committedWatermarkMs }
+                // Keep segments overlapping or after the watermark (with small margin for boundary words)
+                pendingSegments.removeAll { it.endMs < (committedWatermarkMs - 500L).coerceAtLeast(0L) }
+            }
+
+            return LiveTranscriptSnapshot(
+                committedTurns = frozenTurns.toList(),
+                tentativeTurn = tentative,
+                detectedSpeakerCount = seenSpeakers.size,
+                thermalMode = thermalMode,
+                notice = notice,
+            )
         }
 
         private fun endsWithSentencePunctuation(text: String): Boolean {
@@ -133,19 +194,36 @@ class LiveDictationCoordinator(
         }
     }
 
-    val ringBuffer = StreamingAudioRingBuffer()
+    @Volatile
+    private var activeRingBuffer: StreamingAudioRingBuffer = StreamingAudioRingBuffer()
     private val running = AtomicBoolean(false)
     private val cancelled = AtomicBoolean(false)
+    private val sessionCounter = AtomicLong(0L)
+    @Volatile
+    private var activeSessionToken: Long = 0L
     @Volatile
     private var workerThread: Thread? = null
     @Volatile
     private var lastSnapshot: LiveTranscriptSnapshot = LiveTranscriptSnapshot()
+    @Volatile
+    private var lastStreamCursorMs: Long = 0L
+    @Volatile
+    private var lastFlushedCleanly: Boolean = false
+    @Volatile
+    private var lastHadFatalOrThermalStop: Boolean = false
 
     fun isRunning(): Boolean = running.get()
 
+    /** Pushes PCM16 audio into the currently active session's ring buffer without blocking. */
+    fun pushPcm16(pcm: ShortArray, count: Int) {
+        if (!running.get()) return
+        activeRingBuffer.pushPcm16(pcm, count)
+    }
+
     /**
-     * Starts live streaming ASR (+ live 8-speaker diarization if installed) on a dedicated
-     * `hanami-dictation-live` thread. Returns `false` if models are missing or device RAM is too low.
+     * Starts live streaming ASR (+ experimental live 8-speaker diarization if installed) on a
+     * dedicated `hanami-dictation-live` thread. Returns `false` if models are missing, device RAM
+     * is too low, or a previous worker thread is still shutting down.
      */
     fun start(
         languageHint: LiveLanguageHint,
@@ -155,14 +233,26 @@ class LiveDictationCoordinator(
         if (!asrStore.isReady() || !hasEnoughRamForLiveMode(context)) return false
         if (!running.compareAndSet(false, true)) return false
 
+        val token = sessionCounter.incrementAndGet()
+        activeSessionToken = token
+        val sessionRing = StreamingAudioRingBuffer()
+        activeRingBuffer = sessionRing
         cancelled.set(false)
-        ringBuffer.reset()
         lastSnapshot = LiveTranscriptSnapshot()
+        lastStreamCursorMs = 0L
+        lastFlushedCleanly = false
+        lastHadFatalOrThermalStop = false
+
+        fun emit(snap: LiveTranscriptSnapshot) {
+            if (activeSessionToken == token) {
+                lastSnapshot = snap
+                onSnapshot(snap)
+            }
+        }
 
         val diarStore = VerifiedOnnxPackStore.forNemotronStreamingDiarizer(context)
         val thread = Thread({
             val hpf = DictationAudioPreprocessor.StreamingHighPassFilter()
-            val leveler = DictationAudioPreprocessor.StreamingRmsLeveler()
             val mel = StreamingMelExtractor()
             val sync = LiveCaptionSynchronizer()
             val thermal = ThermalThrottleController(context) { /* polled via currentMode on each chunk */ }
@@ -186,14 +276,12 @@ class LiveDictationCoordinator(
                 while (!cancelled.get()) {
                     val mode = thermal.currentMode
                     if (mode == ThermalExecutionMode.RECORD_ONLY) {
-                        // Critical thermal state: free live ONNX sessions immediately, keep raw WAV recording
+                        lastHadFatalOrThermalStop = true
                         try { diarEngine?.close() } catch (_: Throwable) {}
                         diarEngine = null
                         try { asrEngine?.close() } catch (_: Throwable) {}
                         asrEngine = null
-                        val snap = sync.ingest(emptyList(), emptyList(), streamCursorMs, mode, notice = "thermal_record_only")
-                        lastSnapshot = snap
-                        onSnapshot(snap)
+                        emit(sync.ingest(emptyList(), emptyList(), streamCursorMs, mode, notice = LiveNotice.THERMAL_PAUSED))
                         break
                     }
 
@@ -202,44 +290,61 @@ class LiveDictationCoordinator(
                     } else {
                         CHUNK_SAMPLES_560MS
                     }
-                    if (ringBuffer.availableToRead() < targetSamples) {
-                        if (ringBuffer.isClosed()) break
+                    if (sessionRing.availableToRead() < targetSamples) {
+                        if (sessionRing.isClosed()) break
                         try { Thread.sleep(30L) } catch (_: InterruptedException) { break }
                         continue
                     }
 
                     val readBuf = if (targetSamples == chunkBuf.size) chunkBuf else FloatArray(targetSamples)
-                    val got = ringBuffer.pop(readBuf, targetSamples)
+                    val popRes = sessionRing.popWithGap(readBuf, targetSamples)
+                    if (popRes.droppedBeforeRead > 0L) {
+                        val gapMs = (popRes.droppedBeforeRead * 1000L) / StreamingMelExtractor.SAMPLE_RATE
+                        val gapMelFrames = (popRes.droppedBeforeRead / StreamingMelExtractor.FRAME_SHIFT).toInt()
+                        streamCursorMs += gapMs
+                        asrEngine?.advanceTimeOffsetMs(gapMs)
+                        diarEngine?.skipFrames(gapMelFrames)
+                    }
+                    val got = popRes.samplesRead
                     if (got <= 0) continue
                     val raw = if (got == readBuf.size) readBuf else readBuf.copyOf(got)
 
-                    // Wave 1 DSP + Shared 128-bin Log-Mel computed ONCE for both ASR and Diarizer
-                    val conditioned = leveler.process(hpf.process(raw))
-                    val melChunk = mel.acceptSamples(conditioned)
+                    // Wave 1 in-place HPF + Shared 128-bin Log-Mel computed ONCE for both ASR and Diarizer
+                    hpf.processInPlace(raw)
+                    val melChunk = mel.acceptSamples(raw)
                     streamCursorMs += (got.toLong() * 1000L) / StreamingMelExtractor.SAMPLE_RATE
+                    lastStreamCursorMs = streamCursorMs
                     if (melChunk.frameCount <= 0) continue
 
                     val words = asrEngine?.acceptMelChunk(melChunk, languageHint, cancelled).orEmpty()
                     val segs = if (mode.runLiveEmbeddings && diarEngine != null) {
                         diarEngine.acceptMelChunk(melChunk, cancelled)
                     } else {
-                        emptyList()
+                        diarEngine?.skipFrames(melChunk.frameCount).orEmpty()
                     }
-                    val snap = sync.ingest(words, segs, streamCursorMs, mode)
-                    lastSnapshot = snap
-                    onSnapshot(snap)
+                    val stepNotice = if (mode == ThermalExecutionMode.THROTTLED) LiveNotice.THERMAL_THROTTLED else LiveNotice.NONE
+                    emit(sync.ingest(words, segs, streamCursorMs, mode, notice = stepNotice))
                 }
 
-                // Finalize any trailing audio & unfinished word when recording stops cleanly
-                if (!cancelled.get() && asrEngine != null) {
-                    val tailAvail = ringBuffer.availableToRead()
+                // Finalize any trailing audio & lookahead word when recording stops cleanly
+                if (!cancelled.get() && !lastHadFatalOrThermalStop && asrEngine != null) {
+                    val tailAvail = sessionRing.availableToRead()
                     if (tailAvail > 0) {
                         val tail = FloatArray(tailAvail)
-                        val got = ringBuffer.pop(tail, tailAvail)
-                        if (got > 0) {
-                            val conditioned = leveler.process(hpf.process(tail.copyOf(got)))
-                            val melChunk = mel.acceptSamples(conditioned)
-                            streamCursorMs += (got.toLong() * 1000L) / StreamingMelExtractor.SAMPLE_RATE
+                        val popRes = sessionRing.popWithGap(tail, tailAvail)
+                        if (popRes.droppedBeforeRead > 0L) {
+                            val gapMs = (popRes.droppedBeforeRead * 1000L) / StreamingMelExtractor.SAMPLE_RATE
+                            val gapMelFrames = (popRes.droppedBeforeRead / StreamingMelExtractor.FRAME_SHIFT).toInt()
+                            streamCursorMs += gapMs
+                            asrEngine.advanceTimeOffsetMs(gapMs)
+                            diarEngine?.skipFrames(gapMelFrames)
+                        }
+                        if (popRes.samplesRead > 0) {
+                            val tailSlice = tail.copyOf(popRes.samplesRead)
+                            hpf.processInPlace(tailSlice)
+                            val melChunk = mel.acceptSamples(tailSlice)
+                            streamCursorMs += (popRes.samplesRead.toLong() * 1000L) / StreamingMelExtractor.SAMPLE_RATE
+                            lastStreamCursorMs = streamCursorMs
                             if (melChunk.frameCount > 0) {
                                 val tailWords = asrEngine.acceptMelChunk(melChunk, languageHint, cancelled)
                                 val tailSegs = diarEngine?.acceptMelChunk(melChunk, cancelled).orEmpty()
@@ -247,21 +352,20 @@ class LiveDictationCoordinator(
                             }
                         }
                     }
-                    val flushed = asrEngine.flush()
-                    val finalSnap = sync.ingest(flushed, emptyList(), streamCursorMs, finalizeAll = true)
-                    lastSnapshot = finalSnap
-                    onSnapshot(finalSnap)
+                    val flushedWords = asrEngine.flush(languageHint, cancelled)
+                    val flushedSegs = diarEngine?.flush().orEmpty()
+                    val finalSnap = sync.ingest(flushedWords, flushedSegs, streamCursorMs, finalizeAll = true)
+                    lastFlushedCleanly = !cancelled.get()
+                    emit(finalSnap)
                 }
             } catch (oom: OutOfMemoryError) {
+                lastHadFatalOrThermalStop = true
                 Log.w(TAG, "Live dictation ran out of memory; raw WAV recording preserved", oom)
-                val snap = lastSnapshot.copy(notice = "live_oom")
-                lastSnapshot = snap
-                onSnapshot(snap)
+                emit(lastSnapshot.copy(notice = LiveNotice.OUT_OF_MEMORY))
             } catch (e: Exception) {
+                lastHadFatalOrThermalStop = true
                 Log.w(TAG, "Live dictation error; raw WAV recording preserved", e)
-                val snap = lastSnapshot.copy(notice = e.message)
-                lastSnapshot = snap
-                onSnapshot(snap)
+                emit(lastSnapshot.copy(notice = LiveNotice.RUNTIME_ERROR))
             } finally {
                 try { thermal.close() } catch (_: Throwable) {}
                 try { diarEngine?.close() } catch (_: Throwable) {}
@@ -274,20 +378,46 @@ class LiveDictationCoordinator(
         return true
     }
 
-    /** Signals end-of-stream, waits briefly for final flush, and returns the finalized snapshot. */
-    fun stopAndFinalize(discard: Boolean = false): LiveTranscriptSnapshot {
+    /**
+     * Signals end-of-stream, waits up to 5 seconds for final flush, and returns a
+     * [LiveFinalizeResult] indicating whether the live transcript is complete and drop-free.
+     * Never forces `running = false` while the worker thread is still alive.
+     */
+    fun stopAndFinalize(discard: Boolean = false): LiveFinalizeResult {
         if (discard) cancelled.set(true)
-        ringBuffer.markClosed()
+        val ring = activeRingBuffer
+        ring.markClosed()
         val t = workerThread
-        workerThread = null
+        var timedOut = false
         if (t != null && t !== Thread.currentThread()) {
             try {
-                t.join(3_000L)
+                t.join(5_000L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }
+            if (t.isAlive) {
+                timedOut = true
+                // Prevent late callbacks from overwriting UI state after stop returns
+                activeSessionToken = sessionCounter.incrementAndGet()
+            } else {
+                workerThread = null
+            }
         }
-        running.set(false)
-        return lastSnapshot
+        val dropped = ring.droppedCount()
+        val snap = lastSnapshot
+        val cleanComplete = !discard &&
+            !timedOut &&
+            lastFlushedCleanly &&
+            !lastHadFatalOrThermalStop &&
+            dropped == 0L &&
+            snap.notice == LiveNotice.NONE &&
+            snap.thermalMode != ThermalExecutionMode.RECORD_ONLY
+        return LiveFinalizeResult(
+            snapshot = snap,
+            isCleanComplete = cleanComplete,
+            streamCursorMs = lastStreamCursorMs,
+            droppedSamples = dropped,
+            timedOut = timedOut,
+        )
     }
 }

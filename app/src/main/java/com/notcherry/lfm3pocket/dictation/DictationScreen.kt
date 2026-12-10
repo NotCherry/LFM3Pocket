@@ -551,27 +551,32 @@ fun DictationScreen(
                         }
                     }
 
-                    // Thermal status notice when device warms up
-                    when (state.liveSnapshot.thermalMode) {
-                        ThermalExecutionMode.THROTTLED -> {
-                            Spacer(Modifier.height(space.space1))
-                            Text(
-                                text = stringResource(R.string.dictation_live_thermal_throttled),
-                                style = type.bodySmall,
-                                color = atlas.warn,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                    // Live status notices (thermal, OOM, runtime error) mapped to localized strings
+                    val liveNoticeRes = when (state.liveSnapshot.notice) {
+                        LiveNotice.THERMAL_THROTTLED -> R.string.dictation_live_thermal_throttled
+                        LiveNotice.THERMAL_PAUSED -> R.string.dictation_live_thermal_paused
+                        LiveNotice.OUT_OF_MEMORY -> R.string.dictation_live_oom_notice
+                        LiveNotice.RUNTIME_ERROR -> R.string.dictation_live_error_notice
+                        LiveNotice.NONE -> when (state.liveSnapshot.thermalMode) {
+                            ThermalExecutionMode.THROTTLED -> R.string.dictation_live_thermal_throttled
+                            ThermalExecutionMode.RECORD_ONLY -> R.string.dictation_live_thermal_paused
+                            ThermalExecutionMode.NORMAL -> null
                         }
-                        ThermalExecutionMode.RECORD_ONLY -> {
-                            Spacer(Modifier.height(space.space1))
-                            Text(
-                                text = stringResource(R.string.dictation_live_thermal_paused),
-                                style = type.bodySmall,
-                                color = atlas.danger,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        ThermalExecutionMode.NORMAL -> Unit
+                    }
+                    if (liveNoticeRes != null) {
+                        Spacer(Modifier.height(space.space1))
+                        Text(
+                            text = stringResource(liveNoticeRes),
+                            style = type.bodySmall,
+                            color = if (state.liveSnapshot.notice == LiveNotice.THERMAL_THROTTLED ||
+                                state.liveSnapshot.thermalMode == ThermalExecutionMode.THROTTLED
+                            ) {
+                                atlas.warn
+                            } else {
+                                atlas.danger
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     Spacer(Modifier.height(space.space2))
@@ -614,7 +619,10 @@ fun DictationScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 verticalArrangement = Arrangement.spacedBy(space.space2),
                             ) {
-                                items(snap.committedTurns) { turn ->
+                                items(
+                                    items = snap.committedTurns,
+                                    key = { "${it.speakerId}_${it.startMs}_${it.endMs}" },
+                                ) { turn ->
                                     val idx = speakerOrder[turn.speakerId] ?: 0
                                     Column(
                                         modifier = Modifier
