@@ -4,6 +4,7 @@ import android.content.Context
 import com.notcherry.lfm3pocket.CactusWhistleBridge
 import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
 import com.notcherry.lfm3pocket.CactusWhistleSttProvider
+import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.RuntimePreferences
 import com.notcherry.lfm3pocket.SpeechInputMode
 import com.notcherry.lfm3pocket.SttResult
@@ -239,6 +240,7 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
 
 enum class DictationAsrChoice(val wireName: String) {
     AUTO("auto"),
+    PARAKEET_V3("parakeet_v3"),
     TSTT("tstt"),
     WHISTLE("whistle");
 
@@ -251,6 +253,9 @@ enum class DictationAsrChoice(val wireName: String) {
 data class DictationAsrStatus(
     val selectedChoice: DictationAsrChoice = DictationAsrChoice.AUTO,
     val activeBackend: SpeechInputMode? = null,
+    val parakeetV3Ready: Boolean = false,
+    val parakeetV3Active: Boolean = false,
+    val parakeetV3Downloading: Boolean = false,
     val tsttReady: Boolean = false,
     val tsttTinyReady: Boolean = false,
     val tsttAccurateReady: Boolean = false,
@@ -261,7 +266,7 @@ data class DictationAsrStatus(
     val whistleDownloading: Boolean = false,
     val downloadProgressText: String? = null,
 ) {
-    val hasReadyBackend: Boolean get() = activeBackend != null
+    val hasReadyBackend: Boolean get() = parakeetV3Active || activeBackend != null
 }
 
 sealed interface OfflineTranscribeOutcome {
@@ -273,9 +278,10 @@ sealed interface OfflineTranscribeOutcome {
 }
 
 /**
- * Offline transcription engine for Dictation Studio that reuses Hanami's installed on-device
- * English STT providers (`tstt` Tiny/Parakeet-110M or Cactus Whistle) over detected speech
- * segments (ADR 0063), without mutating Chat's global `speech_input_mode`.
+ * Offline transcription engine for Dictation Studio supporting:
+ * - NVIDIA Parakeet TDT 0.6B v3 INT8 via ONNX Runtime (Polish + 25 European languages; ADR 0065)
+ * - Hanami's pinned English STT backends (`tstt` Tiny/Parakeet-110M and Cactus Whistle; ADR 0063)
+ * without mutating Chat's global `speech_input_mode`.
  */
 class OfflineSttDictationEngine(
     private val context: Context,
@@ -322,12 +328,50 @@ class OfflineSttDictationEngine(
             return bestSpeaker
         }
 
+        internal data class ResolvedAsrBackend(
+            val parakeetV3Active: Boolean,
+            val speechBackend: SpeechInputMode?,
+        )
+
+        internal fun resolveActiveBackend(
+            choice: DictationAsrChoice,
+            parakeetV3Ready: Boolean,
+            tsttReady: Boolean,
+            whistleReady: Boolean,
+        ): ResolvedAsrBackend = when (choice) {
+            DictationAsrChoice.PARAKEET_V3 -> when {
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.TSTT -> when {
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.WHISTLE -> when {
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.AUTO -> when {
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+        }
+
         fun inspectStatus(
             context: Context,
             downloadProgressText: String? = null,
             downloadingTsttVariant: TsttModelManifest.Variant? = null,
         ): DictationAsrStatus {
             val choice = readChoice(context)
+            val parakeetV3Ready = ParakeetTdtV3Store(context).isReady()
             val store = TsttModelStore(context)
             val tsttTinyReady = store.isReady(TsttModelManifest.Variant.TINY)
             val tsttAccurateReady = store.isReady(TsttModelManifest.Variant.ACCURATE)
@@ -338,27 +382,20 @@ class OfflineSttDictationEngine(
                 tsttTinyReady -> TsttModelManifest.Variant.TINY
                 else -> null
             }
-            val active = when (choice) {
-                DictationAsrChoice.TSTT -> when {
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                }
-                DictationAsrChoice.WHISTLE -> when {
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    else -> null
-                }
-                DictationAsrChoice.AUTO -> when {
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                }
-            }
+
+            val resolved = resolveActiveBackend(
+                choice = choice,
+                parakeetV3Ready = parakeetV3Ready,
+                tsttReady = tsttReady,
+                whistleReady = whistleReady,
+            )
             val tsttDownloading = TsttModelDownloader.isDownloading()
             return DictationAsrStatus(
                 selectedChoice = choice,
-                activeBackend = active,
+                activeBackend = resolved.speechBackend,
+                parakeetV3Ready = parakeetV3Ready,
+                parakeetV3Active = resolved.parakeetV3Active,
+                parakeetV3Downloading = ParakeetTdtV3DownloadTask.isDownloading(),
                 tsttReady = tsttReady,
                 tsttTinyReady = tsttTinyReady,
                 tsttAccurateReady = tsttAccurateReady,
@@ -386,22 +423,31 @@ class OfflineSttDictationEngine(
     ): OfflineTranscribeOutcome {
         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
         val status = inspectStatus(context)
-        val backend = status.activeBackend
-            ?: return OfflineTranscribeOutcome.Unavailable("No offline ASR model installed")
+        if (!status.hasReadyBackend) {
+            return OfflineTranscribeOutcome.Unavailable("No offline ASR model installed")
+        }
 
         val pcmBytes = (wavFile.length() - DictationAudioRecorder.HEADER_BYTES).coerceAtLeast(0L)
         val durationMs = (pcmBytes / 2L) * 1000L / DictationAudioRecorder.SAMPLE_RATE
         if (durationMs <= 0L) return OfflineTranscribeOutcome.NoSpeech
 
+        val rawWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
+            .ifEmpty { listOf(0L to durationMs) }
+        val maxChunkMs = if (status.parakeetV3Active) 24_000L else 28_000L
+        val windows = WavWaveformAndSegmentEngine.splitLongWindows(rawWindows, maxChunkMs)
+
+        if (status.parakeetV3Active) {
+            return transcribeWithParakeetV3(wavFile, windows, defaultSpeakerName, existingTurns)
+        }
+
+        val backend = status.activeBackend
+            ?: return OfflineTranscribeOutcome.Unavailable("No offline ASR model installed")
         val prefs = RuntimePreferences(context)
         val modelPath = when (backend) {
             SpeechInputMode.TSTT_STT -> prefs.tsttModelPath()
             SpeechInputMode.CACTUS_WHISTLE_STT -> prefs.cactusWhistleModelPath()
             else -> ""
         }
-        val rawWindows = WavWaveformAndSegmentEngine.detectSpeechWindows(wavFile)
-            .ifEmpty { listOf(0L to durationMs) }
-        val windows = WavWaveformAndSegmentEngine.splitLongWindows(rawWindows)
 
         val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
         var lastError: String? = null
@@ -456,6 +502,56 @@ class OfflineSttDictationEngine(
                 speakerNames = mapOf("speaker_1" to defaultSpeakerName),
                 centroids = emptyMap(),
                 languageHint = "en",
+            ),
+        )
+    }
+
+    private fun transcribeWithParakeetV3(
+        wavFile: File,
+        windows: List<Pair<Long, Long>>,
+        defaultSpeakerName: String,
+        existingTurns: List<AlignedTurn>,
+    ): OfflineTranscribeOutcome {
+        val store = ParakeetTdtV3Store(context)
+        if (!store.isReady()) {
+            return OfflineTranscribeOutcome.Unavailable("Parakeet TDT v3 model pack is not installed")
+        }
+        val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
+        try {
+            ParakeetTdtOnnxEngine.open(context, store).use { engine ->
+                for ((startMs, endMs) in windows) {
+                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                    val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
+                    if (pcm.isEmpty()) continue
+                    val text = engine.transcribeChunk(pcm, cancelled).trim()
+                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                    if (text.isNotEmpty()) {
+                        val speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns)
+                        transcribedTurns.add(
+                            AlignedTurn(
+                                speakerId = speakerId,
+                                startMs = startMs,
+                                endMs = endMs.coerceAtLeast(startMs),
+                                text = text,
+                                isProvisional = false,
+                            ),
+                        )
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+            return OfflineTranscribeOutcome.Error(t.message ?: t.javaClass.simpleName)
+        }
+
+        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+        if (transcribedTurns.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+        return OfflineTranscribeOutcome.Success(
+            DictationTranscriptionEngine.Result(
+                turns = transcribedTurns,
+                speakerNames = mapOf("speaker_1" to defaultSpeakerName),
+                centroids = emptyMap(),
+                languageHint = "multi",
             ),
         )
     }

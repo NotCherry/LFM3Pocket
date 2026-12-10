@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Higher-accuracy Parakeet-TDT/CTC 110M int8 model.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (English)</string>
     <string name="dictation_asr_whistle_desc">Offline English STT via Cactus runtime (whistle.cact).</string>
-    <string name="dictation_asr_attribution">tstt weights derive from NVIDIA NeMo / Parakeet models (CC-BY-4.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
+    <string name="dictation_asr_attribution">Parakeet TDT 0.6B v3 weights are by NVIDIA (CC-BY-4.0), ONNX export by k2-fsa/sherpa-onnx (Apache-2.0); tstt weights also derive from NVIDIA NeMo / Parakeet (CC-BY-4.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
     <string name="dictation_asr_download">Download</string>
     <string name="dictation_asr_cancel_download">Cancel</string>
     <string name="dictation_asr_use_engine">Use active</string>
@@ -638,4 +638,11 @@ com.whatsapp</string>
     <string name="dictation_import_cancel">Cancel import</string>
     <string name="dictation_import_cancelled">Audio import cancelled.</string>
     <string name="dictation_import_asr_busy">Audio saved. Another transcription is already running — tap Transcribe once it finishes.</string>
+    <string name="dictation_asr_ready_parakeet_v3">Active ASR: Parakeet TDT v3 (25 EU languages incl. Polish)</string>
+    <string name="dictation_asr_parakeet_v3_title">Parakeet TDT 0.6B v3 — 25 EU incl. Polish (~671 MB)</string>
+    <string name="dictation_asr_parakeet_v3_desc">Offline multilingual ASR (25 EU languages incl. Polish, English, German, French, Spanish) with punctuation &amp; capitals via ONNX Runtime.</string>
+    <string name="dictation_asr_remove">Remove</string>
+    <string name="dictation_asr_remove_confirm_title">Remove Parakeet TDT v3?</string>
+    <string name="dictation_asr_remove_confirm_body">Delete the ~671 MB Parakeet TDT v3 model pack from app storage? You can download it again later.</string>
+    <string name="dictation_status_multilingual">Multilingual (25 EU)</string>
 </resources>

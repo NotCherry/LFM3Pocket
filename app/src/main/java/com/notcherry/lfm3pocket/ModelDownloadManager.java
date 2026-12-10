@@ -76,6 +76,9 @@ public final class ModelDownloadManager {
         if (kind == ModelDownloadKind.TSTT) {
             return new TsttModelDownloadTask(context);
         }
+        if (kind == ModelDownloadKind.PARAKEET_V3) {
+            return new ParakeetTdtV3DownloadTask(context);
+        }
         return null;
     }
 
@@ -93,6 +96,10 @@ public final class ModelDownloadManager {
 
     public StartResult startTstt(boolean meteredConfirmed) {
         return start(ModelDownloadKind.TSTT, meteredConfirmed);
+    }
+
+    public StartResult startParakeetV3(boolean meteredConfirmed) {
+        return start(ModelDownloadKind.PARAKEET_V3, meteredConfirmed);
     }
 
     public StartResult start(ModelDownloadKind kind, boolean meteredConfirmed) {
@@ -182,7 +189,8 @@ public final class ModelDownloadManager {
         if (kind == ModelDownloadKind.CACTUS_WHISTLE) return ModelDownloadJobService.JOB_ID_WHISTLE;
         if (kind == ModelDownloadKind.TINY_VOCA) return ModelDownloadJobService.JOB_ID_TINY_VOCA;
         if (kind == ModelDownloadKind.TSTT) return ModelDownloadJobService.JOB_ID_TSTT;
-        return 34_000 + kind.ordinal();
+        if (kind == ModelDownloadKind.PARAKEET_V3) return ModelDownloadJobService.JOB_ID_PARAKEET_V3;
+        return 34_001 + kind.ordinal();
     }
 
     public long insufficientSpaceRequiredBytes(ModelDownloadKind kind) {

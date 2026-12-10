@@ -4,7 +4,8 @@ package com.notcherry.lfm3pocket;
 public enum ModelDownloadKind {
     CACTUS_WHISTLE,
     TINY_VOCA,
-    TSTT;
+    TSTT,
+    PARAKEET_V3;
 
     public String workUniqueName() {
         return "model_download_" + name().toLowerCase(java.util.Locale.ROOT);
