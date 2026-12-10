@@ -1,6 +1,6 @@
 # ADR 0066 — On-Device Neural Speaker Diarization (Pyannote 3.0 + 3D-Speaker CAM++ via ONNX Runtime)
 
-- Status: Proposed (pending on-device Dimensity 9500s latency/RAM and PL/EN DER benchmarks)
+- Status: Proposed (pending on-device Dimensity 9500s latency/RAM and PL/EN DER benchmarks; speech-region detection amended by [ADR 0067](0067-dictation-nondestructive-audio-conditioning.md): the fixed peak gate is replaced by an adaptive noise floor)
 - Date: 2026-12-10
 - Related: [ADR 0022](0022-background-model-downloads.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0062](0062-on-device-dictation-and-speaker-annotation.md), [ADR 0065](0065-parakeet-tdt-v3-multilingual-asr.md)
 
