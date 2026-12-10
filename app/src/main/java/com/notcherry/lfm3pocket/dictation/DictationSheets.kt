@@ -545,6 +545,9 @@ internal fun DictationAsrSheet(
     asrStatus: DictationAsrStatus,
     onDismiss: () -> Unit,
     onSelectEngine: (DictationAsrChoice) -> Unit,
+    onDownloadParakeetV3: (Boolean) -> ModelDownloadManager.StartResult,
+    onCancelParakeetV3: () -> Unit,
+    onRemoveParakeetV3: () -> Unit,
     onDownloadTstt: (TsttModelManifest.Variant, Boolean) -> ModelDownloadManager.StartResult,
     onDownloadWhistle: (Boolean) -> ModelDownloadManager.StartResult,
     onCancelDownload: (ModelDownloadKind) -> Unit,
@@ -598,12 +601,14 @@ internal fun DictationAsrSheet(
             )
             Spacer(Modifier.height(space.space2))
 
-            val statusLabel = when (asrStatus.activeBackend) {
-                SpeechInputMode.TSTT_STT -> stringResource(
+            val statusLabel = when {
+                asrStatus.parakeetV3Active -> stringResource(R.string.dictation_asr_ready_parakeet_v3)
+                asrStatus.activeBackend == SpeechInputMode.TSTT_STT -> stringResource(
                     R.string.dictation_asr_ready_tstt,
                     asrStatus.activeTsttVariant?.wireName ?: "custom",
                 )
-                SpeechInputMode.CACTUS_WHISTLE_STT -> stringResource(R.string.dictation_asr_ready_whistle)
+                asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT ->
+                    stringResource(R.string.dictation_asr_ready_whistle)
                 else -> stringResource(R.string.dictation_asr_not_installed)
             }
             Text(
@@ -621,6 +626,22 @@ internal fun DictationAsrSheet(
             }
             Spacer(Modifier.height(space.space3))
 
+            AsrModelCard(
+                title = stringResource(R.string.dictation_asr_parakeet_v3_title),
+                description = stringResource(R.string.dictation_asr_parakeet_v3_desc),
+                isReady = asrStatus.parakeetV3Ready,
+                isActive = asrStatus.parakeetV3Active,
+                isDownloading = asrStatus.parakeetV3Downloading,
+                onDownload = {
+                    handleStart(
+                        onDownloadParakeetV3(false),
+                    ) { onDownloadParakeetV3(true) }
+                },
+                onCancel = onCancelParakeetV3,
+                onSelect = { onSelectEngine(DictationAsrChoice.PARAKEET_V3) },
+                onRemove = if (asrStatus.parakeetV3Ready) onRemoveParakeetV3 else null,
+            )
+            Spacer(Modifier.height(space.space2))
             AsrModelCard(
                 title = stringResource(R.string.dictation_asr_tstt_tiny_title),
                 description = stringResource(R.string.dictation_asr_tstt_tiny_desc),
@@ -717,6 +738,7 @@ private fun AsrModelCard(
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onSelect: () -> Unit,
+    onRemove: (() -> Unit)? = null,
 ) {
     val atlas = MaterialTheme.atlasColors
     val typeRoles = MaterialTheme.atlasTypography
@@ -788,6 +810,21 @@ private fun AsrModelCard(
                     colors = StillwaterControls.outlinedColors(),
                 ) {
                     Text(stringResource(R.string.dictation_asr_use_engine), style = typeRoles.bodySmall)
+                }
+            }
+            if (isReady && !isDownloading && onRemove != null) {
+                OutlinedButton(
+                    onClick = onRemove,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, atlas.border),
+                    colors = StillwaterControls.outlinedColors(),
+                ) {
+                    Text(
+                        stringResource(R.string.dictation_asr_remove),
+                        style = typeRoles.bodySmall,
+                        color = atlas.danger,
+                    )
                 }
             }
         }

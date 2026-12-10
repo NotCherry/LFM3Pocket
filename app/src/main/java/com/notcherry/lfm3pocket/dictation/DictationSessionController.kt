@@ -240,13 +240,14 @@ class DictationSessionController private constructor(
         CactusWhistleModelDownloader.unbindUi(whistleDownloadCallbacks)
     }
 
-    fun refreshAsrStatus() {
+    fun refreshAsrStatus(overrideProgress: String? = null) {
         ioExecutor.execute {
             try {
                 val status = OfflineSttDictationEngine.inspectStatus(
                     appContext,
-                    _state.value.asrStatus.downloadProgressText,
+                    overrideProgress ?: _state.value.asrStatus.downloadProgressText,
                     activeDownloadingTsttVariant,
+                    parakeetV3Downloading = parakeetDownloadCancel != null,
                 )
                 _state.update { it.copy(asrStatus = status) }
             } catch (_: Throwable) {
@@ -282,6 +283,105 @@ class DictationSessionController private constructor(
         val result = ModelDownloadManager.getInstance(appContext).startWhistle(meteredConfirmed)
         refreshAsrStatus()
         return result
+    }
+
+    @Volatile
+    private var parakeetDownloadCancel: AtomicBoolean? = null
+
+    private val parakeetDownloadExecutor: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hanami-parakeet-dl").apply { isDaemon = true }
+    }
+
+    fun startParakeetV3Download(meteredConfirmed: Boolean): ModelDownloadManager.StartResult {
+        if (parakeetDownloadCancel != null) return ModelDownloadManager.StartResult.ALREADY_RUNNING
+        val store = ParakeetTdtV3Store(appContext)
+        if (!store.hasSufficientFreeSpace()) {
+            return ModelDownloadManager.StartResult.INSUFFICIENT_SPACE
+        }
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        if (!meteredConfirmed && cm != null && cm.isActiveNetworkMetered) {
+            return ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION
+        }
+        val cancelFlag = AtomicBoolean(false)
+        parakeetDownloadCancel = cancelFlag
+        refreshAsrStatus(appContext.getString(R.string.dictation_asr_download_started))
+        parakeetDownloadExecutor.execute {
+            try {
+                store.downloadAll(cancelFlag) { downloaded, total, fileName ->
+                    val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                    val mbDone = downloaded / (1024L * 1024L)
+                    val mbTotal = total / (1024L * 1024L)
+                    val progress = "$fileName: $pct% ($mbDone / $mbTotal MB)"
+                    _state.update { prev ->
+                        prev.copy(
+                            asrStatus = OfflineSttDictationEngine.inspectStatus(
+                                appContext,
+                                progress,
+                                activeDownloadingTsttVariant,
+                                parakeetV3Downloading = true,
+                            ),
+                        )
+                    }
+                }
+                OfflineSttDictationEngine.writeChoice(appContext, DictationAsrChoice.PARAKEET_V3)
+                parakeetDownloadCancel = null
+                _state.update { prev ->
+                    prev.copy(
+                        asrStatus = OfflineSttDictationEngine.inspectStatus(
+                            appContext,
+                            null,
+                            activeDownloadingTsttVariant,
+                            parakeetV3Downloading = false,
+                        ),
+                        statusMessage = appContext.getString(R.string.dictation_asr_download_done),
+                    )
+                }
+            } catch (_: java.util.concurrent.CancellationException) {
+                parakeetDownloadCancel = null
+                _state.update { prev ->
+                    prev.copy(
+                        asrStatus = OfflineSttDictationEngine.inspectStatus(
+                            appContext,
+                            null,
+                            activeDownloadingTsttVariant,
+                            parakeetV3Downloading = false,
+                        ),
+                        statusMessage = appContext.getString(R.string.dictation_asr_download_cancelled),
+                    )
+                }
+            } catch (t: Throwable) {
+                parakeetDownloadCancel = null
+                _state.update { prev ->
+                    prev.copy(
+                        asrStatus = OfflineSttDictationEngine.inspectStatus(
+                            appContext,
+                            null,
+                            activeDownloadingTsttVariant,
+                            parakeetV3Downloading = false,
+                        ),
+                        statusMessage = t.message
+                            ?: appContext.getString(R.string.dictation_asr_download_failed),
+                    )
+                }
+            }
+        }
+        return ModelDownloadManager.StartResult.STARTED
+    }
+
+    fun cancelParakeetV3Download() {
+        parakeetDownloadCancel?.set(true)
+    }
+
+    fun removeParakeetV3() {
+        cancelParakeetV3Download()
+        ioExecutor.execute {
+            try {
+                ParakeetTdtV3Store(appContext).clear()
+                refreshAsrStatus(null)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
     }
 
     fun cancelDownload(kind: ModelDownloadKind) {

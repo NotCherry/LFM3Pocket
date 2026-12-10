@@ -1,0 +1,262 @@
+package com.notcherry.lfm3pocket.dictation
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import java.io.File
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
+import java.nio.LongBuffer
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * On-device NVIDIA Parakeet TDT 0.6B v3 INT8 runner executing directly on Hanami's
+ * bundled `onnxruntime-android:1.23.2` (`ai.onnxruntime.OrtSession`) with zero extra
+ * native libraries. Supports 25 European languages including Polish (`pl`) and English (`en`)
+ * with punctuation, capitalization, and native TDT duration steps (ADR 0065).
+ *
+ * Callers must [close] this instance after finishing a transcription pass to release
+ * ~750–850 MB of native ONNX Runtime memory promptly.
+ */
+class ParakeetTdtOnnxEngine private constructor(
+    private val env: OrtEnvironment,
+    private val encoder: OrtSession,
+    private val decoder: OrtSession,
+    private val joiner: OrtSession,
+    private val idToToken: Array<String>,
+    private val predRnnLayers: Int,
+    private val predHidden: Int,
+) : AutoCloseable {
+
+    companion object {
+        private const val SENTENCEPIECE_SPACE = '\u2581'
+        private const val MAX_SYMBOLS_PER_STEP = 10
+        private const val DEFAULT_PRED_LAYERS = 2
+        private const val DEFAULT_PRED_HIDDEN = 640
+
+        fun open(store: ParakeetTdtV3Store, numThreads: Int = 4): ParakeetTdtOnnxEngine {
+            require(store.isReady()) { "Parakeet TDT v3 model pack is not installed" }
+            val env = OrtEnvironment.getEnvironment()
+            val opts = OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(numThreads.coerceIn(1, 4))
+                setInterOpNumThreads(1)
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            }
+            var enc: OrtSession? = null
+            var dec: OrtSession? = null
+            var joi: OrtSession? = null
+            try {
+                enc = env.createSession(store.encoderFile().absolutePath, opts)
+                dec = env.createSession(store.decoderFile().absolutePath, opts)
+                joi = env.createSession(store.joinerFile().absolutePath, opts)
+                val meta = enc.metadata.customMetadata
+                val layers = meta["pred_rnn_layers"]?.toIntOrNull() ?: DEFAULT_PRED_LAYERS
+                val hidden = meta["pred_hidden"]?.toIntOrNull() ?: DEFAULT_PRED_HIDDEN
+                val tokens = parseTokensFile(store.tokensFile())
+                return ParakeetTdtOnnxEngine(env, enc, dec, joi, tokens, layers, hidden)
+            } catch (t: Throwable) {
+                try { joi?.close() } catch (_: Throwable) {}
+                try { dec?.close() } catch (_: Throwable) {}
+                try { enc?.close() } catch (_: Throwable) {}
+                throw t
+            } finally {
+                try { opts.close() } catch (_: Throwable) {}
+            }
+        }
+
+        internal fun parseTokensFile(file: File): Array<String> {
+            val map = HashMap<Int, String>()
+            var maxId = -1
+            file.readLines(StandardCharsets.UTF_8).forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty()) return@forEach
+                val sep = line.lastIndexOf(' ')
+                if (sep <= 0) return@forEach
+                val tok = line.substring(0, sep)
+                val id = line.substring(sep + 1).trim().toIntOrNull() ?: return@forEach
+                map[id] = tok
+                if (id > maxId) maxId = id
+            }
+            require(maxId >= 0) { "tokens.txt is empty or invalid" }
+            return Array(maxId + 1) { id -> map[id].orEmpty() }
+        }
+
+        internal fun decodeTokensToText(tokenIds: List<Int>, idToToken: Array<String>): String {
+            if (tokenIds.isEmpty()) return ""
+            val sb = StringBuilder()
+            for (id in tokenIds) {
+                if (id !in idToToken.indices) continue
+                val tok = idToToken[id]
+                if (tok.startsWith("<|") && tok.endsWith("|>")) continue
+                if (tok == "<unk>" || tok == "<pad>" || tok == "<blk>") continue
+                sb.append(tok)
+            }
+            return sb.toString()
+                .replace(SENTENCEPIECE_SPACE, ' ')
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+    }
+
+    private val vocabSize: Int = idToToken.size
+    private val blankId: Int = idToToken.size - 1
+
+    private val encInAudio = encoder.inputNames.elementAt(0)
+    private val encInLen = encoder.inputNames.elementAt(1)
+    private val decInTargets = decoder.inputNames.elementAt(0)
+    private val decInLen = decoder.inputNames.elementAt(1)
+    private val decInState0 = decoder.inputNames.elementAt(2)
+    private val decInState1 = decoder.inputNames.elementAt(3)
+    private val joinInEnc = joiner.inputNames.elementAt(0)
+    private val joinInDec = joiner.inputNames.elementAt(1)
+
+    /**
+     * Transcribes a 16 kHz mono float32 audio chunk (<= 28 s) and returns UTF-8 text
+     * (supporting Polish diacritics, English, and 23 other European languages).
+     */
+    fun transcribeChunk(pcm16kMono: FloatArray, cancelled: AtomicBoolean): String {
+        if (cancelled.get() || pcm16kMono.isEmpty()) return ""
+        val features = ParakeetMelSpectrogram.extract(pcm16kMono, appendTailPadding = true)
+        if (features.frameCount <= 0 || cancelled.get()) return ""
+
+        // 1. Run FastConformer encoder -> [1, encDim, T_enc]
+        val encShape = longArrayOf(1L, ParakeetMelSpectrogram.NUM_MEL_BINS.toLong(), features.frameCount.toLong())
+        val lenShape = longArrayOf(1L)
+        val encOutFlat: FloatArray
+        val encDim: Int
+        val encFrames: Int
+
+        OnnxTensor.createTensor(env, FloatBuffer.wrap(features.data), encShape).use { audioTensor ->
+            OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(features.frameCount.toLong())), lenShape).use { lenTensor ->
+                encoder.run(mapOf(encInAudio to audioTensor, encInLen to lenTensor)).use { encRes ->
+                    val outTensor = encRes[0] as OnnxTensor
+                    val shape = outTensor.info.shape
+                    encDim = shape[1].toInt()
+                    encFrames = shape[2].toInt()
+                    val fb = outTensor.floatBuffer
+                    encOutFlat = FloatArray(fb.remaining())
+                    fb.get(encOutFlat)
+                }
+            }
+        }
+        if (encFrames <= 0 || cancelled.get()) return ""
+
+        // 2. Initialize LSTM predictor state with blank token
+        val stateSize = predRnnLayers * 1 * predHidden
+        var state0 = FloatArray(stateSize)
+        var state1 = FloatArray(stateSize)
+        var decStep = runDecoderStep(blankId, state0, state1)
+
+        val emitted = ArrayList<Int>()
+        val encFrameSlice = FloatArray(encDim)
+        val encFrameShape = longArrayOf(1L, encDim.toLong(), 1L)
+        val decFrameShape = longArrayOf(1L, decStep.decOut.size.toLong(), 1L)
+
+        var t = 0
+        var symbolsOnStep = 0
+        while (t < encFrames) {
+            if (cancelled.get()) return ""
+
+            for (d in 0 until encDim) {
+                encFrameSlice[d] = encOutFlat[d * encFrames + t]
+            }
+
+            val logits = runJoinerStep(encFrameSlice, encFrameShape, decStep.decOut, decFrameShape)
+            val tokenIdx = argmax(logits, 0, vocabSize)
+            val durCount = (logits.size - vocabSize).coerceAtLeast(1)
+            val durIdx = if (logits.size > vocabSize) argmax(logits, vocabSize, durCount) else 1
+
+            if (tokenIdx != blankId) {
+                emitted.add(tokenIdx)
+                state0 = decStep.nextState0
+                state1 = decStep.nextState1
+                decStep = runDecoderStep(tokenIdx, state0, state1)
+                if (durIdx == 0) {
+                    symbolsOnStep++
+                    if (symbolsOnStep >= MAX_SYMBOLS_PER_STEP) {
+                        t += 1
+                        symbolsOnStep = 0
+                    }
+                } else {
+                    t += durIdx
+                    symbolsOnStep = 0
+                }
+            } else {
+                t += if (durIdx <= 0) 1 else durIdx
+                symbolsOnStep = 0
+            }
+        }
+
+        return decodeTokensToText(emitted, idToToken)
+    }
+
+    private data class DecoderStep(
+        val decOut: FloatArray,
+        val nextState0: FloatArray,
+        val nextState1: FloatArray,
+    )
+
+    private fun runDecoderStep(token: Int, state0: FloatArray, state1: FloatArray): DecoderStep {
+        val stateShape = longArrayOf(predRnnLayers.toLong(), 1L, predHidden.toLong())
+        OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(token)), longArrayOf(1L, 1L)).use { tgt ->
+            OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(1)), longArrayOf(1L)).use { tgtLen ->
+                OnnxTensor.createTensor(env, FloatBuffer.wrap(state0), stateShape).use { s0 ->
+                    OnnxTensor.createTensor(env, FloatBuffer.wrap(state1), stateShape).use { s1 ->
+                        decoder.run(
+                            mapOf(
+                                decInTargets to tgt,
+                                decInLen to tgtLen,
+                                decInState0 to s0,
+                                decInState1 to s1,
+                            ),
+                        ).use { res ->
+                            val outBuf = (res[0] as OnnxTensor).floatBuffer
+                            val outArr = FloatArray(outBuf.remaining()).also { outBuf.get(it) }
+                            val ns0Buf = (res[2] as OnnxTensor).floatBuffer
+                            val ns0 = FloatArray(ns0Buf.remaining()).also { ns0Buf.get(it) }
+                            val ns1Buf = (res[3] as OnnxTensor).floatBuffer
+                            val ns1 = FloatArray(ns1Buf.remaining()).also { ns1Buf.get(it) }
+                            return DecoderStep(outArr, ns0, ns1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun runJoinerStep(
+        encSlice: FloatArray,
+        encShape: LongArray,
+        decOut: FloatArray,
+        decShape: LongArray,
+    ): FloatArray {
+        OnnxTensor.createTensor(env, FloatBuffer.wrap(encSlice), encShape).use { eTensor ->
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(decOut), decShape).use { dTensor ->
+                joiner.run(mapOf(joinInEnc to eTensor, joinInDec to dTensor)).use { res ->
+                    val lb = (res[0] as OnnxTensor).floatBuffer
+                    return FloatArray(lb.remaining()).also { lb.get(it) }
+                }
+            }
+        }
+    }
+
+    private fun argmax(values: FloatArray, offset: Int, length: Int): Int {
+        var bestIdx = 0
+        var bestVal = Float.NEGATIVE_INFINITY
+        val end = minOf(values.size, offset + length)
+        for (i in offset until end) {
+            if (values[i] > bestVal) {
+                bestVal = values[i]
+                bestIdx = i - offset
+            }
+        }
+        return bestIdx
+    }
+
+    override fun close() {
+        try { joiner.close() } catch (_: Throwable) {}
+        try { decoder.close() } catch (_: Throwable) {}
+        try { encoder.close() } catch (_: Throwable) {}
+    }
+}

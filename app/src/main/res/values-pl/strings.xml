@@ -631,4 +631,8 @@ com.whatsapp</string>
     <string name="dictation_asr_metered_title">Pobrać przez sieć komórkową?</string>
     <string name="dictation_asr_metered_body">Korzystasz z połączenia taryfowego. Czy pobrać teraz model ASR offline?</string>
     <string name="dictation_asr_metered_confirm">Pobierz teraz</string>
+    <string name="dictation_asr_ready_parakeet_v3">Aktywny ASR: Parakeet TDT v3 (Polski + 25 języków UE)</string>
+    <string name="dictation_asr_parakeet_v3_title">Parakeet TDT 0.6B v3 — Polski i 25 jęz. UE (~671 MB)</string>
+    <string name="dictation_asr_parakeet_v3_desc">Wielojęzyczny ASR offline (polski, angielski, niemiecki, francuski, hiszpański + 20 jęz. UE) z interpunkcją i wielkimi literami przez ONNX Runtime.</string>
+    <string name="dictation_asr_remove">Usuń</string>
 </resources>
