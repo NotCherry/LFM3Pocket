@@ -828,6 +828,18 @@ fun DictationScreen(
                         }
                     }
 
+                    if (state.asrStatus.hasReadyBackend && !state.asrStatus.diarizationReady && !bundle.isAudioOnly) {
+                        Text(
+                            text = stringResource(R.string.dictation_diarization_missing_hint),
+                            style = type.bodySmall,
+                            color = atlas.inkMuted,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAsrSheet = true }
+                                .padding(horizontal = space.space3, vertical = space.space1),
+                        )
+                    }
+
                     if (searchVisible) {
                         OutlinedTextField(
                             value = searchQuery,
@@ -1030,6 +1042,9 @@ fun DictationScreen(
             onDownloadParakeetV3 = { metered -> controller.startParakeetV3Download(metered) },
             onCancelParakeetV3 = { controller.cancelParakeetV3Download() },
             onRemoveParakeetV3 = { controller.removeParakeetV3() },
+            onDownloadDiarization = { metered -> controller.startDiarizationDownload(metered) },
+            onCancelDiarization = { controller.cancelDiarizationDownload() },
+            onRemoveDiarization = { controller.removeDiarizationPack() },
             onDownloadTstt = { variant, metered -> controller.startTsttDownload(variant, metered) },
             onDownloadWhistle = { metered -> controller.startWhistleDownload(metered) },
             onCancelDownload = { kind -> controller.cancelDownload(kind) },

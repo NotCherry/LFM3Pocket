@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Dokładniejszy model Parakeet-TDT/CTC 110M int8.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (angielski)</string>
     <string name="dictation_asr_whistle_desc">Model STT offline (angielski) dla Cactus (whistle.cact).</string>
-    <string name="dictation_asr_attribution">Wagi Parakeet TDT 0.6B v3 pochodzą od NVIDIA (CC-BY-4.0), eksport ONNX: k2-fsa/sherpa-onnx (Apache-2.0); wagi tstt również pochodzą z NVIDIA NeMo / Parakeet (CC-BY-4.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
+    <string name="dictation_asr_attribution">Wagi Parakeet TDT 0.6B v3 pochodzą od NVIDIA (CC-BY-4.0), eksport ONNX: k2-fsa/sherpa-onnx (Apache-2.0); wagi tstt również pochodzą z NVIDIA NeMo / Parakeet (CC-BY-4.0); diaryzacja mówców używa pyannote/segmentation-3.0 (MIT) oraz Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
     <string name="dictation_asr_download">Pobierz</string>
     <string name="dictation_asr_cancel_download">Anuluj</string>
     <string name="dictation_asr_use_engine">Użyj</string>
@@ -645,4 +645,14 @@ com.whatsapp</string>
     <string name="dictation_asr_remove_confirm_title">Usunąć Parakeet TDT v3?</string>
     <string name="dictation_asr_remove_confirm_body">Usunąć pakiet modelu Parakeet TDT v3 (~671 MB) z pamięci aplikacji? Możesz go pobrać ponownie później.</string>
     <string name="dictation_status_multilingual">Wielojęzyczny (25 UE)</string>
+    <string name="dictation_diarization_title">Diaryzacja wielu mówców (~34 MB)</string>
+    <string name="dictation_diarization_desc">Wykrywa wielu mówców, nakładającą się mowę i 192-wymiarowe odciski głosu na urządzeniu (pyannote-3.0 + 3D-Speaker CAM++). Działa z językiem polskim, angielskim i wszystkimi modelami ASR.</string>
+    <string name="dictation_diarization_ready_badge">Wielu mówców aktywne</string>
+    <string name="dictation_diarization_not_installed">Diaryzacja: nie zainstalowano (tryb jednego mówcy)</string>
+    <string name="dictation_diarization_download_done">Diaryzacja wielu mówców gotowa. Dotknij Transkrybuj ponownie, aby rozdzielić mówców.</string>
+    <string name="dictation_diarizing_status">Wykrywanie mówców offline…</string>
+    <string name="dictation_diarization_remove_confirm_title">Usunąć pakiet diaryzacji?</string>
+    <string name="dictation_diarization_remove_confirm_body">Usunąć pakiet diaryzacji mówców (~34 MB)? Kolejne transkrypcje będą działać w trybie jednego mówcy do czasu ponownej instalacji.</string>
+    <string name="dictation_diarization_missing_hint">Tryb jednego mówcy — zainstaluj Diaryzację wielu mówców (~34 MB) w Modelach, aby automatycznie rozdzielać mówców i rozpoznawać głosy.</string>
+    <string name="dictation_diarization_fallback_notice">Diaryzacja mówców nie powiodła się — transkrybowano w trybie jednego mówcy.</string>
 </resources>
