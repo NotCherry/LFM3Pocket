@@ -558,6 +558,7 @@ internal fun DictationAsrSheet(
     val space = MaterialTheme.atlasSpacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingMeteredAction by remember { mutableStateOf<(() -> ModelDownloadManager.StartResult)?>(null) }
+    var showRemoveParakeetConfirm by remember { mutableStateOf(false) }
 
     val startedMsg = stringResource(R.string.dictation_asr_download_started)
     val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
@@ -639,7 +640,7 @@ internal fun DictationAsrSheet(
                 },
                 onCancel = onCancelParakeetV3,
                 onSelect = { onSelectEngine(DictationAsrChoice.PARAKEET_V3) },
-                onRemove = if (asrStatus.parakeetV3Ready) onRemoveParakeetV3 else null,
+                onRemove = if (asrStatus.parakeetV3Ready) ({ showRemoveParakeetConfirm = true }) else null,
             )
             Spacer(Modifier.height(space.space2))
             AsrModelCard(
@@ -696,6 +697,32 @@ internal fun DictationAsrSheet(
             )
             Spacer(Modifier.height(space.space5))
         }
+    }
+
+    if (showRemoveParakeetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRemoveParakeetConfirm = false },
+            containerColor = atlas.surfaceOverlay,
+            titleContentColor = atlas.ink,
+            textContentColor = atlas.inkSoft,
+            title = { Text(stringResource(R.string.dictation_asr_remove_confirm_title)) },
+            text = { Text(stringResource(R.string.dictation_asr_remove_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveParakeetConfirm = false
+                        onRemoveParakeetV3()
+                    },
+                ) {
+                    Text(stringResource(R.string.dictation_asr_remove), color = atlas.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveParakeetConfirm = false }) {
+                    Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
+                }
+            },
+        )
     }
 
     if (pendingMeteredAction != null) {

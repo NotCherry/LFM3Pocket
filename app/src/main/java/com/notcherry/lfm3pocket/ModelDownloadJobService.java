@@ -14,6 +14,7 @@ public final class ModelDownloadJobService extends JobService {
     public static final int JOB_ID_WHISTLE = 34_001;
     public static final int JOB_ID_TINY_VOCA = 34_002;
     public static final int JOB_ID_TSTT = 34_003;
+    public static final int JOB_ID_PARAKEET_V3 = 34_004;
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
 

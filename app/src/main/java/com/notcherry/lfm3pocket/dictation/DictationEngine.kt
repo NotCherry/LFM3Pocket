@@ -4,6 +4,7 @@ import android.content.Context
 import com.notcherry.lfm3pocket.CactusWhistleBridge
 import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
 import com.notcherry.lfm3pocket.CactusWhistleSttProvider
+import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.RuntimePreferences
 import com.notcherry.lfm3pocket.SpeechInputMode
 import com.notcherry.lfm3pocket.SttResult
@@ -327,11 +328,47 @@ class OfflineSttDictationEngine(
             return bestSpeaker
         }
 
+        internal data class ResolvedAsrBackend(
+            val parakeetV3Active: Boolean,
+            val speechBackend: SpeechInputMode?,
+        )
+
+        internal fun resolveActiveBackend(
+            choice: DictationAsrChoice,
+            parakeetV3Ready: Boolean,
+            tsttReady: Boolean,
+            whistleReady: Boolean,
+        ): ResolvedAsrBackend = when (choice) {
+            DictationAsrChoice.PARAKEET_V3 -> when {
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.TSTT -> when {
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.WHISTLE -> when {
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+            DictationAsrChoice.AUTO -> when {
+                parakeetV3Ready -> ResolvedAsrBackend(true, null)
+                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+                else -> ResolvedAsrBackend(false, null)
+            }
+        }
+
         fun inspectStatus(
             context: Context,
             downloadProgressText: String? = null,
             downloadingTsttVariant: TsttModelManifest.Variant? = null,
-            parakeetV3Downloading: Boolean = false,
         ): DictationAsrStatus {
             val choice = readChoice(context)
             val parakeetV3Ready = ParakeetTdtV3Store(context).isReady()
@@ -346,52 +383,19 @@ class OfflineSttDictationEngine(
                 else -> null
             }
 
-            var parakeetActive = false
-            val active: SpeechInputMode? = when (choice) {
-                DictationAsrChoice.PARAKEET_V3 -> when {
-                    parakeetV3Ready -> {
-                        parakeetActive = true
-                        null
-                    }
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                }
-                DictationAsrChoice.TSTT -> when {
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    parakeetV3Ready -> {
-                        parakeetActive = true
-                        null
-                    }
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                }
-                DictationAsrChoice.WHISTLE -> when {
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    parakeetV3Ready -> {
-                        parakeetActive = true
-                        null
-                    }
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    else -> null
-                }
-                DictationAsrChoice.AUTO -> when {
-                    parakeetV3Ready -> {
-                        parakeetActive = true
-                        null
-                    }
-                    tsttReady -> SpeechInputMode.TSTT_STT
-                    whistleReady -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                }
-            }
+            val resolved = resolveActiveBackend(
+                choice = choice,
+                parakeetV3Ready = parakeetV3Ready,
+                tsttReady = tsttReady,
+                whistleReady = whistleReady,
+            )
             val tsttDownloading = TsttModelDownloader.isDownloading()
             return DictationAsrStatus(
                 selectedChoice = choice,
-                activeBackend = active,
+                activeBackend = resolved.speechBackend,
                 parakeetV3Ready = parakeetV3Ready,
-                parakeetV3Active = parakeetActive,
-                parakeetV3Downloading = parakeetV3Downloading,
+                parakeetV3Active = resolved.parakeetV3Active,
+                parakeetV3Downloading = ParakeetTdtV3DownloadTask.isDownloading(),
                 tsttReady = tsttReady,
                 tsttTinyReady = tsttTinyReady,
                 tsttAccurateReady = tsttAccurateReady,
@@ -514,7 +518,7 @@ class OfflineSttDictationEngine(
         }
         val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
         try {
-            ParakeetTdtOnnxEngine.open(store).use { engine ->
+            ParakeetTdtOnnxEngine.open(context, store).use { engine ->
                 for ((startMs, endMs) in windows) {
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                     val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
@@ -547,7 +551,7 @@ class OfflineSttDictationEngine(
                 turns = transcribedTurns,
                 speakerNames = mapOf("speaker_1" to defaultSpeakerName),
                 centroids = emptyMap(),
-                languageHint = "eu-25",
+                languageHint = "multi",
             ),
         )
     }

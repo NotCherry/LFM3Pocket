@@ -3,7 +3,10 @@ package com.notcherry.lfm3pocket.dictation
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.app.ActivityManager
+import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.nio.LongBuffer
@@ -17,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * with punctuation, capitalization, and native TDT duration steps (ADR 0065).
  *
  * Callers must [close] this instance after finishing a transcription pass to release
- * ~750–850 MB of native ONNX Runtime memory promptly.
+ * native ONNX Runtime memory promptly.
  */
 class ParakeetTdtOnnxEngine private constructor(
     private val env: OrtEnvironment,
@@ -31,17 +34,32 @@ class ParakeetTdtOnnxEngine private constructor(
 
     companion object {
         private const val SENTENCEPIECE_SPACE = '\u2581'
-        private const val MAX_SYMBOLS_PER_STEP = 10
+        const val MAX_SYMBOLS_PER_STEP = 10
         private const val DEFAULT_PRED_LAYERS = 2
         private const val DEFAULT_PRED_HIDDEN = 640
+        internal val DURATIONS = intArrayOf(0, 1, 2, 3, 4)
 
-        fun open(store: ParakeetTdtV3Store, numThreads: Int = 4): ParakeetTdtOnnxEngine {
+        fun open(
+            context: Context,
+            store: ParakeetTdtV3Store,
+            numThreads: Int = 4,
+        ): ParakeetTdtOnnxEngine {
             require(store.isReady()) { "Parakeet TDT v3 model pack is not installed" }
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (am != null) {
+                val memInfo = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(memInfo)
+                if (memInfo.lowMemory) {
+                    throw IOException("Device memory is too low to load Parakeet TDT v3 (~800 MB RAM needed)")
+                }
+            }
+
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
                 setIntraOpNumThreads(numThreads.coerceIn(1, 4))
                 setInterOpNumThreads(1)
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                // BASIC_OPT avoids multi-second graph optimization stalls & peak RAM spikes on 650 MB INT8.
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
             }
             var enc: OrtSession? = null
             var dec: OrtSession? = null
@@ -54,6 +72,9 @@ class ParakeetTdtOnnxEngine private constructor(
                 val layers = meta["pred_rnn_layers"]?.toIntOrNull() ?: DEFAULT_PRED_LAYERS
                 val hidden = meta["pred_hidden"]?.toIntOrNull() ?: DEFAULT_PRED_HIDDEN
                 val tokens = parseTokensFile(store.tokensFile())
+                require(tokens.isNotEmpty() && tokens.last() == "<blk>") {
+                    "Parakeet TDT v3 tokens.txt must end with <blk> token"
+                }
                 return ParakeetTdtOnnxEngine(env, enc, dec, joi, tokens, layers, hidden)
             } catch (t: Throwable) {
                 try { joi?.close() } catch (_: Throwable) {}
@@ -97,22 +118,96 @@ class ParakeetTdtOnnxEngine private constructor(
                 .replace(Regex("\\s+"), " ")
                 .trim()
         }
+
+        /**
+         * Pure-Kotlin TDT greedy decoding loop extracted for deterministic JVM unit testing.
+         * Validates `logits.size == vocabSize + DURATIONS.size`, enforces [MAX_SYMBOLS_PER_STEP]
+         * when duration == 0, and advances by `DURATIONS[durIdx]` (or 1 on blank+0).
+         */
+        internal fun decodeTdtGreedy(
+            encFrames: Int,
+            vocabSize: Int,
+            blankId: Int,
+            cancelled: AtomicBoolean,
+            evalJoinerAtFrame: (frameIndex: Int) -> FloatArray,
+            onEmitToken: (tokenId: Int) -> Unit,
+        ): List<Int> {
+            val emitted = ArrayList<Int>()
+            var t = 0
+            var symbolsOnStep = 0
+            var validatedLogitsSize = false
+
+            while (t < encFrames) {
+                if (cancelled.get()) return emptyList()
+                val logits = evalJoinerAtFrame(t)
+                if (!validatedLogitsSize) {
+                    require(logits.size == vocabSize + DURATIONS.size) {
+                        "Unexpected joiner logits size ${logits.size}; expected ${vocabSize + DURATIONS.size}"
+                    }
+                    validatedLogitsSize = true
+                }
+
+                val tokenIdx = argmax(logits, 0, vocabSize)
+                val durIdx = argmax(logits, vocabSize, DURATIONS.size)
+                val skip = DURATIONS[durIdx]
+
+                if (tokenIdx != blankId) {
+                    emitted.add(tokenIdx)
+                    onEmitToken(tokenIdx)
+                    if (skip == 0) {
+                        symbolsOnStep++
+                        if (symbolsOnStep >= MAX_SYMBOLS_PER_STEP) {
+                            t += 1
+                            symbolsOnStep = 0
+                        }
+                    } else {
+                        t += skip
+                        symbolsOnStep = 0
+                    }
+                } else {
+                    t += if (skip <= 0) 1 else skip
+                    symbolsOnStep = 0
+                }
+            }
+            return emitted
+        }
+
+        private fun argmax(values: FloatArray, offset: Int, length: Int): Int {
+            var bestIdx = 0
+            var bestVal = Float.NEGATIVE_INFINITY
+            val end = minOf(values.size, offset + length)
+            for (i in offset until end) {
+                if (values[i] > bestVal) {
+                    bestVal = values[i]
+                    bestIdx = i - offset
+                }
+            }
+            return bestIdx
+        }
+
+        private fun resolveName(available: Set<String>, preferred: String, fallbackIndex: Int): String {
+            if (preferred in available) return preferred
+            require(fallbackIndex in 0 until available.size) {
+                "Missing ONNX input '$preferred' (available: $available)"
+            }
+            return available.elementAt(fallbackIndex)
+        }
     }
 
     private val vocabSize: Int = idToToken.size
     private val blankId: Int = idToToken.size - 1
 
-    private val encInAudio = encoder.inputNames.elementAt(0)
-    private val encInLen = encoder.inputNames.elementAt(1)
-    private val decInTargets = decoder.inputNames.elementAt(0)
-    private val decInLen = decoder.inputNames.elementAt(1)
-    private val decInState0 = decoder.inputNames.elementAt(2)
-    private val decInState1 = decoder.inputNames.elementAt(3)
-    private val joinInEnc = joiner.inputNames.elementAt(0)
-    private val joinInDec = joiner.inputNames.elementAt(1)
+    private val encInAudio = resolveName(encoder.inputNames, "audio_signal", 0)
+    private val encInLen = resolveName(encoder.inputNames, "length", 1)
+    private val decInTargets = resolveName(decoder.inputNames, "targets", 0)
+    private val decInLen = resolveName(decoder.inputNames, "target_length", 1)
+    private val decInState0 = resolveName(decoder.inputNames, "input_states_1", 2)
+    private val decInState1 = resolveName(decoder.inputNames, "input_states_2", 3)
+    private val joinInEnc = resolveName(joiner.inputNames, "encoder_outputs", 0)
+    private val joinInDec = resolveName(joiner.inputNames, "decoder_outputs", 1)
 
     /**
-     * Transcribes a 16 kHz mono float32 audio chunk (<= 28 s) and returns UTF-8 text
+     * Transcribes a 16 kHz mono float32 audio chunk (<= 24 s) and returns UTF-8 text
      * (supporting Polish diacritics, English, and 23 other European languages).
      */
     fun transcribeChunk(pcm16kMono: FloatArray, cancelled: AtomicBoolean): String {
@@ -120,7 +215,6 @@ class ParakeetTdtOnnxEngine private constructor(
         val features = ParakeetMelSpectrogram.extract(pcm16kMono, appendTailPadding = true)
         if (features.frameCount <= 0 || cancelled.get()) return ""
 
-        // 1. Run FastConformer encoder -> [1, encDim, T_enc]
         val encShape = longArrayOf(1L, ParakeetMelSpectrogram.NUM_MEL_BINS.toLong(), features.frameCount.toLong())
         val lenShape = longArrayOf(1L)
         val encOutFlat: FloatArray
@@ -133,7 +227,15 @@ class ParakeetTdtOnnxEngine private constructor(
                     val outTensor = encRes[0] as OnnxTensor
                     val shape = outTensor.info.shape
                     encDim = shape[1].toInt()
-                    encFrames = shape[2].toInt()
+                    val tensorFrames = shape[2].toInt()
+                    val reportedLen = if (encRes.size() >= 2) {
+                        val lenOut = encRes[1] as? OnnxTensor
+                        lenOut?.longBuffer?.let { lb -> if (lb.hasRemaining()) lb.get().toInt() else tensorFrames }
+                            ?: tensorFrames
+                    } else {
+                        tensorFrames
+                    }
+                    encFrames = reportedLen.coerceIn(0, tensorFrames)
                     val fb = outTensor.floatBuffer
                     encOutFlat = FloatArray(fb.remaining())
                     fb.get(encOutFlat)
@@ -142,52 +244,33 @@ class ParakeetTdtOnnxEngine private constructor(
         }
         if (encFrames <= 0 || cancelled.get()) return ""
 
-        // 2. Initialize LSTM predictor state with blank token
         val stateSize = predRnnLayers * 1 * predHidden
         var state0 = FloatArray(stateSize)
         var state1 = FloatArray(stateSize)
         var decStep = runDecoderStep(blankId, state0, state1)
 
-        val emitted = ArrayList<Int>()
         val encFrameSlice = FloatArray(encDim)
         val encFrameShape = longArrayOf(1L, encDim.toLong(), 1L)
         val decFrameShape = longArrayOf(1L, decStep.decOut.size.toLong(), 1L)
+        val tensorStride = encOutFlat.size / encDim
 
-        var t = 0
-        var symbolsOnStep = 0
-        while (t < encFrames) {
-            if (cancelled.get()) return ""
-
-            for (d in 0 until encDim) {
-                encFrameSlice[d] = encOutFlat[d * encFrames + t]
-            }
-
-            val logits = runJoinerStep(encFrameSlice, encFrameShape, decStep.decOut, decFrameShape)
-            val tokenIdx = argmax(logits, 0, vocabSize)
-            val durCount = (logits.size - vocabSize).coerceAtLeast(1)
-            val durIdx = if (logits.size > vocabSize) argmax(logits, vocabSize, durCount) else 1
-
-            if (tokenIdx != blankId) {
-                emitted.add(tokenIdx)
+        val emitted = decodeTdtGreedy(
+            encFrames = encFrames,
+            vocabSize = vocabSize,
+            blankId = blankId,
+            cancelled = cancelled,
+            evalJoinerAtFrame = { frameIdx ->
+                for (d in 0 until encDim) {
+                    encFrameSlice[d] = encOutFlat[d * tensorStride + frameIdx]
+                }
+                runJoinerStep(encFrameSlice, encFrameShape, decStep.decOut, decFrameShape)
+            },
+            onEmitToken = { tokenIdx ->
                 state0 = decStep.nextState0
                 state1 = decStep.nextState1
                 decStep = runDecoderStep(tokenIdx, state0, state1)
-                if (durIdx == 0) {
-                    symbolsOnStep++
-                    if (symbolsOnStep >= MAX_SYMBOLS_PER_STEP) {
-                        t += 1
-                        symbolsOnStep = 0
-                    }
-                } else {
-                    t += durIdx
-                    symbolsOnStep = 0
-                }
-            } else {
-                t += if (durIdx <= 0) 1 else durIdx
-                symbolsOnStep = 0
-            }
-        }
-
+            },
+        )
         return decodeTokensToText(emitted, idToToken)
     }
 
@@ -239,19 +322,6 @@ class ParakeetTdtOnnxEngine private constructor(
                 }
             }
         }
-    }
-
-    private fun argmax(values: FloatArray, offset: Int, length: Int): Int {
-        var bestIdx = 0
-        var bestVal = Float.NEGATIVE_INFINITY
-        val end = minOf(values.size, offset + length)
-        for (i in offset until end) {
-            if (values[i] > bestVal) {
-                bestVal = values[i]
-                bestIdx = i - offset
-            }
-        }
-        return bestIdx
     }
 
     override fun close() {

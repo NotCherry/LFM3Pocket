@@ -302,8 +302,24 @@ fun DictationScreen(
                         .fillMaxWidth()
                         .padding(horizontal = space.space4, vertical = space.space3),
                 ) {
+                    val audioImportLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.OpenDocument(),
+                    ) { uri ->
+                        if (uri != null) {
+                            controller.importAudioFile(uri) {
+                                mainHandler.post {
+                                    positionMs = 0L
+                                    isPlaying = false
+                                    selectedSpeakerId = null
+                                    mode = DictationViewMode.DETAIL
+                                }
+                            }
+                        }
+                    }
+
                     Button(
                         onClick = { mode = DictationViewMode.LIVE },
+                        enabled = !state.isImporting && !state.isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
@@ -318,6 +334,34 @@ fun DictationScreen(
                                 stringResource(R.string.dictation_new_recording)
                             },
                             style = type.body,
+                        )
+                    }
+                    Spacer(Modifier.height(space.space2))
+                    OutlinedButton(
+                        onClick = {
+                            if (state.isImporting) {
+                                controller.cancelImport()
+                            } else {
+                                audioImportLauncher.launch(arrayOf("audio/*"))
+                            }
+                        },
+                        enabled = state.isImporting || (!state.isSaving && !state.isRecording),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("${context.packageName}:id/dictation_import_audio"),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, if (state.isImporting) atlas.danger else atlas.borderStrong),
+                        colors = StillwaterControls.outlinedColors(),
+                    ) {
+                        Text(
+                            text = if (state.isImporting) {
+                                stringResource(R.string.dictation_import_cancel)
+                            } else {
+                                stringResource(R.string.dictation_import_audio)
+                            },
+                            style = type.body,
+                            color = if (state.isImporting) atlas.danger else atlas.ink,
                         )
                     }
                     Spacer(Modifier.height(space.space3))
@@ -378,10 +422,10 @@ fun DictationScreen(
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = if (session.languageHint == "audio") {
-                                            stringResource(R.string.dictation_status_audio_only)
-                                        } else {
-                                            "${session.languageHint.uppercase(Locale.US)} • ${session.status}"
+                                        text = when (session.languageHint) {
+                                            "audio" -> stringResource(R.string.dictation_status_audio_only)
+                                            "multi", "eu-25" -> stringResource(R.string.dictation_status_multilingual)
+                                            else -> "${session.languageHint.uppercase(Locale.US)} • ${session.status}"
                                         },
                                         style = type.bodySmall,
                                         color = atlas.inkMuted,

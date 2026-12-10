@@ -2,17 +2,17 @@ package com.notcherry.lfm3pocket.dictation
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Pure-Kotlin 128-bin log-mel spectrogram extractor matching NVIDIA NeMo / sherpa-onnx
- * `kaldi_native_fbank` (`window=hann`, `remove_dc_offset=false`, `dither=0`, `preemph=0.97`,
- * `low_freq=0`, `high_freq=8000`, `num_bins=128`, `is_librosa=true` Slaney mel scale,
- * `per_feature` mean/std normalization) for Parakeet TDT 0.6B v3.
+ * Pure-Kotlin 128-bin log-mel spectrogram extractor for Parakeet TDT 0.6B v3
+ * (`window=hann`, `frame_length=400`, `frame_shift=160`, `n_fft=512`, `preemph=0.97`,
+ * `num_bins=128`, Slaney mel filterbank 0–8000 Hz, NeMo log guard `2^-24`, and
+ * `per_feature` mean/stddev normalization computed strictly over real audio frames
+ * so tail silence padding never skews short-utterance statistics).
  */
 object ParakeetMelSpectrogram {
     const val SAMPLE_RATE = 16_000
@@ -22,11 +22,11 @@ object ParakeetMelSpectrogram {
     const val N_FFT = 512
     const val TAIL_PAD_SAMPLES = SAMPLE_RATE * 2 // 2.0 s zero tail padding per sherpa-onnx test_onnx.py
     private const val PREEMPH = 0.97f
-    private const val LOG_FLOOR = 1e-10
-    private const val NORM_EPS = 1e-5f
+    private const val LOG_GUARD = 5.9604645e-8 // 2^-24 matching NeMo AudioToMelSpectrogramPreprocessor
+    private const val NORM_EPS = 1e-5
 
     private val hannWindow: FloatArray by lazy {
-        // Periodic Hann window matching librosa/NeMo/kaldi_native_fbank
+        // Periodic Hann window matching librosa/kaldi_native_fbank
         FloatArray(FRAME_LENGTH) { n ->
             (0.5 - 0.5 * cos(2.0 * PI * n / FRAME_LENGTH)).toFloat()
         }
@@ -38,18 +38,27 @@ object ParakeetMelSpectrogram {
         /** Flattened `[NUM_MEL_BINS, frameCount]` array (channel-first `[1, 128, T]`). */
         val data: FloatArray,
         val frameCount: Int,
+        val realFrameCount: Int,
     )
 
     /**
      * Computes `[128, T]` per-feature normalized log-mel features from 16 kHz mono floats in `[-1, 1]`.
+     * Per-feature mean/stddev is computed exclusively over [realFrameCount] (frames overlapping
+     * real input audio) so appending 2 s of digital silence does not shift feature statistics on
+     * short VAD windows.
      */
     fun extract(pcm16kMono: FloatArray, appendTailPadding: Boolean = true): Features {
-        if (pcm16kMono.isEmpty()) return Features(FloatArray(0), 0)
+        if (pcm16kMono.isEmpty()) return Features(FloatArray(0), 0, 0)
 
         val paddedLen = if (appendTailPadding) pcm16kMono.size + TAIL_PAD_SAMPLES else pcm16kMono.size
-        if (paddedLen < FRAME_LENGTH) return Features(FloatArray(0), 0)
+        if (paddedLen < FRAME_LENGTH) return Features(FloatArray(0), 0, 0)
 
         val frameCount = 1 + (paddedLen - FRAME_LENGTH) / FRAME_SHIFT
+        val realFrameCount = if (pcm16kMono.size >= FRAME_LENGTH) {
+            (1 + (pcm16kMono.size - FRAME_LENGTH) / FRAME_SHIFT).coerceIn(1, frameCount)
+        } else {
+            1
+        }
         val rawMel = FloatArray(NUM_MEL_BINS * frameCount)
 
         val real = DoubleArray(N_FFT)
@@ -63,13 +72,11 @@ object ParakeetMelSpectrogram {
             real.fill(0.0)
             imag.fill(0.0)
 
-            var prev = if (start > 0 && start - 1 < pcm16kMono.size) pcm16kMono[start - 1] else {
-                if (start < pcm16kMono.size) pcm16kMono[start] else 0f
-            }
+            var prev = if (start < pcm16kMono.size) pcm16kMono[start] else 0f
             for (n in 0 until FRAME_LENGTH) {
                 val idx = start + n
                 val curr = if (idx < pcm16kMono.size) pcm16kMono[idx] else 0f
-                val pre = if (n == 0) curr - PREEMPH * curr else curr - PREEMPH * prev
+                val pre = curr - PREEMPH * prev
                 prev = curr
                 real[n] = (pre * window[n]).toDouble()
             }
@@ -87,31 +94,34 @@ object ParakeetMelSpectrogram {
                     val wk = w[k]
                     if (wk != 0f) energy += wk * power[k]
                 }
-                rawMel[m * frameCount + t] = ln(max(energy, LOG_FLOOR)).toFloat()
+                rawMel[m * frameCount + t] = ln(energy + LOG_GUARD).toFloat()
             }
         }
 
-        // Per-feature mean/stddev normalization across time T (matches NeMo `per_feature`)
-        if (frameCount > 1) {
+        // Per-feature mean/stddev normalization computed strictly over real audio frames
+        if (realFrameCount > 1) {
             for (m in 0 until NUM_MEL_BINS) {
                 val rowOff = m * frameCount
                 var sum = 0.0
-                for (t in 0 until frameCount) sum += rawMel[rowOff + t].toDouble()
-                val mean = sum / frameCount
+                for (t in 0 until realFrameCount) sum += rawMel[rowOff + t].toDouble()
+                val mean = sum / realFrameCount
                 var varSum = 0.0
-                for (t in 0 until frameCount) {
+                for (t in 0 until realFrameCount) {
                     val d = rawMel[rowOff + t].toDouble() - mean
                     varSum += d * d
                 }
-                // Bessel-corrected stddev matching PyTorch `.std(dim=0)`
-                val std = sqrt(varSum / (frameCount - 1)) + NORM_EPS.toDouble()
-                for (t in 0 until frameCount) {
+                val std = sqrt(varSum / (realFrameCount - 1)) + NORM_EPS
+                for (t in 0 until realFrameCount) {
                     rawMel[rowOff + t] = ((rawMel[rowOff + t].toDouble() - mean) / std).toFloat()
+                }
+                // Zero-out tail padding frames after normalization so silence stays neutral
+                for (t in realFrameCount until frameCount) {
+                    rawMel[rowOff + t] = 0f
                 }
             }
         }
 
-        return Features(data = rawMel, frameCount = frameCount)
+        return Features(data = rawMel, frameCount = frameCount, realFrameCount = realFrameCount)
     }
 
     private fun buildSlaneyMelFilterbank(): Array<FloatArray> {
@@ -160,7 +170,7 @@ object ParakeetMelSpectrogram {
         val minLogMel = minLogHz / fSp
         val logStep = ln(6.4) / 27.0
         return if (mel >= minLogMel) {
-            minLogHz * kotlin.math.exp(logStep * (mel - minLogMel))
+            minLogHz * exp(logStep * (mel - minLogMel))
         } else {
             mel * fSp
         }

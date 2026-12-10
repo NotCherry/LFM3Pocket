@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Dokładniejszy model Parakeet-TDT/CTC 110M int8.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (angielski)</string>
     <string name="dictation_asr_whistle_desc">Model STT offline (angielski) dla Cactus (whistle.cact).</string>
-    <string name="dictation_asr_attribution">Wagi tstt pochodzą z modeli NVIDIA NeMo / Parakeet (CC-BY-4.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
+    <string name="dictation_asr_attribution">Wagi Parakeet TDT 0.6B v3 pochodzą od NVIDIA (CC-BY-4.0), eksport ONNX: k2-fsa/sherpa-onnx (Apache-2.0); wagi tstt również pochodzą z NVIDIA NeMo / Parakeet (CC-BY-4.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
     <string name="dictation_asr_download">Pobierz</string>
     <string name="dictation_asr_cancel_download">Anuluj</string>
     <string name="dictation_asr_use_engine">Użyj</string>
@@ -631,8 +631,18 @@ com.whatsapp</string>
     <string name="dictation_asr_metered_title">Pobrać przez sieć komórkową?</string>
     <string name="dictation_asr_metered_body">Korzystasz z połączenia taryfowego. Czy pobrać teraz model ASR offline?</string>
     <string name="dictation_asr_metered_confirm">Pobierz teraz</string>
-    <string name="dictation_asr_ready_parakeet_v3">Aktywny ASR: Parakeet TDT v3 (Polski + 25 języków UE)</string>
-    <string name="dictation_asr_parakeet_v3_title">Parakeet TDT 0.6B v3 — Polski i 25 jęz. UE (~671 MB)</string>
-    <string name="dictation_asr_parakeet_v3_desc">Wielojęzyczny ASR offline (polski, angielski, niemiecki, francuski, hiszpański + 20 jęz. UE) z interpunkcją i wielkimi literami przez ONNX Runtime.</string>
+    <string name="dictation_import_audio">Importuj plik audio</string>
+    <string name="dictation_importing_status">Importowanie i konwersja audio do WAV 16 kHz…</string>
+    <string name="dictation_import_truncated">Zaimportowano pierwsze 2 godziny audio (osiągnięto limit długości).</string>
+    <string name="dictation_import_failed">Nie udało się zaimportować audio: %1$s</string>
+    <string name="dictation_import_cancel">Anuluj import</string>
+    <string name="dictation_import_cancelled">Anulowano import audio.</string>
+    <string name="dictation_import_asr_busy">Zapisano audio. Trwa już inna transkrypcja — dotknij Transkrybuj po jej zakończeniu.</string>
+    <string name="dictation_asr_ready_parakeet_v3">Aktywny ASR: Parakeet TDT v3 (25 języków UE, w tym polski)</string>
+    <string name="dictation_asr_parakeet_v3_title">Parakeet TDT 0.6B v3 — 25 jęz. UE, w tym polski (~671 MB)</string>
+    <string name="dictation_asr_parakeet_v3_desc">Wielojęzyczny ASR offline (25 języków UE, w tym polski, angielski, niemiecki, francuski, hiszpański) z interpunkcją i wielkimi literami przez ONNX Runtime.</string>
     <string name="dictation_asr_remove">Usuń</string>
+    <string name="dictation_asr_remove_confirm_title">Usunąć Parakeet TDT v3?</string>
+    <string name="dictation_asr_remove_confirm_body">Usunąć pakiet modelu Parakeet TDT v3 (~671 MB) z pamięci aplikacji? Możesz go pobrać ponownie później.</string>
+    <string name="dictation_status_multilingual">Wielojęzyczny (25 UE)</string>
 </resources>

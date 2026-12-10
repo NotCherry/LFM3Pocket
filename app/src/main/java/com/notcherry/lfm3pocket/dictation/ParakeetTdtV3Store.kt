@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -13,8 +14,11 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Manages app-private storage, SHA-256 verification, and cancellable downloads for
- * the optional Parakeet TDT 0.6B v3 INT8 multilingual ASR pack (ADR 0065).
+ * Manages app-private storage, SHA-256 verification, and whole-file download orchestration
+ * for the optional Parakeet TDT 0.6B v3 INT8 multilingual ASR pack (ADR 0065).
+ *
+ * Follows ADR 0022 §6: no HTTP Range resume; already-verified complete files on disk are
+ * skipped, and any interrupted `.partial` file is deleted on error or cancellation.
  */
 class ParakeetTdtV3Store(private val dir: File) {
     constructor(context: Context) : this(File(context.applicationContext.filesDir, DIR_NAME))
@@ -40,10 +44,19 @@ class ParakeetTdtV3Store(private val dir: File) {
     fun joinerFile(): File = fileFor(ParakeetTdtV3Manifest.JOINER)
     fun tokensFile(): File = fileFor(ParakeetTdtV3Manifest.TOKENS)
 
-    fun hasSufficientFreeSpace(): Boolean {
-        dir.mkdirs()
-        val usable = dir.usableSpace
-        return usable == 0L || usable >= ParakeetTdtV3Manifest.REQUIRED_FREE_BYTES
+    /**
+     * Remaining bytes to download (subtracts already-present files matching expected size),
+     * bounded below by 1 MB so ModelDownloadPolicies always checks free space.
+     */
+    fun remainingDownloadBytes(): Long {
+        var remaining = 0L
+        for (art in ParakeetTdtV3Manifest.ALL_ARTIFACTS) {
+            val f = fileFor(art)
+            if (!f.isFile || f.length() != art.expectedBytes) {
+                remaining += art.expectedBytes
+            }
+        }
+        return remaining.coerceAtLeast(1024L * 1024L)
     }
 
     fun storedRevision(): String {
@@ -105,23 +118,38 @@ class ParakeetTdtV3Store(private val dir: File) {
     /**
      * Downloads all 4 pinned Parakeet TDT v3 files into app-private storage, verifying
      * exact byte size and SHA-256 checksum for every file before committing the pack.
-     * Already-verified files on disk are skipped so interrupted downloads resume cleanly.
      */
     fun downloadAll(
         cancelled: AtomicBoolean,
+        checkCancelled: () -> Unit = {},
         onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -> Unit,
     ) {
+        downloadArtifacts(
+            artifacts = ParakeetTdtV3Manifest.ALL_ARTIFACTS,
+            cancelled = cancelled,
+            checkCancelled = checkCancelled,
+            openStream = { artifact -> openHttpStream(artifact) },
+            onProgress = onProgress,
+        )
+    }
+
+    internal fun downloadArtifacts(
+        artifacts: List<ParakeetTdtV3Manifest.Artifact>,
+        cancelled: AtomicBoolean,
+        checkCancelled: () -> Unit = {},
+        openStream: (ParakeetTdtV3Manifest.Artifact) -> Pair<InputStream, () -> Unit>,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -> Unit,
+    ) {
+        checkCancelled()
         if (cancelled.get()) throw CancellationException("Download cancelled")
         dir.mkdirs()
-        if (!hasSufficientFreeSpace()) {
-            throw IOException("Not enough free storage space (~750 MB required)")
-        }
 
-        val totalBytes = ParakeetTdtV3Manifest.TOTAL_BYTES
+        val totalBytes = artifacts.sumOf { it.expectedBytes }
         var completedBytes = 0L
 
         try {
-            for (artifact in ParakeetTdtV3Manifest.ALL_ARTIFACTS) {
+            for (artifact in artifacts) {
+                checkCancelled()
                 if (cancelled.get()) throw CancellationException("Download cancelled")
                 val target = fileFor(artifact)
                 if (target.isFile && target.length() == artifact.expectedBytes &&
@@ -140,6 +168,8 @@ class ParakeetTdtV3Store(private val dir: File) {
                     baseBytes = completedBytes,
                     totalBytes = totalBytes,
                     cancelled = cancelled,
+                    checkCancelled = checkCancelled,
+                    openStream = openStream,
                     onProgress = onProgress,
                 )
                 completedBytes += artifact.expectedBytes
@@ -151,6 +181,21 @@ class ParakeetTdtV3Store(private val dir: File) {
         }
     }
 
+    private fun openHttpStream(artifact: ParakeetTdtV3Manifest.Artifact): Pair<InputStream, () -> Unit> {
+        val conn = (URL(artifact.downloadUrl()).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            requestMethod = "GET"
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            conn.disconnect()
+            throw IOException("HTTP $code downloading ${artifact.fileName}")
+        }
+        return conn.inputStream to { conn.disconnect() }
+    }
+
     private fun downloadAndVerifyArtifact(
         artifact: ParakeetTdtV3Manifest.Artifact,
         partial: File,
@@ -158,27 +203,21 @@ class ParakeetTdtV3Store(private val dir: File) {
         baseBytes: Long,
         totalBytes: Long,
         cancelled: AtomicBoolean,
+        checkCancelled: () -> Unit,
+        openStream: (ParakeetTdtV3Manifest.Artifact) -> Pair<InputStream, () -> Unit>,
         onProgress: (Long, Long, String) -> Unit,
     ) {
-        val conn = (URL(artifact.downloadUrl()).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            requestMethod = "GET"
-        }
+        val (stream, closer) = openStream(artifact)
         try {
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                throw IOException("HTTP $code downloading ${artifact.fileName}")
-            }
             val digest = MessageDigest.getInstance("SHA-256")
             val buf = ByteArray(IO_BUFFER_BYTES)
             var fileBytes = 0L
-            var lastReported = -1L
+            var lastReportedPct = -1
 
-            conn.inputStream.use { input ->
+            stream.use { input ->
                 FileOutputStream(partial).use { output ->
                     while (true) {
+                        checkCancelled()
                         if (cancelled.get()) throw CancellationException("Download cancelled")
                         val read = input.read(buf)
                         if (read < 0) break
@@ -187,8 +226,9 @@ class ParakeetTdtV3Store(private val dir: File) {
                         digest.update(buf, 0, read)
                         fileBytes += read
                         val overall = baseBytes + fileBytes
-                        if (overall - lastReported >= 512 * 1024L || fileBytes == artifact.expectedBytes) {
-                            lastReported = overall
+                        val pct = if (totalBytes > 0L) ((overall * 100L) / totalBytes).toInt() else 0
+                        if (pct != lastReportedPct || fileBytes == artifact.expectedBytes) {
+                            lastReportedPct = pct
                             onProgress(overall, totalBytes, artifact.fileName)
                         }
                     }
@@ -212,7 +252,10 @@ class ParakeetTdtV3Store(private val dir: File) {
                 throw IOException("Could not commit ${artifact.fileName}")
             }
         } finally {
-            conn.disconnect()
+            try {
+                closer()
+            } catch (_: Throwable) {
+            }
         }
     }
 
