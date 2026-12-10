@@ -16,6 +16,8 @@ public final class ModelDownloadJobService extends JobService {
     public static final int JOB_ID_TSTT = 34_003;
     public static final int JOB_ID_PARAKEET_V3 = 34_004;
     public static final int JOB_ID_SPEAKER_DIARIZATION = 34_005;
+    public static final int JOB_ID_NEMOTRON_STREAMING_ASR = 34_006;
+    public static final int JOB_ID_NEMOTRON_STREAMING_DIAR = 34_007;
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
 

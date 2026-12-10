@@ -67,6 +67,7 @@ class DictationAudioRecorder {
         outputFile: File,
         onLevel: (rmsNormalized: Float, elapsedMs: Long, speechActive: Boolean) -> Unit,
         onError: (String) -> Unit,
+        onPcmFrame: ((ShortArray, Int) -> Unit)? = null,
     ): Boolean {
         if (!recording.compareAndSet(false, true)) return false
         lastResult = null
@@ -134,6 +135,13 @@ class DictationAudioRecorder {
                         break
                     }
                     if (read == 0) continue
+                    if (onPcmFrame != null) {
+                        try {
+                            onPcmFrame(shortBuf, read)
+                        } catch (_: Throwable) {
+                            // Never let a live-caption consumer interrupt lossless WAV capture.
+                        }
+                    }
 
                     var sumSq = 0.0
                     for (i in 0 until read) {
