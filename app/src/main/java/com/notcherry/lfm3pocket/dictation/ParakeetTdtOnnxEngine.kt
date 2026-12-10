@@ -30,13 +30,21 @@ class ParakeetTdtOnnxEngine private constructor(
     private val idToToken: Array<String>,
     private val predRnnLayers: Int,
     private val predHidden: Int,
+    private val subsamplingFactor: Int = DEFAULT_SUBSAMPLING_FACTOR,
 ) : AutoCloseable {
+
+    internal data class TimedToken(
+        val tokenId: Int,
+        val startFrame: Int,
+        val endFrame: Int,
+    )
 
     companion object {
         private const val SENTENCEPIECE_SPACE = '\u2581'
         const val MAX_SYMBOLS_PER_STEP = 10
         private const val DEFAULT_PRED_LAYERS = 2
         private const val DEFAULT_PRED_HIDDEN = 640
+        private const val DEFAULT_SUBSAMPLING_FACTOR = 8
         internal val DURATIONS = intArrayOf(0, 1, 2, 3, 4)
 
         fun open(
@@ -71,11 +79,13 @@ class ParakeetTdtOnnxEngine private constructor(
                 val meta = enc.metadata.customMetadata
                 val layers = meta["pred_rnn_layers"]?.toIntOrNull() ?: DEFAULT_PRED_LAYERS
                 val hidden = meta["pred_hidden"]?.toIntOrNull() ?: DEFAULT_PRED_HIDDEN
+                val subsampling = meta["subsampling_factor"]?.toIntOrNull()
+                    ?.takeIf { it > 0 } ?: DEFAULT_SUBSAMPLING_FACTOR
                 val tokens = parseTokensFile(store.tokensFile())
                 require(tokens.isNotEmpty() && tokens.last() == "<blk>") {
                     "Parakeet TDT v3 tokens.txt must end with <blk> token"
                 }
-                return ParakeetTdtOnnxEngine(env, enc, dec, joi, tokens, layers, hidden)
+                return ParakeetTdtOnnxEngine(env, enc, dec, joi, tokens, layers, hidden, subsampling)
             } catch (t: Throwable) {
                 try { joi?.close() } catch (_: Throwable) {}
                 try { dec?.close() } catch (_: Throwable) {}
@@ -120,19 +130,73 @@ class ParakeetTdtOnnxEngine private constructor(
         }
 
         /**
-         * Pure-Kotlin TDT greedy decoding loop extracted for deterministic JVM unit testing.
-         * Validates `logits.size == vocabSize + DURATIONS.size`, enforces [MAX_SYMBOLS_PER_STEP]
-         * when duration == 0, and advances by `DURATIONS[durIdx]` (or 1 on blank+0).
+         * Groups frame-timed SentencePiece tokens into word-level [TimedWord] intervals
+         * using the encoder frame stride ([frameMs], typically 80 ms for 8x subsampling).
          */
-        internal fun decodeTdtGreedy(
+        internal fun tokensToTimedWords(
+            tokens: List<TimedToken>,
+            idToToken: Array<String>,
+            frameMs: Long,
+            chunkOffsetMs: Long,
+            maxEndMs: Long,
+        ): List<TimedWord> {
+            if (tokens.isEmpty() || frameMs <= 0L) return emptyList()
+            val clampedMax = maxEndMs.coerceAtLeast(chunkOffsetMs)
+            val words = ArrayList<TimedWord>()
+            val currentText = StringBuilder()
+            var currentStartFrame = 0
+            var currentEndFrame = 0
+
+            fun flushWord() {
+                val text = currentText.toString().trim()
+                currentText.setLength(0)
+                if (text.isEmpty()) return
+                val startMs = (chunkOffsetMs + currentStartFrame.toLong() * frameMs)
+                    .coerceIn(chunkOffsetMs, clampedMax)
+                val rawEnd = (chunkOffsetMs + maxOf(currentEndFrame, currentStartFrame + 1).toLong() * frameMs)
+                    .coerceIn(startMs, clampedMax)
+                words.add(TimedWord(text = text, startMs = startMs, endMs = rawEnd))
+            }
+
+            for (tt in tokens) {
+                if (tt.tokenId !in idToToken.indices) continue
+                val rawTok = idToToken[tt.tokenId]
+                if (rawTok.isEmpty()) continue
+                if (rawTok.startsWith("<|") && rawTok.endsWith("|>")) continue
+                if (rawTok == "<unk>" || rawTok == "<pad>" || rawTok == "<blk>") continue
+
+                val startsNewWord = rawTok.startsWith(SENTENCEPIECE_SPACE)
+                val piece = rawTok.replace(SENTENCEPIECE_SPACE, ' ').trim()
+                if (piece.isEmpty()) continue
+
+                if (startsNewWord && currentText.isNotEmpty()) {
+                    flushWord()
+                }
+                if (currentText.isEmpty()) {
+                    currentStartFrame = tt.startFrame
+                    currentEndFrame = tt.endFrame
+                } else {
+                    currentEndFrame = maxOf(currentEndFrame, tt.endFrame)
+                }
+                currentText.append(piece)
+            }
+            flushWord()
+            return words
+        }
+
+        /**
+         * Pure-Kotlin TDT greedy decoding loop preserving exact encoder frame start/end indices
+         * for word-level timestamp alignment with speaker diarization.
+         */
+        internal fun decodeTdtGreedyTimed(
             encFrames: Int,
             vocabSize: Int,
             blankId: Int,
             cancelled: AtomicBoolean,
             evalJoinerAtFrame: (frameIndex: Int) -> FloatArray,
             onEmitToken: (tokenId: Int) -> Unit,
-        ): List<Int> {
-            val emitted = ArrayList<Int>()
+        ): List<TimedToken> {
+            val emitted = ArrayList<TimedToken>()
             var t = 0
             var symbolsOnStep = 0
             var validatedLogitsSize = false
@@ -152,7 +216,8 @@ class ParakeetTdtOnnxEngine private constructor(
                 val skip = DURATIONS[durIdx]
 
                 if (tokenIdx != blankId) {
-                    emitted.add(tokenIdx)
+                    val endFrame = (t + maxOf(1, skip)).coerceAtMost(encFrames)
+                    emitted.add(TimedToken(tokenId = tokenIdx, startFrame = t, endFrame = endFrame))
                     onEmitToken(tokenIdx)
                     if (skip == 0) {
                         symbolsOnStep++
@@ -171,6 +236,27 @@ class ParakeetTdtOnnxEngine private constructor(
             }
             return emitted
         }
+
+        /**
+         * Pure-Kotlin TDT greedy decoding loop extracted for deterministic JVM unit testing.
+         * Validates `logits.size == vocabSize + DURATIONS.size`, enforces [MAX_SYMBOLS_PER_STEP]
+         * when duration == 0, and advances by `DURATIONS[durIdx]` (or 1 on blank+0).
+         */
+        internal fun decodeTdtGreedy(
+            encFrames: Int,
+            vocabSize: Int,
+            blankId: Int,
+            cancelled: AtomicBoolean,
+            evalJoinerAtFrame: (frameIndex: Int) -> FloatArray,
+            onEmitToken: (tokenId: Int) -> Unit,
+        ): List<Int> = decodeTdtGreedyTimed(
+            encFrames = encFrames,
+            vocabSize = vocabSize,
+            blankId = blankId,
+            cancelled = cancelled,
+            evalJoinerAtFrame = evalJoinerAtFrame,
+            onEmitToken = onEmitToken,
+        ).map { it.tokenId }
 
         private fun argmax(values: FloatArray, offset: Int, length: Int): Int {
             var bestIdx = 0
@@ -211,9 +297,42 @@ class ParakeetTdtOnnxEngine private constructor(
      * (supporting Polish diacritics, English, and 23 other European languages).
      */
     fun transcribeChunk(pcm16kMono: FloatArray, cancelled: AtomicBoolean): String {
-        if (cancelled.get() || pcm16kMono.isEmpty()) return ""
+        val tokens = decodeChunkToTimedTokens(pcm16kMono, cancelled)
+        return decodeTokensToText(tokens.map { it.tokenId }, idToToken)
+    }
+
+    /**
+     * Transcribes a 16 kHz mono float32 audio chunk (<= 24 s) and returns word-level
+     * [TimedWord] intervals anchored at [chunkOffsetMs] using Parakeet TDT's native
+     * encoder frame stride (`subsamplingFactor * 10 ms`, typically 80 ms).
+     */
+    fun transcribeChunkWithTimestamps(
+        pcm16kMono: FloatArray,
+        chunkOffsetMs: Long,
+        cancelled: AtomicBoolean,
+    ): List<TimedWord> {
+        if (cancelled.get() || pcm16kMono.isEmpty()) return emptyList()
+        val tokens = decodeChunkToTimedTokens(pcm16kMono, cancelled)
+        if (tokens.isEmpty() || cancelled.get()) return emptyList()
+        val frameMs = (subsamplingFactor.toLong() * ParakeetMelSpectrogram.FRAME_SHIFT * 1000L) /
+            ParakeetMelSpectrogram.SAMPLE_RATE
+        val chunkDurationMs = (pcm16kMono.size.toLong() * 1000L) / ParakeetMelSpectrogram.SAMPLE_RATE
+        return tokensToTimedWords(
+            tokens = tokens,
+            idToToken = idToToken,
+            frameMs = frameMs.coerceAtLeast(10L),
+            chunkOffsetMs = chunkOffsetMs.coerceAtLeast(0L),
+            maxEndMs = chunkOffsetMs.coerceAtLeast(0L) + chunkDurationMs,
+        )
+    }
+
+    private fun decodeChunkToTimedTokens(
+        pcm16kMono: FloatArray,
+        cancelled: AtomicBoolean,
+    ): List<TimedToken> {
+        if (cancelled.get() || pcm16kMono.isEmpty()) return emptyList()
         val features = ParakeetMelSpectrogram.extract(pcm16kMono, appendTailPadding = true)
-        if (features.frameCount <= 0 || cancelled.get()) return ""
+        if (features.frameCount <= 0 || cancelled.get()) return emptyList()
 
         val encShape = longArrayOf(1L, ParakeetMelSpectrogram.NUM_MEL_BINS.toLong(), features.frameCount.toLong())
         val lenShape = longArrayOf(1L)
@@ -242,7 +361,7 @@ class ParakeetTdtOnnxEngine private constructor(
                 }
             }
         }
-        if (encFrames <= 0 || cancelled.get()) return ""
+        if (encFrames <= 0 || cancelled.get()) return emptyList()
 
         val stateSize = predRnnLayers * 1 * predHidden
         var state0 = FloatArray(stateSize)
@@ -254,7 +373,7 @@ class ParakeetTdtOnnxEngine private constructor(
         val decFrameShape = longArrayOf(1L, decStep.decOut.size.toLong(), 1L)
         val tensorStride = encOutFlat.size / encDim
 
-        val emitted = decodeTdtGreedy(
+        return decodeTdtGreedyTimed(
             encFrames = encFrames,
             vocabSize = vocabSize,
             blankId = blankId,
@@ -271,7 +390,6 @@ class ParakeetTdtOnnxEngine private constructor(
                 decStep = runDecoderStep(tokenIdx, state0, state1)
             },
         )
-        return decodeTokensToText(emitted, idToToken)
     }
 
     private data class DecoderStep(

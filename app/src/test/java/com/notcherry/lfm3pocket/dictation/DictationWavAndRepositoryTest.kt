@@ -246,6 +246,66 @@ class DictationWavAndRepositoryTest {
         assertTrue(bundle.speakers.first { it.speakerId == "speaker_2" }.centroidBlob != null)
     }
 
+    @Test
+    fun updateSessionTranscriptReplaceSpeakersPersistsCentroidsAndCarriesOverRenamedSpeaker() {
+        val dao = InMemoryMeetingDao()
+        val repo = MeetingTranscriptRepository(dao)
+        val wavFile = tmp.newFile("diar_replace.wav")
+        val embA = FloatArray(192) { i -> if (i < 96) 1f else 0f }
+        val embB = FloatArray(192) { i -> if (i >= 96) 1f else 0f }
+
+        val sessionId = repo.saveSession(
+            title = "Polish Meeting",
+            durationMs = 10_000L,
+            wavPath = wavFile.absolutePath,
+            turns = listOf(AlignedTurn("speaker_1", 0L, 10_000L, "Segment 1", isProvisional = true)),
+            speakerNames = mapOf("speaker_1" to "Speaker 1"),
+            defaultSpeakerFormatter = { "Speaker $it" },
+            languageHint = "audio",
+        )
+
+        // First neural diarization pass produces 2 speakers with real 192-dim centroids
+        assertTrue(
+            repo.updateSessionTranscript(
+                sessionId = sessionId,
+                turns = listOf(
+                    AlignedTurn("speaker_1", 0L, 4_000L, "Cześć!"),
+                    AlignedTurn("speaker_2", 4_100L, 8_000L, "Hej!"),
+                ),
+                speakerNames = mapOf("speaker_1" to "Speaker 1", "speaker_2" to "Speaker 2"),
+                defaultSpeakerFormatter = { "Speaker $it" },
+                centroids = mapOf("speaker_1" to embA, "speaker_2" to embB),
+                languageHint = "multi",
+                replaceSpeakers = true,
+            ),
+        )
+        val afterFirst = repo.loadBundle(sessionId)!!
+        assertEquals(2, afterFirst.speakers.size)
+        // Voiceprint enrollment now succeeds because real centroidBlob was persisted
+        assertTrue(repo.enrollSpeaker(sessionId, afterFirst.speakers.first { it.speakerId == "speaker_1" }))
+
+        // User renames speaker_2 to "Anna", then re-transcribes with fresh diarization
+        repo.renameSpeaker(sessionId, "speaker_2", "Anna")
+        assertTrue(
+            repo.updateSessionTranscript(
+                sessionId = sessionId,
+                turns = listOf(
+                    AlignedTurn("speaker_1", 0L, 4_000L, "Cześć ponownie!"),
+                    AlignedTurn("speaker_2", 4_100L, 8_000L, "Hej!"),
+                ),
+                speakerNames = mapOf("speaker_1" to "Speaker 1", "speaker_2" to "Speaker 2"),
+                defaultSpeakerFormatter = { "Speaker $it" },
+                centroids = mapOf("speaker_1" to embA, "speaker_2" to embB),
+                languageHint = "multi",
+                enrolledProfileIds = mapOf("speaker_1" to "prof_1"),
+                replaceSpeakers = true,
+            ),
+        )
+        val afterSecond = repo.loadBundle(sessionId)!!
+        assertEquals("Anna", afterSecond.speakerNameMap()["speaker_2"])
+        assertEquals("prof_1", afterSecond.speakers.first { it.speakerId == "speaker_1" }.enrolledProfileId)
+    }
+
     private class InMemoryMeetingDao : MeetingTranscriptDao {
         private val sessions = LinkedHashMap<String, MeetingSessionEntity>()
         private val turns = ArrayList<TranscriptTurnEntity>()
@@ -312,6 +372,9 @@ class DictationWavAndRepositoryTest {
         }
         override fun deleteSpeaker(sessionId: String, speakerId: String) {
             speakers.removeAll { it.sessionId == sessionId && it.speakerId == speakerId }
+        }
+        override fun deleteSpeakers(sessionId: String) {
+            speakers.removeAll { it.sessionId == sessionId }
         }
         override fun listEnrolledSpeakers() = enrolled.values.sortedBy { it.displayName }
         override fun upsertEnrolledSpeaker(profile: EnrolledSpeakerEntity) { enrolled[profile.id] = profile }
