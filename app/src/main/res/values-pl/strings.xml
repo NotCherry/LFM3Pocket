@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Dokładniejszy model Parakeet-TDT/CTC 110M int8.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (angielski)</string>
     <string name="dictation_asr_whistle_desc">Model STT offline (angielski) dla Cactus (whistle.cact).</string>
-    <string name="dictation_asr_attribution">Wagi Parakeet TDT 0.6B v3 pochodzą od NVIDIA (CC-BY-4.0), eksport ONNX: k2-fsa/sherpa-onnx (Apache-2.0); wagi tstt również pochodzą z NVIDIA NeMo / Parakeet (CC-BY-4.0); diaryzacja mówców używa pyannote/segmentation-3.0 (MIT) oraz Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
+    <string name="dictation_asr_attribution">Wagi Parakeet TDT 0.6B v3 pochodzą od NVIDIA (CC-BY-4.0), eksport ONNX: k2-fsa/sherpa-onnx (Apache-2.0); wagi Nemotron 3.5 ASR Streaming 0.6B oraz Nemotron-3-Diarization pochodzą od NVIDIA (NVIDIA Open Model License / OpenMDW-1.1); wagi tstt również pochodzą z NVIDIA NeMo / Parakeet (CC-BY-4.0); diaryzacja offline używa pyannote/segmentation-3.0 (MIT) oraz Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Wybór dotyczy wyłącznie Dyktowania i nie zmienia ustawień głosu w czacie.</string>
     <string name="dictation_asr_download">Pobierz</string>
     <string name="dictation_asr_cancel_download">Anuluj</string>
     <string name="dictation_asr_use_engine">Użyj</string>
@@ -655,4 +655,22 @@ com.whatsapp</string>
     <string name="dictation_diarization_remove_confirm_body">Usunąć pakiet diaryzacji mówców (~34 MB)? Kolejne transkrypcje będą działać w trybie jednego mówcy do czasu ponownej instalacji.</string>
     <string name="dictation_diarization_missing_hint">Tryb jednego mówcy — zainstaluj Diaryzację wielu mówców (~34 MB) w Modelach, aby automatycznie rozdzielać mówców i rozpoznawać głosy.</string>
     <string name="dictation_diarization_fallback_notice">Diaryzacja mówców nie powiodła się — transkrybowano w trybie jednego mówcy.</string>
+    <string name="dictation_live_asr_title">Nemotron 3.5 ASR na żywo (~682 MB)</string>
+    <string name="dictation_live_asr_desc">Napisy na żywo co 560 ms podczas nagrywania (polski, angielski i 38 innych języków) przez ONNX Runtime.</string>
+    <string name="dictation_live_asr_download_done">ASR na żywo gotowy. Napisy będą pojawiać się podczas nagrywania.</string>
+    <string name="dictation_live_asr_remove_confirm_title">Usunąć Nemotron ASR na żywo?</string>
+    <string name="dictation_live_asr_remove_confirm_body">Usunąć pakiet Nemotron 3.5 ASR na żywo (~682 MB)? Nagrania nadal będą zapisywane bezstratnie i transkrybowane po zatrzymaniu.</string>
+    <string name="dictation_live_diar_title">Nemotron-3 Diaryzacja na żywo (8 mówców, ~104 MB)</string>
+    <string name="dictation_live_diar_desc">Rozdzielanie do 8 mówców w czasie rzeczywistym podczas nagrywania (Sortformer ONNX). Współdzieli cechy mel z ASR na żywo.</string>
+    <string name="dictation_live_diar_download_done">Diaryzacja na żywo (8 mówców) gotowa.</string>
+    <string name="dictation_live_diar_remove_confirm_title">Usunąć diaryzację na żywo?</string>
+    <string name="dictation_live_diar_remove_confirm_body">Usunąć pakiet Nemotron-3 diaryzacji na żywo (~104 MB)? Napisy na żywo będą działać w trybie jednego mówcy do czasu ponownej instalacji.</string>
+    <string name="dictation_live_captions_toggle">Napisy na żywo</string>
+    <string name="dictation_live_lang_auto">Auto</string>
+    <string name="dictation_live_lang_pl">Polski</string>
+    <string name="dictation_live_lang_en">English</string>
+    <string name="dictation_live_waiting_speech">Nasłuchiwanie mowy…</string>
+    <string name="dictation_live_install_hint">Zainstaluj Nemotron 3.5 ASR na żywo w Modelach, aby widzieć napisy w czasie rzeczywistym podczas nagrywania.</string>
+    <string name="dictation_live_thermal_throttled">Urządzenie ciepłe — napisy na żywo w trybie oszczędnym</string>
+    <string name="dictation_live_thermal_paused">Urządzenie gorące — wstrzymano napisy na żywo; bezstratne audio nadal się nagrywa</string>
 </resources>

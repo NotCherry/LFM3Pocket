@@ -5,6 +5,8 @@ import android.util.Log
 import com.notcherry.lfm3pocket.CactusWhistleBridge
 import com.notcherry.lfm3pocket.CactusWhistleModelDownloader
 import com.notcherry.lfm3pocket.CactusWhistleSttProvider
+import com.notcherry.lfm3pocket.NemotronStreamingAsrDownloadTask
+import com.notcherry.lfm3pocket.NemotronStreamingDiarizerDownloadTask
 import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.RuntimePreferences
 import com.notcherry.lfm3pocket.SpeakerDiarizationDownloadTask
@@ -263,6 +265,10 @@ data class DictationAsrStatus(
     val parakeetV3Downloading: Boolean = false,
     val diarizationReady: Boolean = false,
     val diarizationDownloading: Boolean = false,
+    val nemotronLiveAsrReady: Boolean = false,
+    val nemotronLiveAsrDownloading: Boolean = false,
+    val nemotronLiveDiarReady: Boolean = false,
+    val nemotronLiveDiarDownloading: Boolean = false,
     val tsttReady: Boolean = false,
     val tsttTinyReady: Boolean = false,
     val tsttAccurateReady: Boolean = false,
@@ -386,6 +392,8 @@ class OfflineSttDictationEngine(
             val choice = readChoice(context)
             val parakeetV3Ready = ParakeetTdtV3Store(context).isReady()
             val diarizationReady = SpeakerDiarizationStore(context).isReady()
+            val nemotronLiveAsrReady = VerifiedOnnxPackStore.forNemotronStreamingAsr(context).isReady()
+            val nemotronLiveDiarReady = VerifiedOnnxPackStore.forNemotronStreamingDiarizer(context).isReady()
             val store = TsttModelStore(context)
             val tsttTinyReady = store.isReady(TsttModelManifest.Variant.TINY)
             val tsttAccurateReady = store.isReady(TsttModelManifest.Variant.ACCURATE)
@@ -412,6 +420,10 @@ class OfflineSttDictationEngine(
                 parakeetV3Downloading = ParakeetTdtV3DownloadTask.isDownloading(),
                 diarizationReady = diarizationReady,
                 diarizationDownloading = SpeakerDiarizationDownloadTask.isDownloading(),
+                nemotronLiveAsrReady = nemotronLiveAsrReady,
+                nemotronLiveAsrDownloading = NemotronStreamingAsrDownloadTask.isDownloading(),
+                nemotronLiveDiarReady = nemotronLiveDiarReady,
+                nemotronLiveDiarDownloading = NemotronStreamingDiarizerDownloadTask.isDownloading(),
                 tsttReady = tsttReady,
                 tsttTinyReady = tsttTinyReady,
                 tsttAccurateReady = tsttAccurateReady,

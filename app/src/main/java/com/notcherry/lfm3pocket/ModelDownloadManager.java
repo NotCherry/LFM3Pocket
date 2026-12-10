@@ -82,6 +82,12 @@ public final class ModelDownloadManager {
         if (kind == ModelDownloadKind.SPEAKER_DIARIZATION) {
             return new SpeakerDiarizationDownloadTask(context);
         }
+        if (kind == ModelDownloadKind.NEMOTRON_STREAMING_ASR) {
+            return new NemotronStreamingAsrDownloadTask(context);
+        }
+        if (kind == ModelDownloadKind.NEMOTRON_STREAMING_DIAR) {
+            return new NemotronStreamingDiarizerDownloadTask(context);
+        }
         return null;
     }
 
@@ -107,6 +113,14 @@ public final class ModelDownloadManager {
 
     public StartResult startSpeakerDiarization(boolean meteredConfirmed) {
         return start(ModelDownloadKind.SPEAKER_DIARIZATION, meteredConfirmed);
+    }
+
+    public StartResult startNemotronStreamingAsr(boolean meteredConfirmed) {
+        return start(ModelDownloadKind.NEMOTRON_STREAMING_ASR, meteredConfirmed);
+    }
+
+    public StartResult startNemotronStreamingDiar(boolean meteredConfirmed) {
+        return start(ModelDownloadKind.NEMOTRON_STREAMING_DIAR, meteredConfirmed);
     }
 
     public StartResult start(ModelDownloadKind kind, boolean meteredConfirmed) {
@@ -198,6 +212,8 @@ public final class ModelDownloadManager {
         if (kind == ModelDownloadKind.TSTT) return ModelDownloadJobService.JOB_ID_TSTT;
         if (kind == ModelDownloadKind.PARAKEET_V3) return ModelDownloadJobService.JOB_ID_PARAKEET_V3;
         if (kind == ModelDownloadKind.SPEAKER_DIARIZATION) return ModelDownloadJobService.JOB_ID_SPEAKER_DIARIZATION;
+        if (kind == ModelDownloadKind.NEMOTRON_STREAMING_ASR) return ModelDownloadJobService.JOB_ID_NEMOTRON_STREAMING_ASR;
+        if (kind == ModelDownloadKind.NEMOTRON_STREAMING_DIAR) return ModelDownloadJobService.JOB_ID_NEMOTRON_STREAMING_DIAR;
         return 34_001 + kind.ordinal();
     }
 
