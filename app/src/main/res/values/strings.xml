@@ -618,7 +618,7 @@ com.whatsapp</string>
     <string name="dictation_asr_tstt_accurate_desc">Higher-accuracy Parakeet-TDT/CTC 110M int8 model.</string>
     <string name="dictation_asr_whistle_title">Cactus Whistle (English)</string>
     <string name="dictation_asr_whistle_desc">Offline English STT via Cactus runtime (whistle.cact).</string>
-    <string name="dictation_asr_attribution">Parakeet TDT 0.6B v3 weights are by NVIDIA (CC-BY-4.0), ONNX export by k2-fsa/sherpa-onnx (Apache-2.0); Nemotron 3.5 ASR Streaming 0.6B &amp; Nemotron-3-Diarization weights are by NVIDIA (NVIDIA Open Model License / OpenMDW-1.1); tstt weights also derive from NVIDIA NeMo / Parakeet (CC-BY-4.0); offline speaker diarization uses pyannote/segmentation-3.0 (MIT) and Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
+    <string name="dictation_asr_attribution">Parakeet TDT 0.6B v3 weights are by NVIDIA (CC-BY-4.0), ONNX export by k2-fsa/sherpa-onnx (Apache-2.0); Nemotron 3.5 ASR Streaming 0.6B &amp; Nemotron-3-Diarization weights are by NVIDIA (NVIDIA Open Model License / OpenMDW-1.1), ONNX exports by k2-fsa/sherpa-onnx (Apache-2.0) and joosthel/Nemotron-3-Diarization-ONNX (OpenMDW-1.1); tstt weights also derive from NVIDIA NeMo / Parakeet (CC-BY-4.0); offline speaker diarization uses pyannote/segmentation-3.0 (MIT) and Alibaba DAMO 3D-Speaker CAM++ (Apache-2.0). Selection applies to Dictation only and does not change Chat voice settings.</string>
     <string name="dictation_asr_download">Download</string>
     <string name="dictation_asr_cancel_download">Cancel</string>
     <string name="dictation_asr_use_engine">Use active</string>
@@ -661,7 +661,7 @@ com.whatsapp</string>
     <string name="dictation_live_asr_remove_confirm_title">Remove Nemotron Live ASR?</string>
     <string name="dictation_live_asr_remove_confirm_body">Delete the ~682 MB Nemotron 3.5 live streaming ASR pack? Recordings will still save losslessly and transcribe after stopping.</string>
     <string name="dictation_live_diar_title">Nemotron-3 Live 8-Speaker Diarization (~104 MB)</string>
-    <string name="dictation_live_diar_desc">Real-time 8-speaker separation while recording (Sortformer streaming ONNX). Shares log-mel features with Live ASR.</string>
+    <string name="dictation_live_diar_desc">Experimental live-preview 8-speaker separation while recording (Sortformer ONNX). Shares log-mel features with Live ASR.</string>
     <string name="dictation_live_diar_download_done">Live 8-speaker diarization ready.</string>
     <string name="dictation_live_diar_remove_confirm_title">Remove Live Diarization?</string>
     <string name="dictation_live_diar_remove_confirm_body">Delete the ~104 MB Nemotron-3 live diarization pack? Live captions will run in single-speaker mode until reinstalled.</string>
@@ -673,4 +673,6 @@ com.whatsapp</string>
     <string name="dictation_live_install_hint">Install Nemotron 3.5 Live ASR in Models to see real-time captions while recording.</string>
     <string name="dictation_live_thermal_throttled">Device warm — live captions throttled</string>
     <string name="dictation_live_thermal_paused">Device hot — live captions paused; lossless audio still recording</string>
+    <string name="dictation_live_oom_notice">Low memory — live captions paused; lossless audio will transcribe after stopping</string>
+    <string name="dictation_live_error_notice">Live captions paused due to an error; lossless audio will transcribe after stopping</string>
 </resources>
