@@ -105,8 +105,9 @@ object NeuralSpeakerDiarizer {
 
                     val useClean = cleanDur >= MIN_EMBED_SPAN_MS
                     val sourceSpans = if (useClean) cleanSpans else activeSpans
-                    val pcm = collectPcmSpans(wavFile, sourceSpans, MAX_EMBED_AUDIO_MS)
-                    if (pcm.size < CamPlusSpeakerEmbeddingEngine.MIN_EMBED_SAMPLES) continue
+                    val rawPcm = collectPcmSpans(wavFile, sourceSpans, MAX_EMBED_AUDIO_MS)
+                    if (rawPcm.size < CamPlusSpeakerEmbeddingEngine.MIN_EMBED_SAMPLES) continue
+                    val pcm = DictationAudioPreprocessor.preprocessForVoiceprint(rawPcm)
 
                     val emb = embEngine.extractEmbedding(pcm, cancelled)
                     if (cancelled.get()) return DiarizationResult(emptyList(), emptyMap(), emptyMap(), emptyList())
