@@ -10,6 +10,7 @@ import com.notcherry.lfm3pocket.MeetingTranscriptDatabase
 import com.notcherry.lfm3pocket.MeetingTranscriptRepository
 import com.notcherry.lfm3pocket.ModelDownloadKind
 import com.notcherry.lfm3pocket.ModelDownloadManager
+import com.notcherry.lfm3pocket.ParakeetTdtV3DownloadTask
 import com.notcherry.lfm3pocket.R
 import com.notcherry.lfm3pocket.RuntimePreferences
 import com.notcherry.lfm3pocket.SessionSpeakerEntity
@@ -233,23 +234,72 @@ class DictationSessionController private constructor(
         }
     }
 
+    private val parakeetDownloadCallbacks = object : CactusWhistleModelDownloader.UiCallbacks {
+        override fun onProgress(name: String, written: Long, total: Long) {
+            val label = formatDownloadProgress(name, written, total)
+            _state.update { prev ->
+                prev.copy(
+                    asrStatus = prev.asrStatus.copy(
+                        parakeetV3Downloading = true,
+                        downloadProgressText = label,
+                    ),
+                )
+            }
+        }
+
+        override fun onDone(modelFile: File) {
+            if (OfflineSttDictationEngine.readChoice(appContext) == DictationAsrChoice.AUTO) {
+                OfflineSttDictationEngine.writeChoice(appContext, DictationAsrChoice.PARAKEET_V3)
+            }
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_asr_download_done),
+                )
+            }
+        }
+
+        override fun onError(message: String) {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = message,
+                )
+            }
+        }
+
+        override fun onCancelled() {
+            val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
+            _state.update {
+                it.copy(
+                    asrStatus = updatedStatus,
+                    statusMessage = appContext.getString(R.string.dictation_asr_download_cancelled),
+                )
+            }
+        }
+    }
+
     fun bindDownloadCallbacks() {
         TsttModelDownloader.bindUi(tsttDownloadCallbacks)
         CactusWhistleModelDownloader.bindUi(whistleDownloadCallbacks)
+        ParakeetTdtV3DownloadTask.bindUi(parakeetDownloadCallbacks)
         refreshAsrStatus()
     }
 
     fun unbindDownloadCallbacks() {
         TsttModelDownloader.unbindUi(tsttDownloadCallbacks)
         CactusWhistleModelDownloader.unbindUi(whistleDownloadCallbacks)
+        ParakeetTdtV3DownloadTask.unbindUi(parakeetDownloadCallbacks)
     }
 
-    fun refreshAsrStatus() {
+    fun refreshAsrStatus(overrideProgress: String? = null) {
         ioExecutor.execute {
             try {
                 val status = OfflineSttDictationEngine.inspectStatus(
                     appContext,
-                    _state.value.asrStatus.downloadProgressText,
+                    overrideProgress ?: _state.value.asrStatus.downloadProgressText,
                     activeDownloadingTsttVariant,
                 )
                 _state.update { it.copy(asrStatus = status) }
@@ -286,6 +336,32 @@ class DictationSessionController private constructor(
         val result = ModelDownloadManager.getInstance(appContext).startWhistle(meteredConfirmed)
         refreshAsrStatus()
         return result
+    }
+
+    fun startParakeetV3Download(meteredConfirmed: Boolean): ModelDownloadManager.StartResult {
+        val result = ModelDownloadManager.getInstance(appContext).startParakeetV3(meteredConfirmed)
+        refreshAsrStatus()
+        return result
+    }
+
+    fun cancelParakeetV3Download() {
+        cancelDownload(ModelDownloadKind.PARAKEET_V3)
+    }
+
+    fun removeParakeetV3() {
+        if (ParakeetTdtV3DownloadTask.isDownloading()) {
+            cancelDownload(ModelDownloadKind.PARAKEET_V3)
+            return
+        }
+        ioExecutor.execute {
+            try {
+                if (ParakeetTdtV3DownloadTask.isDownloading()) return@execute
+                ParakeetTdtV3Store(appContext).clear()
+                refreshAsrStatus(null)
+            } catch (t: Throwable) {
+                _state.update { it.copy(statusMessage = t.message) }
+            }
+        }
     }
 
     fun cancelDownload(kind: ModelDownloadKind) {

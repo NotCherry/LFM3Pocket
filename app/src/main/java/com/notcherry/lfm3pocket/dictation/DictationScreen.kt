@@ -422,10 +422,10 @@ fun DictationScreen(
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = if (session.languageHint == "audio") {
-                                            stringResource(R.string.dictation_status_audio_only)
-                                        } else {
-                                            "${session.languageHint.uppercase(Locale.US)} • ${session.status}"
+                                        text = when (session.languageHint) {
+                                            "audio" -> stringResource(R.string.dictation_status_audio_only)
+                                            "multi", "eu-25" -> stringResource(R.string.dictation_status_multilingual)
+                                            else -> "${session.languageHint.uppercase(Locale.US)} • ${session.status}"
                                         },
                                         style = type.bodySmall,
                                         color = atlas.inkMuted,
@@ -1027,6 +1027,9 @@ fun DictationScreen(
             asrStatus = state.asrStatus,
             onDismiss = { showAsrSheet = false },
             onSelectEngine = { modeSelection -> controller.selectAsrEngine(modeSelection) },
+            onDownloadParakeetV3 = { metered -> controller.startParakeetV3Download(metered) },
+            onCancelParakeetV3 = { controller.cancelParakeetV3Download() },
+            onRemoveParakeetV3 = { controller.removeParakeetV3() },
             onDownloadTstt = { variant, metered -> controller.startTsttDownload(variant, metered) },
             onDownloadWhistle = { metered -> controller.startWhistleDownload(metered) },
             onCancelDownload = { kind -> controller.cancelDownload(kind) },
