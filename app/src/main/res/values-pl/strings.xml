@@ -655,4 +655,23 @@ com.whatsapp</string>
     <string name="dictation_diarization_remove_confirm_body">Usunąć pakiet diaryzacji mówców (~34 MB)? Kolejne transkrypcje będą działać w trybie jednego mówcy do czasu ponownej instalacji.</string>
     <string name="dictation_diarization_missing_hint">Tryb jednego mówcy — zainstaluj Diaryzację wielu mówców (~34 MB) w Modelach, aby automatycznie rozdzielać mówców i rozpoznawać głosy.</string>
     <string name="dictation_diarization_fallback_notice">Diaryzacja mówców nie powiodła się — transkrybowano w trybie jednego mówcy.</string>
+    <string name="settings_dev_monitoring_heading">Tryb deweloperski i monitoring na żywo (ntfy.sh)</string>
+    <string name="settings_dev_monitoring_body">Ciągły monitoring awarii, ANR, stanu podsystemów i anomalii bezpieczeństwa przez ntfy.sh bez PII i bez ADB. Nigdy nie wysyła treści czatu, promptów, odpowiedzi ani dokumentów.</string>
+    <string name="settings_dev_ntfy_snapshot">Wyślij migawkę do ntfy</string>
+    <string name="settings_dev_copy_chat_bundle">Kopiuj pakiet dla czatu</string>
+    <string name="settings_dev_self_check">Uruchom autotest zdrowia</string>
+    <string name="settings_dev_ntfy_ping">Testowy ping</string>
+    <string name="settings_dev_ntfy_sending">Wysyłanie zanonimizowanej diagnostyki do ntfy.sh…</string>
+    <string name="settings_dev_ntfy_sent">Wysłano do ntfy.sh (%1$s).</string>
+    <string name="settings_dev_ntfy_queued">Offline lub błąd sieci (%1$s) — zakolejkowano do ponowienia.</string>
+    <string name="settings_dev_chat_bundle_copied">Skopiowano pakiet diagnostyczny dla czatu (bez PII).</string>
+    <string name="settings_dev_self_check_running">Uruchamianie autotestu zdrowia i integralności…</string>
+    <string name="settings_dev_self_check_sent">Wynik autotestu wysłany do ntfy.sh (%1$s).</string>
+    <string name="settings_dev_ntfy_topic_label">Własny temat ntfy.sh (opcjonalnie — puste przywraca domyślny)</string>
+    <string name="settings_dev_ntfy_topic_hint">moj-prywatny-temat lub https://ntfy.sh/moj-prywatny-temat</string>
+    <string name="settings_dev_ntfy_topic_save">Zapisz temat</string>
+    <string name="settings_dev_ntfy_topic_reset">Przywróć domyślny</string>
+    <string name="settings_dev_ntfy_topic_invalid">Nieprawidłowy temat: użyj 8–64 liter, cyfr, myślników lub podkreśleń.</string>
+    <string name="settings_dev_ntfy_topic_saved">Aktywny temat ntfy.sh ustawiono na %1$s.</string>
+    <string name="settings_dev_ntfy_topic_reset_done">Przywrócono domyślny temat ntfy.sh.</string>
 </resources>

@@ -107,26 +107,28 @@ def discover_requirements(repo_root: Path = ROOT) -> Requirements:
 
     for src_path in _iter_source_files(java_dir, (".java", ".kt")):
         text = _strip_comments(src_path.read_text(encoding="utf-8", errors="replace"))
+        pkg_match = re.search(r"^\s*package\s+([A-Za-z0-9_.]+)", text, re.MULTILINE)
+        file_pkg = (pkg_match.group(1) + ".") if pkg_match else PKG_PREFIX
         stem = src_path.stem
         if src_path.suffix == ".java":
             native_methods = RE_JAVA_NATIVE_CLASS.findall(text)
             if native_methods:
-                fqcn = PKG_PREFIX + stem
+                fqcn = file_pkg + stem
                 req.jni_bridges.setdefault(fqcn, set()).update(native_methods)
             for m in RE_WORKER_JAVA.finditer(text):
-                req.workers.add(PKG_PREFIX + m.group(1))
+                req.workers.add(file_pkg + m.group(1))
         else:
             for m in RE_WORKER_KT.finditer(text):
-                req.workers.add(PKG_PREFIX + m.group(1))
+                req.workers.add(file_pkg + m.group(1))
 
         for m in RE_ROOM_DB.finditer(text):
             db_cls = m.group(1)
-            req.room_classes.add(PKG_PREFIX + db_cls)
-            req.room_classes.add(PKG_PREFIX + db_cls + "_Impl")
+            req.room_classes.add(file_pkg + db_cls)
+            req.room_classes.add(file_pkg + db_cls + "_Impl")
         for m in RE_ROOM_DAO.finditer(text):
-            req.room_classes.add(PKG_PREFIX + m.group(1))
+            req.room_classes.add(file_pkg + m.group(1))
         for m in RE_ROOM_ENTITY.finditer(text):
-            req.room_classes.add(PKG_PREFIX + m.group(1))
+            req.room_classes.add(file_pkg + m.group(1))
 
     return req
 

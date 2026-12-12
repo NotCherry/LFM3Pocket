@@ -48,11 +48,23 @@ Open **Settings → Crash log** to view, copy, export/share as text, start the o
 
 Local log export/copy is separated from lightweight, multi-purpose GitHub issue creation (ideas/features, device-info-only bug reports, device compatibility reports, blank issues, and de-duplicated paste-backed bug reports); see [ADR 0028](adr/0028-separate-diagnostics-export-from-github-issues.md) and [`docs/plans/diagnostics-and-github-issues-plan.md`](plans/diagnostics-and-github-issues-plan.md).
 
+## Always-on `ntfy.sh` telemetry & zero-ADB cloud workflow ([ADR 0067](adr/0067-always-on-ntfy-telemetry-and-security-monitoring.md))
+
+In addition to local files, Hanami runs an always-on, strictly zero-PII monitoring pipeline (`com.notcherry.lfm3pocket.telemetry`) that pushes crash reports, Android 11+ `ApplicationExitInfo` native/LMK/ANR exits, foreground soft-ANR traces, 14-subsystem health failures, and security/tamper anomaly alerts to `https://ntfy.sh/<private-topic>`:
+
+- **Default topic:** injected at build time via `-Phanami.ntfyTopic` / `HANAMI_NTFY_TOPIC` (with a high-entropy built-in fallback) and overridable in **Settings → Advanced → Developer Mode & Live Monitoring**.
+- **One-tap Developer Mode actions:** **Send Snapshot to ntfy**, **Copy Cloud-Chat Bundle** (LLM-ready Markdown), **Run Health Self-Check**, and **Test Ping**.
+- **Cloud-session / CI reader (no ADB):**
+  ```bash
+  python3 scripts/ntfy-pull.py --topic <your-private-topic> --since 2h
+  python3 scripts/ntfy-pull.py --topic <your-private-topic> --watch
+  ```
+
 ## Privacy contract
 
-- `LocalDiagnostics.uploadsTelemetry()` is always `false`.
-- Crash log export and copy are on-device only; optional paste uploads (`dpaste.org` / `paste.rs`) run only after explicit user confirmation of the sanitized preview.
-- No analytics SDKs or background telemetry sockets are used by this recorder.
+- `LocalDiagnostics.uploadsTelemetry()` remains `false` for the raw on-device timing file (`files/diagnostics.ndjson`).
+- `com.notcherry.lfm3pocket.telemetry` (`TelemetryPrivacyGuard`) enforces a strict zero-PII boundary before writing to `files/telemetry-outbox/` or pushing to `https://ntfy.sh/<topic>`: chat messages, user prompts, assistant replies, document contents, contacts, calendar titles, secrets, and absolute user paths are never collected or transmitted.
+- Optional paste uploads (`dpaste.org` / `paste.rs`) still run only after explicit user confirmation of the sanitized preview.
 - Operators must redact paths/logs before sharing ARM64 evidence.
 
 ## ARM64 benchmark report

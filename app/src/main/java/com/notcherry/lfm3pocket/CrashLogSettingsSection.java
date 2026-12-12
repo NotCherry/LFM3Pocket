@@ -55,6 +55,7 @@ final class CrashLogSettingsSection {
     private TextView lanUrlText;
     private Button lanToggleButton;
     private LanDiagnosticsServer lanServer;
+    private DeveloperModeSettingsSection developerModeSection;
 
     CrashLogSettingsSection(SettingsUiFactory ui, Deps deps) {
         this.ui = ui;
@@ -250,9 +251,15 @@ final class CrashLogSettingsSection {
             CrashLog.clear(ui.settingsActivity());
             ProcessingTelemetry t = deps.telemetry == null ? null : deps.telemetry.get();
             if (t != null) t.clear();
+            com.notcherry.lfm3pocket.telemetry.TelemetryHub.clearAllLocalTelemetry(ui.settingsActivity());
             crashLogText.setText(ui.getString(R.string.settings_crash_log_empty));
+            if (developerModeSection != null) developerModeSection.refreshStatus();
         });
         StillwaterReadable.addFlexibleFullWidth(card, clearCrashLog, 48);
+
+        developerModeSection = new DeveloperModeSettingsSection(
+                ui, deps.deviceInfo, deps.runOnUiThread, deps.chatStatus);
+        developerModeSection.mount(configuration, ink, inkMuted);
     }
 
     void dispose() {

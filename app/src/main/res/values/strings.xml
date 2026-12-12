@@ -655,4 +655,23 @@ com.whatsapp</string>
     <string name="dictation_diarization_remove_confirm_body">Delete the ~34 MB speaker diarization pack? Future transcriptions will run in single-speaker mode until reinstalled.</string>
     <string name="dictation_diarization_missing_hint">Single-speaker mode — install Multi-Speaker Diarization (~34 MB) in Models for automatic speaker separation &amp; voiceprints.</string>
     <string name="dictation_diarization_fallback_notice">Speaker diarization failed — transcribed in single-speaker mode.</string>
+    <string name="settings_dev_monitoring_heading">Developer Mode &amp; Live Monitoring (ntfy.sh)</string>
+    <string name="settings_dev_monitoring_body">Always-on zero-PII crash, ANR, subsystem health, and security anomaly monitoring via ntfy.sh — no ADB required. Never sends chat messages, prompts, replies, or document contents.</string>
+    <string name="settings_dev_ntfy_snapshot">Send Snapshot to ntfy</string>
+    <string name="settings_dev_copy_chat_bundle">Copy Cloud-Chat Bundle</string>
+    <string name="settings_dev_self_check">Run Health Self-Check</string>
+    <string name="settings_dev_ntfy_ping">Test Ping</string>
+    <string name="settings_dev_ntfy_sending">Sending sanitized diagnostics to ntfy.sh…</string>
+    <string name="settings_dev_ntfy_sent">Sent to ntfy.sh (%1$s).</string>
+    <string name="settings_dev_ntfy_queued">Offline or transient error (%1$s) — queued for automatic retry.</string>
+    <string name="settings_dev_chat_bundle_copied">Cloud-chat diagnostic bundle copied (zero PII).</string>
+    <string name="settings_dev_self_check_running">Running on-device health &amp; integrity self-check…</string>
+    <string name="settings_dev_self_check_sent">Health self-check pushed to ntfy.sh (%1$s).</string>
+    <string name="settings_dev_ntfy_topic_label">Custom ntfy.sh topic override (optional — leave blank for build default)</string>
+    <string name="settings_dev_ntfy_topic_hint">my-private-topic or https://ntfy.sh/my-private-topic</string>
+    <string name="settings_dev_ntfy_topic_save">Save Topic</string>
+    <string name="settings_dev_ntfy_topic_reset">Reset Default</string>
+    <string name="settings_dev_ntfy_topic_invalid">Invalid topic: use 8–64 letters, digits, hyphens, or underscores.</string>
+    <string name="settings_dev_ntfy_topic_saved">Active ntfy.sh topic set to %1$s.</string>
+    <string name="settings_dev_ntfy_topic_reset_done">Restored default ntfy.sh topic.</string>
 </resources>

@@ -267,9 +267,51 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs += file("$buildDir/rust-jni")
+            java.srcDirs += file("$buildDir/generated/source/hanamiTelemetry")
         }
     }
 }
+
+def hanamiNtfyTopic = (project.findProperty('hanami.ntfyTopic')
+        ?: System.getenv('HANAMI_NTFY_TOPIC')
+        ?: 'hanami-dev-7f3a9c2e8b41d605').toString().trim()
+def hanamiExpectedSigningSha256 = (project.findProperty('hanami.expectedSigningSha256')
+        ?: System.getenv('HANAMI_EXPECTED_SIGNING_SHA256')
+        ?: '').toString().trim().toLowerCase(Locale.ROOT)
+def hanamiGitSha = {
+    try {
+        def proc = ['git', 'rev-parse', '--short=10', 'HEAD'].execute(null, rootProject.projectDir)
+        proc.waitFor()
+        if (proc.exitValue() == 0) {
+            def out = proc.text.trim()
+            if (out) return out
+        }
+    } catch (Throwable ignored) {}
+    return 'unknown'
+}()
+
+tasks.register('generateTelemetryConfig') {
+    def outDir = file("$buildDir/generated/source/hanamiTelemetry/com/notcherry/lfm3pocket/telemetry")
+    def outFile = new File(outDir, 'TelemetryBuildConfig.kt')
+    inputs.property('ntfyTopic', hanamiNtfyTopic)
+    inputs.property('expectedSigningSha256', hanamiExpectedSigningSha256)
+    inputs.property('gitSha', hanamiGitSha)
+    outputs.file(outFile)
+    doLast {
+        outDir.mkdirs()
+        def esc = { String s -> s.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$') }
+        outFile.setText("""package com.notcherry.lfm3pocket.telemetry
+
+internal object TelemetryBuildConfig {
+    const val DEFAULT_NTFY_TOPIC: String = "${esc(hanamiNtfyTopic)}"
+    const val EXPECTED_RELEASE_SIGNING_SHA256: String = "${esc(hanamiExpectedSigningSha256)}"
+    const val GIT_SHA: String = "${esc(hanamiGitSha)}"
+}
+""", 'UTF-8')
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn('generateTelemetryConfig') }
 
 tasks.register('buildHanamiDizioneJni', Exec) {
     workingDir rootProject.projectDir

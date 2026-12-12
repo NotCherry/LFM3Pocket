@@ -60,6 +60,8 @@ public final class CrashLog {
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             try {
                 recordUncaught(app, thread, error);
+                com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordUncaughtCrash(
+                        thread == null ? "?" : thread.getName(), error);
             } catch (Throwable ignored) {
                 // Crash logging must never replace the original failure.
             }
@@ -102,6 +104,10 @@ public final class CrashLog {
             long updatedTs = recordNewExits(file(context), lastTs, unseen);
             if (updatedTs > prefs.getLong(KEY_LAST_EXIT_TS, 0L)) {
                 prefs.edit().putLong(KEY_LAST_EXIT_TS, updatedTs).apply();
+                for (ExitEntry entry : unseen) {
+                    com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordProcessExit(
+                            entry.reason, entry.status, entry.importance, entry.description, entry.trace);
+                }
             }
         } catch (Throwable ignored) {
             // Exit-info collection is best-effort.

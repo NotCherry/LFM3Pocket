@@ -34,6 +34,7 @@ python3 .github/scripts/assert-apk-android-compat.py --self-test
 python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
 python3 .github/scripts/assert-room-schemas.py --self-test
 python3 .github/scripts/antigravity-pr-review.py --self-test
+python3 scripts/ntfy-pull.py --self-test
 
 echo "==> 2/6 Shell syntax checks"
 bash -n scripts/fetch-cactus.sh

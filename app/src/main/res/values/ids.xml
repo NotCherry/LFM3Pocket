@@ -151,4 +151,12 @@
     <item name="settings_mode_advanced" type="id"/>
     <item name="settings_normal_group" type="id"/>
     <item name="settings_advanced_group" type="id"/>
+    <item name="settings_dev_monitoring_status" type="id"/>
+    <item name="settings_dev_ntfy_snapshot" type="id"/>
+    <item name="settings_dev_copy_chat_bundle" type="id"/>
+    <item name="settings_dev_self_check" type="id"/>
+    <item name="settings_dev_ntfy_ping" type="id"/>
+    <item name="settings_dev_ntfy_topic_input" type="id"/>
+    <item name="settings_dev_ntfy_topic_save" type="id"/>
+    <item name="settings_dev_ntfy_topic_reset" type="id"/>
 </resources>

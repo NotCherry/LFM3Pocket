@@ -21,6 +21,7 @@ public class Lfm3PocketApplication extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        com.notcherry.lfm3pocket.telemetry.TelemetryHub.init(this);
         CrashLog.install(this);
         CrashLog.captureExitInfo(this);
         HanamiNotifications.ensureChannels(this);
@@ -28,12 +29,17 @@ public class Lfm3PocketApplication extends Application {
             @Override public void onActivityStarted(Activity activity) {
                 boolean wasBackground = startedActivities == 0;
                 startedActivities++;
-                if (wasBackground && modelRuntime != null) modelRuntime.onAppForegrounded();
+                if (wasBackground) {
+                    com.notcherry.lfm3pocket.telemetry.TelemetryHub.onForegroundChanged(true);
+                    if (modelRuntime != null) modelRuntime.onAppForegrounded();
+                }
             }
             @Override public void onActivityStopped(Activity activity) {
                 startedActivities = Math.max(0, startedActivities - 1);
-                if (startedActivities == 0 && !activity.isChangingConfigurations() && modelRuntime != null)
-                    modelRuntime.onAppBackgrounded();
+                if (startedActivities == 0 && !activity.isChangingConfigurations()) {
+                    com.notcherry.lfm3pocket.telemetry.TelemetryHub.onForegroundChanged(false);
+                    if (modelRuntime != null) modelRuntime.onAppBackgrounded();
+                }
             }
             @Override public void onActivityCreated(Activity activity, Bundle savedInstanceState) {}
             @Override public void onActivityResumed(Activity activity) {}
@@ -73,6 +79,7 @@ public class Lfm3PocketApplication extends Application {
         Runtime runtime = Runtime.getRuntime();
         long usedMb = Math.max(0L, (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L));
         diagnostics.record(LocalDiagnostics.Kind.MEMORY, 0L, "trim=" + level + ",usedMb=" + usedMb);
+        com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordTrimMemory(level, usedMb);
         if (modelRuntime != null) modelRuntime.onTrimMemory(level);
         try {
             diagnostics.writeTo(new File(getFilesDir(), "diagnostics.ndjson"));

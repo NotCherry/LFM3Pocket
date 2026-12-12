@@ -39,6 +39,10 @@ Violating any of these will break CI or cause production/release-only regression
 8. **Offline & Play Protect Sideload Safety**:
    - Never declare `NotificationListenerService` in the main manifest (see ADR 0029 & `assert-apk-android-compat.py --forbid-sideload-fraud-triggers`).
    - Keep 16 KB ELF alignment (`useLegacyPackaging false`) and Android 12–17 permission gates (ADR 0026).
+9. **Observability-by-Default & Zero-PII Telemetry (ADR 0067 & ADR 0068)**:
+   - Every new feature, subsystem, coordinator, importer, tool executor, or native bridge MUST report `TelemetryHub.recordHealthOk` / `recordHealthFail` (under an existing or new `SubsystemId`) and emit structured breadcrumbs (`TelemetryHub.recordBreadcrumb`) at key lifecycle transitions.
+   - Any new trust boundary (file/SAF paths, parsers, importers, exported intents, local servers, auth checks) MUST reject unsafe inputs and emit `TelemetryHub.recordSecurityAnomaly`.
+   - **Strict Zero-PII rule**: never pass user prompts, assistant replies, document contents, contacts, calendar titles, raw paths, or credentials into telemetry calls. Always add a JVM unit test covering failure/security reporting and redaction.
 
 ## 3. PR Discipline & Mandatory Verification
 - **Keep PRs single-concern and small**: target <= 400 net LOC and <= 10 files per PR unless performing a dedicated refactor or ADR-approved milestone.

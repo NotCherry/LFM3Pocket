@@ -715,6 +715,23 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         String failure = error;
         app.diagnostics().record(LocalDiagnostics.Kind.MODEL_LOAD, loadMs,
                 failure == null ? "ok path=" + name : "error=" + failure);
+        if (failure == null) {
+            com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordHealthOk(
+                    com.notcherry.lfm3pocket.telemetry.SubsystemId.LLM_RUNTIME,
+                    loadMs,
+                    activeSettings.gpuBackend.wireName());
+            com.notcherry.lfm3pocket.telemetry.TelemetryHub.updateRuntimeContext(
+                    name,
+                    projectorSource != null && !projectorSource.isEmpty(),
+                    "ctx=" + activeSettings.contextTokens + ",gpu=" + activeSettings.gpuBackend.wireName());
+        } else {
+            com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordHealthFail(
+                    com.notcherry.lfm3pocket.telemetry.SubsystemId.LLM_RUNTIME,
+                    "MODEL_LOAD_FAIL",
+                    failure,
+                    loadMs,
+                    activeSettings.gpuBackend.wireName());
+        }
         try {
             app.diagnostics().writeTo(new File(app.getFilesDir(), "diagnostics.ndjson"));
         } catch (Exception ignored) {

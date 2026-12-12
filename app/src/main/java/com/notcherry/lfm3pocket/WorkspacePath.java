@@ -40,6 +40,8 @@ public final class WorkspacePath {
             throw new IllegalArgumentException("path is too long");
         }
         if (trimmed.startsWith("/") || trimmed.startsWith("\\") || trimmed.contains("\\")) {
+            com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordSecurityAnomaly(
+                    "WORKSPACE_PATH", "ABSOLUTE_OR_BACKSLASH_ESCAPE", "len=" + trimmed.length());
             throw new IllegalArgumentException("path must be relative and use '/' separators");
         }
         for (int i = 0; i < trimmed.length(); i++) {
@@ -53,6 +55,8 @@ public final class WorkspacePath {
         for (String part : parts) {
             if (part.isEmpty()) continue;
             if (".".equals(part) || "..".equals(part)) {
+                com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordSecurityAnomaly(
+                        "WORKSPACE_PATH", "PATH_TRAVERSAL", "segments=" + parts.length);
                 throw new IllegalArgumentException("path cannot contain '.' or '..' traversal segments");
             }
             if (part.contains(":")) {

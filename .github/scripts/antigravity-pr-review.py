@@ -291,6 +291,32 @@ def check_diff_advisories(changed_files: list[str]) -> list[Finding]:
             "JNI, Room schema, or WorkManager worker files changed without updating `app/proguard-rules.pro`. Confirm `assert-r8-jni-keeps.py` passes on minified release DEX.",
         ))
 
+    observable_suffixes = (
+        "Coordinator.java", "Coordinator.kt",
+        "Executor.java", "Executor.kt",
+        "Importer.java", "Importer.kt",
+        "Provider.java", "Provider.kt",
+        "Service.java", "Service.kt",
+        "DownloadTask.java", "DownloadTask.kt",
+    )
+    observable_without_telemetry = []
+    for rel in changed_files:
+        if not rel.startswith("app/src/main/java/") or "/telemetry/" in rel:
+            continue
+        if rel.endswith(observable_suffixes):
+            full_path = ROOT / rel
+            if full_path.is_file():
+                body = full_path.read_text(encoding="utf-8", errors="replace")
+                if "TelemetryHub" not in body:
+                    observable_without_telemetry.append(Path(rel).name)
+    if observable_without_telemetry:
+        findings.append(Finding(
+            "WARN",
+            "telemetry-hooks-review-needed",
+            ", ".join(observable_without_telemetry[:4]) + ("…" if len(observable_without_telemetry) > 4 else ""),
+            "ADR 0068 (Observability-by-Default): ensure new/changed coordinators, executors, importers, providers, or services report `TelemetryHub` health/breadcrumbs and security anomalies (zero PII).",
+        ))
+
     return findings
 
 

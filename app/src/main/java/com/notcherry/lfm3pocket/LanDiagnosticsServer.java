@@ -38,6 +38,8 @@ public final class LanDiagnosticsServer {
     private volatile ServerSocket serverSocket;
     private volatile String sessionToken = "";
     private volatile int boundPort;
+    private final java.util.concurrent.atomic.AtomicInteger invalidTokenAttempts =
+            new java.util.concurrent.atomic.AtomicInteger(0);
 
     public LanDiagnosticsServer(Supplier<String> reportMarkdownSupplier, Supplier<String> ndjsonSupplier) {
         this(reportMarkdownSupplier, ndjsonSupplier, 0);
@@ -128,6 +130,11 @@ public final class LanDiagnosticsServer {
             }
             String provided = extractQueryParam(query, "token");
             if (!constantTimeEquals(sessionToken, provided)) {
+                int fails = invalidTokenAttempts.incrementAndGet();
+                if (fails == 5 || (fails > 5 && fails % 20 == 0)) {
+                    com.notcherry.lfm3pocket.telemetry.TelemetryHub.recordSecurityAnomaly(
+                            "LAN_VIEWER", "AUTH_BRUTE_FORCE", "invalidTokens=" + fails);
+                }
                 writeResponse(s.getOutputStream(), 403, "text/plain; charset=utf-8", "Forbidden: missing or invalid token\n");
                 return;
             }

@@ -99,6 +99,8 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0064](0064-dictation-external-audio-import.md) | Dictation Studio offline external audio file import | Accepted |
 | [0065](0065-parakeet-tdt-v3-multilingual-asr.md) | Offline Polish & 25-language ASR via Parakeet TDT 0.6B v3 INT8 (ONNX Runtime) | Accepted (amends [0063](0063-dictation-offline-asr-reuse.md) §1) |
 | [0066](0066-on-device-neural-speaker-diarization.md) | On-device neural speaker diarization (pyannote-3.0 + 3D-Speaker CAM++ via ONNX Runtime) | Proposed (implements [0062](0062-on-device-dictation-and-speaker-annotation.md) Phase 2; pending on-device benchmarks) |
+| [0067](0067-always-on-ntfy-telemetry-and-security-monitoring.md) | Always-on privacy-preserving telemetry (`ntfy.sh`), feature health matrix, and security anomaly monitoring | Accepted (amends [0004](0004-local-crash-log.md) and [0028](0028-separate-diagnostics-export-from-github-issues.md)) |
+| [0068](0068-mandatory-telemetry-and-security-hooks-for-new-features.md) | Mandatory telemetry, health, and security hooks for new features (Observability-by-Default) | Accepted (enforced via `AGENTS.md` #9 and `antigravity-pr-review.py`) |
 
 ## Numbering gaps
 
