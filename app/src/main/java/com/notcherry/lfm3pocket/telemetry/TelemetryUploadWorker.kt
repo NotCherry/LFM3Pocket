@@ -41,6 +41,10 @@ class TelemetryUploadWorker(
                     onResult = { ok, detail -> config.recordPushResult(ok, detail) },
                 )
                 if (outcome.transientFailure) {
+                    if (outcome.retryAfterSeconds > 0L) {
+                        scheduleDelayed(applicationContext, outcome.retryAfterSeconds)
+                        return Result.success()
+                    }
                     return Result.retry()
                 }
                 if (outcome.sentCount == 0 && outcome.evictedPoisonCount == 0) {
@@ -54,7 +58,7 @@ class TelemetryUploadWorker(
     }
 
     companion object {
-        private const val UNIQUE_WORK_NAME = "hanami_optin_telemetry_sync"
+        internal const val UNIQUE_WORK_NAME = "hanami_optin_telemetry_sync"
         private const val MAX_BATCHES_PER_RUN = 5
         private const val BATCH_SIZE = 10
 
@@ -70,6 +74,30 @@ class TelemetryUploadWorker(
                     .build()
                 WorkManager.getInstance(context.applicationContext)
                     .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, req)
+            } catch (_: Throwable) {}
+        }
+
+        @JvmStatic
+        fun scheduleDelayed(context: Context, delaySeconds: Long) {
+            try {
+                val boundedDelay = delaySeconds.coerceIn(5L, 3600L)
+                val constraints = Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+                val req = OneTimeWorkRequestBuilder<TelemetryUploadWorker>()
+                    .setConstraints(constraints)
+                    .setInitialDelay(boundedDelay, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .build()
+                WorkManager.getInstance(context.applicationContext)
+                    .enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, req)
+            } catch (_: Throwable) {}
+        }
+
+        @JvmStatic
+        fun cancel(context: Context) {
+            try {
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
             } catch (_: Throwable) {}
         }
     }

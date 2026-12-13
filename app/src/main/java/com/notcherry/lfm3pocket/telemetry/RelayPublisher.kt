@@ -35,9 +35,9 @@ object RelayPublisher {
         val retryAfterSeconds: Long = 0L,
         message: String,
     ) : IOException(message) {
-        /** Permanent 4xx (excluding 408/429) indicates a poison payload that should be evicted. */
+        /** Permanent 3xx (redirects disabled) or 4xx (excluding 408/429) should not retry forever. */
         val isPermanentClientError: Boolean
-            get() = statusCode in 400..499 && statusCode != 408 && statusCode != 429
+            get() = (statusCode in 300..399) || (statusCode in 400..499 && statusCode != 408 && statusCode != 429)
     }
 
     fun interface Transport {
@@ -85,8 +85,9 @@ object RelayPublisher {
     ): PublishResult {
         val validUrl = TelemetryConfigStore.normalizeRelayUrl(relayUrl)
             ?: throw HttpPublishException(400, 0L, "Invalid or non-HTTPS relay URL")
-        val sanitizedJson = TelemetryPrivacyGuard.sanitizeText(event.toJson().toString())
-        val bytes = sanitizedJson.toByteArray(StandardCharsets.UTF_8)
+        // All string fields are already redacted inside TelemetryEvent.toJson().
+        val jsonPayload = event.toJson().toString()
+        val bytes = jsonPayload.toByteArray(StandardCharsets.UTF_8)
         if (bytes.size > MAX_PAYLOAD_BYTES) {
             throw HttpPublishException(413, 0L, "Telemetry payload exceeds ${MAX_PAYLOAD_BYTES}B cap")
         }

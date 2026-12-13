@@ -123,12 +123,45 @@ class RelayPublisherAndOutboxTest {
     }
 
     @Test
-    fun relayPublisherRejectsNonHttps() {
+    fun oldOfflineFileClaimIsNotReclaimedMidSendByConcurrentPendingFiles() {
+        val dir = Files.createTempDirectory("hanami-outbox-claim-mtime-test").toFile()
+        try {
+            val nowMs = 1_765_600_000_000L
+            val clock = AtomicLong(nowMs)
+            val outbox = TelemetryOutbox(outboxDir = dir, clockMs = clock::get)
+            val file = outbox.enqueue(sampleEvent(id = "old1", fingerprint = "old1", tsMs = nowMs - 600_000L), bypassRateLimit = true)
+            assertNotNull(file)
+            // Backdate mtime by 10 minutes (> STALE_CLAIM_MS = 5 min) to simulate offline backlog.
+            assertTrue(file!!.setLastModified(nowMs - 600_000L))
+
+            var pendingDuringSend = -1
+            val outcome = outbox.drain(
+                relayUrl = "https://hanami-relay.example.workers.dev/v1/report",
+                transport = RelayPublisher.Transport {
+                    // Concurrent UI/worker pendingFiles() call during in-flight HTTP send must NOT reclaim .sending.
+                    pendingDuringSend = outbox.pendingCount()
+                    RelayPublisher.PublishResult(202, "{\"ok\":true}")
+                },
+            )
+            assertEquals("Old claimed file must not be reclaimed mid-send", 0, pendingDuringSend)
+            assertEquals(1, outcome.sentCount)
+            assertEquals(0, outbox.pendingCount())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun relayPublisherRejectsNonHttpsAndMarks3xxPermanent() {
         try {
             RelayPublisher.publish("http://insecure.example/v1/report", sampleEvent())
             fail("Expected non-HTTPS URL to fail")
         } catch (expected: RelayPublisher.HttpPublishException) {
             assertEquals(400, expected.statusCode)
+            assertTrue(expected.isPermanentClientError)
         }
+        assertTrue(RelayPublisher.HttpPublishException(302, 0L, "redirect").isPermanentClientError)
+        assertFalse(RelayPublisher.HttpPublishException(429, 60L, "rate limit").isPermanentClientError)
+        assertFalse(RelayPublisher.HttpPublishException(503, 0L, "unavailable").isPermanentClientError)
     }
 }

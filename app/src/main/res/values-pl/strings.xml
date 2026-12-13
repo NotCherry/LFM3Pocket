@@ -683,8 +683,13 @@ com.whatsapp</string>
     <string name="settings_dev_opt_in_enabled">Włączono opcjonalną diagnostykę.</string>
     <string name="settings_dev_opt_in_disabled">Wyłączono opcjonalną diagnostykę i wyczyszczono kolejkę.</string>
     <string name="settings_dev_consent_title">Włączyć opcjonalną diagnostykę?</string>
-    <string name="settings_dev_consent_body">Wysyłane są wyłącznie zanonimizowane metryki awarii, ANR i zdrowia podsystemów przez HTTPS na przekaźnik tylko do zapisu. Bez treści czatu, promptów, odpowiedzi, nazw plików ani stałych ID. Możesz to wyłączyć w każdej chwili.\n\nPodgląd przykładowego raportu:\n%1$s</string>
+    <string name="settings_dev_consent_body_intro">Wysyłany jest wyłącznie zanonimizowany JSON poniżej (fragment dziennika awarii, ślady soft-ANR, breadcrumby i metryki zdrowia podsystemów) przez HTTPS na przekaźnik tylko do zapisu. Bez treści czatu, promptów, odpowiedzi, nazw plików ani stałych ID. Możesz to wyłączyć w każdej chwili:</string>
     <string name="settings_dev_consent_confirm">Włącz udostępnianie</string>
+    <string name="settings_dev_status_on">WŁĄCZONA (OPT-IN)</string>
+    <string name="settings_dev_status_off">WYŁĄCZONA (tylko offline)</string>
+    <string name="settings_dev_status_unconfigured">nie skonfigurowano</string>
+    <string name="settings_dev_status_none">brak</string>
+    <string name="settings_dev_status_template">Status: %1$s\nPrzekaźnik: %2$s\nWysłano: %3$d · W kolejce: %4$d\nOstatnia wysyłka: %5$s\nZdrowie: %6$s</string>
     <string name="settings_dev_relay_snapshot">Wyślij migawkę teraz</string>
     <string name="settings_dev_self_check">Uruchom autotest zdrowia</string>
     <string name="settings_dev_relay_sending">Wysyłanie zanonimizowanej diagnostyki…</string>

@@ -135,10 +135,27 @@ class TelemetryOutbox(
             ?.forEach { it.delete() }
     }
 
+    /** Deduplicates direct urgent sends against the same sliding 5-minute window as outbox enqueue. */
+    fun shouldAcceptUrgentFingerprint(event: TelemetryEvent): Boolean = synchronized(lock) {
+        val now = clockMs()
+        val dedupeKey = "${event.category.wireName}:${event.fingerprint}"
+        val prev = recentFingerprints[dedupeKey]
+        if (prev != null && now - prev < dedupeWindowMs) return false
+        recentFingerprints[dedupeKey] = now
+        pruneOldFingerprints(now)
+        true
+    }
+
     private fun claimFile(source: File): File? = synchronized(lock) {
         if (!source.isFile) return null
         val claimed = File(source.parentFile, source.name.removeSuffix(".json") + ".sending")
-        if (source.renameTo(claimed)) claimed else null
+        if (source.renameTo(claimed)) {
+            // Refresh mtime so offline files older than STALE_CLAIM_MS are not reclaimed mid-send.
+            claimed.setLastModified(clockMs())
+            claimed
+        } else {
+            null
+        }
     }
 
     private fun releaseClaim(claimed: File, original: File) = synchronized(lock) {
