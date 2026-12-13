@@ -243,6 +243,30 @@ final class CrashLogSettingsSection {
         lanParams.bottomMargin = ui.dp(6);
         card.addView(lanUrlText, lanParams);
 
+        Button copyChatBundle = ui.button(ui.getString(R.string.settings_diag_copy_chat_bundle));
+        copyChatBundle.setId(R.id.settings_diag_copy_chat_bundle);
+        StillwaterUi.outlined(copyChatBundle);
+        copyChatBundle.setOnClickListener(v -> {
+            copyChatBundle.setEnabled(false);
+            deps.ioWorker.execute(() -> {
+                String bundle;
+                try {
+                    DiagnosticsReportBuilder.DeviceInfo info = deps.deviceInfo == null ? null : deps.deviceInfo.get();
+                    bundle = com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.buildHealthCrashBundle(
+                            ui.settingsActivity(), info, CrashLog.read(ui.settingsActivity()));
+                } catch (Throwable e) {
+                    bundle = "Diagnostics unavailable.";
+                }
+                final String finalBundle = bundle;
+                deps.runOnUiThread.accept(() -> {
+                    copyChatBundle.setEnabled(true);
+                    copyToClipboard("Hanami diagnostics bundle", finalBundle);
+                    deps.chatStatus.accept(ui.getString(R.string.settings_diag_chat_bundle_copied));
+                });
+            });
+        });
+        StillwaterReadable.addFlexibleFullWidth(card, copyChatBundle, 48);
+
         Button clearCrashLog = ui.button(ui.getString(R.string.settings_crash_log_clear));
         clearCrashLog.setId(R.id.settings_crash_log_clear);
         StillwaterUi.dangerOutlined(clearCrashLog);
@@ -250,6 +274,7 @@ final class CrashLogSettingsSection {
             CrashLog.clear(ui.settingsActivity());
             ProcessingTelemetry t = deps.telemetry == null ? null : deps.telemetry.get();
             if (t != null) t.clear();
+            com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.clearAllLocalDiagnostics();
             crashLogText.setText(ui.getString(R.string.settings_crash_log_empty));
         });
         StillwaterReadable.addFlexibleFullWidth(card, clearCrashLog, 48);

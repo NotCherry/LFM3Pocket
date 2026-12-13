@@ -21,9 +21,10 @@ The user path is **Settings → Crash log** ([#330](https://github.com/NotCherry
 
 - **View** the sanitized report in the app.
 - **Copy** it to the clipboard.
+- **Copy Health & Crash Bundle** (offline): copies the redacted subsystem health matrix, recent crash-surviving breadcrumbs (`files/telemetry-breadcrumbs.ndjson`), local soft-ANR/exit/alert events (`files/telemetry-events.ndjson`), and crash log tail ([ADR 0068](adr/0068-local-health-matrix-breadcrumbs-and-watchdog.md)).
 - **Share / export** it through the system share sheet.
 - **Wi-Fi viewer:** an opt-in, read-only server on the local network, gated by a fresh per-session token in the URL. It stops when that screen is left. On Android 17, a build that targets API 37 or newer also needs the local-network permission ([ADR 0026](adr/0026-android-12-to-17-compatibility-and-permission-gates.md)). Current release builds target an earlier API and do not declare that permission yet.
-- **Clear** the local crash log and session telemetry.
+- **Clear** the local crash log, breadcrumbs, local diagnostic events, and session telemetry.
 
 A paste upload is a separate confirmed action. Opening a GitHub issue does not attach this report; see the section below.
 
