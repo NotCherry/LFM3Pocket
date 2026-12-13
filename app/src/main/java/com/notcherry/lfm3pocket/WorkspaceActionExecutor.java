@@ -72,10 +72,10 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
         else if ("fs_delete".equals(approvedToolName)) result = fsDelete(gateway, arguments);
         else return new ActionResult(false, "UNKNOWN_TOOL", "This workspace tool is not enabled.");
 
-        if (result.ok) {
+        if (result.succeeded) {
             com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordHealthOk(
                     com.notcherry.lfm3pocket.telemetry.SubsystemId.WORKSPACE_FS, 0L, approvedToolName);
-        } else if ("INVALID_ARGUMENTS".equals(result.code)) {
+        } else if ("INVALID_ARGUMENTS".equals(result.status)) {
             String rawPath = arguments == null ? "" : nonNull(arguments.get("path"));
             if (rawPath.contains("..")) {
                 com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordSecurityAnomaly(
@@ -84,9 +84,9 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
                 com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordBreadcrumb(
                         "WORKSPACE", "INVALID_PATH", approvedToolName, 0L);
             }
-        } else if (result.code != null && result.code.endsWith("_FAILED")) {
+        } else if (result.status != null && result.status.endsWith("_FAILED")) {
             com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordHealthFail(
-                    com.notcherry.lfm3pocket.telemetry.SubsystemId.WORKSPACE_FS, result.code, "", 0L, approvedToolName);
+                    com.notcherry.lfm3pocket.telemetry.SubsystemId.WORKSPACE_FS, result.status, "", 0L, approvedToolName);
         }
         return result;
     }
