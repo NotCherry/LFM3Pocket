@@ -61,15 +61,34 @@ public final class WorkspaceActionExecutor implements AndroidActionExecutor {
             return new ActionResult(false, "WORKSPACE_NOT_CONFIGURED",
                     "No local workspace folder is selected. Pick a folder in Settings → Local Workspace.");
         }
-        if ("fs_list".equals(approvedToolName)) return fsList(gateway, arguments);
-        if ("fs_search".equals(approvedToolName)) return fsSearch(gateway, arguments);
-        if ("fs_read".equals(approvedToolName)) return fsRead(gateway, arguments);
-        if ("note_create".equals(approvedToolName)) return noteCreate(gateway, arguments);
-        if ("fs_write".equals(approvedToolName)) return fsWrite(gateway, arguments);
-        if ("fs_append".equals(approvedToolName)) return fsAppend(gateway, arguments);
-        if ("fs_edit".equals(approvedToolName)) return fsEdit(gateway, arguments);
-        if ("fs_delete".equals(approvedToolName)) return fsDelete(gateway, arguments);
-        return new ActionResult(false, "UNKNOWN_TOOL", "This workspace tool is not enabled.");
+        ActionResult result;
+        if ("fs_list".equals(approvedToolName)) result = fsList(gateway, arguments);
+        else if ("fs_search".equals(approvedToolName)) result = fsSearch(gateway, arguments);
+        else if ("fs_read".equals(approvedToolName)) result = fsRead(gateway, arguments);
+        else if ("note_create".equals(approvedToolName)) result = noteCreate(gateway, arguments);
+        else if ("fs_write".equals(approvedToolName)) result = fsWrite(gateway, arguments);
+        else if ("fs_append".equals(approvedToolName)) result = fsAppend(gateway, arguments);
+        else if ("fs_edit".equals(approvedToolName)) result = fsEdit(gateway, arguments);
+        else if ("fs_delete".equals(approvedToolName)) result = fsDelete(gateway, arguments);
+        else return new ActionResult(false, "UNKNOWN_TOOL", "This workspace tool is not enabled.");
+
+        if (result.succeeded) {
+            com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordHealthOk(
+                    com.notcherry.lfm3pocket.telemetry.SubsystemId.WORKSPACE_FS, 0L, approvedToolName);
+        } else if ("INVALID_ARGUMENTS".equals(result.status)) {
+            String rawPath = arguments == null ? "" : nonNull(arguments.get("path"));
+            if (rawPath.contains("..")) {
+                com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordSecurityAnomaly(
+                        "WORKSPACE_FS", "PARENT_TRAVERSAL", approvedToolName, 3);
+            } else {
+                com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordBreadcrumb(
+                        "WORKSPACE", "INVALID_PATH", approvedToolName, 0L);
+            }
+        } else if (result.status != null && result.status.endsWith("_FAILED")) {
+            com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.recordHealthFail(
+                    com.notcherry.lfm3pocket.telemetry.SubsystemId.WORKSPACE_FS, result.status, "", 0L, approvedToolName);
+        }
+        return result;
     }
 
     private ActionResult fsList(WorkspaceGateway gateway, Map<String, String> args) {

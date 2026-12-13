@@ -675,4 +675,6 @@ com.whatsapp</string>
     <string name="dictation_live_thermal_paused">Urządzenie gorące — wstrzymano napisy na żywo; bezstratne audio nadal się nagrywa</string>
     <string name="dictation_live_oom_notice">Mało pamięci — wstrzymano napisy na żywo; bezstratne audio zostanie transkrybowane po zatrzymaniu</string>
     <string name="dictation_live_error_notice">Wstrzymano napisy na żywo z powodu błędu; bezstratne audio zostanie transkrybowane po zatrzymaniu</string>
+    <string name="settings_diag_copy_chat_bundle">Kopiuj pakiet zdrowia i awarii</string>
+    <string name="settings_diag_chat_bundle_copied">Skopiowano zanonimizowany pakiet zdrowia i awarii (offline).</string>
 </resources>
