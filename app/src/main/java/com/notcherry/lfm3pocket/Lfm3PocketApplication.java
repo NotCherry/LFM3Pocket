@@ -22,6 +22,7 @@ public class Lfm3PocketApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.init(this);
+        com.notcherry.lfm3pocket.telemetry.OptInTelemetryController.init(this);
         CrashLog.install(this);
         CrashLog.captureExitInfo(this);
         HanamiNotifications.ensureChannels(this);
