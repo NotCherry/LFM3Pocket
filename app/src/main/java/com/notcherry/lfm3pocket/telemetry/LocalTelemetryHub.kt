@@ -8,8 +8,7 @@ import android.os.StatFs
 import com.notcherry.lfm3pocket.DeviceResourceMonitor
 import com.notcherry.lfm3pocket.DiagnosticsReportBuilder
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
+import java.nio.charset.StandardCharsets
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -19,27 +18,25 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * 100% offline, local-only diagnostic hub (ADR 0068).
  *
- * Zero network calls are made by this class. Optional opt-in network sinks may attach via
- * {@link #setEventSink(EventSink)} in a separate opt-in module, strictly gated behind user consent.
+ * Persists soft-ANR traces, process-exit summaries, subsystem health escalations, and integrity
+ * anomalies to a bounded local file ({@code files/telemetry-events.ndjson}) and includes them in
+ * {@link #buildHealthCrashBundle}. Makes zero network calls.
  */
 object LocalTelemetryHub {
-    fun interface EventSink {
-        fun onEvent(event: TelemetryEvent, urgent: Boolean)
-    }
-
     private const val CRASH_DEDUPE_PREFS = "hanami_local_telemetry"
     private const val KEY_LAST_UNCAUGHT_CRASH_MS = "last_uncaught_crash_ms"
     internal const val CRASH_DEDUPE_WINDOW_MS = 15_000L
+    internal const val LOCAL_EVENTS_FILE = "telemetry-events.ndjson"
+    private const val MAX_LOCAL_EVENT_LINES = 40
 
     private val appRef = AtomicReference<Application?>()
     private val breadcrumbsRef = AtomicReference<BreadcrumbStore?>()
     private val watchdogRef = AtomicReference<SoftAnrWatchdog?>()
-    private val eventSinkRef = AtomicReference<EventSink?>()
+    private val localEventsLock = Any()
 
     val healthRegistry = FeatureHealthRegistry()
     val securityDetector = SecurityAnomalyDetector()
 
-    // Ephemeral per-process random session ID — never persisted across restarts.
     @Volatile private var sessionId: String = generateSessionId()
     @Volatile private var activeModelExtension: String = ""
     @Volatile private var activeProjectorLoaded: Boolean = false
@@ -62,6 +59,7 @@ object LocalTelemetryHub {
             )
             breadcrumbsRef.set(breadcrumbs)
             breadcrumbs.record("APP", "STARTUP", "ver=${appVersion(application)}")
+            healthRegistry.recordSuccess(SubsystemId.LOCAL_DIAGNOSTICS, 0L, "offline")
 
             val watchdog = SoftAnrWatchdog(
                 onStallDetected = { stalledMs, stack -> recordSoftAnr(stalledMs, stack) },
@@ -78,8 +76,17 @@ object LocalTelemetryHub {
                         "installer=${audit.installerPackage} flags=${audit.flags.size}",
                     )
                     val highRisk = audit.flags.filter { SecurityAnomalyDetector.isHighRiskFlag(it) }
-                    if (highRisk.isNotEmpty()) {
-                        emitEvent(
+                    if (highRisk.isEmpty()) {
+                        healthRegistry.recordSuccess(SubsystemId.INTEGRITY_AUDIT, 0L, audit.installerPackage)
+                    } else {
+                        healthRegistry.recordFailure(
+                            SubsystemId.INTEGRITY_AUDIT,
+                            highRisk.first(),
+                            highRisk.joinToString(", "),
+                            0L,
+                            audit.installerPackage,
+                        )
+                        persistLocalEvent(
                             category = TelemetryCategory.SECURITY_ANOMALY,
                             severity = TelemetrySeverity.CRITICAL,
                             fingerprint = "startup_${highRisk.sorted().joinToString("_")}",
@@ -89,17 +96,11 @@ object LocalTelemetryHub {
                                 "installer" to audit.installerPackage,
                                 "debuggable" to audit.isDebuggableBuild.toString(),
                             ),
-                            urgent = true,
                         )
                     }
                 } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {}
-    }
-
-    @JvmStatic
-    fun setEventSink(sink: EventSink?) {
-        eventSinkRef.set(sink)
     }
 
     @JvmStatic
@@ -143,11 +144,12 @@ object LocalTelemetryHub {
         backend: String = "",
     ) {
         try {
+            val sanitizedDetail = TelemetryPrivacyGuard.sanitizeShort(detail, 60)
             val (snap, escalated) = healthRegistry.recordFailure(subsystem, errorCode, detail, latencyMs, backend)
-            recordBreadcrumb("HEALTH", "${subsystem.wireName}_FAIL", "$errorCode ${detail.take(60)}", latencyMs)
+            recordBreadcrumb("HEALTH", "${subsystem.wireName}_FAIL", "$errorCode $sanitizedDetail", latencyMs)
             if (escalated) {
                 ioExecutor.execute {
-                    emitEvent(
+                    persistLocalEvent(
                         category = TelemetryCategory.RUNTIME_ERROR,
                         severity = TelemetrySeverity.ERROR,
                         fingerprint = "${subsystem.wireName}_${snap.lastErrorCode}",
@@ -158,18 +160,12 @@ object LocalTelemetryHub {
                             "backend" to snap.activeBackend,
                             "failCount" to snap.failCount.toString(),
                         ),
-                        urgent = false,
                     )
                 }
             }
         } catch (_: Throwable) {}
     }
 
-    /**
-     * Exact severe memory-trim filter: {@code TRIM_MEMORY_RUNNING_CRITICAL} (15) is numerically
-     * smaller than {@code TRIM_MEMORY_UI_HIDDEN} (20), so {@code >= 15} would falsely fire on every
-     * background transition. Only 15 (running critical) and >= 80 (complete) represent severe pressure.
-     */
     @JvmStatic
     fun isSevereMemoryTrim(level: Int): Boolean {
         return level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
@@ -182,30 +178,26 @@ object LocalTelemetryHub {
             recordBreadcrumb("MEM", "TRIM_$level", "usedHeapMb=$usedHeapMb")
             if (isSevereMemoryTrim(level)) {
                 ioExecutor.execute {
-                    emitEvent(
+                    persistLocalEvent(
                         category = TelemetryCategory.RUNTIME_ERROR,
                         severity = TelemetrySeverity.WARN,
                         fingerprint = "mem_trim_$level",
                         title = "Severe memory pressure (trim=$level)",
                         summary = "Android signaled severe memory pressure; JVM heap=${usedHeapMb}MB",
                         extraMetrics = mapOf("trimLevel" to level.toString(), "usedHeapMb" to usedHeapMb.toString()),
-                        urgent = false,
                     )
                 }
             }
         } catch (_: Throwable) {}
     }
 
-    /**
-     * Returns true if an {@code ApplicationExitInfo} {@code CRASH} event duplicates an uncaught Java
-     * exception already recorded within {@link #CRASH_DEDUPE_WINDOW_MS}.
-     */
     @JvmStatic
     fun isDuplicateJavaCrashExit(reason: String, exitTimestampMs: Long, lastUncaughtCrashMs: Long): Boolean {
         if (reason != "CRASH" || lastUncaughtCrashMs <= 0L || exitTimestampMs <= 0L) return false
         return kotlin.math.abs(exitTimestampMs - lastUncaughtCrashMs) <= CRASH_DEDUPE_WINDOW_MS
     }
 
+    /** Minimal crash-path work: record dedupe timestamp and flush breadcrumbs synchronously. */
     @JvmStatic
     fun recordUncaughtCrash(threadName: String?, error: Throwable?) {
         try {
@@ -218,24 +210,8 @@ object LocalTelemetryHub {
                     .putLong(KEY_LAST_UNCAUGHT_CRASH_MS, nowMs)
                     .commit()
             } catch (_: Throwable) {}
-
-            val sw = StringWriter()
-            err.printStackTrace(PrintWriter(sw))
-            val topFrame = err.stackTrace.firstOrNull()?.let { "${it.className}.${it.methodName}:${it.lineNumber}" } ?: "unknown"
             breadcrumbsRef.get()?.record("CRASH", err.javaClass.simpleName, "thread=${threadName ?: "?"}")
             breadcrumbsRef.get()?.flushSync()
-
-            val event = buildEvent(
-                app = app,
-                category = TelemetryCategory.CRASH,
-                severity = TelemetrySeverity.CRITICAL,
-                fingerprint = "${err.javaClass.simpleName}_$topFrame",
-                title = "Uncaught ${err.javaClass.simpleName} on ${threadName ?: "?"}",
-                summary = TelemetryPrivacyGuard.sanitizeShort(err.message ?: err.javaClass.name, 260),
-                stackOrTrace = sw.toString(),
-                extraMetrics = mapOf("thread" to (threadName ?: "?"), "topFrame" to topFrame),
-            )
-            eventSinkRef.get()?.onEvent(event, true)
         } catch (_: Throwable) {}
     }
 
@@ -270,7 +246,7 @@ object LocalTelemetryHub {
                 } else {
                     TelemetrySeverity.ERROR
                 }
-                emitEvent(
+                persistLocalEvent(
                     category = TelemetryCategory.NATIVE_EXIT,
                     severity = sev,
                     fingerprint = "exit_${reason}_$status",
@@ -282,16 +258,11 @@ object LocalTelemetryHub {
                         "status" to status.toString(),
                         "importance" to importance.toString(),
                     ),
-                    urgent = true,
                 )
             }
         } catch (_: Throwable) {}
     }
 
-    /**
-     * Records a security/abuse signal with optional threshold escalation so benign single mistakes
-     * stay low-noise breadcrumbs while repeated probing triggers a high-risk flag.
-     */
     @JvmStatic
     @JvmOverloads
     fun recordSecurityAnomaly(
@@ -301,22 +272,22 @@ object LocalTelemetryHub {
         escalationThreshold: Int = 1,
     ) {
         try {
+            val sanitizedMetric = TelemetryPrivacyGuard.sanitizeShort(metricDetail, 120)
             val (count, escalated) = securityDetector.recordAbuseSignal(source, reasonCode, escalationThreshold)
-            recordBreadcrumb("SEC", "${source}_$reasonCode", "count=$count $metricDetail")
+            recordBreadcrumb("SEC", "${source}_$reasonCode", "count=$count $sanitizedMetric")
             if (escalated) {
                 ioExecutor.execute {
-                    emitEvent(
+                    persistLocalEvent(
                         category = TelemetryCategory.SECURITY_ANOMALY,
                         severity = TelemetrySeverity.CRITICAL,
                         fingerprint = "abuse_${source}_$reasonCode",
                         title = "Security anomaly: $source / $reasonCode",
-                        summary = "Observed anomalous action in $source ($reasonCode, count=$count). $metricDetail",
+                        summary = "Observed anomalous action in $source ($reasonCode, count=$count). $sanitizedMetric",
                         extraMetrics = mapOf(
                             "source" to source,
                             "reason" to reasonCode,
                             "count" to count.toString(),
                         ),
-                        urgent = true,
                     )
                 }
             }
@@ -328,7 +299,7 @@ object LocalTelemetryHub {
             recordBreadcrumb("WATCHDOG", "SOFT_ANR", "stalledMs=$stalledMs", stalledMs)
             ioExecutor.execute {
                 val topFrame = mainStack.lineSequence().drop(1).firstOrNull()?.trim()?.take(64) ?: "main"
-                emitEvent(
+                persistLocalEvent(
                     category = TelemetryCategory.SOFT_ANR,
                     severity = TelemetrySeverity.ERROR,
                     fingerprint = "soft_anr_$topFrame",
@@ -336,55 +307,42 @@ object LocalTelemetryHub {
                     summary = "Foreground UI thread missed heartbeat for ${stalledMs}ms.",
                     stackOrTrace = mainStack,
                     extraMetrics = mapOf("stalledMs" to stalledMs.toString()),
-                    urgent = false,
                 )
             }
         } catch (_: Throwable) {}
     }
 
-    /** Builds a compact, redacted Markdown diagnostic bundle for pasting into chat or issues (100% offline). */
+    /** Builds a redacted offline Health & Crash Bundle including local soft-ANR/exit/security events. */
     @JvmStatic
-    fun buildCloudChatBundle(
+    fun buildHealthCrashBundle(
         context: Context,
         deviceInfoOverride: DiagnosticsReportBuilder.DeviceInfo? = null,
         crashLogTail: String = "",
     ): String {
         val app = appRef.get() ?: context.applicationContext as? Application ?: return "Diagnostics unavailable."
+        val localEvents = readLocalEventsTail(app)
+        val combinedTrace = buildString {
+            if (localEvents.isNotBlank()) {
+                append("=== Local Recorded Diagnostic Events (soft-ANR / exits / alerts) ===\n")
+                append(localEvents)
+                if (crashLogTail.isNotBlank()) append("\n\n")
+            }
+            if (crashLogTail.isNotBlank()) {
+                append("=== Crash Log ===\n")
+                append(crashLogTail)
+            }
+        }
         val event = buildEvent(
             app = app,
             category = TelemetryCategory.HEALTH_SNAPSHOT,
             severity = TelemetrySeverity.INFO,
-            fingerprint = "cloud_chat_bundle",
-            title = "Diagnostic Bundle",
+            fingerprint = "health_crash_bundle",
+            title = "Health & Crash Bundle",
             summary = "Redacted technical diagnostics · ${healthRegistry.summaryLine()}",
-            stackOrTrace = crashLogTail,
+            stackOrTrace = combinedTrace,
             deviceInfoOverride = deviceInfoOverride,
         )
         return TelemetryPrivacyGuard.sanitizeText(event.toMarkdownReport())
-    }
-
-    fun buildSnapshotEvent(
-        context: Context,
-        category: TelemetryCategory = TelemetryCategory.HEALTH_SNAPSHOT,
-        severity: TelemetrySeverity = TelemetrySeverity.INFO,
-        title: String = "Diagnostic Snapshot",
-        summary: String = healthRegistry.summaryLine(),
-        deviceInfoOverride: DiagnosticsReportBuilder.DeviceInfo? = null,
-        crashLogTail: String = "",
-        extraMetrics: Map<String, String> = emptyMap(),
-    ): TelemetryEvent? {
-        val app = appRef.get() ?: context.applicationContext as? Application ?: return null
-        return buildEvent(
-            app = app,
-            category = category,
-            severity = severity,
-            fingerprint = "${category.wireName}_${System.currentTimeMillis()}",
-            title = title,
-            summary = summary,
-            stackOrTrace = crashLogTail,
-            extraMetrics = extraMetrics,
-            deviceInfoOverride = deviceInfoOverride,
-        )
     }
 
     @JvmStatic
@@ -394,10 +352,32 @@ object LocalTelemetryHub {
             healthRegistry.clear()
             securityDetector.clear()
             sessionId = generateSessionId()
+            val app = appRef.get()
+            if (app != null) {
+                synchronized(localEventsLock) {
+                    File(app.filesDir, LOCAL_EVENTS_FILE).delete()
+                }
+            }
         } catch (_: Throwable) {}
     }
 
-    private fun emitEvent(
+    internal fun appendLocalEventLine(file: File, event: TelemetryEvent) {
+        synchronized(localEventsLock) {
+            try {
+                val parent = file.parentFile
+                if (parent != null && !parent.exists()) parent.mkdirs()
+                val existing = if (file.isFile) {
+                    file.readLines(StandardCharsets.UTF_8).filter { it.isNotBlank() }
+                } else {
+                    emptyList()
+                }
+                val updated = (existing + event.toJson().toString()).takeLast(MAX_LOCAL_EVENT_LINES)
+                file.writeText(updated.joinToString("\n") + "\n", StandardCharsets.UTF_8)
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun persistLocalEvent(
         category: TelemetryCategory,
         severity: TelemetrySeverity,
         fingerprint: String,
@@ -405,12 +385,20 @@ object LocalTelemetryHub {
         summary: String,
         stackOrTrace: String = "",
         extraMetrics: Map<String, String> = emptyMap(),
-        urgent: Boolean,
     ) {
         val app = appRef.get() ?: return
-        val sink = eventSinkRef.get() ?: return
         val event = buildEvent(app, category, severity, fingerprint, title, summary, stackOrTrace, extraMetrics)
-        sink.onEvent(event, urgent)
+        appendLocalEventLine(File(app.filesDir, LOCAL_EVENTS_FILE), event)
+    }
+
+    private fun readLocalEventsTail(app: Application): String = synchronized(localEventsLock) {
+        try {
+            val file = File(app.filesDir, LOCAL_EVENTS_FILE)
+            if (!file.isFile) return ""
+            file.readLines(StandardCharsets.UTF_8).takeLast(12).joinToString("\n")
+        } catch (_: Throwable) {
+            ""
+        }
     }
 
     private fun buildEvent(

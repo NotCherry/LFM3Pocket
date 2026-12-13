@@ -12,9 +12,8 @@ import java.util.regex.Pattern
  * - Bearer tokens, API keys, passwords, auth headers, URL credentials & query secrets.
  * - Emails, formatted phone numbers, and unseparated 9-11 digit numeric IDs (e.g. phones, PESEL).
  * - Non-loopback IPv4 addresses and {@code content://} URIs.
- * - Absolute filesystem paths ({@code /data/user/...}, {@code /storage/emulated/...},
- *   SD-card {@code /storage/XXXX-XXXX/...}, {@code /sdcard/...}, {@code /Users/...},
- *   {@code /home/...}, Windows paths) replaced with {@code <redacted-path>} (keeping at most a
+ * - Absolute filesystem paths (including filenames with spaces and SD-card volumes
+ *   {@code /storage/XXXX-XXXX/...}) replaced with {@code <redacted-path>} (keeping at most a
  *   known safe extension, never personal filenames).
  */
 object TelemetryPrivacyGuard {
@@ -27,8 +26,9 @@ object TelemetryPrivacyGuard {
     private val URL_CREDENTIALS_PATTERN = Pattern.compile(
         "(https?://)[^/\\s@]+@",
     )
+    // Matches absolute paths including filenames with spaces up to line end or hard delimiters.
     private val ABS_PATH_PATTERN = Pattern.compile(
-        "(?:/data/user/\\d+|/data/data|/storage/emulated/\\d+|/storage/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|/sdcard|/mnt/[^\\s/]+|/Users/[^\\s/]+|/home/[^\\s/]+|[A-Za-z]:\\\\[^\\s:,;\"'<>\\)\\]]+)(?:[/\\\\][^\\s:,;\"'<>\\)\\]]+)*",
+        "(?:/data/user/\\d+|/data/data|/storage/emulated/\\d+|/storage/[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}|/sdcard|/mnt/[^\\s/]+|/Users/[^\\s/]+|/home/[^\\s/]+|[A-Za-z]:\\\\[^\\r\\n\",;<>|\\)\\]]+)(?:[/\\\\][^\\r\\n\",;<>|\\)\\]]+)*",
     )
     private val IPV4_PATTERN = Pattern.compile(
         "\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b",
@@ -37,9 +37,9 @@ object TelemetryPrivacyGuard {
         "(?<!\\d)(?:\\+?\\d{1,3}[\\s.-]?)?(?:\\(\\d{2,4}\\)|\\d{2,4})[\\s.-]\\d{3,4}[\\s.-]\\d{3,4}(?!\\d)",
     )
     // Unseparated 9-11 digit runs (e.g. Polish 9-digit phones 600700800 or 11-digit PESEL).
-    // Excludes 13-digit epoch ms timestamps and 10-digit epoch seconds preceded by ts=/timestamp=.
+    // Preserves explicit timestamp labels (ts=, timestamp=) while redacting barePhone=, pesel=, etc.
     private val BARE_NUMERIC_ID_PATTERN = Pattern.compile(
-        "(?<![A-Za-z0-9_=])\\+?\\d{9,11}(?!\\d)",
+        "(?<!ts=)(?<!timestamp=)(?<![A-Za-z0-9_])\\+?\\d{9,11}(?!\\d)",
     )
     private val CONTENT_URI_PATTERN = Pattern.compile(
         "content://[^\\s\"'<>\\)\\]]+",
@@ -100,7 +100,7 @@ object TelemetryPrivacyGuard {
         val matcher = ABS_PATH_PATTERN.matcher(input)
         val out = StringBuffer()
         while (matcher.find()) {
-            val matched = matcher.group()
+            val matched = matcher.group().trimEnd()
             val dot = matched.lastIndexOf('.')
             val slash = maxOf(matched.lastIndexOf('/'), matched.lastIndexOf('\\'))
             val ext = if (dot > slash && dot + 1 < matched.length) {

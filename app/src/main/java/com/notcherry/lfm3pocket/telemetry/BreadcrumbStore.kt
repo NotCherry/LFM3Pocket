@@ -7,8 +7,10 @@ import java.util.concurrent.Executor
 
 /**
  * Bounded 100-entry structured breadcrumb ring buffer persisted asynchronously to
- * {@code files/telemetry-breadcrumbs.ndjson} off the inference thread so hard native kills
- * retain pre-death context (ADR 0068).
+ * {@code files/telemetry-breadcrumbs.ndjson} off the inference and main threads (ADR 0068).
+ *
+ * When {@code ioExecutor} is supplied, initial disk load runs asynchronously off the main thread
+ * and prepends historical entries ahead of any breadcrumbs recorded during cold start.
  */
 class BreadcrumbStore(
     private val storageFile: File?,
@@ -19,9 +21,18 @@ class BreadcrumbStore(
     private val lock = Any()
     private val entries = ArrayDeque<BreadcrumbEntry>(maxEntries)
     @Volatile private var flushScheduled = false
+    @Volatile private var clearedBeforeLoad = false
 
     init {
-        loadFromDisk()
+        if (storageFile != null) {
+            if (ioExecutor != null) {
+                try {
+                    ioExecutor.execute { loadFromDiskAndMerge() }
+                } catch (_: Throwable) {}
+            } else {
+                loadFromDiskAndMerge()
+            }
+        }
     }
 
     fun record(category: String, action: String, detail: String = "", durationMs: Long = 0L) {
@@ -62,13 +73,16 @@ class BreadcrumbStore(
     }
 
     fun clear() {
-        synchronized(lock) { entries.clear() }
+        synchronized(lock) {
+            clearedBeforeLoad = true
+            entries.clear()
+        }
         try {
             storageFile?.delete()
         } catch (_: Throwable) {}
     }
 
-    private fun loadFromDisk() {
+    private fun loadFromDiskAndMerge() {
         val file = storageFile ?: return
         if (!file.isFile) return
         try {
@@ -77,8 +91,12 @@ class BreadcrumbStore(
                 .filter { it.isNotBlank() }
                 .mapNotNull { BreadcrumbEntry.fromJsonLine(it) }
                 .toList()
-            val tail = if (parsed.size <= maxEntries) parsed else parsed.subList(parsed.size - maxEntries, parsed.size)
             synchronized(lock) {
+                if (clearedBeforeLoad) return
+                val merged = ArrayList<BreadcrumbEntry>(parsed.size + entries.size)
+                merged.addAll(parsed)
+                merged.addAll(entries)
+                val tail = if (merged.size <= maxEntries) merged else merged.subList(merged.size - maxEntries, merged.size)
                 entries.clear()
                 entries.addAll(tail)
             }

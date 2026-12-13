@@ -33,9 +33,9 @@ class FeatureHealthAndWatchdogTest {
         val (_, repeatEscalated) = registry.recordFailure(SubsystemId.LLM_RUNTIME, "JNI_ERR", "crash")
         assertFalse(repeatEscalated)
 
-        val (sttSnap, sttEscalated) = registry.recordFailure(SubsystemId.STT_ENGINE, "MODEL_MISSING")
-        assertEquals(HealthStatus.FAILED, sttSnap.status)
-        assertTrue(sttEscalated)
+        val (wsSnap, wsEscalated) = registry.recordFailure(SubsystemId.WORKSPACE_FS, "FS_READ_FAILED")
+        assertEquals(HealthStatus.FAILED, wsSnap.status)
+        assertTrue(wsEscalated)
     }
 
     @Test

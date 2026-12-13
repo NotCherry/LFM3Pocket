@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 class SoftAnrWatchdog(
     private val checkIntervalMs: Long = 2_000L,
     private val stallThresholdMs: Long = 4_500L,
-    private val postToMain: (Runnable) -> Boolean = { r -> Handler(Looper.getMainLooper()).post(r) },
+    private val postToMain: ((Runnable) -> Boolean)? = null,
     private val mainThreadStackSupplier: () -> String = { formatMainThreadStack() },
     private val isDebuggerAttached: () -> Boolean = {
         try {
@@ -36,6 +36,7 @@ class SoftAnrWatchdog(
     private val pendingPostedAtMs = AtomicLong(0L)
     private val reportedForCurrentStall = AtomicBoolean(false)
     private val parkLock = Object()
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var workerThread: Thread? = null
 
     fun setForegrounded(isForeground: Boolean) {
@@ -80,10 +81,11 @@ class SoftAnrWatchdog(
         if (pendingAt == 0L) {
             if (pendingPostedAtMs.compareAndSet(0L, now)) {
                 val posted = try {
-                    postToMain(Runnable {
+                    val tick = Runnable {
                         pendingPostedAtMs.set(0L)
                         reportedForCurrentStall.set(false)
-                    })
+                    }
+                    postToMain?.invoke(tick) ?: mainHandler.post(tick)
                 } catch (_: Throwable) {
                     false
                 }

@@ -25,9 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Uses {@code signingCertificateHistory.lastOrNull()} so APK v3 key rotation checks the newest cert.
  * - Thresholds noisy runtime signals so normal LLM tool mistakes never cause false-positive alerts.
  */
-class SecurityAnomalyDetector(
-    private val expectedReleaseSigningSha256: String = "",
-) {
+class SecurityAnomalyDetector {
     data class IntegrityAuditResult(
         val signingSha256: String,
         val installerPackage: String,
@@ -51,16 +49,8 @@ class SecurityAnomalyDetector(
         val signingSha = readSigningCertSha256(context)
         val installer = readInstallerPackage(context)
 
-        if (!isDebuggable && expectedReleaseSigningSha256.isNotBlank() &&
-            signingSha.isNotBlank() && !signingSha.equals(expectedReleaseSigningSha256, ignoreCase = true)
-        ) {
-            flags.add("APK_SIGNATURE_MISMATCH")
-        }
         if (isDebuggable) {
             flags.add("BUILD_DEBUGGABLE")
-        }
-        if (installer == "unknown" || installer == "sideload") {
-            flags.add("INSTALL_SOURCE_${installer.uppercase(Locale.US)}")
         }
 
         val debuggerAttached = try {

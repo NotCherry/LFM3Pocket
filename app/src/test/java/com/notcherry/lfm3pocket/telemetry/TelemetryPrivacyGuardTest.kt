@@ -16,9 +16,10 @@ class TelemetryPrivacyGuardTest {
             contact=alice.smith@example.org phone=+48 601-234-567 barePhone=600700800 pesel=90010112345
             host=192.168.1.42 loopback=127.0.0.1
             file=/data/user/0/dev.notcherry.hanami/files/models/Jan_Kowalski_private.gguf
-            doc=/storage/emulated/0/Documents/Jan_Kowalski_umowa.pdf
+            doc=/storage/emulated/0/Download/Jan Kowalski umowa.pdf
             sdcard=/storage/ABCD-1234/PrivateVault/secret_notes.md
             uri=content://com.android.externalstorage.documents/tree/primary%3ADocuments
+            ts=1765500000
         """.trimIndent()
 
         val sanitized = TelemetryPrivacyGuard.sanitizeText(raw)
@@ -32,6 +33,8 @@ class TelemetryPrivacyGuardTest {
         assertFalse("11-digit PESEL must be redacted", sanitized.contains("90010112345"))
         assertFalse(sanitized.contains("192.168.1.42"))
         assertFalse("Personal basename must not leak", sanitized.contains("Jan_Kowalski"))
+        assertFalse("Personal filename with spaces must not leak", sanitized.contains("Kowalski"))
+        assertFalse("Personal filename with spaces must not leak", sanitized.contains("umowa"))
         assertFalse("SD card volume ID and filename must not leak", sanitized.contains("ABCD-1234"))
         assertFalse("Personal vault filename must not leak", sanitized.contains("secret_notes"))
         assertFalse(sanitized.contains("/data/user/0/"))
@@ -39,6 +42,7 @@ class TelemetryPrivacyGuardTest {
         assertFalse(sanitized.contains("com.android.externalstorage.documents"))
 
         assertTrue("Loopback IP remains readable", sanitized.contains("127.0.0.1"))
+        assertTrue("Explicit ts= timestamp remains readable", sanitized.contains("ts=1765500000"))
         assertTrue(sanitized.contains("<redacted-path>.pdf"))
         assertTrue(sanitized.contains("<redacted-path>.md"))
         assertTrue(sanitized.contains("[REDACTED_EMAIL]"))

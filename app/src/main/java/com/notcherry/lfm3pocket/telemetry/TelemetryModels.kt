@@ -32,19 +32,9 @@ enum class TelemetryCategory(val wireName: String) {
 
 enum class SubsystemId(val wireName: String, val displayName: String) {
     LLM_RUNTIME("llm_runtime", "LLM Runtime"),
-    VISION_PROJECTOR("vision_projector", "Vision Projector"),
-    STT_ENGINE("stt_engine", "STT Engine"),
-    TTS_ENGINE("tts_engine", "TTS Engine"),
-    DICTATION_ASR("dictation_asr", "Dictation ASR"),
-    DIARIZATION("diarization", "Speaker Diarization"),
-    ROOM_HISTORY("room_history", "Room History DB"),
-    ATTACHMENT_IMPORT("attachment_import", "Attachment Import"),
-    MODEL_IMPORT("model_import", "Model Import"),
-    TOOL_DISPATCH("tool_dispatch", "Tool Dispatch"),
     WORKSPACE_FS("workspace_fs", "Workspace FS"),
-    WEB_SEARCH("web_search", "Web Search"),
-    MCP_BRIDGE("mcp_bridge", "MCP Bridge"),
-    BACKGROUND_SERVICE("background_service", "Background Service"),
+    INTEGRITY_AUDIT("integrity_audit", "Integrity Audit"),
+    LOCAL_DIAGNOSTICS("local_diagnostics", "Local Diagnostics"),
 }
 
 enum class HealthStatus(val wireName: String, val badge: String) {

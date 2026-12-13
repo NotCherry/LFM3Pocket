@@ -247,11 +247,23 @@ final class CrashLogSettingsSection {
         copyChatBundle.setId(R.id.settings_diag_copy_chat_bundle);
         StillwaterUi.outlined(copyChatBundle);
         copyChatBundle.setOnClickListener(v -> {
-            DiagnosticsReportBuilder.DeviceInfo info = deps.deviceInfo == null ? null : deps.deviceInfo.get();
-            String bundle = com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.buildCloudChatBundle(
-                    ui.settingsActivity(), info, CrashLog.read(ui.settingsActivity()));
-            copyToClipboard("Hanami diagnostics bundle", bundle);
-            deps.chatStatus.accept(ui.getString(R.string.settings_diag_chat_bundle_copied));
+            copyChatBundle.setEnabled(false);
+            deps.ioWorker.execute(() -> {
+                String bundle;
+                try {
+                    DiagnosticsReportBuilder.DeviceInfo info = deps.deviceInfo == null ? null : deps.deviceInfo.get();
+                    bundle = com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub.buildHealthCrashBundle(
+                            ui.settingsActivity(), info, CrashLog.read(ui.settingsActivity()));
+                } catch (Throwable e) {
+                    bundle = "Diagnostics unavailable.";
+                }
+                final String finalBundle = bundle;
+                deps.runOnUiThread.accept(() -> {
+                    copyChatBundle.setEnabled(true);
+                    copyToClipboard("Hanami diagnostics bundle", finalBundle);
+                    deps.chatStatus.accept(ui.getString(R.string.settings_diag_chat_bundle_copied));
+                });
+            });
         });
         StillwaterReadable.addFlexibleFullWidth(card, copyChatBundle, 48);
 

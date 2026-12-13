@@ -1,10 +1,8 @@
 package com.notcherry.lfm3pocket.telemetry
 
-import com.notcherry.lfm3pocket.WorkspacePath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
@@ -13,7 +11,6 @@ class SecurityAnomalyDetectorTest {
 
     @Test
     fun streamsMultiPageProcMapsBeyondSingle4KbRead() {
-        // Simulate procfs seq_file returning small ~256-byte chunks with hook marker at ~24 KB offset.
         val padding = "7f8a0000-7f8b0000 r-xp 00000000 /system/lib64/libc.so\n".repeat(450)
         val payload = (padding + "7f9a0000-7f9b0000 r-xp 00000000 /data/local/tmp/frida-agent-64.so\n")
             .toByteArray(StandardCharsets.UTF_8)
@@ -34,36 +31,24 @@ class SecurityAnomalyDetectorTest {
     }
 
     @Test
-    fun workspacePathDoesNotFalseAlertOnLlmAbsOrDotMistakesAndThresholdsParentTraversal() {
-        LocalTelemetryHub.securityDetector.clear()
+    fun abuseSignalEscalatesOnlyAtThresholdWithoutGlobalState() {
+        val detector = SecurityAnomalyDetector()
+        assertFalse(detector.hasHighRiskFlags())
 
-        // Normal LLM mistakes: /Notes/x.md and ./notes.md should throw, NOT raise high-risk security flags.
-        try {
-            WorkspacePath.normalize("/Notes/x.md", false)
-            fail("Expected absolute path rejection")
-        } catch (_: IllegalArgumentException) {}
-        try {
-            WorkspacePath.normalize("./notes.md", false)
-            fail("Expected dot segment rejection")
-        } catch (_: IllegalArgumentException) {}
-        assertFalse("Benign LLM path mistakes must not trigger high-risk flags",
-            LocalTelemetryHub.securityDetector.hasHighRiskFlags())
+        val (c1, e1) = detector.recordAbuseSignal("WORKSPACE_FS", "PARENT_TRAVERSAL", escalationThreshold = 3)
+        assertEquals(1, c1)
+        assertFalse(e1)
+        assertFalse(detector.hasHighRiskFlags())
 
-        // Parent traversal escalates only at threshold >= 3.
-        repeat(2) {
-            try {
-                WorkspacePath.parseSegments("../etc/passwd", false)
-                fail("Expected traversal rejection")
-            } catch (_: IllegalArgumentException) {}
-        }
-        assertFalse("Below threshold (2 < 3) should not yet escalate",
-            LocalTelemetryHub.securityDetector.hasHighRiskFlags())
+        val (c2, e2) = detector.recordAbuseSignal("WORKSPACE_FS", "PARENT_TRAVERSAL", escalationThreshold = 3)
+        assertEquals(2, c2)
+        assertFalse(e2)
+        assertFalse(detector.hasHighRiskFlags())
 
-        try {
-            WorkspacePath.parseSegments("../etc/passwd", false)
-            fail("Expected traversal rejection")
-        } catch (_: IllegalArgumentException) {}
-        assertTrue("At threshold (3) should record ABUSE_WORKSPACE_PATH_PARENT_TRAVERSAL",
-            LocalTelemetryHub.securityDetector.currentFlags().contains("ABUSE_WORKSPACE_PATH_PARENT_TRAVERSAL"))
+        val (c3, e3) = detector.recordAbuseSignal("WORKSPACE_FS", "PARENT_TRAVERSAL", escalationThreshold = 3)
+        assertEquals(3, c3)
+        assertTrue(e3)
+        assertTrue(detector.hasHighRiskFlags())
+        assertTrue(detector.currentFlags().contains("ABUSE_WORKSPACE_FS_PARENT_TRAVERSAL"))
     }
 }
