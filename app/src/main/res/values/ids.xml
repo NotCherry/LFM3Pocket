@@ -151,4 +151,5 @@
     <item name="settings_mode_advanced" type="id"/>
     <item name="settings_normal_group" type="id"/>
     <item name="settings_advanced_group" type="id"/>
+    <item name="settings_diag_copy_chat_bundle" type="id"/>
 </resources>

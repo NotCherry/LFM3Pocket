@@ -675,4 +675,6 @@ com.whatsapp</string>
     <string name="dictation_live_thermal_paused">Device hot — live captions paused; lossless audio still recording</string>
     <string name="dictation_live_oom_notice">Low memory — live captions paused; lossless audio will transcribe after stopping</string>
     <string name="dictation_live_error_notice">Live captions paused due to an error; lossless audio will transcribe after stopping</string>
+    <string name="settings_diag_copy_chat_bundle">Copy Health &amp; Crash Bundle</string>
+    <string name="settings_diag_chat_bundle_copied">Redacted health &amp; crash bundle copied (offline).</string>
 </resources>
