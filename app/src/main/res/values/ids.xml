@@ -152,4 +152,11 @@
     <item name="settings_normal_group" type="id"/>
     <item name="settings_advanced_group" type="id"/>
     <item name="settings_diag_copy_chat_bundle" type="id"/>
+    <item name="settings_dev_opt_in_toggle" type="id"/>
+    <item name="settings_dev_monitoring_status" type="id"/>
+    <item name="settings_dev_relay_snapshot" type="id"/>
+    <item name="settings_dev_self_check" type="id"/>
+    <item name="settings_dev_relay_url_input" type="id"/>
+    <item name="settings_dev_relay_url_save" type="id"/>
+    <item name="settings_dev_relay_url_reset" type="id"/>
 </resources>

@@ -1,0 +1,16 @@
+name = "hanami-telemetry-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Deploy on Cloudflare Workers Free Tier (100,000 requests/day):
+#   npx wrangler deploy
+#
+# Then set ONE private sink via secrets (never committed to git, never in APK):
+#
+# Option 1 — Private GitHub repository (recommended):
+#   npx wrangler secret put GITHUB_REPO   # e.g. NotCherry/hanami-telemetry-private
+#   npx wrangler secret put GITHUB_TOKEN  # fine-grained PAT with issues:write on that private repo ONLY
+#
+# Option 2 — Private self-hosted authenticated ntfy:
+#   npx wrangler secret put NTFY_PRIVATE_URL
+#   npx wrangler secret put NTFY_WRITE_TOKEN
