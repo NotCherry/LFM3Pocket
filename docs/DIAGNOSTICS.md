@@ -55,8 +55,8 @@ Telemetry upload is **OFF by default** in all builds. Users or developers who ex
 
 ## Privacy contract
 
-- `LocalDiagnostics.uploadsTelemetry()` is always `false`.
-- By default, Hanami performs **zero** telemetry uploads.
+- `LocalDiagnostics.uploadsTelemetry()` is always `false` for the on-device timing recorder (`files/diagnostics.ndjson`).
+- By default, Hanami performs **zero** telemetry uploads anywhere in the app.
 - Optional opt-in diagnostics (`OptInTelemetryController`, OFF by default) send only redacted technical crash/ANR/health reports using an ephemeral per-session ID (no chat messages, prompts, replies, filenames, or persistent device IDs).
 - Optional paste uploads (`dpaste.org` / `paste.rs`) run only after explicit user confirmation of the sanitized preview.
 - Operators must redact paths/logs before sharing ARM64 evidence.

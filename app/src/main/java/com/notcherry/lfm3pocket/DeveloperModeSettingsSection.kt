@@ -6,9 +6,12 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub
 import com.notcherry.lfm3pocket.telemetry.OptInTelemetryController
+import com.notcherry.lfm3pocket.telemetry.TelemetryCategory
+import com.notcherry.lfm3pocket.telemetry.TelemetrySeverity
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,7 +22,8 @@ import java.util.function.Supplier
 /**
  * Opt-in anonymous diagnostics & Developer Mode settings card (ADR 0069).
  *
- * Strictly OFF by default. Enabling requires confirming a Consent & Sanitized Data Preview dialog.
+ * Strictly OFF by default. Enabling requires confirming a Consent & Full JSON Preview dialog
+ * displaying the exact redacted JSON payload (including crash log tail, breadcrumbs, and health).
  * Mounted via {@link CrashLogSettingsSection} so {@link MainActivity} gains zero net lines.
  */
 internal class DeveloperModeSettingsSection(
@@ -49,7 +53,6 @@ internal class DeveloperModeSettingsSection(
         toggle.setOnCheckedChangeListener { _, isChecked ->
             if (suppressToggleCallback) return@setOnCheckedChangeListener
             if (isChecked) {
-                // Revert until user explicitly confirms the consent & sanitized preview dialog.
                 setCheckedSilently(toggle, false)
                 showConsentPreviewDialog(toggle)
             } else {
@@ -184,25 +187,63 @@ internal class DeveloperModeSettingsSection(
             val state = if (cfg.lastPushSucceeded()) "OK" else "ERR"
             "${fmt.format(Date(lastMs))}Z ($state · ${cfg.lastPushDetail()})"
         } else {
-            "none yet"
+            ui.getString(R.string.settings_dev_status_none)
         }
-        label.text = buildString {
-            append("Status: ").append(if (enabled) "OPT-IN ENABLED" else "OFF (offline-only)").append('\n')
-            append("Relay: ").append(relayUrl.ifBlank { "not configured" }).append('\n')
-            append("Sent: ").append(cfg.totalPushedCount())
-                .append(" · Queued: ").append(OptInTelemetryController.pendingOutboxCount()).append('\n')
-            append("Last push: ").append(lastStr).append('\n')
-            append("Health: ").append(LocalTelemetryHub.healthRegistry.summaryLine())
-        }
+        val stateLabel = ui.getString(
+            if (enabled) R.string.settings_dev_status_on else R.string.settings_dev_status_off,
+        )
+        val relayLabel = relayUrl.ifBlank { ui.getString(R.string.settings_dev_status_unconfigured) }
+        label.text = ui.getString(
+            R.string.settings_dev_status_template,
+            stateLabel,
+            relayLabel,
+            cfg.totalPushedCount(),
+            OptInTelemetryController.pendingOutboxCount(),
+            lastStr,
+            LocalTelemetryHub.healthRegistry.summaryLine(),
+        )
     }
 
     private fun showConsentPreviewDialog(toggle: CheckBox) {
         val activity = ui.settingsActivity()
-        val sample = LocalTelemetryHub.buildCloudChatBundle(activity, deviceInfo?.get(), "")
-        val preview = if (sample.length > 1100) sample.substring(0, 1100) + "\n…(truncated preview)" else sample
+        val sampleEvent = LocalTelemetryHub.buildSnapshotEvent(
+            context = activity,
+            category = TelemetryCategory.HEALTH_SNAPSHOT,
+            severity = TelemetrySeverity.INFO,
+            title = "Consent Preview Snapshot",
+            summary = LocalTelemetryHub.healthRegistry.summaryLine(),
+            deviceInfoOverride = deviceInfo?.get(),
+            crashLogTail = CrashLog.read(activity),
+        )
+        val fullJson = try {
+            sampleEvent?.toJson()?.toString(2) ?: "{}"
+        } catch (_: Throwable) {
+            "{}"
+        }
+
+        val scroll = ScrollView(activity)
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = ui.dp(16)
+            setPadding(pad, ui.dp(8), pad, ui.dp(8))
+        }
+        val intro = ui.label(ui.getString(R.string.settings_dev_consent_body_intro), 14, StillwaterUi.INK)
+        StillwaterReadable.prepareWrappingLabel(intro)
+        container.addView(intro)
+
+        val codeView = ui.label(fullJson, 12, StillwaterUi.INK)
+        StillwaterUi.styleCodeBlock(codeView)
+        val codeLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+        codeLp.topMargin = ui.dp(8)
+        container.addView(codeView, codeLp)
+        scroll.addView(container)
+
         val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.settings_dev_consent_title)
-            .setMessage(activity.getString(R.string.settings_dev_consent_body, preview))
+            .setView(scroll)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.settings_dev_consent_confirm) { _, _ ->
                 OptInTelemetryController.setOptInEnabled(activity, true)

@@ -57,6 +57,7 @@ object OptInTelemetryController {
         val cfg = configStore(context)
         cfg.setOptInEnabled(enabled)
         if (!enabled) {
+            TelemetryUploadWorker.cancel(context)
             outboxRef.get()?.clear()
         } else if (cfg.activeRelayUrl().isNotBlank() && pendingOutboxCount() > 0) {
             TelemetryUploadWorker.schedule(context)
@@ -69,10 +70,6 @@ object OptInTelemetryController {
         } catch (_: Throwable) {}
     }
 
-    /**
-     * Publishes urgent events directly FIRST and enqueues to outbox ONLY on failure, eliminating
-     * concurrent double-send races with {@link TelemetryUploadWorker}.
-     */
     private fun handleEvent(app: Application, event: TelemetryEvent, urgent: Boolean) {
         val cfg = configRef.get() ?: TelemetryConfigStore(app)
         val relayUrl = cfg.activeRelayUrl()
@@ -80,31 +77,37 @@ object OptInTelemetryController {
 
         val outbox = outboxRef.get() ?: return
         if (event.category == TelemetryCategory.CRASH) {
-            // Process is dying; write directly to outbox and schedule WorkManager for next launch.
             outbox.enqueue(event, bypassRateLimit = true)
             TelemetryUploadWorker.schedule(app)
             return
         }
         if (urgent) {
+            if (!outbox.shouldAcceptUrgentFingerprint(event)) return
             ioExecutor.execute {
+                if (!cfg.isOptInEnabled()) return@execute
                 try {
                     val res = RelayPublisher.publish(relayUrl, event)
                     cfg.recordPushResult(true, "HTTP ${res.statusCode}")
                 } catch (e: RelayPublisher.HttpPublishException) {
                     cfg.recordPushResult(false, e.message ?: "HTTP ${e.statusCode}")
-                    if (!e.isPermanentClientError) {
-                        outbox.enqueue(event)
+                    if (!e.isPermanentClientError && cfg.isOptInEnabled()) {
+                        outbox.enqueue(event, bypassRateLimit = true)
                         TelemetryUploadWorker.schedule(app)
                     }
                 } catch (e: Throwable) {
                     cfg.recordPushResult(false, e.message ?: e.javaClass.simpleName)
-                    outbox.enqueue(event)
-                    TelemetryUploadWorker.schedule(app)
+                    if (cfg.isOptInEnabled()) {
+                        outbox.enqueue(event, bypassRateLimit = true)
+                        TelemetryUploadWorker.schedule(app)
+                    }
                 }
             }
         } else {
-            if (outbox.enqueue(event) != null) {
-                TelemetryUploadWorker.schedule(app)
+            ioExecutor.execute {
+                if (!cfg.isOptInEnabled()) return@execute
+                if (outbox.enqueue(event) != null) {
+                    TelemetryUploadWorker.schedule(app)
+                }
             }
         }
     }

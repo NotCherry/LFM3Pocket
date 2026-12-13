@@ -4,11 +4,14 @@
  * Security & privacy properties:
  * - Write-only: accepts ONLY HTTPS POST /v1/report (rejects GET/PUT/DELETE).
  * - Strips client IP and forwarding headers before forwarding to private sink.
- * - Enforces strict JSON schema (schema === 2) and 64 KB body limit.
- * - Per-IP sliding-window rate limit via Cloudflare Cache API.
- * - Sink credentials live ONLY in Worker Secrets (never shipped in the Android APK).
+ * - Enforces whitelisted schema v2 (<= 64 KB) on top-level and nested objects.
+ * - Escapes Markdown & @mentions in untrusted titles/summaries and uses a dynamic
+ *   backtick fence longer than any backtick run in the serialized JSON.
+ * - Uses Cloudflare's native Rate Limiting binding (env.RATE_LIMITER) when bound.
+ *   Note: public unauthenticated endpoints remain subject to distributed spam and
+ *   GitHub API secondary rate limits; bind RATE_LIMITER in production wrangler.toml.
  *
- * Supported private sinks (configure via wrangler secret):
+ * Supported private sinks (configure via wrangler secret — never in APK):
  *   1. Private GitHub repository Issues API:
  *      GITHUB_REPO="owner/hanami-telemetry-private"
  *      GITHUB_TOKEN="github_pat_..." (issues:write on that private repo only)
@@ -27,6 +30,7 @@ const ALLOWED_CATEGORIES = new Set([
   "security_anomaly",
   "self_check",
 ]);
+const ALLOWED_SEVERITIES = new Set(["info", "warn", "error", "critical"]);
 
 export default {
   async fetch(request, env) {
@@ -43,16 +47,16 @@ export default {
       return jsonResponse(413, { error: "payload_too_large" });
     }
 
-    // Best-effort per-IP rate limit (10 reports / 60s) without storing IP in forwarded payload.
-    const ip = request.headers.get("cf-connecting-ip") || "unknown";
-    if (await isRateLimited(ip, url.origin)) {
-      return new Response(JSON.stringify({ error: "rate_limited" }), {
-        status: 429,
-        headers: {
-          "Content-Type": "application/json",
-          "Retry-After": "60",
-        },
-      });
+    // Native Cloudflare Rate Limiting binding (recommended for production).
+    if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
+      const ip = request.headers.get("cf-connecting-ip") || "unknown";
+      const { success } = await env.RATE_LIMITER.limit({ key: ip });
+      if (!success) {
+        return new Response(JSON.stringify({ error: "rate_limited" }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "60" },
+        });
+      }
     }
 
     const rawText = await request.text();
@@ -67,35 +71,10 @@ export default {
       return jsonResponse(400, { error: "invalid_json" });
     }
 
-    if (
-      !payload ||
-      typeof payload !== "object" ||
-      payload.schema !== 2 ||
-      !ALLOWED_CATEGORIES.has(payload.category) ||
-      typeof payload.title !== "string" ||
-      typeof payload.summary !== "string"
-    ) {
+    const cleanReport = sanitizeAndValidateReport(payload);
+    if (!cleanReport) {
       return jsonResponse(400, { error: "invalid_schema" });
     }
-
-    // Strip any unexpected top-level keys; never attach client IP or cf-* headers.
-    const cleanReport = {
-      schema: 2,
-      id: String(payload.id || "").slice(0, 48),
-      tsUtc: String(payload.tsUtc || new Date().toISOString()).slice(0, 32),
-      category: payload.category,
-      severity: String(payload.severity || "info").slice(0, 16),
-      priority: Number(payload.priority || 3),
-      fingerprint: String(payload.fingerprint || "").slice(0, 96),
-      title: payload.title.slice(0, 140),
-      summary: payload.summary.slice(0, 300),
-      device: payload.device || {},
-      health: Array.isArray(payload.health) ? payload.health.slice(0, 20) : [],
-      securityFlags: Array.isArray(payload.securityFlags) ? payload.securityFlags.slice(0, 20) : [],
-      breadcrumbs: Array.isArray(payload.breadcrumbs) ? payload.breadcrumbs.slice(-40) : [],
-      trace: typeof payload.trace === "string" ? payload.trace.slice(0, 6000) : "",
-      metrics: payload.metrics && typeof payload.metrics === "object" ? payload.metrics : {},
-    };
 
     const forwarded = await forwardToPrivateSink(cleanReport, env);
     if (!forwarded.ok) {
@@ -105,16 +84,99 @@ export default {
   },
 };
 
+function sanitizeAndValidateReport(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  if (payload.schema !== 2) return null;
+  if (!ALLOWED_CATEGORIES.has(payload.category)) return null;
+  if (typeof payload.title !== "string" || typeof payload.summary !== "string") return null;
+
+  const severity = ALLOWED_SEVERITIES.has(payload.severity) ? payload.severity : "info";
+  const dev = payload.device && typeof payload.device === "object" && !Array.isArray(payload.device)
+    ? payload.device
+    : {};
+
+  const cleanDevice = {
+    appVersion: str(dev.appVersion, 48),
+    sessionId: str(dev.sessionId, 24),
+    device: str(dev.device, 80),
+    sdk: int(dev.sdk, 0, 99),
+    android: str(dev.android, 24),
+    abis: str(dev.abis, 64),
+    totalRamMb: int(dev.totalRamMb, 0, 1048576),
+    availRamMb: int(dev.availRamMb, 0, 1048576),
+    appRssMb: int(dev.appRssMb, 0, 1048576),
+    lowMemory: Boolean(dev.lowMemory),
+    thermal: str(dev.thermal, 24),
+    freeStorageMb: int(dev.freeStorageMb, 0, 10485760),
+    modelKind: str(dev.modelKind, 16),
+    projectorLoaded: Boolean(dev.projectorLoaded),
+    inference: str(dev.inference, 240),
+  };
+
+  const cleanHealth = Array.isArray(payload.health)
+    ? payload.health.slice(0, 16).filter((h) => h && typeof h === "object").map((h) => ({
+        subsystem: str(h.subsystem, 32),
+        status: str(h.status, 16),
+        okCount: int(h.okCount, 0, 1000000),
+        failCount: int(h.failCount, 0, 1000000),
+        lastLatencyMs: int(h.lastLatencyMs, 0, 3600000),
+        backend: str(h.backend, 64),
+        errorCode: str(h.errorCode, 64),
+      }))
+    : [];
+
+  const cleanBreadcrumbs = Array.isArray(payload.breadcrumbs)
+    ? payload.breadcrumbs.slice(-40).filter((b) => b && typeof b === "object").map((b) => ({
+        ts: int(b.ts, 0, Number.MAX_SAFE_INTEGER),
+        cat: str(b.cat, 32),
+        act: str(b.act, 48),
+        ms: int(b.ms, 0, 3600000),
+        d: str(b.d, 180),
+      }))
+    : [];
+
+  const cleanMetrics = {};
+  if (payload.metrics && typeof payload.metrics === "object" && !Array.isArray(payload.metrics)) {
+    for (const [k, v] of Object.entries(payload.metrics).slice(0, 20)) {
+      cleanMetrics[str(k, 48)] = str(v, 180);
+    }
+  }
+
+  return {
+    schema: 2,
+    id: str(payload.id, 48),
+    tsUtc: str(payload.tsUtc, 32) || new Date().toISOString(),
+    category: payload.category,
+    severity,
+    priority: int(payload.priority, 1, 5),
+    fingerprint: str(payload.fingerprint, 96),
+    title: str(payload.title, 140),
+    summary: str(payload.summary, 300),
+    device: cleanDevice,
+    health: cleanHealth,
+    securityFlags: Array.isArray(payload.securityFlags)
+      ? payload.securityFlags.slice(0, 20).map((f) => str(f, 96))
+      : [],
+    breadcrumbs: cleanBreadcrumbs,
+    trace: str(payload.trace, 6000),
+    metrics: cleanMetrics,
+  };
+}
+
 async function forwardToPrivateSink(report, env) {
   if (env.GITHUB_REPO && env.GITHUB_TOKEN) {
+    const jsonText = JSON.stringify(report, null, 2);
+    const fence = safeBacktickFence(jsonText);
+    const safeSummary = escapeMarkdownAndMentions(report.summary);
+    const safeTitle = escapeMarkdownAndMentions(report.title).slice(0, 120);
     const body = [
       "<!-- UNTRUSTED_REMOTE_TELEMETRY_DATA -->",
       `**Category:** \`${report.category}\` · **Severity:** \`${report.severity}\` · **UTC:** \`${report.tsUtc}\``,
-      `**Summary:** ${report.summary}`,
+      `**Summary:** ${safeSummary}`,
       "",
-      "```json",
-      JSON.stringify(report, null, 2),
-      "```",
+      `${fence}json`,
+      jsonText,
+      fence,
     ].join("\n");
     const resp = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
@@ -125,7 +187,7 @@ async function forwardToPrivateSink(report, env) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        title: `[${report.category.toUpperCase()}] ${report.title}`,
+        title: `[${report.category.toUpperCase()}] ${safeTitle}`,
         body,
         labels: [report.category, report.severity],
       }),
@@ -139,7 +201,7 @@ async function forwardToPrivateSink(report, env) {
       headers: {
         Authorization: `Bearer ${env.NTFY_WRITE_TOKEN}`,
         Title: `[Hanami ${report.category.toUpperCase()}] ${report.title}`.slice(0, 120),
-        Priority: String(Math.min(5, Math.max(1, report.priority || 3))),
+        Priority: String(report.priority),
         "Content-Type": "application/json; charset=utf-8",
       },
       body: JSON.stringify(report),
@@ -150,23 +212,26 @@ async function forwardToPrivateSink(report, env) {
   return { ok: false };
 }
 
-async function isRateLimited(ip, origin) {
-  try {
-    const cache = caches.default;
-    const key = new Request(`${origin}/__rl/${encodeURIComponent(ip)}`);
-    const hit = await cache.match(key);
-    const count = hit ? Number(await hit.text()) : 0;
-    if (count >= 10) return true;
-    await cache.put(
-      key,
-      new Response(String(count + 1), {
-        headers: { "Cache-Control": "max-age=60" },
-      })
-    );
-  } catch {
-    // Fail open if Cache API is unavailable in local dev.
-  }
-  return false;
+function escapeMarkdownAndMentions(text) {
+  return String(text || "")
+    .replace(/@/g, "@\u200B")
+    .replace(/([\\`*_{}[\]()#+\-.!<>|])/g, "\\$1");
+}
+
+function safeBacktickFence(text) {
+  const matches = String(text || "").match(/`+/g) || [];
+  const maxRun = matches.reduce((max, run) => Math.max(max, run.length), 2);
+  return "`".repeat(maxRun + 1);
+}
+
+function str(val, maxLen) {
+  return typeof val === "string" ? val.slice(0, maxLen) : "";
+}
+
+function int(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, Math.trunc(n)));
 }
 
 function jsonResponse(status, obj) {
