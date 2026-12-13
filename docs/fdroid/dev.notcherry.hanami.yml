@@ -28,7 +28,9 @@ Description: |-
 
   Model weights are not included. Import a quantized GGUF yourself.
   Text inference stays on the device. Optional web search talks only to
-  a SearXNG server you configure. There is no telemetry.
+  a SearXNG server you configure. Offline by default with no background
+  telemetry; optional redacted crash diagnostics are strictly opt-in and
+  disabled unless explicitly enabled in Settings.
 
 RepoType: git
 Repo: https://github.com/NotCherry/LFM3Pocket.git

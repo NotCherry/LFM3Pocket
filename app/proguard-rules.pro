@@ -56,6 +56,9 @@
 -keep class com.notcherry.lfm3pocket.ModelDownloadWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+-keep class com.notcherry.lfm3pocket.telemetry.TelemetryUploadWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
 
 # --- ONNX Runtime JNI bindings (Tiny Voca TTS) ---
 -keep class ai.onnxruntime.** { *; }

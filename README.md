@@ -7,14 +7,14 @@
 
 **Your private, offline-first AI assistant for Android — running [Liquid AI](https://www.liquid.ai/) LFM3 &amp; LFM3-Omni natively on your phone.**
 
-*No cloud accounts. No subscriptions. No telemetry. Works in Airplane Mode.*
+*No cloud accounts. No subscriptions. Offline by default (optional opt-in diagnostics). Works in Airplane Mode.*
 
 <br />
 
 [![Latest Release](https://img.shields.io/github/v/release/NotCherry/LFM3Pocket?label=Download&color=E6C27A&labelColor=161614&style=flat-square)](https://github.com/NotCherry/LFM3Pocket/releases/latest)
 [![Android Stage 1 CI](https://img.shields.io/github/actions/workflow/status/NotCherry/LFM3Pocket/build-apk.yml?branch=main&label=CI&labelColor=161614&style=flat-square)](https://github.com/NotCherry/LFM3Pocket/actions/workflows/build-apk.yml)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20%C2%B7%20ARM64-9DBEA4?labelColor=161614&style=flat-square)](#download--install)
-[![Privacy](https://img.shields.io/badge/Telemetry-Zero-9DBEA4?labelColor=161614&style=flat-square)](#privacy-security--licensing)
+[![Privacy](https://img.shields.io/badge/Telemetry-Off%20by%20default-9DBEA4?labelColor=161614&style=flat-square)](#privacy-security--licensing)
 [![License: MIT](https://img.shields.io/badge/License-MIT-C9C2B4?labelColor=161614&style=flat-square)](LICENSE)
 
 <br />
@@ -172,7 +172,7 @@ Model weights are **never bundled** in the APK so the installer stays small and 
 
 ## Privacy, Security &amp; Licensing
 
-- **Zero telemetry:** `LocalDiagnostics` stays strictly on-device (`files/diagnostics.ndjson` and `files/crash-log.txt`). Zero analytics SDKs, zero background tracking, and chat history is excluded from Android cloud backup.
+- **Zero telemetry by default:** `LocalDiagnostics` stays strictly on-device (`files/diagnostics.ndjson` and `files/crash-log.txt`). Zero analytics SDKs, zero background tracking, and chat history is excluded from Android cloud backup. Optional redacted crash &amp; health diagnostics ([ADR 0069](docs/adr/0069-opt-in-write-only-telemetry-relay.md)) are **OFF by default** and require explicit consent with a full JSON payload preview in Settings.
 - **Zero-ADB opt-in diagnostics:** Need to report a bug? Open **Settings → Crash Log** to inspect locally, run a temporary **Wi-Fi Log Viewer** on your LAN, or export a sanitized diagnostic report (device specs, RAM/thermal telemetry, timings, crash traces — never chat text, documents, or tokens).
 - **Network transparency:** No network request is made unless you explicitly enable **Web search** (your SearXNG URL), **Weather** (Open-Meteo), a remote **MCP server**, or tap an explicit **Download** button for optional Whistle STT / tiny-voca speech packs.
 - **Guarded execution:** Model proposals expire after 60 seconds, cannot forge user authority, and sensitive writes or document-tainted turns always require explicit human approval ([`docs/ANDROID_TOOLS.md`](docs/ANDROID_TOOLS.md), [ADR 0025](docs/adr/0025-taint-aware-tool-confirmation.md)).

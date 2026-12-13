@@ -49,11 +49,16 @@ Open **Settings → Crash log** to view, copy, export/share as text, start the o
 
 Local log export/copy is separated from lightweight, multi-purpose GitHub issue creation (ideas/features, device-info-only bug reports, device compatibility reports, blank issues, and de-duplicated paste-backed bug reports); see [ADR 0028](adr/0028-separate-diagnostics-export-from-github-issues.md) and [`docs/plans/diagnostics-and-github-issues-plan.md`](plans/diagnostics-and-github-issues-plan.md).
 
+## Opt-in write-only diagnostics relay ([ADR 0069](adr/0069-opt-in-write-only-telemetry-relay.md))
+
+Telemetry upload is **OFF by default** in all builds. Users or developers who explicitly enable **Settings → Advanced → Opt-In Diagnostics Relay & Developer Mode** (after confirming a live sanitized payload preview) can forward redacted crash, ANR, and subsystem health reports to a write-only HTTPS Cloudflare Worker relay (`tools/telemetry-relay/worker.js`) that strips client IPs and forwards to a private sink.
+
 ## Privacy contract
 
-- `LocalDiagnostics.uploadsTelemetry()` is always `false`.
-- Crash log export and copy are on-device only; optional paste uploads (`dpaste.org` / `paste.rs`) run only after explicit user confirmation of the sanitized preview.
-- No analytics SDKs or background telemetry sockets are used by this recorder.
+- `LocalDiagnostics.uploadsTelemetry()` is always `false` for the on-device timing recorder (`files/diagnostics.ndjson`).
+- By default, Hanami performs **zero** telemetry uploads anywhere in the app.
+- Optional opt-in diagnostics (`OptInTelemetryController`, OFF by default) send only redacted technical crash/ANR/health reports using an ephemeral per-session ID (no chat messages, prompts, replies, filenames, or persistent device IDs).
+- Optional paste uploads (`dpaste.org` / `paste.rs`) run only after explicit user confirmation of the sanitized preview.
 - Operators must redact paths/logs before sharing ARM64 evidence.
 
 ## ARM64 benchmark report
