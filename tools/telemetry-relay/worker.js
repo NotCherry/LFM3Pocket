@@ -5,11 +5,10 @@
  * - Write-only: accepts ONLY HTTPS POST /v1/report (rejects GET/PUT/DELETE).
  * - Strips client IP and forwarding headers before forwarding to private sink.
  * - Enforces whitelisted schema v2 (<= 64 KB) on top-level and nested objects.
- * - Escapes Markdown & @mentions in untrusted titles/summaries and uses a dynamic
- *   backtick fence longer than any backtick run in the serialized JSON.
+ * - Overwrites tsUtc with server UTC timestamp (never trusts client timestamp in Markdown).
+ * - Escapes Markdown & @mentions in untrusted summaries, neutralizes @ in issue titles,
+ *   computes a dynamic backtick fence, and sanitizes ntfy HTTP headers to printable ASCII.
  * - Uses Cloudflare's native Rate Limiting binding (env.RATE_LIMITER) when bound.
- *   Note: public unauthenticated endpoints remain subject to distributed spam and
- *   GitHub API secondary rate limits; bind RATE_LIMITER in production wrangler.toml.
  *
  * Supported private sinks (configure via wrangler secret — never in APK):
  *   1. Private GitHub repository Issues API:
@@ -47,7 +46,6 @@ export default {
       return jsonResponse(413, { error: "payload_too_large" });
     }
 
-    // Native Cloudflare Rate Limiting binding (recommended for production).
     if (env.RATE_LIMITER && typeof env.RATE_LIMITER.limit === "function") {
       const ip = request.headers.get("cf-connecting-ip") || "unknown";
       const { success } = await env.RATE_LIMITER.limit({ key: ip });
@@ -76,7 +74,12 @@ export default {
       return jsonResponse(400, { error: "invalid_schema" });
     }
 
-    const forwarded = await forwardToPrivateSink(cleanReport, env);
+    let forwarded = { ok: false };
+    try {
+      forwarded = await forwardToPrivateSink(cleanReport, env);
+    } catch {
+      forwarded = { ok: false };
+    }
     if (!forwarded.ok) {
       return jsonResponse(502, { error: "sink_unavailable" });
     }
@@ -145,7 +148,8 @@ function sanitizeAndValidateReport(payload) {
   return {
     schema: 2,
     id: str(payload.id, 48),
-    tsUtc: str(payload.tsUtc, 32) || new Date().toISOString(),
+    // Always use server UTC time so untrusted client timestamps cannot inject Markdown.
+    tsUtc: new Date().toISOString(),
     category: payload.category,
     severity,
     priority: int(payload.priority, 1, 5),
@@ -168,7 +172,8 @@ async function forwardToPrivateSink(report, env) {
     const jsonText = JSON.stringify(report, null, 2);
     const fence = safeBacktickFence(jsonText);
     const safeSummary = escapeMarkdownAndMentions(report.summary);
-    const safeTitle = escapeMarkdownAndMentions(report.title).slice(0, 120);
+    // GitHub issue titles are plain text (not Markdown), so neutralize @ mentions only.
+    const safeTitle = neutralizeMentions(report.title).slice(0, 120);
     const body = [
       "<!-- UNTRUSTED_REMOTE_TELEMETRY_DATA -->",
       `**Category:** \`${report.category}\` · **Severity:** \`${report.severity}\` · **UTC:** \`${report.tsUtc}\``,
@@ -196,11 +201,12 @@ async function forwardToPrivateSink(report, env) {
   }
 
   if (env.NTFY_PRIVATE_URL && env.NTFY_WRITE_TOKEN) {
+    const asciiTitle = sanitizeAsciiHeader(`[Hanami ${report.category.toUpperCase()}] ${report.title}`, 120);
     const resp = await fetch(env.NTFY_PRIVATE_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.NTFY_WRITE_TOKEN}`,
-        Title: `[Hanami ${report.category.toUpperCase()}] ${report.title}`.slice(0, 120),
+        Title: asciiTitle,
         Priority: String(report.priority),
         "Content-Type": "application/json; charset=utf-8",
       },
@@ -212,10 +218,22 @@ async function forwardToPrivateSink(report, env) {
   return { ok: false };
 }
 
+function neutralizeMentions(text) {
+  return String(text || "").replace(/@/g, "@\u200B").replace(/[\r\n]+/g, " ").trim();
+}
+
 function escapeMarkdownAndMentions(text) {
   return String(text || "")
     .replace(/@/g, "@\u200B")
     .replace(/([\\`*_{}[\]()#+\-.!<>|])/g, "\\$1");
+}
+
+function sanitizeAsciiHeader(text, maxLen) {
+  const cleaned = String(text || "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[^\x20-\x7e]/g, " ")
+    .trim();
+  return (cleaned || "Hanami Telemetry").slice(0, maxLen);
 }
 
 function safeBacktickFence(text) {

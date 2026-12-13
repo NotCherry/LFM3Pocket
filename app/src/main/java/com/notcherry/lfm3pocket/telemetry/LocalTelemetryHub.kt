@@ -224,17 +224,21 @@ object LocalTelemetryHub {
             breadcrumbsRef.get()?.flushSync()
 
             val sink = eventSinkRef.get() ?: return
-            val sw = java.io.StringWriter()
-            err.printStackTrace(java.io.PrintWriter(sw))
             val topFrame = err.stackTrace.firstOrNull()?.let { "${it.className}.${it.methodName}:${it.lineNumber}" } ?: "unknown"
+            val framesOnly = buildString {
+                append(err.javaClass.name).append('\n')
+                for (frame in err.stackTrace.take(40)) {
+                    append("  at ").append(frame).append('\n')
+                }
+            }
             val event = buildEvent(
                 app = app,
                 category = TelemetryCategory.CRASH,
                 severity = TelemetrySeverity.CRITICAL,
                 fingerprint = "${err.javaClass.simpleName}_$topFrame",
                 title = "Uncaught ${err.javaClass.simpleName} on ${threadName ?: "?"}",
-                summary = TelemetryPrivacyGuard.sanitizeShort(err.message ?: err.javaClass.name, 260),
-                stackOrTrace = sw.toString(),
+                summary = "Uncaught ${err.javaClass.name} at $topFrame",
+                stackOrTrace = framesOnly,
                 extraMetrics = mapOf("thread" to (threadName ?: "?"), "topFrame" to topFrame),
             )
             sink.onEvent(event, true)
@@ -421,7 +425,7 @@ object LocalTelemetryHub {
             fingerprint = "${category.wireName}_${System.currentTimeMillis()}",
             title = title,
             summary = summary,
-            stackOrTrace = crashLogTail,
+            stackOrTrace = if (crashLogTail.length > 5_500) "…(truncated)\n" + crashLogTail.takeLast(5_500) else crashLogTail,
             extraMetrics = extraMetrics,
             deviceInfoOverride = deviceInfoOverride,
         )

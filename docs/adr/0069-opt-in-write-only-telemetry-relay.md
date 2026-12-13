@@ -1,6 +1,6 @@
 # ADR 0069 — Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-13
 - Related: [ADR 0004](0004-local-crash-log.md), [ADR 0028](0028-separate-diagnostics-export-from-github-issues.md), [ADR 0033](0033-opt-in-multi-provider-web-search.md), [ADR 0068](0068-local-health-matrix-breadcrumbs-and-watchdog.md), [`DIAGNOSTICS.md`](../DIAGNOSTICS.md)
 

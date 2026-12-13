@@ -77,6 +77,7 @@ object OptInTelemetryController {
 
         val outbox = outboxRef.get() ?: return
         if (event.category == TelemetryCategory.CRASH) {
+            if (!cfg.shouldAcceptPersistentFingerprint("crash:${event.fingerprint}")) return
             outbox.enqueue(event, bypassRateLimit = true)
             TelemetryUploadWorker.schedule(app)
             return
@@ -109,6 +110,32 @@ object OptInTelemetryController {
                     TelemetryUploadWorker.schedule(app)
                 }
             }
+        }
+    }
+
+    fun buildConsentPreviewJsonAsync(
+        context: Context,
+        deviceInfoSupplier: (() -> DiagnosticsReportBuilder.DeviceInfo?)?,
+        crashLogSupplier: () -> String,
+        onReady: (relayUrl: String, previewJson: String) -> Unit,
+    ) {
+        ioExecutor.execute {
+            val relayUrl = configStore(context).activeRelayUrl()
+            val sampleEvent = LocalTelemetryHub.buildSnapshotEvent(
+                context = context,
+                category = TelemetryCategory.HEALTH_SNAPSHOT,
+                severity = TelemetrySeverity.INFO,
+                title = "Consent Preview Snapshot",
+                summary = LocalTelemetryHub.healthRegistry.summaryLine(),
+                deviceInfoOverride = try { deviceInfoSupplier?.invoke() } catch (_: Throwable) { null },
+                crashLogTail = try { crashLogSupplier() } catch (_: Throwable) { "" },
+            )
+            val json = try {
+                sampleEvent?.toJson()?.toString(2) ?: "{}"
+            } catch (_: Throwable) {
+                "{}"
+            }
+            onReady(relayUrl, json)
         }
     }
 

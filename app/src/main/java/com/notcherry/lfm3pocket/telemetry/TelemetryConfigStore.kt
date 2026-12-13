@@ -68,6 +68,24 @@ class TelemetryConfigStore(
     fun lastPushDetail(): String = prefs.getString(KEY_LAST_PUSH_DETAIL, "") ?: ""
     fun totalPushedCount(): Int = prefs.getInt(KEY_PUSH_COUNT, 0)
 
+    /** Persistent cross-restart deduplication to prevent startup crash loops from flooding the outbox. */
+    fun shouldAcceptPersistentFingerprint(
+        fingerprint: String,
+        windowMs: Long = TelemetryOutbox.DEDUPE_WINDOW_MS,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val lastFp = prefs.getString(KEY_LAST_CRASH_FP, "") ?: ""
+        val lastTs = prefs.getLong(KEY_LAST_CRASH_FP_MS, 0L)
+        if (lastFp == fingerprint && nowMs - lastTs in 0 until windowMs) {
+            return false
+        }
+        prefs.edit()
+            .putString(KEY_LAST_CRASH_FP, fingerprint)
+            .putLong(KEY_LAST_CRASH_FP_MS, nowMs)
+            .commit()
+        return true
+    }
+
     companion object {
         const val PREFS_NAME = "hanami_telemetry_optin"
         private const val KEY_OPT_IN_ENABLED = "telemetry_opt_in"
@@ -77,6 +95,8 @@ class TelemetryConfigStore(
         private const val KEY_LAST_PUSH_OK = "last_push_ok"
         private const val KEY_LAST_PUSH_DETAIL = "last_push_detail"
         private const val KEY_PUSH_COUNT = "total_pushed_count"
+        private const val KEY_LAST_CRASH_FP = "last_crash_fp"
+        private const val KEY_LAST_CRASH_FP_MS = "last_crash_fp_ms"
 
         @JvmStatic
         fun isValidHttpsRelayUrl(url: String?): Boolean = normalizeRelayUrl(url) != null

@@ -684,6 +684,7 @@ com.whatsapp</string>
     <string name="settings_dev_opt_in_disabled">Opt-in diagnostics disabled and pending queue cleared.</string>
     <string name="settings_dev_consent_title">Enable opt-in diagnostics?</string>
     <string name="settings_dev_consent_body_intro">Only the redacted JSON below (crash log tail, soft-ANR traces, breadcrumbs, and subsystem health metrics) is sent over HTTPS to a write-only relay. No chat messages, prompts, replies, filenames, or persistent device IDs are included. You can disable this anytime:</string>
+    <string name="settings_dev_consent_target_url">Target relay URL: %1$s</string>
     <string name="settings_dev_consent_confirm">Enable opt-in sharing</string>
     <string name="settings_dev_status_on">OPT-IN ENABLED</string>
     <string name="settings_dev_status_off">OFF (offline-only)</string>

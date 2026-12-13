@@ -206,52 +206,53 @@ internal class DeveloperModeSettingsSection(
 
     private fun showConsentPreviewDialog(toggle: CheckBox) {
         val activity = ui.settingsActivity()
-        val sampleEvent = LocalTelemetryHub.buildSnapshotEvent(
+        toggle.isEnabled = false
+        OptInTelemetryController.buildConsentPreviewJsonAsync(
             context = activity,
-            category = TelemetryCategory.HEALTH_SNAPSHOT,
-            severity = TelemetrySeverity.INFO,
-            title = "Consent Preview Snapshot",
-            summary = LocalTelemetryHub.healthRegistry.summaryLine(),
-            deviceInfoOverride = deviceInfo?.get(),
-            crashLogTail = CrashLog.read(activity),
-        )
-        val fullJson = try {
-            sampleEvent?.toJson()?.toString(2) ?: "{}"
-        } catch (_: Throwable) {
-            "{}"
+            deviceInfoSupplier = { deviceInfo?.get() },
+            crashLogSupplier = { CrashLog.read(activity) },
+        ) { relayUrl, fullJson ->
+            runOnUiThread.accept(Runnable {
+                toggle.isEnabled = true
+                val targetLabel = relayUrl.ifBlank { ui.getString(R.string.settings_dev_status_unconfigured) }
+                val scroll = ScrollView(activity)
+                val container = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    val pad = ui.dp(16)
+                    setPadding(pad, ui.dp(8), pad, ui.dp(8))
+                }
+                val intro = ui.label(
+                    ui.getString(R.string.settings_dev_consent_body_intro) + "\n\n" +
+                        ui.getString(R.string.settings_dev_consent_target_url, targetLabel),
+                    14,
+                    StillwaterUi.INK,
+                )
+                StillwaterReadable.prepareWrappingLabel(intro)
+                container.addView(intro)
+
+                val codeView = ui.label(fullJson, 12, StillwaterUi.INK)
+                StillwaterUi.styleCodeBlock(codeView)
+                val codeLp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
+                codeLp.topMargin = ui.dp(8)
+                container.addView(codeView, codeLp)
+                scroll.addView(container)
+
+                val builder = AlertDialog.Builder(activity)
+                    .setTitle(R.string.settings_dev_consent_title)
+                    .setView(scroll)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.settings_dev_consent_confirm) { _, _ ->
+                        OptInTelemetryController.setOptInEnabled(activity, true)
+                        setCheckedSilently(toggle, true)
+                        refreshStatus()
+                        chatStatus.accept(ui.getString(R.string.settings_dev_opt_in_enabled))
+                    }
+                StillwaterUi.showDialog(builder)
+            })
         }
-
-        val scroll = ScrollView(activity)
-        val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = ui.dp(16)
-            setPadding(pad, ui.dp(8), pad, ui.dp(8))
-        }
-        val intro = ui.label(ui.getString(R.string.settings_dev_consent_body_intro), 14, StillwaterUi.INK)
-        StillwaterReadable.prepareWrappingLabel(intro)
-        container.addView(intro)
-
-        val codeView = ui.label(fullJson, 12, StillwaterUi.INK)
-        StillwaterUi.styleCodeBlock(codeView)
-        val codeLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        )
-        codeLp.topMargin = ui.dp(8)
-        container.addView(codeView, codeLp)
-        scroll.addView(container)
-
-        val builder = AlertDialog.Builder(activity)
-            .setTitle(R.string.settings_dev_consent_title)
-            .setView(scroll)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.settings_dev_consent_confirm) { _, _ ->
-                OptInTelemetryController.setOptInEnabled(activity, true)
-                setCheckedSilently(toggle, true)
-                refreshStatus()
-                chatStatus.accept(ui.getString(R.string.settings_dev_opt_in_enabled))
-            }
-        StillwaterUi.showDialog(builder)
     }
 
     private fun setCheckedSilently(box: CheckBox, checked: Boolean) {

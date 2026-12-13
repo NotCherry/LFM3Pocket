@@ -99,8 +99,8 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0064](0064-dictation-external-audio-import.md) | Dictation Studio offline external audio file import | Accepted |
 | [0065](0065-parakeet-tdt-v3-multilingual-asr.md) | Offline Polish & 25-language ASR via Parakeet TDT 0.6B v3 INT8 (ONNX Runtime) | Accepted (amends [0063](0063-dictation-offline-asr-reuse.md) §1) |
 | [0066](0066-on-device-neural-speaker-diarization.md) | On-device neural speaker diarization (pyannote-3.0 + 3D-Speaker CAM++ via ONNX Runtime) | Proposed (implements [0062](0062-on-device-dictation-and-speaker-annotation.md) Phase 2; pending on-device benchmarks) |
-| [0068](0068-local-health-matrix-breadcrumbs-and-watchdog.md) | On-device feature health matrix, persistent breadcrumbs, soft-ANR watchdog, and local integrity audit | Accepted (100% offline; zero network calls) |
-| [0069](0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode | Proposed (OFF by default; explicit consent + preview dialog) |
+| [0068](0068-local-health-matrix-breadcrumbs-and-watchdog.md) | On-device feature health matrix, persistent breadcrumbs, soft-ANR watchdog, and local integrity audit | Accepted (100% offline by default; amended by [0069](0069-opt-in-write-only-telemetry-relay.md) for opt-in relay) |
+| [0069](0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode | Accepted (OFF by default; explicit consent + JSON preview dialog) |
 
 ## Numbering gaps
 
