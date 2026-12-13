@@ -1,6 +1,6 @@
 # ADR 0063: Reuse Pinned Offline STT Backends in Dictation Studio (Phase 1.5)
 
-- Status: Accepted
+- Status: Accepted (amended by [ADR 0065](0065-parakeet-tdt-v3-multilingual-asr.md) §1: Dictation may also use the optional multilingual Parakeet TDT v3 pack)
 - Date: 2026-12-09
 - Related: [ADR 0021](0021-optional-cactus-whistle-stt.md), [ADR 0022](0022-background-model-downloads.md), [ADR 0060](0060-optional-tstt-c99-stt.md), [ADR 0062](0062-on-device-dictation-and-speaker-annotation.md)
 

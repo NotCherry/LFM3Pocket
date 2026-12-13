@@ -1,6 +1,6 @@
 # ADR 0062 — On-Device Multi-Speaker Dictation & Speaker Annotation
 
-- Status: Accepted
+- Status: Accepted (Phase 2 diarization implemented by [ADR 0066](0066-on-device-neural-speaker-diarization.md); sherpa-onnx follow-up in Consequences replaced by direct ONNX Runtime execution; live captions extended by [ADR 0067](0067-live-streaming-asr-and-diarization.md))
 - Date: 2026-12-09
 - Related: [ADR 0020](0020-untrusted-local-documents.md), [ADR 0021](0021-optional-cactus-whistle-stt.md), [ADR 0022](0022-background-model-downloads.md), [ADR 0026](0026-android-12-to-17-compatibility-and-permission-gates.md), [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md)
 
