@@ -267,9 +267,33 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs += file("$buildDir/rust-jni")
+            java.srcDirs += file("$buildDir/generated/source/hanamiTelemetry")
         }
     }
 }
+
+def hanamiTelemetryRelayUrl = (project.findProperty('hanami.telemetryRelayUrl')
+        ?: System.getenv('HANAMI_TELEMETRY_RELAY_URL')
+        ?: '').toString().trim()
+
+tasks.register('generateTelemetryConfig') {
+    def outDir = file("$buildDir/generated/source/hanamiTelemetry/com/notcherry/lfm3pocket/telemetry")
+    def outFile = new File(outDir, 'TelemetryBuildConfig.kt')
+    inputs.property('relayUrl', hanamiTelemetryRelayUrl)
+    outputs.file(outFile)
+    doLast {
+        outDir.mkdirs()
+        def esc = { String s -> s.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$') }
+        outFile.setText("""package com.notcherry.lfm3pocket.telemetry
+
+internal object TelemetryBuildConfig {
+    const val DEFAULT_RELAY_URL: String = "${esc(hanamiTelemetryRelayUrl)}"
+}
+""", 'UTF-8')
+    }
+}
+
+tasks.named('preBuild').configure { dependsOn('generateTelemetryConfig') }
 
 tasks.register('buildHanamiDizioneJni', Exec) {
     workingDir rootProject.projectDir
