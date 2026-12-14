@@ -398,13 +398,15 @@ tasks.matching { it.name ==~ /connected.*AndroidTest/ }.configureEach {
 }
 
 
-// ADR 0070 stage 0: Kotlin static analysis runs warning-only until the
-// existing violation backlog is baselined; it must not block CI yet.
+// ADR 0070 stage 1: detekt is enforced in CI against config/detekt/baseline.xml
+// (zero new issues allowed); ktlint runs warning-only until the formatting backlog
+// is baselined or cleared.
 detekt {
     buildUponDefaultConfig = true
     allRules = false
-    ignoreFailures = true
+    ignoreFailures = false
     config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    baseline = file("$rootDir/config/detekt/baseline.xml")
     source.setFrom(files(
             'src/main/java',
             'src/test/java',
@@ -413,15 +415,22 @@ detekt {
 }
 
 ktlint {
+    android.set(true)
     ignoreFailures.set(true)
     reporters {
         reporter 'plain'
         reporter 'checkstyle'
     }
+    filter {
+        exclude { element ->
+            element.file.path.contains("${File.separator}generated${File.separator}")
+        }
+    }
 }
 
-// CI wiring is intentionally not enabled yet: hanging detekt/ktlintCheck
-// off lint tasks makes the JVM unit job fail during task execution even
-// with ignoreFailures (diagnosis needs CI logs / local Gradle). Run
-// manually until then:
-//   gradle :app:detekt :app:ktlintCheck
+// ktlint scans main.java.srcDirs, which includes build/generated/source/hanamiTelemetry
+// produced by :app:generateTelemetryConfig. Declare the dependency explicitly so Gradle's
+// task-validation does not fail when ktlintCheck runs alongside lintPhoneDebug / build tasks.
+tasks.matching { it.name.startsWith('runKtlint') }.configureEach {
+    dependsOn('generateTelemetryConfig')
+}
