@@ -1,6 +1,5 @@
-# ADR 0070 stage 0: start from detekt defaults (buildUponDefaultConfig)
-# and only tune rules that clash with Compose/Android idioms or the
-# guideline's size limits. Warning-only until a baseline exists.
+# ADR 0070 stage 0: detekt defaults (buildUponDefaultConfig) with only
+# the guideline size limits tuned. Warning-only until a baseline exists.
 build:
   maxIssues: -1
 
@@ -15,9 +14,3 @@ complexity:
 style:
   MagicNumber:
     active: false
-  ForbiddenComment:
-    active: false
-
-naming:
-  FunctionNaming:
-    ignoreAnnotated: ['Composable']
