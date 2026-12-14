@@ -1,0 +1,16 @@
+# ADR 0070 stage 0: detekt defaults (buildUponDefaultConfig) with only
+# the guideline size limits tuned. Warning-only until a baseline exists.
+build:
+  maxIssues: -1
+
+complexity:
+  LongMethod:
+    threshold: 60
+  LargeClass:
+    threshold: 600
+  NestedBlockDepth:
+    threshold: 4
+
+style:
+  MagicNumber:
+    active: false
