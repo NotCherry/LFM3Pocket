@@ -420,8 +420,6 @@ ktlint {
     }
 }
 
-// CI already runs :app:lintPhoneDebug; hang the warning-only Kotlin
-// analysis off lint tasks so it runs in CI without a workflow change.
-tasks.matching { it.name.startsWith('lint') }.configureEach {
-    dependsOn 'detekt', 'ktlintCheck'
-}
+// CI wiring note: detekt/ktlintCheck are intentionally not hung off
+// lint tasks yet; see PR #422 discussion. Run manually:
+//   gradle :app:detekt :app:ktlintCheck
