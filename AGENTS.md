@@ -45,3 +45,19 @@ Violating any of these will break CI or cause production/release-only regression
 - **Run `./scripts/verify-fast.sh` locally before opening or updating any PR** (runs all CI Python negative-control self-tests, static invariant audit, R8/JNI keep check, Room schema verifier, Android Lint, UI tokens, acceptance matrix, and JVM JUnit + property tests).
 - **Never weaken or delete a failing test to get green** — diagnose whether the failure is a real production regression or an intentional UX contract change, and preserve full behavioral assertions.
 - **Wait for full CI + Merge Queue green** (all 3 parallel E2E shards covering all 45 `androidTest` classes + ARM64 build + R8 minified DEX bytecode check + Android Lint + static invariant audit) before merging.
+
+## Kotlin-first (ADR 0070)
+
+New code is Kotlin; a new Java file needs justification in the PR
+description (thin JNI facade or external-API requirement only). Async
+is coroutines/Flow — no new `Thread`/`Handler`/`ExecutorService`/
+callback interfaces; the `hanami-infer` thread stays, wrapped in a
+dispatcher. State/results as `sealed`/`data class`, no `null` as an
+error signal, no `!!` outside tests and the JNI boundary, typed JSON
+via kotlinx-serialization only (no new manual `JSONObject`). Files
+≤600 lines, functions ≤60. Java→Kotlin conversions: mechanical and
+idiomatic passes in separate behavior-preserving PRs (≤400 net LOC,
+tests first where missing, check R8 `-keep`). New tests in Kotlin
+only. Do not convert C++/llama.cpp, Rust JNI, `NativeBridge`, or
+`ModelRuntime` hot paths. Full rationale and migration stages:
+`docs/adr/0070-kotlin-first.md`.
