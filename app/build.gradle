@@ -422,6 +422,9 @@ ktlint {
 
 // CI already runs :app:lintPhoneDebug; hang the warning-only Kotlin
 // analysis off lint tasks so it runs in CI without a workflow change.
+// detekt stays manual for now (task execution fails in CI on this
+// toolchain; findings are warning-only once that is diagnosed):
+//   gradle :app:detekt
 // ignoreFailures is set on the tasks themselves (not only extensions)
 // so findings can never fail the build in stage 0.
 tasks.withType(io.gitlab.arturbosch.detekt.Detekt).configureEach {
@@ -431,5 +434,5 @@ tasks.matching { it.name.startsWith('ktlint') }.configureEach {
     ignoreFailures = true
 }
 tasks.matching { it.name.startsWith('lint') }.configureEach {
-    dependsOn 'detekt', 'ktlintCheck'
+    dependsOn 'ktlintCheck'
 }
