@@ -87,8 +87,8 @@ else
   python3 .github/scripts/antigravity-pr-review.py --fail-on-error
 fi
 
-echo "==> 5/6 Android Lint (:app:lintPhoneDebug)"
-"$GRADLE_CMD" :app:lintPhoneDebug -Phanami.skipNative=true --no-daemon --stacktrace
+echo "==> 5/6 Android Lint & Kotlin static analysis (:app:lintPhoneDebug :app:detekt :app:ktlintCheck)"
+"$GRADLE_CMD" :app:lintPhoneDebug :app:detekt :app:ktlintCheck -Phanami.skipNative=true --no-daemon --stacktrace
 
 echo "==> 6/6 JVM unit + property tests (:app:testSmokeDebugUnitTest)"
 "$GRADLE_CMD" :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace

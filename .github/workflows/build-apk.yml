@@ -219,6 +219,9 @@ jobs:
       - name: Run Android Lint (NewApi, MissingPermission, Instantiatable, DefaultLocale)
         timeout-minutes: 10
         run: gradle :app:lintPhoneDebug -Phanami.skipNative=true --no-daemon --stacktrace
+      - name: Run Kotlin static analysis (detekt + ktlintCheck)
+        timeout-minutes: 10
+        run: gradle :app:detekt :app:ktlintCheck -Phanami.skipNative=true --no-daemon --stacktrace
       - name: Verify Room schemas and migration coverage (v1..latest)
         run: python3 .github/scripts/assert-room-schemas.py
       - name: Upload JVM JUnit XML and reports
