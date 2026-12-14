@@ -420,6 +420,16 @@ ktlint {
     }
 }
 
-// CI wiring note: detekt/ktlintCheck are intentionally not hung off
-// lint tasks yet; see PR #422 discussion. Run manually:
-//   gradle :app:detekt :app:ktlintCheck
+// CI already runs :app:lintPhoneDebug; hang the warning-only Kotlin
+// analysis off lint tasks so it runs in CI without a workflow change.
+// ignoreFailures is set on the tasks themselves (not only extensions)
+// so findings can never fail the build in stage 0.
+tasks.withType(io.gitlab.arturbosch.detekt.Detekt).configureEach {
+    ignoreFailures = true
+}
+tasks.matching { it.name.startsWith('ktlint') }.configureEach {
+    ignoreFailures = true
+}
+tasks.matching { it.name.startsWith('lint') }.configureEach {
+    dependsOn 'detekt', 'ktlintCheck'
+}
