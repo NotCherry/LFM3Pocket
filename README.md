@@ -130,13 +130,23 @@ See [`docs/ANDROID_TOOLS.md`](docs/ANDROID_TOOLS.md) and [`docs/MCP_AND_WORKSPAC
 2. Download the latest signed **`Hanami-v<version>-arm64-v8a.apk`** (and optional `.sha256` checksum).
 3. Install on your Android device.
 
-### Option 2 — Automatic Updates with [Obtainium](https://github.com/ImranR98/Obtainium)
+### Option 2 — One-tap install & automatic updates with [Obtainium](https://github.com/ImranR98/Obtainium)
+
+**[➕ Add Hanami to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.notcherry.hanami%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FNotCherry%2FLFM3Pocket%22%2C%22author%22%3A%22NotCherry%22%2C%22name%22%3A%22Hanami%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3A%20false%2C%20%5C%22apkFilterRegEx%5C%22%3A%20%5C%22Hanami-v.%2A-arm64-v8a%5C%5C%5C%5C.apk%5C%22%2C%20%5C%22invertAPKFilter%5C%22%3A%20false%2C%20%5C%22autoApkFilterByArch%5C%22%3A%20false%7D%22%7D)**
+
+Tap the link on your phone, confirm in Obtainium, and install. The universal
+APK and stable-release channel are preconfigured — no settings to type.
+Obtainium then keeps Hanami updated automatically from GitHub Releases.
+
+<details>
+<summary>Manual setup / other APK variants</summary>
+
 1. In Obtainium, tap **Add App** → enter `https://github.com/NotCherry/LFM3Pocket`.
 2. Leave **Include prereleases** off for stable versioned builds.
-3. Set the APK filter regex to:
-   ```text
-   Hanami-v.*-arm64-v8a\.apk
-   ```
+3. Set the APK filter regex to `Hanami-v.*-arm64-v8a\.apk` (universal), or pick
+   a leaner variant from the filters listed in each release's notes.
+
+</details>
 
 ### System Requirements
 - **OS:** Android 8.0+ (API 26+, targetSdk 35)
