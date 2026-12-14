@@ -420,11 +420,8 @@ ktlint {
     }
 }
 
-// CI already runs :app:lintPhoneDebug; hang the warning-only Kotlin
-// analysis off lint tasks so it runs in CI without a workflow change.
-// detekt stays manual for now (task execution fails in CI on this
-// toolchain; findings are warning-only once that is diagnosed):
-//   gradle :app:detekt
-tasks.matching { it.name.startsWith('lint') }.configureEach {
-    dependsOn 'ktlintCheck'
-}
+// CI wiring is intentionally not enabled yet: hanging detekt/ktlintCheck
+// off lint tasks makes the JVM unit job fail during task execution even
+// with ignoreFailures (diagnosis needs CI logs / local Gradle). Run
+// manually until then:
+//   gradle :app:detekt :app:ktlintCheck
