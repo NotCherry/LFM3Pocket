@@ -1,0 +1,23 @@
+# ADR 0070 stage 0: start from detekt defaults (buildUponDefaultConfig)
+# and only tune rules that clash with Compose/Android idioms or the
+# guideline's size limits. Warning-only until a baseline exists.
+build:
+  maxIssues: -1
+
+complexity:
+  LongMethod:
+    threshold: 60
+  LargeClass:
+    threshold: 600
+  NestedBlockDepth:
+    threshold: 4
+
+style:
+  MagicNumber:
+    active: false
+  ForbiddenComment:
+    active: false
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']

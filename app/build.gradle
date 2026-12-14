@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.devtools.ksp'
+    id 'io.gitlab.arturbosch.detekt'
+    id 'org.jlleitschuh.gradle.ktlint'
 }
 
 apply from: rootProject.file('gradle/hanami-version.gradle')
@@ -395,3 +397,31 @@ tasks.matching { it.name ==~ /connected.*AndroidTest/ }.configureEach {
     timeout = java.time.Duration.ofMinutes(48)
 }
 
+
+// ADR 0070 stage 0: Kotlin static analysis runs warning-only until the
+// existing violation backlog is baselined; it must not block CI yet.
+detekt {
+    buildUponDefaultConfig = true
+    allRules = false
+    ignoreFailures = true
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    source.setFrom(files(
+            'src/main/java',
+            'src/test/java',
+            'src/androidTest/java'
+    ))
+}
+
+ktlint {
+    ignoreFailures.set(true)
+    reporters {
+        reporter 'plain'
+        reporter 'checkstyle'
+    }
+}
+
+// CI already runs :app:lintPhoneDebug; hang the warning-only Kotlin
+// analysis off lint tasks so it runs in CI without a workflow change.
+tasks.matching { it.name.startsWith('lint') }.configureEach {
+    dependsOn 'detekt', 'ktlintCheck'
+}
