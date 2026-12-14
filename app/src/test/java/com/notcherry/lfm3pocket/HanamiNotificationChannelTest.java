@@ -36,12 +36,12 @@ public final class HanamiNotificationChannelTest {
                 }
             });
         }
-        assertEquals(List.of("app/src/main/java/com/notcherry/lfm3pocket/HanamiNotifications.java"),
+        assertEquals(List.of("app/src/main/java/com/notcherry/lfm3pocket/HanamiNotifications.kt"),
                 creators.stream().map(path -> path.substring(path.indexOf("app/src/main"))).toList());
         String strings = read(root.resolve("app/src/main/res/values/strings.xml"));
         assertTrue(strings.contains("name=\"notification_channel_model_runtime\">Hanami model<"));
         String creator = read(root.resolve(
-                "app/src/main/java/com/notcherry/lfm3pocket/HanamiNotifications.java"));
+                "app/src/main/java/com/notcherry/lfm3pocket/HanamiNotifications.kt"));
         assertTrue(creator.contains("MODEL_RUNTIME_CHANNEL_ID = \"model_runtime\""));
         assertTrue(creator.contains("notification_channel_model_runtime"));
     }
