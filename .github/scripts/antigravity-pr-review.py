@@ -137,27 +137,28 @@ def check_repo_invariants(repo_root: Path = ROOT) -> list[Finding]:
                     "Lazy grammar decode loop calls `llama_sampler_sample`/`llama_sampler_accept` without a `try { ... } catch (...)` guard; C++ exceptions from llama_grammar crash JNI via `std::terminate()`.",
                 ))
 
-    # 4b. AttachmentImportCoordinator must catch Throwable so OOM cannot strand busy=true.
-    attach_java = java_dir / "AttachmentImportCoordinator.java"
-    if attach_java.is_file():
-        src = _read_text(attach_java)
-        if "catch (Throwable " not in src:
-            findings.append(Finding(
-                "ERROR",
-                "busy-state-throwable-safety",
-                "app/src/main/java/com/notcherry/lfm3pocket/AttachmentImportCoordinator.java",
-                "AttachmentImportCoordinator worker tasks must catch `Throwable` (not only `Exception`) so `OutOfMemoryError` cannot permanently lock UI controls.",
-            ))
+    # 4b. Attachment import must catch Throwable so OOM cannot strand busy=true.
+    for attach_name in ("AttachmentImportCoordinator.kt", "AttachmentImportFiles.kt"):
+        attach_file = java_dir / attach_name
+        if attach_file.is_file():
+            src = _read_text(attach_file)
+            if "catch (e: Throwable)" not in src and "catch (Throwable " not in src:
+                findings.append(Finding(
+                    "ERROR",
+                    "busy-state-throwable-safety",
+                    f"app/src/main/java/com/notcherry/lfm3pocket/{attach_name}",
+                    "Attachment import worker tasks must catch `Throwable` (not only `Exception`) so `OutOfMemoryError` cannot permanently lock UI controls.",
+                ))
 
     # 5. PdfTextExtractor delimiter progress guard.
-    pdf_java = java_dir / "PdfTextExtractor.java"
+    pdf_java = java_dir / "PdfTextExtractor.kt"
     if pdf_java.is_file():
         src = _read_text(pdf_java)
         if "if (i == start)" not in src or "isDelimiter(c)" not in src:
             findings.append(Finding(
                 "ERROR",
                 "pdf-parser-progress-guard",
-                "app/src/main/java/com/notcherry/lfm3pocket/PdfTextExtractor.java",
+                "app/src/main/java/com/notcherry/lfm3pocket/PdfTextExtractor.kt",
                 "PdfTextExtractor.extractTextOperators() must handle all PDF delimiters outside BT..ET and keep an `if (i == start)` progress guard to prevent infinite loops.",
             ))
 
@@ -248,9 +249,10 @@ def check_diff_advisories(changed_files: list[str]) -> list[Finding]:
         if f.startswith("app/src/main/cpp/")
         or f.endswith((
             "NativeBridge.java",
-            "PdfTextExtractor.java",
-            "AttachmentImportCoordinator.java",
-            "LfmToolGrammar.java",
+            "PdfTextExtractor.kt",
+            "AttachmentImportCoordinator.kt",
+            "AttachmentImportFiles.kt",
+            "LfmToolGrammar.kt",
             "ChatSession.java",
             "ModelRuntime.java",
         ))
@@ -434,11 +436,11 @@ def run_self_test() -> None:
             'class LfmToolGrammar { public static final String LAZY_TRIGGER_PATTERN = "[\\\\s\\\\S]*?(<tool_call>)"; }\n',
             encoding="utf-8",
         )
-        (java / "AttachmentImportCoordinator.java").write_text(
+        (java / "AttachmentImportCoordinator.kt").write_text(
             "class AttachmentImportCoordinator { void f() { try {} catch (Exception e) {} } }\n",
             encoding="utf-8",
         )
-        (java / "PdfTextExtractor.java").write_text(
+        (java / "PdfTextExtractor.kt").write_text(
             "class PdfTextExtractor { void extractTextOperators() {} }\n",
             encoding="utf-8",
         )
