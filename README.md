@@ -158,6 +158,16 @@ Obtainium then keeps Hanami updated automatically from GitHub Releases.
 >
 > **Rolling CI builds:** A pre-release debug APK (`Hanami-latest-arm64-debug.apk`) is occasionally rebuilt via manual workflow dispatch for testing; Obtainium's filter above ignores it.
 
+### Release channels: nightly → test → pin stable
+
+Merges to `main` never create a stable release. Stable exists only when the owner pins it by hand.
+
+1. **Merge** → every night (~02:30 Warsaw) or on demand (*Actions → Nightly → Run workflow*) an **untested** signed prerelease `nightly-YYYYMMDD` is published. It installs beside stable as **Hanami Nightly** (`dev.notcherry.hanami.nightly`, separate data) and is never marked Latest, so Obtainium (stable only) ignores it. Nightlies older than 14 days are deleted.
+2. **Test** the nightly APK on your phone.
+3. **Pin as stable** → *Actions → Release stable → Run workflow*: enter `version` (e.g. `0.42.0`, greater than the previous stable), `ref` (the commit SHA shown in the tested nightly's notes; default `main`) and tick `tested_on_device`. Unticked, the workflow fails immediately. It tags `v<version>` and marks the release **Latest**.
+
+See [`docs/RELEASING.md`](docs/RELEASING.md) for versioning details.
+
 ---
 
 ## Quick Start

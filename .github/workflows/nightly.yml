@@ -1,0 +1,182 @@
+name: Nightly
+
+# Automatic UNTESTED builds of `main` for quick on-device testing.
+#   * Installs beside stable as dev.notcherry.hanami.nightly ("Hanami Nightly").
+#   * Published as a GitHub PRERELEASE tagged nightly-YYYYMMDD, never marked Latest,
+#     so Obtainium (stable only) never sees it.
+#   * Prereleases older than 14 days are deleted together with their tags.
+# Stable releases are created ONLY by release-stable.yml (manual, owner-pinned).
+#
+# 00:30 UTC == 02:30 Europe/Warsaw in summer (CEST) and 01:30 in winter (CET);
+# GitHub cron is UTC-only, so the local time shifts by one hour with DST.
+on:
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  RETENTION_DAYS: '14'
+
+jobs:
+  prepare:
+    name: Resolve nightly metadata
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      tag: ${{ steps.meta.outputs.tag }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      asset_prefix: ${{ steps.meta.outputs.asset_prefix }}
+      skip: ${{ steps.meta.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compute tag, versionName and versionCode
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+          sha="$(git rev-parse HEAD)"
+          short="${sha:0:7}"
+          today="$(date -u +%Y%m%d)"
+          tag="nightly-${today}"
+
+          # Scheduled runs skip when main has not moved since the last nightly.
+          last_nightly="$(git tag --list 'nightly-[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          skip=false
+          if [ "$EVENT_NAME" = 'schedule' ] && [ -n "$last_nightly" ] \
+              && [ "$(git rev-list -n 1 "$last_nightly")" = "$sha" ]; then
+            skip=true
+            echo "main ($short) is unchanged since $last_nightly; skipping scheduled build."
+          fi
+
+          # versionName: <latest stable>-nightly.<date>.<sha>
+          stable="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          base="${stable#v}"
+          base="${base:-0.0.0}"
+
+          # versionCode = (days since 2024-01-01) * 1440 + minute-of-day (UTC). Strictly
+          # increasing per run (same-day re-dispatches included), ~1.4M today, int32-safe.
+          # Nightly has its own applicationId, so it never competes with stable's
+          # major*1_000_000+minor*1_000+patch codes.
+          days=$(( ( $(date -u +%s) / 86400 ) - $(date -u -d 2024-01-01 +%s) / 86400 ))
+          minute=$(( ( $(date -u +%s) % 86400 ) / 60 ))
+          code=$(( days * 1440 + minute ))
+
+          {
+            echo "sha=$sha"
+            echo "tag=$tag"
+            echo "version_name=${base}-nightly.${today}.${short}"
+            echo "version_code=$code"
+            echo "asset_prefix=Hanami-nightly-${today}-${short}"
+            echo "skip=$skip"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build nightly APKs
+    needs: prepare
+    if: needs.prepare.outputs.skip != 'true'
+    uses: ./.github/workflows/build-apks.yml
+    secrets: inherit
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version_name: ${{ needs.prepare.outputs.version_name }}
+      version_code: ${{ needs.prepare.outputs.version_code }}
+      asset_prefix: ${{ needs.prepare.outputs.asset_prefix }}
+      channel: nightly
+
+  publish:
+    name: Publish nightly prerelease
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+      VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: release-out
+      - name: Publish prerelease (replaces same-day nightly)
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+          prev="$(git tag --list 'nightly-[0-9]*' --sort=-v:refname | grep -vx "$TAG" | head -n 1 || true)"
+          [ -n "$prev" ] || prev="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          changelog="$(mktemp)"
+          if [ -n "$prev" ]; then
+            git log --no-merges --pretty=format:'- %s' "${prev}..${SHA}" > "$changelog" || true
+          else
+            git log --no-merges -n 30 --pretty=format:'- %s' "$SHA" > "$changelog" || true
+          fi
+          [ -s "$changelog" ] || echo "- No new commits since ${prev:-the previous build}." > "$changelog"
+
+          notes="$(mktemp)"
+          {
+            echo "> **Untested nightly — stable is pinned manually.** Do not rely on this build."
+            echo "> Installs beside stable as \`dev.notcherry.hanami.nightly\` (separate data)."
+            echo
+            echo "- Commit: \`$SHA\`"
+            echo "- Date (UTC): $(date -u +%Y-%m-%d)"
+            echo "- Version: \`$VERSION_NAME\` (\`$VERSION_CODE\`)"
+            echo "- Changes since \`${prev:-n/a}\`:"
+            echo
+            cat "$changelog"
+            echo
+            echo "## APKs"
+            echo
+            echo "| APK | Size | Target | SHA-256 |"
+            echo "| --- | --- | --- | --- |"
+            while IFS=$'\t' read -r a size sha gpu desc; do
+              echo "| \`$a\` | ${size} MB | ${desc} | \`${sha}\` |"
+            done < release-out/assets-manifest.tsv
+          } > "$notes"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes --cleanup-tag
+          fi
+          files=()
+          while IFS=$'\t' read -r a _ _ _ _; do
+            files+=("release-out/$a" "release-out/$a.sha256")
+          done < release-out/assets-manifest.tsv
+          gh release create "$TAG" "${files[@]}" \
+            --title "Hanami Nightly ${TAG#nightly-}" \
+            --notes-file "$notes" \
+            --target "$SHA" \
+            --prerelease \
+            --latest=false
+          echo "### Nightly published: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete nightly prereleases older than retention
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d "-${RETENTION_DAYS} days" +%Y%m%d)"
+          gh release list --limit 200 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName' \
+            | grep -E '^nightly-[0-9]{8}$' | while read -r t; do
+              if [ "${t#nightly-}" -lt "$cutoff" ]; then
+                echo "Deleting $t (older than $RETENTION_DAYS days)"
+                gh release delete "$t" --yes --cleanup-tag
+              fi
+            done || true

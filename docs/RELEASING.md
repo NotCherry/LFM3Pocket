@@ -4,14 +4,18 @@ Hanami is the app name. It runs Liquid AI LFM3 models. The GitHub repository is 
 
 ## Version from the tag
 
-Every non-docs push to `main` creates the next `vMAJOR.MINOR.PATCH` tag and publishes a GitHub Release ([ADR 0037](adr/0037-release-on-merge-keep-five.md)). Manual tags still work. `ReleaseVersion` sets:
+Stable releases are published **only** by the manual `release-stable.yml` workflow (inputs `version`, `ref`, `tested_on_device`); pushes to `main` and tag pushes no longer publish anything. Untested builds come from `nightly.yml` (see README, "Release channels"). `ReleaseVersion` sets:
 
 - `versionName` = `MAJOR.MINOR.PATCH` (the leading `v` is dropped)
 - `versionCode` = `MAJOR * 1000000 + MINOR * 1000 + PATCH`
 
 Examples: `v0.1.0` → `0.1.0` / `1000`, `v1.2.3` → `1.2.3` / `1002003`. A later semver tag always has a higher `versionCode`. Tags such as `v1.2.3-rc.1` fail the build on purpose.
 
-### Automatic bump on `main`
+### Nightly versioning
+
+Nightly uses `applicationId` `dev.notcherry.hanami.nightly` (Gradle `-Phanami.nightly=true`), label "Hanami Nightly", `versionName` `<latest stable>-nightly.<YYYYMMDD>.<sha7>` and `versionCode` = `(days since 2024-01-01 UTC) * 1440 + minute-of-day`, which strictly rises per run (same-day re-runs included) and cannot collide with stable because the application ids differ. Same signing keystore as stable (`HANAMI_*` secrets); the build fails if they are missing.
+
+### Former automatic bump on `main` (historical; no longer triggered)
 
 `.github/scripts/next-hanami-version.py` looks at commits since the latest `v*` tag:
 
