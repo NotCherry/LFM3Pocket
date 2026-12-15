@@ -9,6 +9,7 @@
     <ID>ComplexCondition:BuiltinToolsExecutor.kt$BuiltinToolsExecutor$arguments == null || arguments.size &gt; 1 || (arguments.size == 1 &amp;&amp; !arguments.containsKey("timezone"))</ID>
     <ID>ComplexCondition:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$audioFormat != 1 || channels != 1 || sampleRate != 16_000 || bitsPerSample != 16</ID>
     <ID>ComplexCondition:ChatPanel.kt$ChatPanel$details.isBlank() &amp;&amp; status.isBlank() &amp;&amp; result.isBlank() &amp;&amp; !pending</ID>
+    <ID>ComplexCondition:ChatShellSection.kt$ChatShellSection$lower.startsWith("model error") || lower.startsWith("import failed") || lower.contains("failed") || lower.contains("could not") || lower.contains("must be") || lower.contains("exceeds") || lower.contains("not enough storage") || lower.contains("błąd") || lower.contains("nie udało")</ID>
     <ID>ComplexCondition:DictationSheets.kt$confirmMerge &amp;&amp; mergeSourceId != null &amp;&amp; mergeTargetId != null &amp;&amp; mergeSourceId != mergeTargetId</ID>
     <ID>ComplexCondition:DocumentAttachmentReader.kt$DocumentAttachmentReader$"application/json" == mime || "application/xml" == mime || "application/xhtml+xml" == mime || "application/javascript" == mime || "application/x-javascript" == mime || "application/yaml" == mime || "application/x-yaml" == mime || "application/csv" == mime || "application/sql" == mime</ID>
     <ID>ComplexCondition:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$(matched == 0 &amp;&amp; value == '\r'.code) || (matched == 1 &amp;&amp; value == '\n'.code) || (matched == 2 &amp;&amp; value == '\r'.code) || (matched == 3 &amp;&amp; value == '\n'.code)</ID>
@@ -196,6 +197,8 @@
     <ID>LongMethod:VoiceInputCoordinator.kt$VoiceInputCoordinator$private fun handleCompletedRecordingAsStt(wav: File?)</ID>
     <ID>LongMethod:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$override fun execute( approvedToolName: String?, validatedArguments: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
     <ID>LongParameterList:AndroidToolsExecutor.kt$AndroidToolsExecutor$( flashlight: AndroidActionExecutor?, volume: AndroidActionExecutor?, timer: AndroidActionExecutor?, alarm: AndroidActionExecutor?, application: AndroidActionExecutor?, settings: AndroidActionExecutor?, text: AndroidActionExecutor?, builtins: AndroidActionExecutor? = DISABLED, notifications: AndroidActionExecutor? = DISABLED, reminder: AndroidActionExecutor? = DISABLED, message: AndroidActionExecutor? = DISABLED, calendar: AndroidActionExecutor? = DISABLED, workspace: AndroidActionExecutor? = DISABLED, contacts: AndroidActionExecutor? = DISABLED, )</ID>
+    <ID>LongParameterList:AndroidWorkspaceGateway.kt$AndroidWorkspaceGateway$( dirDocId: String, prefix: String, depth: Int, maxDepth: Int, maxEntries: Int, out: MutableList&lt;WorkspaceGateway.Entry&gt;, )</ID>
+    <ID>LongParameterList:AndroidWorkspaceGateway.kt$AndroidWorkspaceGateway$( dirDocId: String, prefix: String, needle: String, maxMatches: Int, scanned: IntArray, matches: MutableList&lt;WorkspaceGateway.SearchMatch&gt;, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( context: Context, private val send: Consumer&lt;String&gt;, private val stop: Runnable, private val clear: Runnable, private val retryInterrupted: Consumer&lt;String&gt; = Consumer { }, private val compact: Runnable = Runnable { }, private val openSettings: Runnable = Runnable { }, private val openAttachment: Consumer&lt;ChatSnapshot.AttachmentRef&gt; = Consumer { }, private val clearActiveDocuments: Runnable = Runnable { }, private val clearActiveImages: Runnable = Runnable { }, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( details: String, risk: String, status: String, result: String, pending: Boolean, approve: Runnable?, reject: Runnable?, showOpenSettings: Boolean = false, openSettingsOverride: Runnable? = null, )</ID>
     <ID>LongParameterList:ChatSnapshot.kt$ChatSnapshot$( turns: List&lt;Turn&gt;?, status: String?, @JvmField val generating: Boolean, activeDocumentNames: List&lt;String&gt;?, traceLines: List&lt;String&gt;?, activeDocuments: List&lt;AttachmentRef&gt;?, activeImages: List&lt;AttachmentRef&gt;?, )</ID>
@@ -317,6 +320,10 @@
     <ID>MaxLineLength:HistorySchema.kt$HistoryDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_tool_outcomes_messageId` ON `tool_outcomes` (`messageId`)")</ID>
     <ID>MaxLineLength:HistorySchema.kt$HistoryDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE TABLE IF NOT EXISTS `tool_outcomes` (`id` TEXT NOT NULL, `messageId` TEXT NOT NULL, `requestId` TEXT NOT NULL, `tool` TEXT NOT NULL, `argumentsJson` TEXT NOT NULL, `succeeded` INTEGER NOT NULL, `status` TEXT NOT NULL, `resultText` TEXT NOT NULL, `completedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`messageId`) REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")</ID>
     <ID>MaxLineLength:HistorySchema.kt$HistoryDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_tool_outcomes_requestId` ON `tool_outcomes` (`requestId`)")</ID>
+    <ID>MaxLineLength:Lfm3PocketApplication.kt$Lfm3PocketApplication$fun</ID>
+    <ID>MaxLineLength:Lfm3PocketApplication.kt$Lfm3PocketApplication$open fun hasMicrophonePermission(): Boolean</ID>
+    <ID>MaxLineLength:Lfm3PocketApplication.kt$Lfm3PocketApplication$protected open fun createInferenceEngine(): InferenceEngine</ID>
+    <ID>MaxLineLength:Lfm3PocketApplication.kt$Lfm3PocketApplication$protected open fun createPlaybackTrackFactory(): PlaybackController.Factory</ID>
     <ID>MaxLineLength:LiveDictationCoordinator.kt$LiveDictationCoordinator$emit(sync.ingest(emptyList(), emptyList(), streamCursorMs, mode, notice = LiveNotice.THERMAL_PAUSED))</ID>
     <ID>MaxLineLength:LiveDictationCoordinator.kt$LiveDictationCoordinator$val stepNotice = if (mode == ThermalExecutionMode.THROTTLED) LiveNotice.THERMAL_THROTTLED else LiveNotice.NONE</ID>
     <ID>MaxLineLength:LiveDictationCoordinator.kt$LiveDictationCoordinator.LiveCaptionSynchronizer$val end = maxOf(streamCursorMs, pendingWords.maxOf { it.endMs }).coerceAtLeast(committedWatermarkMs + 1L)</ID>
@@ -415,6 +422,9 @@
     <ID>MaxLineLength:WorkspacePathPropertyTest.kt$WorkspacePathPropertyTest$reproTestFilter = "com.notcherry.lfm3pocket.WorkspacePathPropertyTest.validLetterPathsNormalizeToCanonicalForm"</ID>
     <ID>NestedBlockDepth:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun listEvents( windowStartEpochSec: Long, windowEndEpochSec: Long, limit: Int, ): AndroidActionExecutor.ActionResult</ID>
     <ID>NestedBlockDepth:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun loadEventMeta(id: Long): EventMeta?</ID>
+    <ID>NestedBlockDepth:AndroidWorkspaceGateway.kt$AndroidWorkspaceGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun listChildren(dirDocId: String): List&lt;DocNode&gt;</ID>
+    <ID>NestedBlockDepth:AndroidWorkspaceGateway.kt$AndroidWorkspaceGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun queryDisplayName(docUri: Uri): String?</ID>
+    <ID>NestedBlockDepth:AndroidWorkspaceGateway.kt$AndroidWorkspaceGateway.Companion$@Suppress("ReturnCount", "TooGenericExceptionCaught") // Java guard returns/catch. @JvmStatic fun queryTreeLabel(context: Context?, treeUri: Uri?): String</ID>
     <ID>NestedBlockDepth:ChatTurnList.kt$internal fun parseUserTurnAttachments(raw: String): ParsedUserTurn</ID>
     <ID>NestedBlockDepth:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
     <ID>NestedBlockDepth:CrashLog.kt$CrashLog$@JvmStatic @JvmName("maxLoggedExitTimestamp") internal fun maxLoggedExitTimestamp(logText: String?): Long</ID>
@@ -488,6 +498,8 @@
     <ID>ReturnCount:CalendarPickerHelper.kt$CalendarPickerHelper$private fun showCalendarPickerDialog()</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$fun extractEmbedding( pcm16kMono: FloatArray, cancelled: AtomicBoolean = AtomicBoolean(false), ): FloatArray</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$private fun runSingleSlice(pcm: FloatArray, cancelled: AtomicBoolean): FloatArray</ID>
+    <ID>ReturnCount:ChatShellSection.kt$ChatShellSection$private fun statusColorFor(message: CharSequence?): Int</ID>
+    <ID>ReturnCount:ChatShellSection.kt$ChatShellSection.&lt;no name provided&gt;$override fun performAccessibilityAction( host: View, action: Int, args: Bundle?, ): Boolean</ID>
     <ID>ReturnCount:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
     <ID>ReturnCount:CrashLog.kt$CrashLog$@JvmStatic @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. fun captureExitInfo(context: Context?)</ID>
     <ID>ReturnCount:CustomShortcutStore.kt$CustomShortcutStore.Companion$@JvmStatic @Suppress("UNCHECKED_CAST") fun deserialize(json: String?): List&lt;CustomShortcut&gt;</ID>
