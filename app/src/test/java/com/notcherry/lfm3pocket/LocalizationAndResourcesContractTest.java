@@ -93,7 +93,7 @@ public final class LocalizationAndResourcesContractTest {
 
         Path root = repoRoot();
         String chatShell = new String(Files.readAllBytes(
-                root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java")),
+                root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt")),
                 StandardCharsets.UTF_8);
         assertTrue("Chat media buttons must use addScrollableButtonRail to prevent clipping at fontScale=2.0",
                 chatShell.contains("addScrollableButtonRail"));

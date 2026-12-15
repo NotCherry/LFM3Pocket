@@ -22,7 +22,7 @@ public final class UiClarityContractTest {
     @Test
     public void chatTopBarOmitsSunGearSettingsButton() throws Exception {
         Path root = repoRoot();
-        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java"));
+        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt"));
         assertFalse("Sun/gear top-bar settings button must be removed", chatShell.contains("R.id.settings_open"));
         assertFalse("Sun/gear drawable must not be referenced", chatShell.contains("ic_still_gear"));
         assertTrue("Overflow menu must remain for Settings access", chatShell.contains("R.id.chat_overflow"));
@@ -124,7 +124,7 @@ public final class UiClarityContractTest {
             assertTrue("Missing stable ID in ids.xml: " + id, ids.contains("name=\"" + id + "\""));
         }
 
-        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.java"));
+        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt"));
         assertTrue("Attach toggle must sync TalkBack stateDescription",
                 chatShell.contains("ViewCompat.setStateDescription"));
         assertTrue("Attach toggle must update TalkBack hide contentDescription",
