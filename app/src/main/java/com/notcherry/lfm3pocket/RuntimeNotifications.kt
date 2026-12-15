@@ -17,7 +17,7 @@ object RuntimeNotifications {
     const val CHANNEL_ID: String = HanamiNotifications.MODEL_RUNTIME_CHANNEL_ID
     const val NOTIFICATION_ID = 1001
     const val REMOTE_ASK_KEY = "hanami_remote_ask"
-    private const val CANDLE = 0xFFE6C27A.toInt()
+    private val CANDLE: Int = android.graphics.Color.rgb(230, 194, 122)
 
     @JvmStatic
     fun ensureChannel(context: Context) {
