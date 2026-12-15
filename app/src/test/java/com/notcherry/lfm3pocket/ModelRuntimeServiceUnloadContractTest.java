@@ -13,10 +13,10 @@ import org.junit.Test;
 
 public final class ModelRuntimeServiceUnloadContractTest {
     @Test public void taskRemovalAndTimeoutUnloadRuntime() throws Exception {
-        String source = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ModelRuntimeService.java"));
-        String taskRemoved = methodBody(source, "public void onTaskRemoved(");
+        String source = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ModelRuntimeService.kt"));
+        String taskRemoved = methodBody(source, "override fun onTaskRemoved(");
         assertTrue(taskRemoved.contains("modelRuntime().unload(\"recents\", null)"));
-        String timeout = methodBody(source, "public void onTimeout(");
+        String timeout = methodBody(source, "override fun onTimeout(");
         assertTrue(timeout.contains("modelRuntime().onServiceTimeout()"));
     }
 
