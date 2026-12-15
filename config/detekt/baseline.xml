@@ -28,6 +28,7 @@
     <ID>ComplexCondition:PdfTextExtractor.kt$PdfTextExtractor$op == "T*" || op == "Td" || op == "TD" || op == "Tm"</ID>
     <ID>ComplexCondition:RuntimePreferences.kt$RuntimePreferences.Companion$installPackage != null &amp;&amp; className != null &amp;&amp; className.startsWith(installPackage) &amp;&amp; className.length &gt; installPackage.length &amp;&amp; className[installPackage.length] == '.'</ID>
     <ID>ComplexCondition:TelemetryPrivacyGuard.kt$TelemetryPrivacyGuard$c == '\n' || c == '\t' || (c.code &gt;= 0x20 &amp;&amp; c.code != 0x7f)</ID>
+    <ID>ComplexCondition:ToolCoordinator.kt$ToolCoordinator.Companion$Character.isISOControl(c) || Character.getType(c) == Character.FORMAT.toInt() || c == '\u2028' || c == '\u2029'</ID>
     <ID>ComplexCondition:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$haystack == needle || haystack.startsWith("$needle ") || haystack.endsWith(" $needle") || haystack.contains(" $needle ")</ID>
     <ID>ComplexCondition:VoiceInputCoordinator.kt$VoiceInputCoordinator$granted &amp;&amp; deps.isForeground.asBoolean &amp;&amp; !deps.isDestroyed.asBoolean &amp;&amp; !deps.isBusy.asBoolean</ID>
     <ID>ComplexCondition:VoiceInputCoordinator.kt$VoiceInputCoordinator$handle == 0L || unloading || !deps.isSettingsLoaded.asBoolean || deps.isBusy.asBoolean</ID>
