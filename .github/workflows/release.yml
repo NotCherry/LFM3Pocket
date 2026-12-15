@@ -1,45 +1,20 @@
 name: Publish GitHub Release
 run-name: >-
-  Publish GitHub Release (${{ github.event_name == 'workflow_dispatch' && (inputs.tag || 'latest') || github.ref_name }})
+  Publish GitHub Release (rolling latest debug)
 
-# Releases are published immediately on every non-doc merge/push to main without
-# waiting for the deep emulator E2E suite in Android Stage 1 CI. Before creating
-# any version tag or publishing an asset, this workflow runs JVM unit tests,
-# builds the ARM64 release APK, and verifies JNI/Cactus/signature integrity so a
-# broken build never consumes a version number.
-#
-# After publishing, older GitHub Releases beyond the newest 5 are pruned to keep
-# storage minimal while preserving all git tags for monotonic versioning.
-#
-# Triggers:
-#   - Non-doc push to main: bump/create a v* tag and publish 4 target ARM64 APKs (ADR 0053):
-#       1) Hanami-v<ver>-arm64-v8a.apk (universal: all 3 CPU variants + KleidiAI + opt-in Vulkan & Adreno OpenCL)
-#       2) Hanami-v<ver>-arm64-v8.6-i8mm-gpu.apk (flagship/POCO/SD 8xx: armv8.6+i8mm + 8.0 baseline fallback + KleidiAI + Vulkan & Adreno OpenCL)
-#       3) Hanami-v<ver>-arm64-v8a-cpu.apk (lean universal CPU-only: all 3 CPU variants + KleidiAI, no GPU plugins)
-#       4) Hanami-v<ver>-arm64-v8.2-dotprod.apk (midrange/RMX2170: armv8.2+dotprod + 8.0 baseline fallback + KleidiAI, CPU-only)
-#   - Push v* tag: publish a versioned release for that exact tagged commit SHA.
-#   - workflow_dispatch: rebuild rolling `latest` debug when no tag is supplied, or
-#     publish/rebuild the supplied v* tag; both use the exact target commit SHA.
-# Tag pushes with GITHUB_TOKEN do not re-trigger workflows, so auto-tagging and
-# publishing stay in this one file.
-#
-# Signing secrets (optional on auto-release):
-#   HANAMI_KEYSTORE_BASE64, HANAMI_STORE_PASSWORD, HANAMI_KEY_ALIAS, HANAMI_KEY_PASSWORD
-# Missing secrets → unsigned APK with a clear note in the release body. Main stays green.
+# Rolling `latest` ARM64 debug prerelease only (manual dispatch). It is never marked
+# Latest and never creates a v* tag. Channels:
+#   - nightly.yml        automatic untested prereleases (nightly-YYYYMMDD)
+#   - release-stable.yml the ONLY workflow that publishes stable v* releases
+# Retention pruning of numbered releases is intentionally NOT done here any more, so it
+# cannot delete nightly or stable releases.
+
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
-    tags:
-      - 'v*'
+  # Stable releases are created ONLY by release-stable.yml (manual, tested_on_device).
+  # Push-to-main and push-tag triggers were removed so no merge or tag can publish
+  # a stable release or move Latest. Dispatch only rebuilds the rolling `latest`
+  # debug prerelease (never marked Latest).
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Optional tag to publish (e.g. v0.1.0). Leave empty to rebuild Latest.'
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -630,9 +605,9 @@ jobs:
           release_url="$(gh release view "$TAG" --json url --jq .url)"
           echo "release_url=$release_url" >> "$GITHUB_OUTPUT"
 
-      - name: Prune old GitHub Releases (keep last 5)
+      - name: Prune old GitHub Releases (disabled; see header)
         id: prune
-        if: steps.meta.outputs.mode != 'skip'
+        if: false
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
