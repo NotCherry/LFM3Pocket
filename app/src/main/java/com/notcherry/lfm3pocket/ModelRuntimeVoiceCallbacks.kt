@@ -15,7 +15,7 @@ class ModelRuntimeVoiceCallbacks(private val host: Host) : VoiceActionRuntime.Ca
         fun modelHandle(): Long
         fun engine(): InferenceEngine
         fun playback(): PlaybackController?
-        fun worker(): ExecutorService?
+        fun worker(): ExecutorService
         fun main(): Handler?
         fun app(): Context?
         fun modelPrefs(): SharedPreferences?
@@ -39,7 +39,7 @@ class ModelRuntimeVoiceCallbacks(private val host: Host) : VoiceActionRuntime.Ca
     override fun modelHandle(): Long = host.modelHandle()
     override fun engine(): InferenceEngine = host.engine()
     override fun playback(): PlaybackController? = host.playback()
-    override fun worker(): ExecutorService? = host.worker()
+    override fun worker(): ExecutorService = host.worker()
     override fun main(): Handler? = host.main()
     override fun app(): Context? = host.app()
     override fun modelPrefs(): SharedPreferences? = host.modelPrefs()
