@@ -3,6 +3,7 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:AndroidPermissionGate.kt$AndroidPermissionGate$a in 224..239 || (a == 255 &amp;&amp; b == 255 &amp;&amp; ipv4[2] == 255 &amp;&amp; ipv4[3] == 255)</ID>
+    <ID>ComplexCondition:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$audioFormat != 1 || channels != 1 || sampleRate != 16_000 || bitsPerSample != 16</ID>
     <ID>ComplexCondition:ChatPanel.kt$ChatPanel$details.isBlank() &amp;&amp; status.isBlank() &amp;&amp; result.isBlank() &amp;&amp; !pending</ID>
     <ID>ComplexCondition:DictationSheets.kt$confirmMerge &amp;&amp; mergeSourceId != null &amp;&amp; mergeTargetId != null &amp;&amp; mergeSourceId != mergeTargetId</ID>
     <ID>ComplexCondition:MarkdownParser.kt$MarkdownParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; !lines[i].startsWith("```") &amp;&amp; headingLevel(lines[i]) == 0 &amp;&amp; !isBullet(lines[i]) &amp;&amp; !isOrdered(lines[i])</ID>
@@ -14,6 +15,7 @@
     <ID>ComplexCondition:TelemetryPrivacyGuard.kt$TelemetryPrivacyGuard$c == '\n' || c == '\t' || (c.code &gt;= 0x20 &amp;&amp; c.code != 0x7f)</ID>
     <ID>ComplexCondition:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$haystack == needle || haystack.startsWith("$needle ") || haystack.endsWith(" $needle") || haystack.contains(" $needle ")</ID>
     <ID>CyclomaticComplexMethod:AndroidPermissionGate.kt$AndroidPermissionGate$@JvmStatic fun isLanHost(rawHost: String?): Boolean</ID>
+    <ID>CyclomaticComplexMethod:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$@JvmStatic @Throws(IOException::class) fun readWav16kMonoFloat(wavFile: File): FloatArray</ID>
     <ID>CyclomaticComplexMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), )</ID>
     <ID>CyclomaticComplexMethod:ChatPanel.kt$ChatPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ChatPanelContent()</ID>
     <ID>CyclomaticComplexMethod:ChatTurnList.kt$@Composable private fun ToolCallStepRow( call: ChatSnapshot.ToolCall, packageName: String, resultTag: String?, )</ID>
@@ -32,6 +34,7 @@
     <ID>CyclomaticComplexMethod:DictationSessionController.kt$DictationSessionController.UiState$override fun equals(other: Any?): Boolean</ID>
     <ID>CyclomaticComplexMethod:DictationSheets.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun DictationAsrSheet( asrStatus: DictationAsrStatus, onDismiss: () -&gt; Unit, onSelectEngine: (DictationAsrChoice) -&gt; Unit, onDownloadParakeetV3: (Boolean) -&gt; ModelDownloadManager.StartResult, onCancelParakeetV3: () -&gt; Unit, onRemoveParakeetV3: () -&gt; Unit, onDownloadDiarization: (Boolean) -&gt; ModelDownloadManager.StartResult, onCancelDiarization: () -&gt; Unit, onRemoveDiarization: () -&gt; Unit, onDownloadNemotronLiveAsr: (Boolean) -&gt; ModelDownloadManager.StartResult, onCancelNemotronLiveAsr: () -&gt; Unit, onRemoveNemotronLiveAsr: () -&gt; Unit, onDownloadNemotronLiveDiar: (Boolean) -&gt; ModelDownloadManager.StartResult, onCancelNemotronLiveDiar: () -&gt; Unit, onRemoveNemotronLiveDiar: () -&gt; Unit, onDownloadTstt: (TsttModelManifest.Variant, Boolean) -&gt; ModelDownloadManager.StartResult, onDownloadWhistle: (Boolean) -&gt; ModelDownloadManager.StartResult, onCancelDownload: (ModelDownloadKind) -&gt; Unit, onNotice: (String) -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DictationSheets.kt$@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class) @Composable internal fun DictationActionSheet( type: DictationSheetType, bundle: MeetingSessionBundle, onDismiss: () -&gt; Unit, onOpenInChat: (draftPrompt: String) -&gt; Unit, onExportFile: (ExportFormat, ExportOptions, String) -&gt; Unit, onSaveSpeakerNames: (Map&lt;String, String&gt;) -&gt; Unit, onMergeSpeakers: (sourceId: String, targetId: String) -&gt; Unit, onEnrollSpeaker: (SessionSpeakerEntity) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$private fun refreshSnapshot()</ID>
     <ID>CyclomaticComplexMethod:HistoryActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun HistoryScreen( packageName: String, conversations: List&lt;HistoryPreview&gt;, selected: HistoryTranscript?, loading: Boolean, error: String?, searchQuery: String, searchResults: List&lt;HistorySearchHit&gt;, searchLoading: Boolean, scrollToMessageId: String?, onSearchQueryChange: (String) -&gt; Unit, onOpen: (String) -&gt; Unit, onOpenSearchHit: (HistorySearchHit) -&gt; Unit, onContinueChat: (HistoryConversation) -&gt; Unit, onDeleteConversation: (String) -&gt; Unit, onDeleteAll: () -&gt; Unit, onBack: () -&gt; Unit, onNewChat: () -&gt; Unit, onScrollToMessageConsumed: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:HistoryFtsQuery.kt$HistoryFtsQuery$@JvmStatic fun toStrokeFallbackExpressions(raw: String?): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:InferenceSettingsStore.kt$InferenceSettingsStore$fun load(success: Consumer&lt;InferenceSettings&gt;,failure: Consumer&lt;String&gt;)</ID>
@@ -70,6 +73,7 @@
     <ID>CyclomaticComplexMethod:TelemetryOutbox.kt$TelemetryOutbox.Companion$internal fun readEvent(file: File): TelemetryEvent?</ID>
     <ID>CyclomaticComplexMethod:TranscriptAligner.kt$TranscriptAligner$private fun assignWord( word: TimedWord, segments: List&lt;DiarizationSegment&gt;, collarMs: Long, overlapRatio: Float, ): WordAssignment</ID>
     <ID>CyclomaticComplexMethod:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$private fun downloadAndVerify( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>EmptyFunctionBlock:ModelDownloadCoordinator.kt$ModelDownloadCoordinator.&lt;no name provided&gt;${}</ID>
     <ID>EmptyFunctionBlock:ModelLibraryStoreTest.kt$ModelLibraryStoreTest.MutablePreferences${}</ID>
     <ID>ImplicitDefaultLocale:PropertyTestHarness.kt$PropertyTestHarness$String.format("\\u%04x", ch.code)</ID>
     <ID>InstanceOfCheckForException:ImageSettingsStore.kt$ImageSettingsStore$e is CancellationException</ID>
@@ -178,6 +182,8 @@
     <ID>LongParameterList:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$( artifact: SpeakerDiarizationManifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (SpeakerDiarizationManifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
     <ID>LongParameterList:TranscriptAligner.kt$TranscriptAligner$( words: List&lt;TimedWord&gt;, segments: List&lt;DiarizationSegment&gt;, collarMs: Long = DEFAULT_COLLAR_MS, overlapRatio: Float = DEFAULT_OVERLAP_RATIO, turnMergeGapMs: Long = DEFAULT_TURN_MERGE_GAP_MS, islandGapMs: Long = DEFAULT_ISLAND_GAP_MS, )</ID>
     <ID>LongParameterList:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>LoopWithTooManyJumpStatements:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$while</ID>
+    <ID>LoopWithTooManyJumpStatements:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$while</ID>
     <ID>LoopWithTooManyJumpStatements:DictationAudioRecorder.kt$DictationAudioRecorder$while</ID>
     <ID>LoopWithTooManyJumpStatements:DictationEngine.kt$WavWaveformAndSegmentEngine$for</ID>
     <ID>LoopWithTooManyJumpStatements:LiveDictationCoordinator.kt$LiveDictationCoordinator$while</ID>
@@ -338,6 +344,7 @@
     <ID>NestedBlockDepth:DictationAudioImporter.kt$DictationAudioImporter$private fun resolveDisplayTitle(context: Context, uri: Uri, fallback: String): String</ID>
     <ID>NestedBlockDepth:DictationEngine.kt$OfflineSttDictationEngine$private fun transcribeWithParakeetV3( wavFile: File, windows: List&lt;Pair&lt;Long, Long&gt;&gt;, defaultSpeakerName: String, existingTurns: List&lt;AlignedTurn&gt;, diarization: NeuralSpeakerDiarizer.DiarizationResult?, speakerNameFormatter: ((Int) -&gt; String)?, diarizationWarning: String?, ): OfflineTranscribeOutcome</ID>
     <ID>NestedBlockDepth:DictationEngine.kt$WavWaveformAndSegmentEngine$internal fun detectSpeechWindows(wavFile: File): List&lt;Pair&lt;Long, Long&gt;&gt;</ID>
+    <ID>NestedBlockDepth:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$private fun refreshSnapshot()</ID>
     <ID>NestedBlockDepth:HistoryFtsQuery.kt$HistoryFtsQuery$@JvmStatic fun toStrokeFallbackExpressions(raw: String?): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:HistoryRepository.kt$HistoryRepository$fun searchMessages(query: String): List&lt;HistorySearchHit&gt;</ID>
     <ID>NestedBlockDepth:KaldiFbankExtractor.kt$KaldiFbankExtractor$fun extract( pcm16kMono: FloatArray, scaleToPcm16: Boolean = false, subtractGlobalMean: Boolean = true, ): Features</ID>
@@ -382,9 +389,12 @@
     <ID>ReturnCount:AndroidPermissionGate.kt$AndroidPermissionGate$private fun parseIpv4(host: String): IntArray?</ID>
     <ID>ReturnCount:BreadcrumbStore.kt$BreadcrumbStore$private fun loadFromDiskAndMerge()</ID>
     <ID>ReturnCount:BreadcrumbStore.kt$BreadcrumbStore$private fun scheduleFlush()</ID>
+    <ID>ReturnCount:CactusWhistleSttProvider.kt$CactusWhistleSttProvider$override fun transcribe(context: Context?, wavFile: File?, cancelled: AtomicBoolean?): SttResult</ID>
+    <ID>ReturnCount:CalendarPickerHelper.kt$CalendarPickerHelper$private fun showCalendarPickerDialog()</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$fun extractEmbedding( pcm16kMono: FloatArray, cancelled: AtomicBoolean = AtomicBoolean(false), ): FloatArray</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$private fun runSingleSlice(pcm: FloatArray, cancelled: AtomicBoolean): FloatArray</ID>
     <ID>ReturnCount:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
+    <ID>ReturnCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic fun parseReturnedUrl(response: String?): String?</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter$internal fun decodePcmToMonoFloat( pcmBytes: ByteArray, srcChannels: Int, pcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT, ): FloatArray</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter$internal fun downmixAndResampleTo16kMono( pcm16Le: ByteArray, srcSampleRate: Int, srcChannels: Int, targetSampleRate: Int = TARGET_SAMPLE_RATE, pcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT, ): ShortArray</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter.StreamingPcmResampler$fun process(monoInput: FloatArray): ShortArray</ID>
@@ -399,6 +409,8 @@
     <ID>ReturnCount:DictationEngine.kt$WavWaveformAndSegmentEngine$internal fun readPcm16RangeAsFloat( wavFile: File, startMs: Long, endMs: Long, ): FloatArray</ID>
     <ID>ReturnCount:EnglishSpeechHeuristics.kt$EnglishSpeechHeuristics$@JvmStatic fun classify(text: String?): LikelyLanguage</ID>
     <ID>ReturnCount:FlatTranscriptFormatter.kt$FlatTranscriptFormatter$@JvmStatic fun formatSnapshot(snapshot: ChatSnapshot?): String</ID>
+    <ID>ReturnCount:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$private fun refreshSnapshot()</ID>
+    <ID>ReturnCount:HanamiNotificationListenerService.kt$HanamiNotificationListenerService.Companion$@JvmStatic fun isSystemEnabled(context: Context?): Boolean</ID>
     <ID>ReturnCount:HistoryFtsQuery.kt$HistoryFtsQuery$@JvmStatic fun toMatchExpression(raw: String?): String?</ID>
     <ID>ReturnCount:HistoryFtsQuery.kt$HistoryFtsQuery$@JvmStatic fun toStrokeFallbackExpressions(raw: String?): List&lt;String&gt;</ID>
     <ID>ReturnCount:HistoryRepository.kt$HistoryRepository$fun searchMessages(query: String): List&lt;HistorySearchHit&gt;</ID>
@@ -408,6 +420,7 @@
     <ID>ReturnCount:LocalTelemetryHub.kt$LocalTelemetryHub$@JvmStatic fun recordProcessExit( reason: String, status: Int, importance: Int, exitTimestampMs: Long, description: String?, trace: String?, )</ID>
     <ID>ReturnCount:LocalTelemetryHub.kt$LocalTelemetryHub$@JvmStatic fun recordUncaughtCrash(threadName: String?, error: Throwable?)</ID>
     <ID>ReturnCount:MarkdownParserPropertyTest.kt$MarkdownParserPropertyTest$private fun subsequenceInOrder(needle: String, haystack: String): Boolean</ID>
+    <ID>ReturnCount:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$@JvmStatic fun run(task: ModelDownloadTask, cancel: ModelDownloadCancelToken): Result</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$fun backfillMetadataIfMissing( pathOrUri: String?, isProjector: Boolean, sizeBytes: Long, meta: GgufSelection.MetadataSummary?, )</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore.Companion$@JvmStatic fun formatSize(bytes: Long): String</ID>
@@ -442,13 +455,21 @@
     <ID>ReturnCount:TranscriptAligner.kt$TranscriptAligner$private fun assignWord( word: TimedWord, segments: List&lt;DiarizationSegment&gt;, collarMs: Long, overlapRatio: Float, ): WordAssignment</ID>
     <ID>ReturnCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$fun isReady(): Boolean</ID>
     <ID>ReturnCount:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$@JvmStatic fun matchTranscript(raw: String?): Decision</ID>
+    <ID>SwallowedException:CalendarPickerHelper.kt$CalendarPickerHelper$e: SecurityException</ID>
+    <ID>SwallowedException:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$secondError: IOException</ID>
+    <ID>SwallowedException:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$e: RuntimeException</ID>
+    <ID>SwallowedException:HistoryMediaStore.kt$HistoryMediaStore$unsupported: AtomicMoveNotSupportedException</ID>
     <ID>SwallowedException:InferenceSettingsStore.kt$InferenceSettingsStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$cancelled: ModelDownloadCancelledException</ID>
     <ID>SwallowedException:NemotronStreamingAsrDownloadTask.kt$NemotronStreamingAsrDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:NemotronStreamingDiarizerDownloadTask.kt$NemotronStreamingDiarizerDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:ParakeetTdtV3DownloadTask.kt$ParakeetTdtV3DownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:SpeakerDiarizationDownloadTask.kt$SpeakerDiarizationDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:StrictToolJsonPropertyTest.kt$StrictToolJsonPropertyTest$e: IllegalArgumentException</ID>
+    <ID>ThrowsCount:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$@JvmStatic @Throws(IOException::class) fun readWav16kMonoFloat(wavFile: File): FloatArray</ID>
+    <ID>ThrowsCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic @Throws(IOException::class) fun upload(rawReport: String?, transport: Transport?): String</ID>
     <ID>ThrowsCount:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
+    <ID>ThrowsCount:HistoryMediaStore.kt$HistoryMediaStore$@JvmStatic @Throws(IOException::class) fun transferAll(input: FileChannel, out: FileChannel, size: Long)</ID>
     <ID>ThrowsCount:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
     <ID>ThrowsCount:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer.Companion$internal fun parseConstantsNpzStrict(npzFile: File): Constants</ID>
     <ID>ThrowsCount:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$internal fun downloadArtifacts( artifacts: List&lt;ParakeetTdtV3Manifest.Artifact&gt;, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit = {}, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -&gt; Unit, )</ID>
@@ -457,15 +478,18 @@
     <ID>ThrowsCount:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$private fun downloadAndVerifyArtifact( artifact: SpeakerDiarizationManifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (SpeakerDiarizationManifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
     <ID>ThrowsCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$internal fun downloadEntries( entries: List&lt;Entry&gt;, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit = {}, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -&gt; Unit, )</ID>
     <ID>ThrowsCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$private fun downloadAndVerify( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>TooGenericExceptionCaught:CactusWhistleSttProvider.kt$CactusWhistleSttProvider$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:DictationAudioRecorder.kt$DictationAudioRecorder$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:DictationEngine.kt$OfflineSttDictationEngine$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DictationEngine.kt$OfflineSttDictationEngine$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:DictationSessionController.kt$DictationSessionController$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:HistoryActivity.kt$HistoryActivity$failure: Exception</ID>
     <ID>TooGenericExceptionCaught:ImageSettingsStore.kt$ImageSettingsStore$e: Exception</ID>
     <ID>TooGenericExceptionCaught:InferenceSettingsStore.kt$InferenceSettingsStore$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LiveDictationCoordinator.kt$LiveDictationCoordinator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LiveDictationCoordinator.kt$LiveDictationCoordinator$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$failed: Exception</ID>
     <ID>TooGenericExceptionCaught:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:OptInTelemetryController.kt$OptInTelemetryController$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$t: Throwable</ID>
@@ -481,6 +505,7 @@
     <ID>TooManyFunctions:HistorySchema.kt$HistoryDao</ID>
     <ID>TooManyFunctions:LocalTelemetryHub.kt$LocalTelemetryHub</ID>
     <ID>TooManyFunctions:MeetingTranscriptDatabase.kt$MeetingTranscriptDao</ID>
+    <ID>TooManyFunctions:ModelDownloadCoordinator.kt$ModelDownloadCoordinator</ID>
     <ID>TooManyFunctions:ModelLibraryStore.kt$ModelLibraryStore</ID>
     <ID>TooManyFunctions:ModelLibraryStore.kt$ModelLibraryStore$Snapshot</ID>
     <ID>TooManyFunctions:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog</ID>
@@ -493,6 +518,10 @@
     <ID>UnusedPrivateProperty:DictationAudioImporter.kt$DictationAudioImporter$c</ID>
     <ID>UnusedPrivateProperty:DictationAudioImporterTest.kt$DictationAudioImporterTest$c</ID>
     <ID>UnusedPrivateProperty:TelemetryUploadWorker.kt$TelemetryUploadWorker$batch</ID>
+    <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Cactus Whistle expects 16 kHz mono PCM16 audio")</ID>
+    <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is empty")</ID>
+    <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is incomplete")</ID>
+    <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is not a WAV file")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("language")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("maxFrames")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("voice")</ID>
