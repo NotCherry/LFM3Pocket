@@ -74,7 +74,7 @@ public final class LocalizationAndResourcesContractTest {
     public void stillwaterUiEnforcesSinglePassEdgeToEdgeInsets() throws Exception {
         Path root = repoRoot();
         String ui = new String(Files.readAllBytes(
-                root.resolve("app/src/main/java/com/notcherry/lfm3pocket/StillwaterUi.java")),
+                root.resolve("app/src/main/java/com/notcherry/lfm3pocket/StillwaterUi.kt")),
                 StandardCharsets.UTF_8);
         assertTrue("StillwaterUi must enable edge-to-edge to prevent double status-bar/IME padding on API 26-34",
                 ui.contains("WindowCompat.setDecorFitsSystemWindows(window, false)"));

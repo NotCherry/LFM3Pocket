@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP_JAVA = ROOT / "app" / "src" / "main" / "java" / "com" / "notcherry" / "lfm3pocket"
 RES_COLORS = ROOT / "app" / "src" / "main" / "res" / "values" / "colors.xml"
 ATLAS_COLORS = APP_JAVA / "ui" / "theme" / "AtlasColors.kt"
-STILLWATER = APP_JAVA / "StillwaterUi.java"
+STILLWATER = APP_JAVA / "StillwaterUi.kt"
 DESIGN = ROOT / "docs" / "DESIGN.md"
 
 ALLOWLIST = {
@@ -80,7 +80,7 @@ def check_soft_sync() -> list[str]:
     if not m_atlas:
         errors.append("AtlasColors.kt missing inkSoft token")
     if not m_still:
-        errors.append("StillwaterUi.java missing SOFT constant")
+        errors.append("StillwaterUi.kt missing SOFT constant")
     if not m_xml:
         errors.append("colors.xml missing still_soft")
     present = {
