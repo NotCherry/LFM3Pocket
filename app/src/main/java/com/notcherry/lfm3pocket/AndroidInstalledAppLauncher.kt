@@ -56,8 +56,10 @@ class AndroidInstalledAppLauncher(context: Context?) : InstalledAppController.La
     override fun launch(target: InstalledAppController.LaunchTarget?) {
         val currentContext = checkNotNull(context) { "Android context is unavailable" }
         val launchTarget = requireNotNull(target) { "Launch target is unavailable" }
+        val pkg = requireNotNull(launchTarget.packageName) { "Launch target package is unavailable" }
+        val cls = requireNotNull(launchTarget.className) { "Launch target class is unavailable" }
         try {
-            currentContext.startActivity(createIntent(launchTarget.packageName, launchTarget.className))
+            currentContext.startActivity(createIntent(pkg, cls))
         } catch (_: ActivityNotFoundException) {
             throw InstalledAppController.NoLaunchActivityException()
         }
