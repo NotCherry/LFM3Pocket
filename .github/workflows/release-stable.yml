@@ -1,0 +1,171 @@
+name: Release stable
+
+# The ONLY workflow that publishes stable releases or moves "Latest".
+# Manual only: the owner tests a nightly on a phone, then runs this with the
+# tested commit and ticks tested_on_device. No push, tag or schedule can trigger it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable version without "v", e.g. 0.42.0 (must be greater than the previous stable)'
+        required: true
+        type: string
+      ref:
+        description: 'Commit SHA / branch to release (default main). Use the tested nightly commit SHA.'
+        required: false
+        default: main
+        type: string
+      tested_on_device:
+        description: 'I installed and tested this build on my phone'
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-stable
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate inputs
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.v.outputs.sha }}
+      tag: ${{ steps.v.outputs.tag }}
+      version_code: ${{ steps.v.outputs.version_code }}
+      previous: ${{ steps.v.outputs.previous }}
+    steps:
+      - name: Require tested_on_device
+        env:
+          TESTED: ${{ inputs.tested_on_device }}
+        run: |
+          if [ "$TESTED" != 'true' ]; then
+            echo "::error::tested_on_device is false. Stable is created only after you tested the build on a phone. Nothing was released."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'main' }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version and tag
+        id: v
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! echo "$VERSION" | grep -Eq '^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$'; then
+            echo "::error::version must look like 0.42.0 (no leading v, no suffix). Got: $VERSION"
+            exit 1
+          fi
+          tag="v${VERSION}"
+          git fetch --tags --force origin
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists. Pick a new version."
+            exit 1
+          fi
+          previous="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          if [ -n "$previous" ]; then
+            top="$(printf '%s\n%s\n' "${previous#v}" "$VERSION" | sort -V | tail -n 1)"
+            if [ "$top" != "$VERSION" ] || [ "${previous#v}" = "$VERSION" ]; then
+              echo "::error::Version $VERSION must be greater than the previous stable ${previous#v}."
+              exit 1
+            fi
+          fi
+          IFS=. read -r ma mi pa <<< "$VERSION"
+          {
+            echo "sha=$(git rev-parse HEAD)"
+            echo "tag=$tag"
+            echo "version_code=$(( ma * 1000000 + mi * 1000 + pa ))"
+            echo "previous=$previous"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build stable APKs
+    needs: validate
+    uses: ./.github/workflows/build-apks.yml
+    secrets: inherit
+    with:
+      ref: ${{ needs.validate.outputs.sha }}
+      version_name: ${{ inputs.version }}
+      version_code: ${{ needs.validate.outputs.version_code }}
+      asset_prefix: Hanami-v${{ inputs.version }}
+      channel: stable
+
+  publish:
+    name: Publish stable release (Latest)
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      SHA: ${{ needs.validate.outputs.sha }}
+      PREVIOUS: ${{ needs.validate.outputs.previous }}
+      VERSION: ${{ inputs.version }}
+      VERSION_CODE: ${{ needs.validate.outputs.version_code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: release-out
+      - name: Publish
+        run: |
+          set -euo pipefail
+          changelog="$(mktemp)"
+          if [ -n "$PREVIOUS" ]; then
+            git log --no-merges --pretty=format:'- %s' "${PREVIOUS}..${SHA}" > "$changelog" || true
+          else
+            git log --no-merges -n 30 --pretty=format:'- %s' "$SHA" > "$changelog" || true
+          fi
+          [ -s "$changelog" ] || echo "- No commit subjects found between tags." > "$changelog"
+          notes="$(mktemp)"
+          {
+            echo "Hanami **$TAG** runs Liquid AI LFM3 models on device through llama.cpp. Model weights are not in the APK."
+            echo
+            echo "Pinned manually after on-device testing."
+            echo
+            echo "## Changes since ${PREVIOUS:-the beginning}"
+            echo
+            cat "$changelog"
+            echo
+            echo "## Target APKs (\`dev.notcherry.hanami\`, \`$VERSION\` / \`$VERSION_CODE\`)"
+            echo
+            echo "| APK | Size | Target / Included Backends | SHA-256 |"
+            echo "| --- | --- | --- | --- |"
+            while IFS=$'\t' read -r a size sha gpu desc; do
+              echo "| \`$a\` | ${size} MB | ${desc} | \`${sha}\` |"
+            done < release-out/assets-manifest.tsv
+            echo
+            echo "- Commit: \`$SHA\`"
+            echo
+            echo "### Obtainium asset filters"
+            echo "- **Universal (recommended):** \`Hanami-v.*-arm64-v8a\\.apk\`"
+            echo "- **Lean CPU-only:** \`Hanami-v.*-arm64-v8a-cpu\\.apk\`"
+            echo "- **Flagship ARMv8.6+i8mm+GPU:** \`Hanami-v.*-arm64-v8\\.6-i8mm-gpu\\.apk\`"
+            echo "- **Midrange ARMv8.2+dotprod CPU-only:** \`Hanami-v.*-arm64-v8\\.2-dotprod\\.apk\`"
+            echo
+            echo "Install notes are in docs/RELEASING.md in this repository."
+          } > "$notes"
+          files=()
+          while IFS=$'\t' read -r a _ _ _ _; do
+            files+=("release-out/$a" "release-out/$a.sha256")
+          done < release-out/assets-manifest.tsv
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists."
+            exit 1
+          fi
+          gh release create "$TAG" "${files[@]}" \
+            --title "Hanami $TAG" \
+            --notes-file "$notes" \
+            --target "$SHA" \
+            --latest
+          echo "### Stable published: $(gh release view "$TAG" --json url --jq .url)" >> "$GITHUB_STEP_SUMMARY"
