@@ -1,8 +1,6 @@
 package com.notcherry.lfm3pocket
 
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.LongSupplier
 
@@ -207,8 +205,8 @@ class TinyVocaPackDownloader(
             return message
         }
 
+        @Suppress("LongParameterList")
         @Throws(Exception::class)
-        @Suppress("LongParameterList", "UseCheckOrError")
         private fun fetchFromHuggingFace(
             relative: String,
             expectedSha256: String,
@@ -218,36 +216,18 @@ class TinyVocaPackDownloader(
             clock: LongSupplier,
             cancel: ModelDownloadCancelToken?,
         ) {
-            val url = URL(TinyVocaPackManifest.HF_BASE + relative)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 120_000
-            try {
-                cancel?.bindHttpConnection(connection)
-                connection.connect()
-                val code = connection.responseCode
-                if (code < 200 || code >= 300) {
-                    throw IllegalStateException("$relative: HTTP $code")
-                }
-                val total = connection.contentLengthLong
-                val parent = target.parentFile
-                parent?.mkdirs()
-                connection.inputStream.use { input ->
-                    CactusWhistleModelDownloader.writeAndVerifySha256(
-                        input,
-                        expectedSha256,
-                        displayName,
-                        target,
-                        total,
-                        progress,
-                        clock,
-                        cancel,
-                    )
-                }
-            } finally {
-                connection.disconnect()
-            }
+            PackDownloader.download(
+                PackDownloadSpec(
+                    url = TinyVocaPackManifest.HF_BASE + relative,
+                    expectedSha256 = expectedSha256,
+                    displayName = displayName,
+                    errorName = relative,
+                    target = target,
+                ),
+                progress,
+                clock,
+                cancel,
+            )
         }
     }
 }

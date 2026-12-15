@@ -1,15 +1,9 @@
 package com.notcherry.lfm3pocket
 
 import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.security.MessageDigest
-import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.LongSupplier
@@ -139,7 +133,7 @@ class CactusWhistleModelDownloader(
         }
 
     companion object {
-        internal const val PROGRESS_INTERVAL_MS: Long = 250L
+        internal const val PROGRESS_INTERVAL_MS: Long = PackDownloader.PROGRESS_INTERVAL_MS
 
         private val IN_FLIGHT = AtomicBoolean()
         private val BOUND_UIS = CopyOnWriteArraySet<UiCallbacks>()
@@ -238,7 +232,7 @@ class CactusWhistleModelDownloader(
             return "$name · $written B"
         }
 
-        @Suppress("LongParameterList", "UseCheckOrError")
+        @Suppress("LongParameterList")
         @Throws(Exception::class)
         private fun fetchFromHuggingFace(
             name: String,
@@ -248,36 +242,17 @@ class CactusWhistleModelDownloader(
             clock: LongSupplier,
             cancel: ModelDownloadCancelToken?,
         ) {
-            val url = URL(CactusWhistleModelManifest.HF_BASE + name)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 120_000
-            try {
-                cancel?.bindHttpConnection(connection)
-                connection.connect()
-                val code = connection.responseCode
-                if (code < 200 || code >= 300) {
-                    throw IllegalStateException("$name: HTTP $code")
-                }
-                val total = connection.contentLengthLong
-                val parent = target.parentFile
-                parent?.mkdirs()
-                connection.inputStream.use { input ->
-                    writeAndVerifySha256(
-                        input,
-                        expectedSha256,
-                        name,
-                        target,
-                        total,
-                        progress,
-                        clock,
-                        cancel,
-                    )
-                }
-            } finally {
-                connection.disconnect()
-            }
+            PackDownloader.download(
+                PackDownloadSpec(
+                    url = CactusWhistleModelManifest.HF_BASE + name,
+                    expectedSha256 = expectedSha256,
+                    displayName = name,
+                    target = target,
+                ),
+                progress,
+                clock,
+                cancel,
+            )
         }
 
         @JvmStatic
@@ -298,14 +273,8 @@ class CactusWhistleModelDownloader(
 
         @JvmStatic
         @JvmName("writeAndVerifySha256")
+        @Suppress("LongParameterList")
         @Throws(Exception::class)
-        @Suppress(
-            "LongParameterList",
-            "LoopWithTooManyJumpStatements",
-            "NestedBlockDepth",
-            "ThrowsCount",
-            "UseCheckOrError",
-        )
         internal fun writeAndVerifySha256(
             input: InputStream,
             expectedSha256: String,
@@ -316,53 +285,17 @@ class CactusWhistleModelDownloader(
             clock: LongSupplier,
             cancel: ModelDownloadCancelToken?,
         ) {
-            val digest = MessageDigest.getInstance("SHA-256")
-            FileOutputStream(target).use { output ->
-                val buffer = ByteArray(8192)
-                var written = 0L
-                var lastProgressMs = Long.MIN_VALUE
-                while (true) {
-                    cancel?.throwIfCancelled()
-                    val read: Int
-                    try {
-                        read = input.read(buffer)
-                    } catch (io: IOException) {
-                        if (cancel != null && cancel.isCancelled) {
-                            throw ModelDownloadCancelledException()
-                        }
-                        throw io
-                    }
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                    output.write(buffer, 0, read)
-                    written += read
-                    if (progress != null) {
-                        val now = clock.asLong
-                        if (lastProgressMs == Long.MIN_VALUE ||
-                            now - lastProgressMs >= PROGRESS_INTERVAL_MS
-                        ) {
-                            progress.onFile(name, written, total)
-                            lastProgressMs = now
-                        }
-                    }
-                }
-                progress?.onFile(name, written, total)
-            }
-            val actual = toHex(digest.digest())
-            if (!actual.equals(expectedSha256, ignoreCase = true)) {
-                target.delete()
-                throw IllegalStateException(
-                    "$name: SHA-256 mismatch (expected $expectedSha256, got $actual)",
-                )
-            }
+            PackDownloader.writeAndVerifySha256(
+                input,
+                expectedSha256,
+                name,
+                target,
+                total,
+                progress,
+                clock,
+                cancel,
+            )
         }
 
-        private fun toHex(hash: ByteArray): String {
-            val hex = StringBuilder(hash.size * 2)
-            for (value in hash) {
-                hex.append(String.format(Locale.US, "%02x", value))
-            }
-            return hex.toString()
-        }
     }
 }

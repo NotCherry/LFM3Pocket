@@ -1,8 +1,6 @@
 package com.notcherry.lfm3pocket
 
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.CopyOnWriteArraySet
@@ -217,37 +215,18 @@ class TsttModelDownloader(
             clock: LongSupplier,
             cancel: ModelDownloadCancelToken?,
         ) {
-            val url = URL(variant.downloadUrl())
-            val connection = url.openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = true
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 120_000
-            try {
-                cancel?.bindHttpConnection(connection)
-                connection.connect()
-                val code = connection.responseCode
-                if (code < 200 || code >= 300) {
-                    throw IllegalStateException(variant.fileName + ": HTTP " + code)
-                }
-                var total = connection.contentLengthLong
-                if (total <= 0L) total = variant.expectedBytes
-                val parent = target.parentFile
-                parent?.mkdirs()
-                connection.inputStream.use { input ->
-                    CactusWhistleModelDownloader.writeAndVerifySha256(
-                        input,
-                        variant.sha256,
-                        variant.fileName,
-                        target,
-                        total,
-                        progress,
-                        clock,
-                        cancel,
-                    )
-                }
-            } finally {
-                connection.disconnect()
-            }
+            PackDownloader.download(
+                PackDownloadSpec(
+                    url = variant.downloadUrl(),
+                    expectedSha256 = variant.sha256,
+                    displayName = variant.fileName,
+                    target = target,
+                    totalFallbackBytes = variant.expectedBytes,
+                ),
+                progress,
+                clock,
+                cancel,
+            )
         }
     }
 }
