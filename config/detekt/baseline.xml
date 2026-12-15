@@ -11,12 +11,15 @@
     <ID>ComplexCondition:ChatPanel.kt$ChatPanel$details.isBlank() &amp;&amp; status.isBlank() &amp;&amp; result.isBlank() &amp;&amp; !pending</ID>
     <ID>ComplexCondition:DictationSheets.kt$confirmMerge &amp;&amp; mergeSourceId != null &amp;&amp; mergeTargetId != null &amp;&amp; mergeSourceId != mergeTargetId</ID>
     <ID>ComplexCondition:DocumentAttachmentReader.kt$DocumentAttachmentReader$"application/json" == mime || "application/xml" == mime || "application/xhtml+xml" == mime || "application/javascript" == mime || "application/x-javascript" == mime || "application/yaml" == mime || "application/x-yaml" == mime || "application/csv" == mime || "application/sql" == mime</ID>
+    <ID>ComplexCondition:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$(matched == 0 &amp;&amp; value == '\r'.code) || (matched == 1 &amp;&amp; value == '\n'.code) || (matched == 2 &amp;&amp; value == '\r'.code) || (matched == 3 &amp;&amp; value == '\n'.code)</ID>
+    <ID>ComplexCondition:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$requestLine.size != 3 || !("HTTP/1.1" == requestLine[2] || "HTTP/1.0" == requestLine[2]) || requestLine[0].isEmpty() || !requestLine[1].startsWith("/") || requestLine[1].contains("#") || requestLine[1].indexOf('\\') &gt;= 0</ID>
     <ID>ComplexCondition:MarkdownParser.kt$MarkdownParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; !lines[i].startsWith("```") &amp;&amp; headingLevel(lines[i]) == 0 &amp;&amp; !isBullet(lines[i]) &amp;&amp; !isOrdered(lines[i])</ID>
     <ID>ComplexCondition:ModelLibraryStore.kt$ModelLibraryStore$!state.migratedLegacy &amp;&amp; legacyMmproj.isNotEmpty() &amp;&amp; existing.projectorPreference == ProjectorPreference.AUTO &amp;&amp; existing.projectorId.isEmpty()</ID>
     <ID>ComplexCondition:ModelLibraryStore.kt$ModelLibraryStore$cached != null &amp;&amp; cached.prefs === prefs &amp;&amp; cached.rawJson == rawJson &amp;&amp; cached.modeWire == modeWire &amp;&amp; cached.legacyModel == legacyModel &amp;&amp; cached.legacyMmproj == legacyMmproj</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || model == null</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || projector == null</ID>
     <ID>ComplexCondition:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$rawTok.isEmpty() || rawTok == "&lt;unk&gt;" || rawTok == "&lt;pad&gt;" || rawTok == "&lt;blk&gt;"</ID>
+    <ID>ComplexCondition:RuntimePreferences.kt$RuntimePreferences.Companion$installPackage != null &amp;&amp; className != null &amp;&amp; className.startsWith(installPackage) &amp;&amp; className.length &gt; installPackage.length &amp;&amp; className[installPackage.length] == '.'</ID>
     <ID>ComplexCondition:TelemetryPrivacyGuard.kt$TelemetryPrivacyGuard$c == '\n' || c == '\t' || (c.code &gt;= 0x20 &amp;&amp; c.code != 0x7f)</ID>
     <ID>ComplexCondition:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$haystack == needle || haystack.startsWith("$needle ") || haystack.endsWith(" $needle") || haystack.contains(" $needle ")</ID>
     <ID>ComplexCondition:WorkspacePath.kt$WorkspacePath$c == ' ' || c == '-' || c == '_' || c == '.'</ID>
@@ -32,6 +35,8 @@
     <ID>CyclomaticComplexMethod:ChatTurnList.kt$@OptIn(ExperimentalLayoutApi::class) @Composable fun ChatTurn( turn: ChatSnapshot.Turn, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, toolResultTag: String? = null, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:ComposeHostActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenDictation: () -&gt; Unit, onOpenHistory: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
+    <ID>CyclomaticComplexMethod:CrashLog.kt$CrashLog$@JvmStatic @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. fun captureExitInfo(context: Context?)</ID>
+    <ID>CyclomaticComplexMethod:CrashLog.kt$CrashLog$private fun reasonLabel(reason: Int): String</ID>
     <ID>CyclomaticComplexMethod:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
     <ID>CyclomaticComplexMethod:DictationAudioRecorder.kt$DictationAudioRecorder$@SuppressLint("MissingPermission") fun start( outputFile: File, onLevel: (rmsNormalized: Float, elapsedMs: Long, speechActive: Boolean) -&gt; Unit, onError: (String) -&gt; Unit, onPcmFrame: ((ShortArray, Int) -&gt; Unit)? = null, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:DictationEngine.kt$OfflineSttDictationEngine$fun transcribeOffline( wavFile: File, defaultSpeakerName: String, existingTurns: List&lt;AlignedTurn&gt; = emptyList(), enrolledProfiles: List&lt;EnrolledVoiceprint&gt; = emptyList(), speakerNameFormatter: ((Int) -&gt; String)? = null, onStageChanged: ((TranscribeStage) -&gt; Unit)? = null, ): OfflineTranscribeOutcome</ID>
@@ -49,10 +54,12 @@
     <ID>CyclomaticComplexMethod:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$private fun refreshSnapshot()</ID>
     <ID>CyclomaticComplexMethod:HistoryActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun HistoryScreen( packageName: String, conversations: List&lt;HistoryPreview&gt;, selected: HistoryTranscript?, loading: Boolean, error: String?, searchQuery: String, searchResults: List&lt;HistorySearchHit&gt;, searchLoading: Boolean, scrollToMessageId: String?, onSearchQueryChange: (String) -&gt; Unit, onOpen: (String) -&gt; Unit, onOpenSearchHit: (HistorySearchHit) -&gt; Unit, onContinueChat: (HistoryConversation) -&gt; Unit, onDeleteConversation: (String) -&gt; Unit, onDeleteAll: () -&gt; Unit, onBack: () -&gt; Unit, onNewChat: () -&gt; Unit, onScrollToMessageConsumed: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:HistoryFtsQuery.kt$HistoryFtsQuery$@JvmStatic fun toStrokeFallbackExpressions(raw: String?): List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:ImagePreprocessor.kt$ImagePreprocessor$@JvmStatic @Throws(IOException::class) fun prepare(context: Context?, source: File?, settings: ImageSettings?): Result</ID>
     <ID>CyclomaticComplexMethod:InferenceSettingsStore.kt$InferenceSettingsStore$fun load(success: Consumer&lt;InferenceSettings&gt;,failure: Consumer&lt;String&gt;)</ID>
     <ID>CyclomaticComplexMethod:KaldiFbankExtractor.kt$KaldiFbankExtractor$fun extract( pcm16kMono: FloatArray, scaleToPcm16: Boolean = false, subtractGlobalMean: Boolean = true, ): Features</ID>
     <ID>CyclomaticComplexMethod:LanDiagnosticsServer.kt$LanDiagnosticsServer$private fun handleClient(client: Socket)</ID>
     <ID>CyclomaticComplexMethod:LiveDictationCoordinator.kt$LiveDictationCoordinator$fun start( languageHint: LiveLanguageHint, onSnapshot: (LiveTranscriptSnapshot) -&gt; Unit, ): Boolean</ID>
+    <ID>CyclomaticComplexMethod:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$@JvmStatic @JvmName("readRequest") @Throws(IOException::class) @Suppress("ReturnCount") // Mechanical conversion; preserves Java guard returns. internal fun readRequest(input: InputStream, expectedToken: String?): Request?</ID>
     <ID>CyclomaticComplexMethod:MarkdownParser.kt$MarkdownParser$internal fun parseInlines(text: String): List&lt;MdInline&gt;</ID>
     <ID>CyclomaticComplexMethod:MarkdownParser.kt$MarkdownParser$private fun parseBlocks(source: String): List&lt;MdBlock&gt;</ID>
     <ID>CyclomaticComplexMethod:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$@Transaction fun updateSessionTranscriptAtomic( sessionId: String, turns: List&lt;TranscriptTurnEntity&gt;, speakerNames: Map&lt;String, String&gt;, centroidBlobs: Map&lt;String, ByteArray&gt;, defaultSpeakerFormatter: (index: Int) -&gt; String, languageHint: String, status: String, enrolledProfileIds: Map&lt;String, String&gt; = emptyMap(), replaceSpeakers: Boolean = false, ): Boolean</ID>
@@ -88,6 +95,7 @@
     <ID>CyclomaticComplexMethod:ToolOutcomePresenter.kt$ToolOutcomePresenter$private fun render( proposal: ToolCoordinator.Proposal?, request: ToolRegistry.Request?, outcome: ToolCoordinator.Outcome, )</ID>
     <ID>CyclomaticComplexMethod:TranscriptAligner.kt$TranscriptAligner$private fun assignWord( word: TimedWord, segments: List&lt;DiarizationSegment&gt;, collarMs: Long, overlapRatio: Float, ): WordAssignment</ID>
     <ID>CyclomaticComplexMethod:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$private fun downloadAndVerify( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:VoiceListenSession.kt$VoiceListenSession$@Suppress("ReturnCount") // Mechanical conversion; preserves Java control flow. private fun onRecording(recState: RecordingController.State?, message: String?, completed: File?)</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun formatMarkdownNote( title: String?, content: String?, tags: List&lt;@JvmSuppressWildcards String?&gt;?, now: ZonedDateTime?, ): String</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun isReadableTextExtension(filename: String?): Boolean</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun noteFilename(title: String?): String</ID>
@@ -103,6 +111,7 @@
     <ID>LargeClass:ModelManagerPanel.kt$ModelManagerPanel : AbstractComposeView</ID>
     <ID>LongMethod:AndroidSystemSpeechSynthesizer.kt$AndroidSystemSpeechSynthesizer$fun speak(locale: Locale?, text: String?, callback: Callback?)</ID>
     <ID>LongMethod:AppearanceSettingsSection.kt$AppearanceSettingsSection$fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int)</ID>
+    <ID>LongMethod:CameraCaptureActivity.kt$CameraCaptureActivity$private fun buildUi()</ID>
     <ID>LongMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), )</ID>
     <ID>LongMethod:ChatPanel.kt$ChatPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ChatPanelContent()</ID>
     <ID>LongMethod:ChatTurnList.kt$@Composable fun ReasoningRail( reasoning: String, modifier: Modifier = Modifier, streaming: Boolean = false, )</ID>
@@ -132,6 +141,7 @@
     <ID>LongMethod:LiveDictationCoordinator.kt$LiveDictationCoordinator$fun start( languageHint: LiveLanguageHint, onSnapshot: (LiveTranscriptSnapshot) -&gt; Unit, ): Boolean</ID>
     <ID>LongMethod:LiveDictationCoordinator.kt$LiveDictationCoordinator.LiveCaptionSynchronizer$fun ingest( newWords: List&lt;TimedWord&gt;, newSegments: List&lt;DiarizationSegment&gt;, streamCursorMs: Long, thermalMode: ThermalExecutionMode = ThermalExecutionMode.NORMAL, notice: LiveNotice = LiveNotice.NONE, finalizeAll: Boolean = false, ): LiveTranscriptSnapshot</ID>
     <ID>LongMethod:LiveDictationPipelineTest.kt$LiveDictationPipelineTest$@Test fun verifiedPackStoreDownloadsSkipsRejectsCorruptionAndCancels()</ID>
+    <ID>LongMethod:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$@JvmStatic @JvmName("readRequest") @Throws(IOException::class) @Suppress("ReturnCount") // Mechanical conversion; preserves Java guard returns. internal fun readRequest(input: InputStream, expectedToken: String?): Request?</ID>
     <ID>LongMethod:MarkdownBody.kt$@Composable fun MarkdownBody(markdown: String, modifier: Modifier = Modifier)</ID>
     <ID>LongMethod:MarkdownParser.kt$MarkdownParser$internal fun parseInlines(text: String): List&lt;MdInline&gt;</ID>
     <ID>LongMethod:MarkdownParser.kt$MarkdownParser$private fun parseBlocks(source: String): List&lt;MdBlock&gt;</ID>
@@ -218,6 +228,7 @@
     <ID>LongParameterList:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$( artifact: SpeakerDiarizationManifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (SpeakerDiarizationManifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
     <ID>LongParameterList:TranscriptAligner.kt$TranscriptAligner$( words: List&lt;TimedWord&gt;, segments: List&lt;DiarizationSegment&gt;, collarMs: Long = DEFAULT_COLLAR_MS, overlapRatio: Float = DEFAULT_OVERLAP_RATIO, turnMergeGapMs: Long = DEFAULT_TURN_MERGE_GAP_MS, islandGapMs: Long = DEFAULT_ISLAND_GAP_MS, )</ID>
     <ID>LongParameterList:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:VoiceListenSession.kt$VoiceListenSession$( directory: File, factory: RecordingController.Factory, permission: BooleanSupplier, worker: Executor, ui: Consumer&lt;Runnable&gt;, private val timeoutExecutor: ScheduledExecutorService, private val listener: Listener, maxSamples: Int, )</ID>
     <ID>LoopWithTooManyJumpStatements:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$while</ID>
     <ID>LoopWithTooManyJumpStatements:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$while</ID>
     <ID>LoopWithTooManyJumpStatements:DictationAudioRecorder.kt$DictationAudioRecorder$while</ID>
@@ -379,6 +390,7 @@
     <ID>MaxLineLength:WorkspacePathPropertyTest.kt$WorkspacePathPropertyTest$reproTestFilter = "com.notcherry.lfm3pocket.WorkspacePathPropertyTest.validLetterPathsNormalizeToCanonicalForm"</ID>
     <ID>NestedBlockDepth:ChatTurnList.kt$internal fun parseUserTurnAttachments(raw: String): ParsedUserTurn</ID>
     <ID>NestedBlockDepth:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
+    <ID>NestedBlockDepth:CrashLog.kt$CrashLog$@JvmStatic @JvmName("maxLoggedExitTimestamp") internal fun maxLoggedExitTimestamp(logText: String?): Long</ID>
     <ID>NestedBlockDepth:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
     <ID>NestedBlockDepth:DictationAudioImporter.kt$DictationAudioImporter$private fun resolveDisplayTitle(context: Context, uri: Uri, fallback: String): String</ID>
     <ID>NestedBlockDepth:DictationEngine.kt$OfflineSttDictationEngine$private fun transcribeWithParakeetV3( wavFile: File, windows: List&lt;Pair&lt;Long, Long&gt;&gt;, defaultSpeakerName: String, existingTurns: List&lt;AlignedTurn&gt;, diarization: NeuralSpeakerDiarizer.DiarizationResult?, speakerNameFormatter: ((Int) -&gt; String)?, diarizationWarning: String?, ): OfflineTranscribeOutcome</ID>
@@ -410,6 +422,7 @@
     <ID>NestedBlockDepth:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$private fun downloadAndVerifyArtifact( artifact: ParakeetTdtV3Manifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
     <ID>NestedBlockDepth:PdfPageRenderer.kt$PdfPageRenderer$@JvmStatic @Suppress("LongMethod", "ReturnCount") // Mechanical conversion; preserves Java control flow. fun renderPages( context: Context?, pdfFile: File?, displayName: String?, settings: ImageSettings?, maxPages: Int, cancelled: AtomicBoolean?, ): Result</ID>
     <ID>NestedBlockDepth:PyannoteSegmentationEngine.kt$PyannoteSegmentationEngine.Companion$internal fun decodePowersetWindow( logits: FloatArray, numFrames: Int, windowStartMs: Long, validDurationMs: Long, frameShiftSamples: Int = DEFAULT_FRAME_SHIFT_SAMPLES, receptiveFieldSamples: Int = DEFAULT_RECEPTIVE_FIELD_SAMPLES, sampleRate: Int = SAMPLE_RATE, ): SegmentationWindow</ID>
+    <ID>NestedBlockDepth:RuntimePreferences.kt$RuntimePreferences$fun notificationAllowlist(): Set&lt;@JvmSuppressWildcards String&gt;</ID>
     <ID>NestedBlockDepth:SecurityAnomalyDetector.kt$SecurityAnomalyDetector.Companion$@JvmStatic fun scanProcMapsStream( input: InputStream, maxBytes: Int = MAX_PROC_MAPS_BYTES, maxLines: Int = MAX_PROC_MAPS_LINES, ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:SecurityAnomalyDetector.kt$SecurityAnomalyDetector.Companion$private fun readTracerPid(path: String): Int</ID>
     <ID>NestedBlockDepth:SpeakerClusteringEngine.kt$SpeakerClusteringEngine$fun cluster( embeddings: List&lt;SpeakerEmbeddingSegment&gt;, enrolledProfiles: List&lt;EnrolledVoiceprint&gt; = emptyList(), minCleanSegmentMs: Long = DEFAULT_MIN_SEGMENT_MS, clusterSimilarityThreshold: Float = DEFAULT_CLUSTER_COSINE_THRESHOLD, enrollmentSimilarityThreshold: Float = DEFAULT_ENROLLMENT_COSINE_THRESHOLD, ): ClusterResult</ID>
@@ -442,6 +455,7 @@
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$fun extractEmbedding( pcm16kMono: FloatArray, cancelled: AtomicBoolean = AtomicBoolean(false), ): FloatArray</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$private fun runSingleSlice(pcm: FloatArray, cancelled: AtomicBoolean): FloatArray</ID>
     <ID>ReturnCount:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
+    <ID>ReturnCount:CrashLog.kt$CrashLog$@JvmStatic @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. fun captureExitInfo(context: Context?)</ID>
     <ID>ReturnCount:CustomShortcutStore.kt$CustomShortcutStore.Companion$@JvmStatic @Suppress("UNCHECKED_CAST") fun deserialize(json: String?): List&lt;CustomShortcut&gt;</ID>
     <ID>ReturnCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic fun parseReturnedUrl(response: String?): String?</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter$internal fun decodePcmToMonoFloat( pcmBytes: ByteArray, srcChannels: Int, pcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT, ): FloatArray</ID>
@@ -473,6 +487,8 @@
     <ID>ReturnCount:LiveDictationCoordinator.kt$LiveDictationCoordinator.LiveCaptionSynchronizer$fun ingest( newWords: List&lt;TimedWord&gt;, newSegments: List&lt;DiarizationSegment&gt;, streamCursorMs: Long, thermalMode: ThermalExecutionMode = ThermalExecutionMode.NORMAL, notice: LiveNotice = LiveNotice.NONE, finalizeAll: Boolean = false, ): LiveTranscriptSnapshot</ID>
     <ID>ReturnCount:LocalTelemetryHub.kt$LocalTelemetryHub$@JvmStatic fun recordProcessExit( reason: String, status: Int, importance: Int, exitTimestampMs: Long, description: String?, trace: String?, )</ID>
     <ID>ReturnCount:LocalTelemetryHub.kt$LocalTelemetryHub$@JvmStatic fun recordUncaughtCrash(threadName: String?, error: Throwable?)</ID>
+    <ID>ReturnCount:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$@JvmStatic @JvmName("handle") internal fun handle( method: String?, path: String?, body: String?, prompts: PromptHandler?, ): String</ID>
+    <ID>ReturnCount:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$private fun extractPrompt(body: String?): String?</ID>
     <ID>ReturnCount:MarkdownParserPropertyTest.kt$MarkdownParserPropertyTest$private fun subsequenceInOrder(needle: String, haystack: String): Boolean</ID>
     <ID>ReturnCount:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$@JvmStatic fun run(task: ModelDownloadTask, cancel: ModelDownloadCancelToken): Result</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$fun backfillMetadataIfMissing( pathOrUri: String?, isProjector: Boolean, sizeBytes: Long, meta: GgufSelection.MetadataSummary?, )</ID>
@@ -516,6 +532,7 @@
     <ID>SwallowedException:AttachmentViewer.kt$AttachmentViewer$e: ActivityNotFoundException</ID>
     <ID>SwallowedException:AttachmentViewer.kt$AttachmentViewer$e: IllegalArgumentException</ID>
     <ID>SwallowedException:CalendarPickerHelper.kt$CalendarPickerHelper$e: SecurityException</ID>
+    <ID>SwallowedException:CrashLog.kt$CrashLog$e: Exception</ID>
     <ID>SwallowedException:CustomShortcut.kt$CustomShortcut.Companion$e: Exception</ID>
     <ID>SwallowedException:CustomShortcutStore.kt$CustomShortcutStore$e: IllegalArgumentException</ID>
     <ID>SwallowedException:CustomShortcutStore.kt$CustomShortcutStore.Companion$e: RuntimeException</ID>
@@ -524,6 +541,9 @@
     <ID>SwallowedException:HistoryMediaStore.kt$HistoryMediaStore$unsupported: AtomicMoveNotSupportedException</ID>
     <ID>SwallowedException:ImageSettings.kt$ImageSettings.Companion$invalid: IllegalArgumentException</ID>
     <ID>SwallowedException:InferenceSettingsStore.kt$InferenceSettingsStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:LoopbackAgentApi.kt$LoopbackAgentApi$closed: IOException</ID>
+    <ID>SwallowedException:LoopbackAgentApi.kt$LoopbackAgentApi$overloaded: RejectedExecutionException</ID>
+    <ID>SwallowedException:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$invalid: JSONException</ID>
     <ID>SwallowedException:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$cancelled: ModelDownloadCancelledException</ID>
     <ID>SwallowedException:NemotronStreamingAsrDownloadTask.kt$NemotronStreamingAsrDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:NemotronStreamingDiarizerDownloadTask.kt$NemotronStreamingDiarizerDownloadTask$e: CancellationException</ID>
@@ -535,6 +555,7 @@
     <ID>SwallowedException:SpeakerDiarizationDownloadTask.kt$SpeakerDiarizationDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:StrictToolJsonPropertyTest.kt$StrictToolJsonPropertyTest$e: IllegalArgumentException</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:DocumentAttachmentReader.kt$DocumentAttachmentReader$NullPointerException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:RuntimePreferences.kt$RuntimePreferences$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:StillwaterReadable.kt$StillwaterReadable$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:ToolConfirmationActivity.kt$ToolConfirmationActivity$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:ToolOutcomePresenter.kt$ToolOutcomePresenter$NullPointerException()</ID>
@@ -542,6 +563,8 @@
     <ID>ThrowsCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic @Throws(IOException::class) fun upload(rawReport: String?, transport: Transport?): String</ID>
     <ID>ThrowsCount:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
     <ID>ThrowsCount:HistoryMediaStore.kt$HistoryMediaStore$@JvmStatic @Throws(IOException::class) fun transferAll(input: FileChannel, out: FileChannel, size: Long)</ID>
+    <ID>ThrowsCount:ImagePreprocessor.kt$ImagePreprocessor$@JvmStatic @Throws(IOException::class) fun prepare(context: Context?, source: File?, settings: ImageSettings?): Result</ID>
+    <ID>ThrowsCount:ImagePreprocessor.kt$ImagePreprocessor$@Throws(IOException::class) private fun writeJpeg(bitmap: Bitmap, destination: File, quality: Int)</ID>
     <ID>ThrowsCount:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
     <ID>ThrowsCount:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer.Companion$internal fun parseConstantsNpzStrict(npzFile: File): Constants</ID>
     <ID>ThrowsCount:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$internal fun downloadArtifacts( artifacts: List&lt;ParakeetTdtV3Manifest.Artifact&gt;, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit = {}, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -&gt; Unit, )</ID>
@@ -576,7 +599,9 @@
     <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather response is too large")</ID>
     <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather returned HTTP $code")</ID>
     <ID>TooManyFunctions:AndroidPermissionGate.kt$AndroidPermissionGate</ID>
+    <ID>TooManyFunctions:CameraCaptureActivity.kt$CameraCaptureActivity : ComponentActivity</ID>
     <ID>TooManyFunctions:ChatPanel.kt$ChatPanel : LinearLayout</ID>
+    <ID>TooManyFunctions:CrashLog.kt$CrashLog</ID>
     <ID>TooManyFunctions:DictationSessionController.kt$DictationSessionController</ID>
     <ID>TooManyFunctions:HistoryActivity.kt$HistoryActivity : ComponentActivity</ID>
     <ID>TooManyFunctions:HistoryRepository.kt$HistoryRepository</ID>
@@ -588,6 +613,7 @@
     <ID>TooManyFunctions:ModelLibraryStore.kt$ModelLibraryStore$Snapshot</ID>
     <ID>TooManyFunctions:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog</ID>
     <ID>TooManyFunctions:ParakeetTdtV3Store.kt$ParakeetTdtV3Store</ID>
+    <ID>TooManyFunctions:RuntimePreferences.kt$RuntimePreferences</ID>
     <ID>TooManyFunctions:SpeakerDiarizationStore.kt$SpeakerDiarizationStore</ID>
     <ID>TooManyFunctions:StillwaterReadable.kt$StillwaterReadable</ID>
     <ID>TooManyFunctions:TelemetryConfigStore.kt$TelemetryConfigStore</ID>
@@ -604,6 +630,7 @@
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is empty")</ID>
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is incomplete")</ID>
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is not a WAV file")</ID>
+    <ID>UseRequire:ImagePreprocessor.kt$ImagePreprocessor$throw IllegalArgumentException("Missing preprocessor input")</ID>
     <ID>UseRequire:ImageSettings.kt$ImageSettings$throw IllegalArgumentException("JPEG quality must be 40–95")</ID>
     <ID>UseRequire:ImageSettings.kt$ImageSettings$throw IllegalArgumentException("Max side is required")</ID>
     <ID>UseRequire:LanDiagnosticsServer.kt$LanDiagnosticsServer$throw IllegalArgumentException("Missing report supplier")</ID>
