@@ -287,6 +287,7 @@ public final class ChatSession {
     private String rollingSummary="";
     private int summarizedMessageCount;
     private ChatSnapshot latestSnapshot=new ChatSnapshot(Collections.emptyList(),"",false);
+    private final ChatSessionState stateFlow=new ChatSessionState(latestSnapshot);
 
     public ChatSession(InferenceEngine engine,Executor worker,Dispatcher ui,LongSupplier model,
                        Search search,Listener listener) {
@@ -307,6 +308,8 @@ public final class ChatSession {
         this.persistence=persistence;this.mediaCleanup=mediaCleanup;this.listener=listener;
         this.snapshotListener=snapshotListener;
     }
+    /** StateFlow view of emitted snapshots for Kotlin consumers (ADR 0070 stage 2). */
+    public ChatSessionState stateFlow() { return stateFlow; }
     /** Installs the on-device LFM3 tool harness for this session. */
     public void setToolHost(ToolHost host) { this.toolHost=host; }
     /** Installs optional live processing telemetry and resource badge sampler. */
@@ -1416,6 +1419,7 @@ public final class ChatSession {
     private void emit() {
         ChatSnapshot snapshot=buildSnapshot();
         latestSnapshot=snapshot;
+        stateFlow.publish(snapshot);
         String flat=FlatTranscript.format(snapshot);
         boolean busy=active!=null || compacting;
         listener.changed(flat,status,busy);
