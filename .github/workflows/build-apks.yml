@@ -1,0 +1,309 @@
+name: Build signed ARM64 APKs (reusable)
+
+# Shared by nightly.yml and release-stable.yml. Never publishes anything: it only
+# builds, verifies and uploads the `apks` artifact. Publishing (and therefore the
+# Latest pointer) is owned by the calling workflow. Signing secrets are mandatory:
+# an unsigned APK could never upgrade over a signed one.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA to build
+        required: true
+        type: string
+      version_name:
+        required: true
+        type: string
+      version_code:
+        required: true
+        type: string
+      asset_prefix:
+        description: APK file name prefix; target suffix and .apk are appended
+        required: true
+        type: string
+      channel:
+        description: stable or nightly (nightly adds applicationIdSuffix .nightly)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require signing secrets and decode keystore
+        env:
+          HANAMI_KEYSTORE_BASE64: ${{ secrets.HANAMI_KEYSTORE_BASE64 }}
+          HANAMI_STORE_PASSWORD: ${{ secrets.HANAMI_STORE_PASSWORD }}
+          HANAMI_KEY_ALIAS: ${{ secrets.HANAMI_KEY_ALIAS }}
+          HANAMI_KEY_PASSWORD: ${{ secrets.HANAMI_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in HANAMI_KEYSTORE_BASE64 HANAMI_STORE_PASSWORD HANAMI_KEY_ALIAS HANAMI_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository secret $name; refusing to build an unsigned APK."
+              exit 1
+            fi
+          done
+          echo "$HANAMI_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/hanami-release.keystore"
+          test -s "$RUNNER_TEMP/hanami-release.keystore"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify runner Android SDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          test -n "$SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+
+      - name: Install phone-build SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Verify JVM unit contracts before release build
+        timeout-minutes: 15
+        run: gradle :app:testSmokeDebugUnitTest -Phanami.skipNative=true --no-daemon --stacktrace
+
+      - name: Cache llama.cpp sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/llama.cpp
+          key: llama-cpp-${{ hashFiles('vendor/LLAMA_CPP_COMMIT') }}
+
+      - name: Fetch llama.cpp (LFM3-capable)
+        run: |
+          bash scripts/fetch-llama.sh
+          git -C third_party/llama.cpp rev-parse HEAD
+
+      - name: Cache voca sources
+        uses: actions/cache@v4
+        with:
+          path: vendor/voca
+          key: voca-${{ hashFiles('vendor/VOCA_COMMIT') }}
+
+      - name: Fetch voca phonemizer (tiny-voca)
+        run: bash scripts/fetch-voca.sh
+
+      - name: Set up Rust for dizione JNI
+        run: rustup target add aarch64-linux-android
+
+      - name: Cache Cactus Android arm64 runtime
+        uses: actions/cache@v4
+        with:
+          path: third_party/cactus/arm64-v8a
+          key: cactus-android-arm64-${{ hashFiles('vendor/CACTUS_RELEASE', 'vendor/CACTUS_HF_REVISION', 'vendor/CACTUS_ANDROID_ARM64.sha256') }}
+
+      - name: Fetch Cactus Whistle runtime (arm64-v8a)
+        run: bash scripts/fetch-cactus.sh
+
+      - name: Cache tstt C99 STT sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/tstt
+          key: tstt-${{ hashFiles('vendor/TSTT_TAG', 'vendor/TSTT_SHA256', 'scripts/fetch-tstt.sh') }}
+
+      - name: Fetch tstt C99 STT sources
+        run: bash scripts/fetch-tstt.sh
+
+      - name: Cache Arm KleidiAI sources
+        uses: actions/cache@v4
+        with:
+          path: third_party/kleidiai
+          key: kleidiai-${{ hashFiles('vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'scripts/fetch-kleidiai.sh') }}
+
+      - name: Fetch offline Arm KleidiAI sources (arm64-v8a)
+        run: bash scripts/fetch-kleidiai.sh
+
+      - name: Cache pinned Khronos Vulkan and SPIRV headers
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/vulkan-headers
+            third_party/spirv-headers
+          key: vulkan-headers-${{ hashFiles('vendor/VULKAN_HEADERS_TAG', 'vendor/SPIRV_HEADERS_TAG', 'vendor/VULKAN_HEADERS_SHA256', 'scripts/fetch-vulkan-headers.sh') }}
+
+      - name: Fetch pinned Khronos Vulkan and SPIRV headers
+        run: bash scripts/fetch-vulkan-headers.sh
+
+      - name: Cache pinned Khronos OpenCL headers and ICD loader
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/opencl-headers
+            third_party/opencl-icd-loader
+          key: opencl-${{ hashFiles('vendor/OPENCL_TAG', 'vendor/OPENCL_SHA256', 'scripts/fetch-opencl.sh') }}
+
+      - name: Fetch pinned Khronos OpenCL headers and ICD loader
+        run: bash scripts/fetch-opencl.sh
+
+      - name: Set up ccache and glslc shader compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache glslc
+          mkdir -p "$HOME/.ccache"
+          {
+            echo "HANAMI_USE_CCACHE=1"
+            echo "CCACHE_DIR=$HOME/.ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+            echo "CCACHE_NOHASHDIR=true"
+            echo "CCACHE_COMPILERCHECK=string:ndk-29.0.14206865"
+            echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime"
+            echo "CCACHE_COMPRESS=true"
+            echo "CCACHE_MAXSIZE=500M"
+          } >> "$GITHUB_ENV"
+
+      - name: Cache ccache (arm64-v8a release native)
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-${{ hashFiles('vendor/LLAMA_CPP_COMMIT', 'vendor/CACTUS_ANDROID_ARM64.sha256', 'vendor/KLEIDIAI_TAG', 'vendor/KLEIDIAI_SHA256', 'vendor/VULKAN_HEADERS_SHA256', 'vendor/OPENCL_SHA256', 'app/src/main/cpp/**', 'app/build.gradle') }}
+          restore-keys: |
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-opencl-on-
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
+            ccache-phone-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-on-
+            ccache-release-${{ runner.os }}-ndk29.0.14206865-arm64-v8a-vulkan-off-
+
+      - name: Cache Cargo (dizione JNI)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            app/src/main/rust/hanami_dizione/target
+          key: cargo-jni-arm64-${{ runner.os }}-${{ hashFiles('app/src/main/rust/hanami_dizione/Cargo.lock', 'app/src/main/rust/hanami_dizione/Cargo.toml', 'vendor/VOCA_COMMIT', 'scripts/build-dizione-jni.sh') }}
+          restore-keys: |
+            cargo-jni-arm64-${{ runner.os }}-
+
+      - name: Build & verify 4 target ARM64 release APKs
+        id: stage
+        env:
+          HANAMI_KEYSTORE_FILE: ${{ format('{0}/hanami-release.keystore', runner.temp) }}
+          HANAMI_STORE_PASSWORD: ${{ secrets.HANAMI_STORE_PASSWORD }}
+          HANAMI_KEY_ALIAS: ${{ secrets.HANAMI_KEY_ALIAS }}
+          HANAMI_KEY_PASSWORD: ${{ secrets.HANAMI_KEY_PASSWORD }}
+          HANAMI_REQUIRE_DIZIONE: '1'
+          HANAMI_REQUIRE_CACTUS: 'ON'
+          HANAMI_REQUIRE_TSTT: 'ON'
+          HANAMI_REQUIRE_KLEIDIAI: 'ON'
+          HANAMI_REQUIRE_PINNED_VULKAN_HEADERS: 'ON'
+          HANAMI_REQUIRE_PINNED_OPENCL: 'ON'
+          SIGNING: signed
+          VERSION_NAME: ${{ inputs.version_name }}
+          ASSET_PREFIX: ${{ inputs.asset_prefix }}
+          NIGHTLY_FLAG: ${{ inputs.channel == 'nightly' && '-Phanami.nightly=true' || '' }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-out
+          : > release-out/assets-manifest.tsv
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)"
+          ccache -z || true
+
+          # Build order groups GPU=ON builds first, then CPU-only builds, maximizing ccache reuse.
+          # Targeted APKs retain android_armv8.0_1 as a safety fallback so misconfigured Obtainium
+          # filters still boot instead of failing CPU backend registration (ADR 0053).
+          # Format: key|asset_suffix|gpu_plugins|cpu_variants|expected_variants|target_desc
+          TARGETS=(
+            "universal|arm64-v8a|ON|all|android_armv8.0_1,android_armv8.2_2,android_armv8.6_1|Universal (all 3 CPU variants + KleidiAI + opt-in Vulkan & Adreno OpenCL; recommended / Obtainium)"
+            "flagship_v86_gpu|arm64-v8.6-i8mm-gpu|ON|android_armv8.6_1,android_armv8.0_1|android_armv8.6_1,android_armv8.0_1|Flagship ARMv8.6+i8mm + 8.0 fallback + KleidiAI + opt-in Vulkan & Adreno OpenCL (POCO X8 Pro Max, SD 8 Gen 1-3 / 8 Elite, Dimensity 8xxx/9xxx)"
+            "cpu_only|arm64-v8a-cpu|OFF|all|android_armv8.0_1,android_armv8.2_2,android_armv8.6_1|Lean Universal CPU-only (all 3 CPU variants + KleidiAI, no GPU plugins)"
+            "midrange_v82_dotprod|arm64-v8.2-dotprod|OFF|android_armv8.2_2,android_armv8.0_1|android_armv8.2_2,android_armv8.0_1|Midrange ARMv8.2 fp16+dotprod + 8.0 fallback + KleidiAI CPU-only (RMX2170 / SD 720G / SD 845-865)"
+          )
+
+          for entry in "${TARGETS[@]}"; do
+            IFS='|' read -r key suffix gpu_plugins variants expected desc <<< "$entry"
+            asset="${ASSET_PREFIX}-${suffix}.apk"
+            echo "=== Building target [$key]: $asset (gpu_plugins=$gpu_plugins, variants=$variants) ==="
+            # Clear prior APK output so AGP zipflinger writes a compact ZIP without dead free-space padding.
+            rm -rf app/build/outputs/apk/phone/release
+            HANAMI_GGML_VULKAN="$gpu_plugins" \
+            HANAMI_GGML_OPENCL="$gpu_plugins" \
+            HANAMI_ARM64_CPU_VARIANTS="$variants" \
+            gradle :app:assemblePhoneRelease --no-daemon --stacktrace \
+              -Phanami.versionName="$VERSION_NAME" \
+              -Phanami.versionCode="$VERSION_CODE" \
+              $NIGHTLY_FLAG \
+              -Phanami.requireCactus=ON \
+              -Phanami.requireTstt=ON \
+              -Phanami.requireKleidiai=ON \
+              -Phanami.ggmlVulkan="$gpu_plugins" \
+              -Phanami.requirePinnedVulkanHeaders=ON \
+              -Phanami.ggmlOpencl="$gpu_plugins" \
+              -Phanami.requirePinnedOpencl=ON \
+              -Phanami.arm64CpuVariants="$variants"
+
+            if [ "$SIGNING" = 'signed' ]; then
+              src='app/build/outputs/apk/phone/release/app-phone-release.apk'
+            else
+              src="$(find app/build/outputs/apk/phone/release -type f -name '*.apk' | head -n 1)"
+            fi
+            test -s "$src"
+            cp "$src" "release-out/$asset"
+
+            if [ "$SIGNING" = 'signed' ]; then
+              "$APKSIGNER" verify --print-certs "release-out/$asset" >/dev/null
+            fi
+            python3 .github/scripts/assert-dizione-jni-in-apk.py "release-out/$asset" --abis arm64-v8a
+            python3 .github/scripts/assert-cactus-runtime-in-apk.py "release-out/$asset"
+            python3 .github/scripts/assert-tstt-runtime-in-apk.py "release-out/$asset"
+            if [ "$gpu_plugins" = 'ON' ]; then
+              python3 .github/scripts/assert-cpu-variants-in-apk.py \
+                --require-kleidiai --require-vulkan --require-opencl \
+                --expected-variants "$expected" \
+                "release-out/$asset"
+            else
+              python3 .github/scripts/assert-cpu-variants-in-apk.py \
+                --require-kleidiai --forbid-vulkan --forbid-opencl \
+                --expected-variants "$expected" \
+                "release-out/$asset"
+            fi
+            compat_args=(--require-aapt2 --forbid-sideload-fraud-triggers)
+            if [ "$SIGNING" = 'signed' ]; then
+              compat_args+=(--require-v2-v3)
+            fi
+            python3 .github/scripts/assert-apk-android-compat.py "${compat_args[@]}" "release-out/$asset"
+            python3 .github/scripts/assert-r8-jni-keeps.py --check-rules --apk "release-out/$asset"
+
+            sha256sum "release-out/$asset" | tee "release-out/$asset.sha256"
+            digest="$(cut -d' ' -f1 "release-out/$asset.sha256")"
+            size_mb="$(python3 -c 'import os, sys; print(f"{os.path.getsize(sys.argv[1]) / (1024*1024):.1f}")' "release-out/$asset")"
+            printf '%s\t%s\t%s\t%s\t%s\n' "$asset" "$size_mb" "$digest" "$gpu_plugins" "$desc" >> release-out/assets-manifest.tsv
+            if [ "$key" = 'universal' ]; then
+              echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+              echo "size_mb=$size_mb" >> "$GITHUB_OUTPUT"
+            fi
+            ls -lh "release-out/$asset"
+          done
+
+          ccache -s || true
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 7

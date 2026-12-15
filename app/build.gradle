@@ -112,12 +112,18 @@ android {
     defaultConfig {
         // New install id. Existing com.notcherry.lfm3pocket installs will not upgrade in place.
         applicationId 'dev.notcherry.hanami'
+        // Nightly channel (-Phanami.nightly=true) installs beside stable with separate data.
+        if (project.findProperty('hanami.nightly')?.toString() == 'true') {
+            applicationIdSuffix '.nightly'
+        }
         minSdk 26
         targetSdk 35
         versionCode project.hanamiVersionCode
         versionName project.hanamiVersionName
         testInstrumentationRunner 'com.notcherry.lfm3pocket.UiE2eTestRunner'
-        manifestPlaceholders = [appLabel: 'Hanami']
+        manifestPlaceholders = [
+                appLabel: project.findProperty('hanami.nightly')?.toString() == 'true' ? 'Hanami Nightly' : 'Hanami'
+        ]
         if (!skipNativeBuild) {
             externalNativeBuild {
                 cmake {
