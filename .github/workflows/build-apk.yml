@@ -1,5 +1,15 @@
 name: Android Stage 1 CI
 
+# Fast lane (same-repo pull requests only): the JVM unit job runs on the
+# self-hosted Freestyle runner (label: hanami-freestyle, warm Gradle/SDK cache)
+# and the heavy native-assemble + emulator E2E jobs are skipped; Stage 1 CI Gate
+# then requires changes+unit. The full suite (native ARM64/x86_64 assemble,
+# deep emulator E2E shards, aggregate) still runs on GitHub-hosted runners for
+# schedule (nightly), workflow_dispatch, merge_group and FORK pull requests.
+# Fork PR code must never execute on the self-hosted runner (public repo).
+# Fallback: set repository variable SELF_HOSTED_CI=off to restore the full
+# GitHub-hosted suite for same-repo PRs (e.g. while the VM is paused).
+
 on:
   workflow_dispatch:
     inputs:
@@ -69,13 +79,17 @@ jobs:
     name: JVM unit contracts
     needs: changes
     if: needs.changes.outputs.code_changed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') && fromJSON('["self-hosted", "hanami-freestyle"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - name: Checkout application
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # Fast lane reuses the runner workspace (incremental compile);
+          # tracked files are still reset to the PR commit. Full-suite and
+          # fork runs always start from a clean workspace.
+          clean: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') }}
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -83,6 +97,8 @@ jobs:
           java-version: '17'
       - name: Verify runner Android SDK
         run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
           test -n "$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
@@ -217,11 +233,16 @@ jobs:
           wait "$TAIL_PID" || true
           exit "$status"
       - name: Run Android Lint (NewApi, MissingPermission, Instantiatable, DefaultLocale)
+        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') }}
         timeout-minutes: 10
         run: gradle :app:lintPhoneDebug -Phanami.skipNative=true --no-daemon --stacktrace
       - name: Run Kotlin static analysis (detekt + ktlintCheck)
         timeout-minutes: 10
         run: gradle :app:detekt :app:ktlintCheck -Phanami.skipNative=true --no-daemon --stacktrace
+      - name: Assemble smoke APK without native code (fast lane packaging check)
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
+        timeout-minutes: 10
+        run: gradle :app:assembleSmokeDebug -Phanami.skipNative=true --no-daemon --stacktrace
       - name: Verify Room schemas and migration coverage (v1..latest)
         run: python3 .github/scripts/assert-room-schemas.py
       - name: Upload JVM JUnit XML and reports
@@ -242,7 +263,7 @@ jobs:
   assemble-smoke:
     name: Assemble emulator APKs (x86_64)
     needs: [changes, unit]
-    if: needs.changes.outputs.code_changed == 'true'
+    if: needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -359,7 +380,7 @@ jobs:
   emulator-e2e:
     name: Android emulator JNI + UI E2E (${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }} shard ${{ matrix.label }})
     needs: [changes, assemble-smoke]
-    if: needs.changes.outputs.code_changed == 'true'
+    if: needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -479,7 +500,7 @@ jobs:
   e2e-aggregate:
     name: Assert full E2E shard inventory (${{ github.event_name == 'workflow_dispatch' && inputs.e2e_tier || 'deep' }})
     needs: [changes, emulator-e2e]
-    if: always() && needs.changes.outputs.code_changed == 'true'
+    if: always() && needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -556,7 +577,7 @@ jobs:
   apk:
     name: Build ARM64 debug APK
     needs: [changes, unit]
-    if: needs.changes.outputs.code_changed == 'true'
+    if: needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -740,6 +761,8 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      FAST_LANE: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') }}
     steps:
       - name: Verify required Stage 1 jobs succeeded
         run: |
@@ -763,7 +786,13 @@ jobs:
             res="${pair#*:}"
             echo "  ${job}: ${res}"
             if [ "$res" != "success" ]; then
-              failed=1
+              # Fast lane: heavy native/E2E jobs are intentionally skipped and
+              # run in the nightly/dispatch/merge_group full suite instead.
+              if [ "$FAST_LANE" = "true" ] && [ "$job" != "unit" ] && [ "$res" = "skipped" ]; then
+                echo "    (skipped in fast lane; covered by nightly full suite)"
+              else
+                failed=1
+              fi
             fi
           done
           if [ "$failed" -ne 0 ]; then
