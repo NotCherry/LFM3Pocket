@@ -220,7 +220,7 @@ object GgufSelection {
         if (channel == null) throw IOException("Selected GGUF is missing or unreadable")
         val input = ChannelReader(channel)
         try {
-            if (input.readIntBE() != 0x47475546) throw IOException("Not a GGUF file")
+            if (input.readIntBE() != 0x47475546) /* ui-tokens: allow GGUF magic */ throw IOException("Not a GGUF file")
             val version = u32(input)
             if (version != 2L && version != 3L) throw IOException("Unsupported GGUF version")
             val tensors = bounded(u64(input), 100000L, "tensor count")
