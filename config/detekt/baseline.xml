@@ -18,11 +18,18 @@
     <ID>ComplexCondition:ModelLibraryStore.kt$ModelLibraryStore$cached != null &amp;&amp; cached.prefs === prefs &amp;&amp; cached.rawJson == rawJson &amp;&amp; cached.modeWire == modeWire &amp;&amp; cached.legacyModel == legacyModel &amp;&amp; cached.legacyMmproj == legacyMmproj</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || model == null</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || projector == null</ID>
+    <ID>ComplexCondition:ModelToolBridge.kt$ModelToolBridge$(first == '"' &amp;&amp; last == '"') || (first == '\'' &amp;&amp; last == '\'')</ID>
+    <ID>ComplexCondition:ModelToolBridge.kt$ModelToolBridge$key == "seconds" || key == "hour" || key == "minute" || key == "percent" || key == "limit" || key == "duration_minutes" || key == "max_depth" || key == "start_line" || key == "max_lines" || key.endsWith("_epoch_sec")</ID>
     <ID>ComplexCondition:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$rawTok.isEmpty() || rawTok == "&lt;unk&gt;" || rawTok == "&lt;pad&gt;" || rawTok == "&lt;blk&gt;"</ID>
     <ID>ComplexCondition:RuntimePreferences.kt$RuntimePreferences.Companion$installPackage != null &amp;&amp; className != null &amp;&amp; className.startsWith(installPackage) &amp;&amp; className.length &gt; installPackage.length &amp;&amp; className[installPackage.length] == '.'</ID>
     <ID>ComplexCondition:TelemetryPrivacyGuard.kt$TelemetryPrivacyGuard$c == '\n' || c == '\t' || (c.code &gt;= 0x20 &amp;&amp; c.code != 0x7f)</ID>
     <ID>ComplexCondition:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$haystack == needle || haystack.startsWith("$needle ") || haystack.endsWith(" $needle") || haystack.contains(" $needle ")</ID>
+    <ID>ComplexCondition:VoiceInputCoordinator.kt$VoiceInputCoordinator$granted &amp;&amp; deps.isForeground.asBoolean &amp;&amp; !deps.isDestroyed.asBoolean &amp;&amp; !deps.isBusy.asBoolean</ID>
+    <ID>ComplexCondition:VoiceInputCoordinator.kt$VoiceInputCoordinator$handle == 0L || unloading || !deps.isSettingsLoaded.asBoolean || deps.isBusy.asBoolean</ID>
+    <ID>ComplexCondition:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$"*" == query || "*.*" == query || "." == query || "/" == query</ID>
     <ID>ComplexCondition:WorkspacePath.kt$WorkspacePath$c == ' ' || c == '-' || c == '_' || c == '.'</ID>
+    <ID>CyclomaticComplexMethod:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("LongParameterList", "TooGenericExceptionCaught") // Preserves existing Java signature/catch. override fun createEvent( title: String?, startEpochSec: Long, endEpochSec: Long, calendarId: String?, allDay: Boolean, location: String?, notes: String?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>CyclomaticComplexMethod:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun listEvents( windowStartEpochSec: Long, windowEndEpochSec: Long, limit: Int, ): AndroidActionExecutor.ActionResult</ID>
     <ID>CyclomaticComplexMethod:AndroidPermissionGate.kt$AndroidPermissionGate$@JvmStatic fun isLanHost(rawHost: String?): Boolean</ID>
     <ID>CyclomaticComplexMethod:AndroidSystemSpeechSynthesizer.kt$AndroidSystemSpeechSynthesizer$fun speak(locale: Locale?, text: String?, callback: Callback?)</ID>
     <ID>CyclomaticComplexMethod:AndroidToolsExecutor.kt$AndroidToolsExecutor$override fun execute( approvedToolName: String?, arguments: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
@@ -70,6 +77,8 @@
     <ID>CyclomaticComplexMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun SavedModelCard( model: ModelLibraryStore.SavedModel, effectiveProjector: ModelLibraryStore.SavedProjector?, autoMatched: Boolean, modality: ModelLibraryStore.Modality, isLoaded: Boolean, isDefault: Boolean, busy: Boolean, onLoad: () -&gt; Unit, onSetDefault: () -&gt; Unit, onPickProjector: () -&gt; Unit, onRemove: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showModelSwitcher( activity: Activity?, snapshot: ModelLibraryStore.Snapshot, loadedModelKey: String?, busy: Boolean, callbacks: SwitcherCallbacks, )</ID>
     <ID>CyclomaticComplexMethod:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showProjectorPicker( activity: Activity?, model: ModelLibraryStore.SavedModel?, compatible: List&lt;ModelLibraryStore.SavedProjector&gt;, others: List&lt;ModelLibraryStore.SavedProjector&gt;, effective: ModelLibraryStore.SavedProjector?, callbacks: ProjectorPickerCallbacks, )</ID>
+    <ID>CyclomaticComplexMethod:ModelToolBridge.kt$ModelToolBridge$@Suppress("UNUSED_PARAMETER") // toolName preserved from the Java signature. private fun coerceTypedParameter(toolName: String, key: String, raw: String?): Any</ID>
+    <ID>CyclomaticComplexMethod:ModelToolBridge.kt$ModelToolBridge$private fun splitTopLevelCommas(input: String): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
     <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$fun open( context: Context, store: VerifiedOnnxPackStore, numThreads: Int = 4, ): NemotronStreamingAsrEngine</ID>
     <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$internal fun validateIoNames( encInputs: Set&lt;String&gt;, encOutputs: Set&lt;String&gt;, decInputs: Set&lt;String&gt;, decOutputs: Set&lt;String&gt;, joinInputs: Set&lt;String&gt;, joinOutputs: Set&lt;String&gt;, ): ValidatedIoNames</ID>
@@ -95,7 +104,11 @@
     <ID>CyclomaticComplexMethod:ToolOutcomePresenter.kt$ToolOutcomePresenter$private fun render( proposal: ToolCoordinator.Proposal?, request: ToolRegistry.Request?, outcome: ToolCoordinator.Outcome, )</ID>
     <ID>CyclomaticComplexMethod:TranscriptAligner.kt$TranscriptAligner$private fun assignWord( word: TimedWord, segments: List&lt;DiarizationSegment&gt;, collarMs: Long, overlapRatio: Float, ): WordAssignment</ID>
     <ID>CyclomaticComplexMethod:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$private fun downloadAndVerify( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("paintVoiceControls") internal fun paintVoiceControls(recordButton: Button, speakButton: Button, voiceUiStatus: String?)</ID>
+    <ID>CyclomaticComplexMethod:VoiceInputCoordinator.kt$VoiceInputCoordinator$private fun handleCompletedRecordingAsStt(wav: File?)</ID>
     <ID>CyclomaticComplexMethod:VoiceListenSession.kt$VoiceListenSession$@Suppress("ReturnCount") // Mechanical conversion; preserves Java control flow. private fun onRecording(recState: RecordingController.State?, message: String?, completed: File?)</ID>
+    <ID>CyclomaticComplexMethod:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$override fun execute( approvedToolName: String?, validatedArguments: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>CyclomaticComplexMethod:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsSearch( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun formatMarkdownNote( title: String?, content: String?, tags: List&lt;@JvmSuppressWildcards String?&gt;?, now: ZonedDateTime?, ): String</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun isReadableTextExtension(filename: String?): Boolean</ID>
     <ID>CyclomaticComplexMethod:WorkspacePath.kt$WorkspacePath$@JvmStatic fun noteFilename(title: String?): String</ID>
@@ -175,6 +188,8 @@
     <ID>LongMethod:ToolOutcomePresenter.kt$ToolOutcomePresenter$@Suppress("TooGenericExceptionCaught") private fun resolve( proposal: ToolCoordinator.Proposal, request: ToolRegistry.Request?, approve: Boolean, )</ID>
     <ID>LongMethod:ToolOutcomePresenter.kt$ToolOutcomePresenter$private fun render( proposal: ToolCoordinator.Proposal?, request: ToolRegistry.Request?, outcome: ToolCoordinator.Outcome, )</ID>
     <ID>LongMethod:TranscriptAligner.kt$TranscriptAligner$fun align( words: List&lt;TimedWord&gt;, segments: List&lt;DiarizationSegment&gt;, collarMs: Long = DEFAULT_COLLAR_MS, overlapRatio: Float = DEFAULT_OVERLAP_RATIO, turnMergeGapMs: Long = DEFAULT_TURN_MERGE_GAP_MS, islandGapMs: Long = DEFAULT_ISLAND_GAP_MS, ): List&lt;AlignedTurn&gt;</ID>
+    <ID>LongMethod:VoiceInputCoordinator.kt$VoiceInputCoordinator$private fun handleCompletedRecordingAsStt(wav: File?)</ID>
+    <ID>LongMethod:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$override fun execute( approvedToolName: String?, validatedArguments: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
     <ID>LongParameterList:AndroidToolsExecutor.kt$AndroidToolsExecutor$( flashlight: AndroidActionExecutor?, volume: AndroidActionExecutor?, timer: AndroidActionExecutor?, alarm: AndroidActionExecutor?, application: AndroidActionExecutor?, settings: AndroidActionExecutor?, text: AndroidActionExecutor?, builtins: AndroidActionExecutor? = DISABLED, notifications: AndroidActionExecutor? = DISABLED, reminder: AndroidActionExecutor? = DISABLED, message: AndroidActionExecutor? = DISABLED, calendar: AndroidActionExecutor? = DISABLED, workspace: AndroidActionExecutor? = DISABLED, contacts: AndroidActionExecutor? = DISABLED, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( context: Context, private val send: Consumer&lt;String&gt;, private val stop: Runnable, private val clear: Runnable, private val retryInterrupted: Consumer&lt;String&gt; = Consumer { }, private val compact: Runnable = Runnable { }, private val openSettings: Runnable = Runnable { }, private val openAttachment: Consumer&lt;ChatSnapshot.AttachmentRef&gt; = Consumer { }, private val clearActiveDocuments: Runnable = Runnable { }, private val clearActiveImages: Runnable = Runnable { }, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( details: String, risk: String, status: String, result: String, pending: Boolean, approve: Runnable?, reject: Runnable?, showOpenSettings: Boolean = false, openSettingsOverride: Runnable? = null, )</ID>
@@ -226,9 +241,13 @@
     <ID>LongParameterList:SettingsScreen.kt$( title: String, hint: String, value: String, onChange: (String) -&gt; Unit, step: Int, min: Int, max: Int, colors: androidx.compose.material3.TextFieldColors, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:SoftAnrWatchdog.kt$SoftAnrWatchdog$( private val checkIntervalMs: Long = 2_000L, private val stallThresholdMs: Long = 4_500L, private val postToMain: ((Runnable) -&gt; Boolean)? = null, private val mainThreadStackSupplier: () -&gt; String = { formatMainThreadStack() }, private val isDebuggerAttached: () -&gt; Boolean = { try { Debug.isDebuggerConnected() || Debug.waitingForDebugger() } catch (_: Throwable) { false } }, private val clockMs: () -&gt; Long = SystemClock::uptimeMillis, private val onStallDetected: (stalledMs: Long, mainStack: String) -&gt; Unit, )</ID>
     <ID>LongParameterList:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$( artifact: SpeakerDiarizationManifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (SpeakerDiarizationManifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:StillwaterUi.kt$StillwaterUi$( activity: Activity, root: View, baseLeftPx: Int, baseTopPx: Int, baseRightPx: Int, baseBottomPx: Int, )</ID>
+    <ID>LongParameterList:StillwaterUi.kt$StillwaterUi$( activity: Activity, root: View, baseLeftPx: Int, baseTopPx: Int, baseRightPx: Int, baseBottomPx: Int, onImeVisibilityChanged: Consumer&lt;Boolean&gt;?, )</ID>
     <ID>LongParameterList:TranscriptAligner.kt$TranscriptAligner$( words: List&lt;TimedWord&gt;, segments: List&lt;DiarizationSegment&gt;, collarMs: Long = DEFAULT_COLLAR_MS, overlapRatio: Float = DEFAULT_OVERLAP_RATIO, turnMergeGapMs: Long = DEFAULT_TURN_MERGE_GAP_MS, islandGapMs: Long = DEFAULT_ISLAND_GAP_MS, )</ID>
     <ID>LongParameterList:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:VoiceInputCoordinator.kt$VoiceInputCoordinator.Deps$( @JvmField val activity: Activity, @JvmField val runtime: ModelRuntime?, @JvmField val playbackController: PlaybackController, @JvmField val mainHandler: Handler, @JvmField val preferences: Supplier&lt;SharedPreferences&gt;, @JvmField val chatPanel: Supplier&lt;ChatPanel?&gt;, @JvmField val isDestroyed: BooleanSupplier, @JvmField val isForeground: BooleanSupplier, @JvmField val isBusy: BooleanSupplier, @JvmField val isGenerating: BooleanSupplier, @JvmField val isSpeaking: BooleanSupplier, @JvmField val isSettingsLoaded: BooleanSupplier, @JvmField val lastAssistantReply: Supplier&lt;String&gt;, @JvmField val setBusy: Consumer&lt;Boolean&gt;, @JvmField val setSpeaking: Consumer&lt;Boolean&gt;, @JvmField val recomputeBusy: Runnable, @JvmField val setChatStatus: Consumer&lt;CharSequence&gt;, @JvmField val onAudioAttachmentRecorded: Consumer&lt;File&gt;, @JvmField val sendText: Consumer&lt;String&gt;, @JvmField val requestAudioPermission: Runnable, @JvmField val updateControls: Runnable, )</ID>
     <ID>LongParameterList:VoiceListenSession.kt$VoiceListenSession$( directory: File, factory: RecordingController.Factory, permission: BooleanSupplier, worker: Executor, ui: Consumer&lt;Runnable&gt;, private val timeoutExecutor: ScheduledExecutorService, private val listener: Listener, maxSamples: Int, )</ID>
+    <ID>LoopWithTooManyJumpStatements:AndroidCalendarGateway.kt$AndroidCalendarGateway.Companion$for</ID>
     <ID>LoopWithTooManyJumpStatements:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$while</ID>
     <ID>LoopWithTooManyJumpStatements:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$while</ID>
     <ID>LoopWithTooManyJumpStatements:DictationAudioRecorder.kt$DictationAudioRecorder$while</ID>
@@ -388,6 +407,8 @@
     <ID>MaxLineLength:WorkspacePathPropertyTest.kt$WorkspacePathPropertyTest$reproTestFilter = "com.notcherry.lfm3pocket.WorkspacePathPropertyTest.hostilePathsRejectWithoutUnexpectedExceptions"</ID>
     <ID>MaxLineLength:WorkspacePathPropertyTest.kt$WorkspacePathPropertyTest$reproTestFilter = "com.notcherry.lfm3pocket.WorkspacePathPropertyTest.traversalFocusedPathsEnforceJailWithAcceptanceFloor"</ID>
     <ID>MaxLineLength:WorkspacePathPropertyTest.kt$WorkspacePathPropertyTest$reproTestFilter = "com.notcherry.lfm3pocket.WorkspacePathPropertyTest.validLetterPathsNormalizeToCanonicalForm"</ID>
+    <ID>NestedBlockDepth:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun listEvents( windowStartEpochSec: Long, windowEndEpochSec: Long, limit: Int, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>NestedBlockDepth:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun loadEventMeta(id: Long): EventMeta?</ID>
     <ID>NestedBlockDepth:ChatTurnList.kt$internal fun parseUserTurnAttachments(raw: String): ParsedUserTurn</ID>
     <ID>NestedBlockDepth:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
     <ID>NestedBlockDepth:CrashLog.kt$CrashLog$@JvmStatic @JvmName("maxLoggedExitTimestamp") internal fun maxLoggedExitTimestamp(logText: String?): Long</ID>
@@ -441,6 +462,12 @@
     <ID>NewLineAtEndOfFile:PropertyTestHarnessSelfTest.kt$com.notcherry.lfm3pocket.PropertyTestHarnessSelfTest.kt</ID>
     <ID>NewLineAtEndOfFile:StrictToolJsonPropertyTest.kt$com.notcherry.lfm3pocket.StrictToolJsonPropertyTest.kt</ID>
     <ID>NewLineAtEndOfFile:WorkspacePathPropertyTest.kt$com.notcherry.lfm3pocket.WorkspacePathPropertyTest.kt</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("LongParameterList", "TooGenericExceptionCaught") // Preserves existing Java signature/catch. override fun createEvent( title: String?, startEpochSec: Long, endEpochSec: Long, calendarId: String?, allDay: Boolean, location: String?, notes: String?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun deleteEvent(eventId: String?): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun listEvents( windowStartEpochSec: Long, windowEndEpochSec: Long, limit: Int, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. override fun updateEvent( eventId: String?, title: String?, startEpochSec: Long, endEpochSec: Long, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun loadEventMeta(id: Long): EventMeta?</ID>
+    <ID>ReturnCount:AndroidCalendarGateway.kt$AndroidCalendarGateway.Companion$@Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. private fun formatMs(epochMs: Long, allDay: Boolean): String</ID>
     <ID>ReturnCount:AndroidPermissionGate.kt$AndroidPermissionGate$@JvmStatic fun isLanHost(rawHost: String?): Boolean</ID>
     <ID>ReturnCount:AndroidPermissionGate.kt$AndroidPermissionGate$private fun parseIpv4(host: String): IntArray?</ID>
     <ID>ReturnCount:AndroidSystemSpeechSynthesizer.kt$AndroidSystemSpeechSynthesizer$fun speak(locale: Locale?, text: String?, callback: Callback?)</ID>
@@ -495,6 +522,11 @@
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore.Companion$@JvmStatic fun formatSize(bytes: Long): String</ID>
     <ID>ReturnCount:ModelRuntimeService.kt$ModelRuntimeService.Companion$private fun promoteFallback( requestedType: Int, fallbackType: Int, startWithType: IntConsumer, ): Boolean</ID>
+    <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@JvmStatic fun extractStructuredCall(assistantText: String?): ExtractedCall?</ID>
+    <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@JvmStatic fun extractToolJson(assistantText: String?): String?</ID>
+    <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@JvmStatic fun parseFromAssistant(registry: ToolRegistry?, assistantText: String?): ToolRegistry.Parsed?</ID>
+    <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@Suppress("UNCHECKED_CAST") private fun parseJsonNameArgs(json: String, rawBlock: String): ExtractedCall?</ID>
+    <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@Suppress("UNUSED_PARAMETER") // toolName preserved from the Java signature. private fun coerceTypedParameter(toolName: String, key: String, raw: String?): Any</ID>
     <ID>ReturnCount:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$fun acceptMelChunk( melChunk: StreamingMelExtractor.MelChunk, languageHint: LiveLanguageHint = LiveLanguageHint.AUTO, cancelled: AtomicBoolean = AtomicBoolean(false), ): List&lt;TimedWord&gt;</ID>
     <ID>ReturnCount:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun appendTokenToWords(tokenId: Int, absFrame: Int, out: MutableList&lt;TimedWord&gt;)</ID>
     <ID>ReturnCount:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
@@ -527,6 +559,25 @@
     <ID>ReturnCount:TranscriptAligner.kt$TranscriptAligner$private fun assignWord( word: TimedWord, segments: List&lt;DiarizationSegment&gt;, collarMs: Long, overlapRatio: Float, ): WordAssignment</ID>
     <ID>ReturnCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$fun isReady(): Boolean</ID>
     <ID>ReturnCount:VoiceConfirmLexicon.kt$VoiceConfirmLexicon$@JvmStatic fun matchTranscript(raw: String?): Decision</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("consumeAssistantVoiceSessionIntent") internal fun consumeAssistantVoiceSessionIntent(intent: Intent?): Boolean</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("maybeStartPendingAssistantVoiceSession") internal fun maybeStartPendingAssistantVoiceSession()</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("stopActiveWorkIfHandling") internal fun stopActiveWorkIfHandling(): Boolean</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("toggleRecording") internal fun toggleRecording()</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$@JvmName("toggleSpokenReply") internal fun toggleSpokenReply()</ID>
+    <ID>ReturnCount:VoiceInputCoordinator.kt$VoiceInputCoordinator$private fun ensureSttInputReadyIfSelected(): Boolean</ID>
+    <ID>ReturnCount:VoiceSpokenOutput.kt$VoiceSpokenOutput$private fun drainQueue()</ID>
+    <ID>ReturnCount:VoiceSpokenOutput.kt$VoiceSpokenOutput$private fun routeAndSpeak( spoken: String, language: String, voice: String, onComplete: Runnable?, utteranceGeneration: Long, )</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$override fun execute( approvedToolName: String?, validatedArguments: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fallbackStrippingRootLabel(normalized: String, allowEmptyResult: Boolean): String?</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsAppend( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsDelete( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsEdit( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsList( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsRead( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsSearch( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun fsWrite( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$private fun noteCreate( gateway: WorkspaceGateway, args: Map&lt;String, String&gt;?, ): AndroidActionExecutor.ActionResult</ID>
+    <ID>ReturnCount:WorkspaceActionExecutor.kt$WorkspaceActionExecutor.Companion$private fun parseIntOrDefault(raw: String?, fallback: Int, min: Int, max: Int): Int</ID>
     <ID>ReturnCount:WorkspacePath.kt$WorkspacePath$@JvmStatic fun parseSegments(rawPath: String?, allowRoot: Boolean): List&lt;@JvmSuppressWildcards String&gt;</ID>
     <ID>ReturnCount:WorkspacePath.kt$WorkspacePath$@JvmStatic fun stripLeadingRootLabel(normalizedPath: String?, rootLabel: String?): String?</ID>
     <ID>SwallowedException:AttachmentViewer.kt$AttachmentViewer$e: ActivityNotFoundException</ID>
@@ -555,10 +606,12 @@
     <ID>SwallowedException:SpeakerDiarizationDownloadTask.kt$SpeakerDiarizationDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:StrictToolJsonPropertyTest.kt$StrictToolJsonPropertyTest$e: IllegalArgumentException</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:DocumentAttachmentReader.kt$DocumentAttachmentReader$NullPointerException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:ModelToolBridge.kt$ModelToolBridge$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:RuntimePreferences.kt$RuntimePreferences$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:StillwaterReadable.kt$StillwaterReadable$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:ToolConfirmationActivity.kt$ToolConfirmationActivity$NullPointerException()</ID>
     <ID>ThrowingExceptionsWithoutMessageOrCause:ToolOutcomePresenter.kt$ToolOutcomePresenter$NullPointerException()</ID>
+    <ID>ThrowingExceptionsWithoutMessageOrCause:VoiceInputCoordinator.kt$VoiceInputCoordinator$NullPointerException()</ID>
     <ID>ThrowsCount:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$@JvmStatic @Throws(IOException::class) fun readWav16kMonoFloat(wavFile: File): FloatArray</ID>
     <ID>ThrowsCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic @Throws(IOException::class) fun upload(rawReport: String?, transport: Transport?): String</ID>
     <ID>ThrowsCount:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
@@ -596,8 +649,11 @@
     <ID>TooGenericExceptionCaught:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:TelemetryOutbox.kt$TelemetryOutbox$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:VoiceInputCoordinator.kt$VoiceInputCoordinator$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$e: RuntimeException</ID>
     <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather response is too large")</ID>
     <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather returned HTTP $code")</ID>
+    <ID>TooManyFunctions:AndroidCalendarGateway.kt$AndroidCalendarGateway$Companion</ID>
     <ID>TooManyFunctions:AndroidPermissionGate.kt$AndroidPermissionGate</ID>
     <ID>TooManyFunctions:CameraCaptureActivity.kt$CameraCaptureActivity : ComponentActivity</ID>
     <ID>TooManyFunctions:ChatPanel.kt$ChatPanel : LinearLayout</ID>
@@ -616,16 +672,20 @@
     <ID>TooManyFunctions:RuntimePreferences.kt$RuntimePreferences</ID>
     <ID>TooManyFunctions:SpeakerDiarizationStore.kt$SpeakerDiarizationStore</ID>
     <ID>TooManyFunctions:StillwaterReadable.kt$StillwaterReadable</ID>
+    <ID>TooManyFunctions:StillwaterUi.kt$StillwaterUi</ID>
     <ID>TooManyFunctions:TelemetryConfigStore.kt$TelemetryConfigStore</ID>
     <ID>TooManyFunctions:TelemetryOutbox.kt$TelemetryOutbox</ID>
     <ID>TooManyFunctions:TranscriptExporter.kt$TranscriptExporter</ID>
     <ID>TooManyFunctions:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore</ID>
+    <ID>TooManyFunctions:VoiceInputCoordinator.kt$VoiceInputCoordinator</ID>
+    <ID>TooManyFunctions:WorkspaceActionExecutor.kt$WorkspaceActionExecutor : AndroidActionExecutor</ID>
     <ID>UnusedParameter:AppearanceSettingsSection.kt$AppearanceSettingsSection$inkMuted: Int</ID>
     <ID>UnusedParameter:OpenMeteoWeather.kt$OpenMeteoWeather$place: String</ID>
     <ID>UnusedPrivateProperty:DictationAudioImporter.kt$DictationAudioImporter$c</ID>
     <ID>UnusedPrivateProperty:DictationAudioImporterTest.kt$DictationAudioImporterTest$c</ID>
     <ID>UnusedPrivateProperty:LanDiagnosticsServer.kt$LanDiagnosticsServer$i</ID>
     <ID>UnusedPrivateProperty:TelemetryUploadWorker.kt$TelemetryUploadWorker$batch</ID>
+    <ID>UseRequire:AndroidCalendarGateway.kt$AndroidCalendarGateway$throw IllegalArgumentException("Missing calendar dependencies")</ID>
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Cactus Whistle expects 16 kHz mono PCM16 audio")</ID>
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is empty")</ID>
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is incomplete")</ID>
@@ -642,6 +702,7 @@
     <ID>UseRequire:UnitConverter.kt$UnitConverter$throw IllegalArgumentException("Conversion result is not finite")</ID>
     <ID>UseRequire:UnitConverter.kt$UnitConverter$throw IllegalArgumentException("Kelvin cannot be negative")</ID>
     <ID>UseRequire:UnitConverter.kt$UnitConverter$throw IllegalArgumentException("Unit is required")</ID>
+    <ID>UseRequire:WorkspaceActionExecutor.kt$WorkspaceActionExecutor$throw IllegalArgumentException("Missing workspace executor dependencies")</ID>
     <ID>UseRequire:WorkspacePath.kt$WorkspacePath$throw IllegalArgumentException("path cannot contain '.' or '..' traversal segments")</ID>
     <ID>UseRequire:WorkspacePath.kt$WorkspacePath$throw IllegalArgumentException("path contains invalid control characters")</ID>
     <ID>UseRequire:WorkspacePath.kt$WorkspacePath$throw IllegalArgumentException("path is too long")</ID>
