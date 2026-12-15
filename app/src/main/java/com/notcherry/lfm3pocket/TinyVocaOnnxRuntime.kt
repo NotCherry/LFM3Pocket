@@ -142,7 +142,7 @@ class TinyVocaOnnxRuntime private constructor(
         @JvmStatic
         @Throws(Exception::class)
         fun open(context: Context?): TinyVocaOnnxRuntime {
-            val store = TinyVocaPackStore(context)
+            val store = TinyVocaPackStore(requireNotNull(context))
             if (!store.isReady()) {
                 throw IllegalStateException("tiny-voca pack is not installed")
             }
