@@ -67,6 +67,7 @@
     <ID>CyclomaticComplexMethod:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine$private fun decodeChunkToTimedTokens( pcm16kMono: FloatArray, cancelled: AtomicBoolean, ): List&lt;TimedToken&gt;</ID>
     <ID>CyclomaticComplexMethod:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$internal fun tokensToTimedWords( tokens: List&lt;TimedToken&gt;, idToToken: Array&lt;String&gt;, frameMs: Long, chunkOffsetMs: Long, maxEndMs: Long, ): List&lt;TimedWord&gt;</ID>
     <ID>CyclomaticComplexMethod:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$private fun downloadAndVerifyArtifact( artifact: ParakeetTdtV3Manifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:PdfPageRenderer.kt$PdfPageRenderer$@JvmStatic @Suppress("LongMethod", "ReturnCount") // Mechanical conversion; preserves Java control flow. fun renderPages( context: Context?, pdfFile: File?, displayName: String?, settings: ImageSettings?, maxPages: Int, cancelled: AtomicBoolean?, ): Result</ID>
     <ID>CyclomaticComplexMethod:PropertyTestHarness.kt$PropertyTestHarness$private fun escapeForJsonSource(s: String, rng: Random): String</ID>
     <ID>CyclomaticComplexMethod:PyannoteSegmentationEngine.kt$PyannoteSegmentationEngine.Companion$internal fun decodePowersetWindow( logits: FloatArray, numFrames: Int, windowStartMs: Long, validDurationMs: Long, frameShiftSamples: Int = DEFAULT_FRAME_SHIFT_SAMPLES, receptiveFieldSamples: Int = DEFAULT_RECEPTIVE_FIELD_SAMPLES, sampleRate: Int = SAMPLE_RATE, ): SegmentationWindow</ID>
     <ID>CyclomaticComplexMethod:SpeakerClusteringEngine.kt$SpeakerClusteringEngine$fun cluster( embeddings: List&lt;SpeakerEmbeddingSegment&gt;, enrolledProfiles: List&lt;EnrolledVoiceprint&gt; = emptyList(), minCleanSegmentMs: Long = DEFAULT_MIN_SEGMENT_MS, clusterSimilarityThreshold: Float = DEFAULT_CLUSTER_COSINE_THRESHOLD, enrollmentSimilarityThreshold: Float = DEFAULT_ENROLLMENT_COSINE_THRESHOLD, ): ClusterResult</ID>
@@ -145,6 +146,7 @@
     <ID>LongParameterList:AndroidToolsExecutor.kt$AndroidToolsExecutor$( flashlight: AndroidActionExecutor?, volume: AndroidActionExecutor?, timer: AndroidActionExecutor?, alarm: AndroidActionExecutor?, application: AndroidActionExecutor?, settings: AndroidActionExecutor?, text: AndroidActionExecutor?, builtins: AndroidActionExecutor? = DISABLED, notifications: AndroidActionExecutor? = DISABLED, reminder: AndroidActionExecutor? = DISABLED, message: AndroidActionExecutor? = DISABLED, calendar: AndroidActionExecutor? = DISABLED, workspace: AndroidActionExecutor? = DISABLED, contacts: AndroidActionExecutor? = DISABLED, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( context: Context, private val send: Consumer&lt;String&gt;, private val stop: Runnable, private val clear: Runnable, private val retryInterrupted: Consumer&lt;String&gt; = Consumer { }, private val compact: Runnable = Runnable { }, private val openSettings: Runnable = Runnable { }, private val openAttachment: Consumer&lt;ChatSnapshot.AttachmentRef&gt; = Consumer { }, private val clearActiveDocuments: Runnable = Runnable { }, private val clearActiveImages: Runnable = Runnable { }, )</ID>
     <ID>LongParameterList:ChatPanel.kt$ChatPanel$( details: String, risk: String, status: String, result: String, pending: Boolean, approve: Runnable?, reject: Runnable?, showOpenSettings: Boolean = false, openSettingsOverride: Runnable? = null, )</ID>
+    <ID>LongParameterList:ChatSnapshot.kt$ChatSnapshot$( turns: List&lt;Turn&gt;?, status: String?, @JvmField val generating: Boolean, activeDocumentNames: List&lt;String&gt;?, traceLines: List&lt;String&gt;?, activeDocuments: List&lt;AttachmentRef&gt;?, activeImages: List&lt;AttachmentRef&gt;?, )</ID>
     <ID>LongParameterList:ChatTurnList.kt$( packageName: String, modelReady: Boolean, modelLoading: Boolean, selectedModelName: String, onOpenSettings: () -&gt; Unit, onSuggest: (String) -&gt; Unit, )</ID>
     <ID>LongParameterList:ChatTurnList.kt$( turn: ChatSnapshot.Turn, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, toolResultTag: String? = null, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:ChatTurnList.kt$( turns: List&lt;ChatSnapshot.Turn&gt;, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, autoScroll: Boolean = true, modelReady: Boolean = true, modelLoading: Boolean = false, selectedModelName: String = "", onOpenSettings: () -&gt; Unit = {}, onSuggest: (String) -&gt; Unit = {}, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
@@ -177,11 +179,14 @@
     <ID>LongParameterList:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$( encInputs: Set&lt;String&gt;, encOutputs: Set&lt;String&gt;, decInputs: Set&lt;String&gt;, decOutputs: Set&lt;String&gt;, joinInputs: Set&lt;String&gt;, joinOutputs: Set&lt;String&gt;, )</ID>
     <ID>LongParameterList:NeuralSpeakerDiarizer.kt$NeuralSpeakerDiarizer$( wavFile: File, store: SpeakerDiarizationStore, enrolledProfiles: List&lt;EnrolledVoiceprint&gt;, cancelled: AtomicBoolean, context: Context? = null, maxAsrChunkMs: Long = 24_000L, clusterThreshold: Float = CAM_PLUS_CLUSTER_THRESHOLD, )</ID>
     <ID>LongParameterList:NeuralSpeakerDiarizer.kt$NeuralSpeakerDiarizer$( windows: List&lt;PyannoteSegmentationEngine.SegmentationWindow&gt;, keys: List&lt;WindowSpeakerKey&gt;, embeddingSegments: List&lt;SpeakerEmbeddingSegment&gt;, enrolledProfiles: List&lt;EnrolledVoiceprint&gt;, totalDurationMs: Long, maxAsrChunkMs: Long = 24_000L, clusterThreshold: Float = CAM_PLUS_CLUSTER_THRESHOLD, maxAhcSeeds: Int = MAX_AHC_SEEDS, )</ID>
+    <ID>LongParameterList:OpenMeteoWeather.kt$OpenMeteoWeather.Report$( @JvmField val place: String, @JvmField val latitude: Double, @JvmField val longitude: Double, @JvmField val temperatureC: Double, @JvmField val windSpeedKmh: Double, @JvmField val weatherCode: Int, @JvmField val summary: String, )</ID>
     <ID>LongParameterList:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine$( private val env: OrtEnvironment, private val encoder: OrtSession, private val decoder: OrtSession, private val joiner: OrtSession, private val idToToken: Array&lt;String&gt;, private val predRnnLayers: Int, private val predHidden: Int, private val subsamplingFactor: Int = DEFAULT_SUBSAMPLING_FACTOR, )</ID>
     <ID>LongParameterList:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$( encFrames: Int, vocabSize: Int, blankId: Int, cancelled: AtomicBoolean, evalJoinerAtFrame: (frameIndex: Int) -&gt; FloatArray, onEmitToken: (tokenId: Int) -&gt; Unit, )</ID>
     <ID>LongParameterList:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$( artifact: ParakeetTdtV3Manifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:PdfPageRenderer.kt$PdfPageRenderer$( context: Context?, pdfFile: File?, displayName: String?, settings: ImageSettings?, maxPages: Int, cancelled: AtomicBoolean?, )</ID>
     <ID>LongParameterList:PropertyTestHarness.kt$PropertyTestHarness$( caseName: String, seed: Long, iterations: Int, failingIndex: Int, reproTestFilter: String, t: Throwable, )</ID>
     <ID>LongParameterList:PyannoteSegmentationEngine.kt$PyannoteSegmentationEngine.Companion$( logits: FloatArray, numFrames: Int, windowStartMs: Long, validDurationMs: Long, frameShiftSamples: Int = DEFAULT_FRAME_SHIFT_SAMPLES, receptiveFieldSamples: Int = DEFAULT_RECEPTIVE_FIELD_SAMPLES, sampleRate: Int = SAMPLE_RATE, )</ID>
+    <ID>LongParameterList:RuntimeNotifications.kt$RuntimeNotifications$( context: Context, action: RuntimeNotice.Action, proposalId: String?, conversationId: String?, title: String?, code: Int, )</ID>
     <ID>LongParameterList:SettingsScreen.kt$( packageName: String, modelSummary: String, contextTokens: String, threads: String, maxTokens: String, searchEndpoint: String, searchEnabled: Boolean, error: String?, onContextChange: (String) -&gt; Unit, onThreadsChange: (String) -&gt; Unit, onTokensChange: (String) -&gt; Unit, onEndpointChange: (String) -&gt; Unit, onSearchEnabledChange: (Boolean) -&gt; Unit, onSaveInference: () -&gt; Unit, onSaveSearch: () -&gt; Unit, onBack: () -&gt; Unit, modifier: Modifier = Modifier, interfaceScale: Float = InterfaceSize.DEFAULT, onInterfaceScaleChange: (Float) -&gt; Unit = {}, )</ID>
     <ID>LongParameterList:SettingsScreen.kt$( title: String, hint: String, value: String, onChange: (String) -&gt; Unit, step: Int, min: Int, max: Int, colors: androidx.compose.material3.TextFieldColors, modifier: Modifier = Modifier, )</ID>
     <ID>LongParameterList:SoftAnrWatchdog.kt$SoftAnrWatchdog$( private val checkIntervalMs: Long = 2_000L, private val stallThresholdMs: Long = 4_500L, private val postToMain: ((Runnable) -&gt; Boolean)? = null, private val mainThreadStackSupplier: () -&gt; String = { formatMainThreadStack() }, private val isDebuggerAttached: () -&gt; Boolean = { try { Debug.isDebuggerConnected() || Debug.waitingForDebugger() } catch (_: Throwable) { false } }, private val clockMs: () -&gt; Long = SystemClock::uptimeMillis, private val onStallDetected: (stalledMs: Long, mainStack: String) -&gt; Unit, )</ID>
@@ -318,6 +323,7 @@
     <ID>MaxLineLength:OptInTelemetryController.kt$OptInTelemetryController$checks["cpu_isa"] = try { CpuTopology.cpuIsaSummary().ifBlank { "unknown" } } catch (_: Throwable) { "unknown" }</ID>
     <ID>MaxLineLength:OptInTelemetryController.kt$OptInTelemetryController$checks["integrity"] = if (highRisk.isEmpty()) "PASS (${audit.installerPackage})" else "WARN (${highRisk.joinToString(",")})"</ID>
     <ID>MaxLineLength:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine$OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(features.frameCount.toLong())), lenShape)</ID>
+    <ID>MaxLineLength:PdfPageRenderer.kt$PdfPageRenderer$// PDF pages have transparent backgrounds by default; fill white so black text stays readable.</ID>
     <ID>MaxLineLength:PropertyTestHarness.kt$PropertyTestHarness$return if (t is AssertionError) AssertionError(msg, t) else AssertionError("$msg (${t.javaClass.simpleName})", t)</ID>
     <ID>MaxLineLength:PropertyTestHarnessSelfTest.kt$PropertyTestHarnessSelfTest$PropertyTestHarness</ID>
     <ID>MaxLineLength:RelayPublisherAndOutboxTest.kt$RelayPublisherAndOutboxTest$assertFalse("Secrets must be redacted before upload", seenBodies.any { it.contains("leakedSecretValue99999") })</ID>
@@ -372,6 +378,7 @@
     <ID>NestedBlockDepth:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine$private fun runDecoderStep(token: Int, state0: FloatArray, state1: FloatArray): DecoderStep</ID>
     <ID>NestedBlockDepth:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$internal fun decodeTdtGreedyTimed( encFrames: Int, vocabSize: Int, blankId: Int, cancelled: AtomicBoolean, evalJoinerAtFrame: (frameIndex: Int) -&gt; FloatArray, onEmitToken: (tokenId: Int) -&gt; Unit, ): List&lt;TimedToken&gt;</ID>
     <ID>NestedBlockDepth:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$private fun downloadAndVerifyArtifact( artifact: ParakeetTdtV3Manifest.Artifact, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (ParakeetTdtV3Manifest.Artifact) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
+    <ID>NestedBlockDepth:PdfPageRenderer.kt$PdfPageRenderer$@JvmStatic @Suppress("LongMethod", "ReturnCount") // Mechanical conversion; preserves Java control flow. fun renderPages( context: Context?, pdfFile: File?, displayName: String?, settings: ImageSettings?, maxPages: Int, cancelled: AtomicBoolean?, ): Result</ID>
     <ID>NestedBlockDepth:PyannoteSegmentationEngine.kt$PyannoteSegmentationEngine.Companion$internal fun decodePowersetWindow( logits: FloatArray, numFrames: Int, windowStartMs: Long, validDurationMs: Long, frameShiftSamples: Int = DEFAULT_FRAME_SHIFT_SAMPLES, receptiveFieldSamples: Int = DEFAULT_RECEPTIVE_FIELD_SAMPLES, sampleRate: Int = SAMPLE_RATE, ): SegmentationWindow</ID>
     <ID>NestedBlockDepth:SecurityAnomalyDetector.kt$SecurityAnomalyDetector.Companion$@JvmStatic fun scanProcMapsStream( input: InputStream, maxBytes: Int = MAX_PROC_MAPS_BYTES, maxLines: Int = MAX_PROC_MAPS_LINES, ): List&lt;String&gt;</ID>
     <ID>NestedBlockDepth:SecurityAnomalyDetector.kt$SecurityAnomalyDetector.Companion$private fun readTracerPid(path: String): Int</ID>
@@ -402,6 +409,7 @@
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$fun extractEmbedding( pcm16kMono: FloatArray, cancelled: AtomicBoolean = AtomicBoolean(false), ): FloatArray</ID>
     <ID>ReturnCount:CamPlusSpeakerEmbeddingEngine.kt$CamPlusSpeakerEmbeddingEngine$private fun runSingleSlice(pcm: FloatArray, cancelled: AtomicBoolean): FloatArray</ID>
     <ID>ReturnCount:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
+    <ID>ReturnCount:CustomShortcutStore.kt$CustomShortcutStore.Companion$@JvmStatic @Suppress("UNCHECKED_CAST") fun deserialize(json: String?): List&lt;CustomShortcut&gt;</ID>
     <ID>ReturnCount:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$@JvmStatic fun parseReturnedUrl(response: String?): String?</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter$internal fun decodePcmToMonoFloat( pcmBytes: ByteArray, srcChannels: Int, pcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT, ): FloatArray</ID>
     <ID>ReturnCount:DictationAudioImporter.kt$DictationAudioImporter$internal fun downmixAndResampleTo16kMono( pcm16Le: ByteArray, srcSampleRate: Int, srcChannels: Int, targetSampleRate: Int = TARGET_SAMPLE_RATE, pcmEncoding: Int = AudioFormat.ENCODING_PCM_16BIT, ): ShortArray</ID>
@@ -467,6 +475,9 @@
     <ID>SwallowedException:AttachmentViewer.kt$AttachmentViewer$e: ActivityNotFoundException</ID>
     <ID>SwallowedException:AttachmentViewer.kt$AttachmentViewer$e: IllegalArgumentException</ID>
     <ID>SwallowedException:CalendarPickerHelper.kt$CalendarPickerHelper$e: SecurityException</ID>
+    <ID>SwallowedException:CustomShortcut.kt$CustomShortcut.Companion$e: Exception</ID>
+    <ID>SwallowedException:CustomShortcutStore.kt$CustomShortcutStore$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:CustomShortcutStore.kt$CustomShortcutStore.Companion$e: RuntimeException</ID>
     <ID>SwallowedException:DiagnosticsPasteUploader.kt$DiagnosticsPasteUploader$secondError: IOException</ID>
     <ID>SwallowedException:HanamiNotificationListenerService.kt$HanamiNotificationListenerService$e: RuntimeException</ID>
     <ID>SwallowedException:HistoryMediaStore.kt$HistoryMediaStore$unsupported: AtomicMoveNotSupportedException</ID>
@@ -476,6 +487,10 @@
     <ID>SwallowedException:NemotronStreamingAsrDownloadTask.kt$NemotronStreamingAsrDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:NemotronStreamingDiarizerDownloadTask.kt$NemotronStreamingDiarizerDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:ParakeetTdtV3DownloadTask.kt$ParakeetTdtV3DownloadTask$e: CancellationException</ID>
+    <ID>SwallowedException:PdfPageRenderer.kt$PdfPageRenderer$e: IOException</ID>
+    <ID>SwallowedException:PdfPageRenderer.kt$PdfPageRenderer$e: IllegalArgumentException</ID>
+    <ID>SwallowedException:PdfPageRenderer.kt$PdfPageRenderer$e: OutOfMemoryError</ID>
+    <ID>SwallowedException:PdfPageRenderer.kt$PdfPageRenderer$e: SecurityException</ID>
     <ID>SwallowedException:SpeakerDiarizationDownloadTask.kt$SpeakerDiarizationDownloadTask$e: CancellationException</ID>
     <ID>SwallowedException:StrictToolJsonPropertyTest.kt$StrictToolJsonPropertyTest$e: IllegalArgumentException</ID>
     <ID>ThrowsCount:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$@JvmStatic @Throws(IOException::class) fun readWav16kMonoFloat(wavFile: File): FloatArray</ID>
@@ -491,6 +506,9 @@
     <ID>ThrowsCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$internal fun downloadEntries( entries: List&lt;Entry&gt;, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit = {}, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -&gt; Unit, )</ID>
     <ID>ThrowsCount:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$private fun downloadAndVerify( entry: Entry, partial: File, target: File, baseBytes: Long, totalBytes: Long, cancelled: AtomicBoolean, checkCancelled: () -&gt; Unit, openStream: (Entry) -&gt; Pair&lt;InputStream, () -&gt; Unit&gt;, onProgress: (Long, Long, String) -&gt; Unit, )</ID>
     <ID>TooGenericExceptionCaught:CactusWhistleSttProvider.kt$CactusWhistleSttProvider$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:CustomShortcut.kt$CustomShortcut.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CustomShortcutStore.kt$CustomShortcutStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CustomShortcutStore.kt$CustomShortcutStore.Companion$e: RuntimeException</ID>
     <ID>TooGenericExceptionCaught:DictationAudioRecorder.kt$DictationAudioRecorder$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:DictationEngine.kt$OfflineSttDictationEngine$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DictationEngine.kt$OfflineSttDictationEngine$t: Throwable</ID>
@@ -509,6 +527,8 @@
     <ID>TooGenericExceptionCaught:SpeakerDiarizationStore.kt$SpeakerDiarizationStore$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:TelemetryOutbox.kt$TelemetryOutbox$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore$t: Throwable</ID>
+    <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather response is too large")</ID>
+    <ID>TooGenericExceptionThrown:OpenMeteoWeather.kt$OpenMeteoWeather$throw Exception("Weather returned HTTP $code")</ID>
     <ID>TooManyFunctions:AndroidPermissionGate.kt$AndroidPermissionGate</ID>
     <ID>TooManyFunctions:ChatPanel.kt$ChatPanel : LinearLayout</ID>
     <ID>TooManyFunctions:DictationSessionController.kt$DictationSessionController</ID>
@@ -528,6 +548,7 @@
     <ID>TooManyFunctions:TranscriptExporter.kt$TranscriptExporter</ID>
     <ID>TooManyFunctions:VerifiedOnnxPackStore.kt$VerifiedOnnxPackStore</ID>
     <ID>UnusedParameter:AppearanceSettingsSection.kt$AppearanceSettingsSection$inkMuted: Int</ID>
+    <ID>UnusedParameter:OpenMeteoWeather.kt$OpenMeteoWeather$place: String</ID>
     <ID>UnusedPrivateProperty:DictationAudioImporter.kt$DictationAudioImporter$c</ID>
     <ID>UnusedPrivateProperty:DictationAudioImporterTest.kt$DictationAudioImporterTest$c</ID>
     <ID>UnusedPrivateProperty:TelemetryUploadWorker.kt$TelemetryUploadWorker$batch</ID>
@@ -537,6 +558,7 @@
     <ID>UseRequire:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$throw IllegalArgumentException("Voice recording is not a WAV file")</ID>
     <ID>UseRequire:ImageSettings.kt$ImageSettings$throw IllegalArgumentException("JPEG quality must be 40–95")</ID>
     <ID>UseRequire:ImageSettings.kt$ImageSettings$throw IllegalArgumentException("Max side is required")</ID>
+    <ID>UseRequire:OpenMeteoWeather.kt$OpenMeteoWeather$throw IllegalArgumentException("Provide location or latitude and longitude")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("language")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("maxFrames")</ID>
     <ID>UseRequire:SpeechOptions.kt$SpeechOptions$throw IllegalArgumentException("voice")</ID>
