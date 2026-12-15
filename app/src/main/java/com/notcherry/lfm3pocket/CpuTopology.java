@@ -110,7 +110,8 @@ public final class CpuTopology {
     /** Recommended decode threads from cached live sysfs + /proc/cpuinfo (or PocketPal fallback). */
     public static int recommendedDecodeThreads() {
         TopologyInfo live = CachedLiveTopology.INSTANCE;
-        return clampThreads(live.recommendedDecodeThreads, live.totalCpus);
+        return clampThreads(live.recommendedDecodeThreads,
+                Math.min(live.totalCpus, logicalProcessors()));
     }
 
     /**
@@ -454,7 +455,8 @@ public final class CpuTopology {
     /** Recommended batched prefill threads matching native {@code choose_batch_threads}. */
     public static int recommendedBatchThreads(int decodeThreads) {
         TopologyInfo live = CachedLiveTopology.INSTANCE;
-        return recommendedBatchThreads(live, decodeThreads, live.totalCpus);
+        return recommendedBatchThreads(live, decodeThreads,
+                Math.min(live.totalCpus, logicalProcessors()));
     }
 
     /** Pure policy for unit tests matching native {@code choose_batch_threads} without sysfs topology. */
