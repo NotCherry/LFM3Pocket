@@ -33,7 +33,7 @@ public final class UiClarityContractTest {
     @Test
     public void searchSettingsUsesCheckboxWithoutRedundantToggleButton() throws Exception {
         Path root = repoRoot();
-        String searchSection = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/SearchSettingsSection.java"));
+        String searchSection = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/SearchSettingsSection.kt"));
         assertTrue("Web search checkbox must remain", searchSection.contains("R.id.search_enabled"));
         assertTrue("Test search button must remain", searchSection.contains("R.id.search_test"));
         assertFalse("Redundant web_search toggle button must be removed", searchSection.contains("R.id.web_search"));
