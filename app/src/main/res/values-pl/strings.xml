@@ -769,4 +769,13 @@ com.whatsapp</string>
     <string name="status_phone_too_warm">Telefon jest zbyt ciepły na nową odpowiedź.</string>
     <string name="status_camera_start_failed">Nie udało się uruchomić aparatu: %1$s</string>
     <string name="settings_enter_whole_numbers">Wpisz liczby całkowite dla wszystkich ustawień.</string>
+    <string name="language_heading">JĘZYK</string>
+    <string name="language_app_label">Język aplikacji</string>
+    <string name="language_app_help">Dotyczy całej aplikacji. Opcja systemowa podąża za językiem Androida.</string>
+    <string name="language_system">Systemowy</string>
+    <string name="language_english">English</string>
+    <string name="language_polish">Polski</string>
+    <string name="language_reply_label">Język odpowiedzi</string>
+    <string name="language_reply_help">Język, w którym odpowiada model. Auto podąża za językiem aplikacji.</string>
+    <string name="language_reply_auto">Auto</string>
 </resources>

@@ -424,11 +424,24 @@ object LfmToolCatalog {
      * Static system prompt with LFM3 native XML tool-calling instructions and core schemas.
      * Additional tools are loaded lazily via `search_tools` to keep KV prefix reuse fast.
      */
+    @JvmStatic
+    fun systemPrompt(
+        caps: Capabilities?,
+        locale: Locale?,
+    ): String = systemPrompt(caps, locale, null)
+
+    /**
+     * [replyDirective] is the AppLanguage system-prompt directive (explicit
+     * reply language, or auto with a non-English UI). Null keeps the legacy
+     * behaviour: Polish UI locale gets "when appropriate", others rely on
+     * "Reply in the language of the user".
+     */
     @Suppress("LongMethod", "CyclomaticComplexMethod")
     @JvmStatic
     fun systemPrompt(
         caps: Capabilities?,
         locale: Locale?,
+        replyDirective: String?,
     ): String {
         val c = caps ?: Capabilities.offlineDefaults()
         val out = StringBuilder(1536)
@@ -473,7 +486,9 @@ object LfmToolCatalog {
             }
             out.append(".\n")
         }
-        if (locale != null && "pl" == locale.language) {
+        if (replyDirective != null) {
+            out.append(replyDirective).append("\n")
+        } else if (locale != null && "pl" == locale.language) {
             out.append("Reply in Polish when appropriate.\n")
         }
         out.append("<tools>\n")
@@ -492,7 +507,17 @@ object LfmToolCatalog {
     fun staticSystemPromptPrefix(
         caps: Capabilities?,
         locale: Locale?,
-    ): String = "<|startoftext|><|im_start|>system\n" + systemPrompt(caps, locale) + "\n<|im_end|>\n"
+    ): String = staticSystemPromptPrefix(caps, locale, null)
+
+    @JvmStatic
+    fun staticSystemPromptPrefix(
+        caps: Capabilities?,
+        locale: Locale?,
+        replyDirective: String?,
+    ): String =
+        "<|startoftext|><|im_start|>system\n" +
+            systemPrompt(caps, locale, replyDirective) +
+            "\n<|im_end|>\n"
 
     @JvmStatic
     fun isCasualGreetingOrAck(userText: String?): Boolean =
@@ -522,6 +547,13 @@ object LfmToolCatalog {
     fun voiceOnePassSystemPrompt(
         caps: Capabilities?,
         locale: Locale?,
+    ): String = voiceOnePassSystemPrompt(caps, locale, null)
+
+    @JvmStatic
+    fun voiceOnePassSystemPrompt(
+        caps: Capabilities?,
+        locale: Locale?,
+        replyDirective: String?,
     ): String {
         val c = caps ?: Capabilities.offlineDefaults()
         val out = StringBuilder(2048)
@@ -529,7 +561,9 @@ object LfmToolCatalog {
             .append("Reply in the language of the user. ")
             .append("When a tool fulfills the spoken request, output:\n")
             .append("<tool_call>\n<function=TOOL_NAME>\n<parameter=KEY>VALUE</parameter>\n</function>\n</tool_call>\n")
-        if (locale != null && "pl" == locale.language) {
+        if (replyDirective != null) {
+            out.append(replyDirective).append("\n")
+        } else if (locale != null && "pl" == locale.language) {
             out.append("Reply in Polish when appropriate.\n")
         }
         out.append("<tools>\n")

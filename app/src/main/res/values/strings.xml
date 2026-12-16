@@ -758,4 +758,13 @@ com.whatsapp</string>
     <string name="status_phone_too_warm">Phone is too warm for a new reply.</string>
     <string name="status_camera_start_failed">Could not start camera: %1$s</string>
     <string name="settings_enter_whole_numbers">Enter whole numbers for all settings.</string>
+    <string name="language_heading">LANGUAGE</string>
+    <string name="language_app_label">App language</string>
+    <string name="language_app_help">Applies to the whole app. System follows your Android language.</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_polish">Polski</string>
+    <string name="language_reply_label">Reply language</string>
+    <string name="language_reply_help">Language the model answers in. Auto follows the app language.</string>
+    <string name="language_reply_auto">Auto</string>
 </resources>

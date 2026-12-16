@@ -1,0 +1,174 @@
+package com.notcherry.lfm3pocket
+
+import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.LocaleList
+import java.util.Locale
+
+/**
+ * In-app language switcher without AppCompat (activities are ComponentActivity /
+ * plain Activity). The choice is stored synchronously in SharedPreferences so
+ * [wrap] can apply it in `attachBaseContext` before any resources resolve.
+ *
+ * Two independent choices:
+ * - app language: system default, or one of [SUPPORTED_TAGS];
+ * - reply language: auto (follows the app language), or an explicit tag. The
+ *   reply language only steers the model via a system-prompt directive
+ *   ([replyDirective]) and spoken output; it never changes UI strings.
+ *
+ * Adding a language = add its tag to [SUPPORTED_TAGS], ship
+ * `values-<tag>/strings.xml`, add it to `res/xml/locales_config.xml` and to
+ * `localeFilters` in `app/build.gradle`. Planned order: es, pt-BR, de, hi.
+ */
+@Suppress("TooManyFunctions") // Single language-state manager: prefs, wrap, directive, TTS locale.
+object AppLanguage {
+    /** BCP-47 tags with shipped translations, in switcher display order. */
+    val SUPPORTED_TAGS: List<String> = listOf("en", "pl")
+
+    internal const val PREF_APP_LANGUAGE = "app_language"
+    internal const val PREF_REPLY_LANGUAGE = "reply_language"
+
+    /** Stored value meaning "follow the system language". */
+    const val SYSTEM: String = "system"
+
+    /** Stored value meaning "reply in the app language". */
+    const val AUTO: String = "auto"
+
+    /** Normalizes a stored/requested tag to a supported one, or null. */
+    @JvmStatic
+    fun normalize(tag: String?): String? {
+        val cleaned = tag?.trim()?.replace('_', '-').orEmpty()
+        val language = cleaned.substringBefore('-').lowercase(Locale.ROOT)
+        return SUPPORTED_TAGS.firstOrNull { it.equals(cleaned, ignoreCase = true) }
+            ?: SUPPORTED_TAGS.firstOrNull {
+                cleaned.isNotEmpty() && it.substringBefore('-') == language
+            }
+    }
+
+    /** Explicit app-language tag, or null when following the system. */
+    @JvmStatic
+    fun selectedTag(context: Context): String? {
+        val stored = prefs(context).getString(PREF_APP_LANGUAGE, SYSTEM)
+        return if (stored == SYSTEM) null else normalize(stored)
+    }
+
+    /** Explicit reply-language tag, or null when auto (follows app language). */
+    @JvmStatic
+    fun replyTag(context: Context): String? {
+        val stored = prefs(context).getString(PREF_REPLY_LANGUAGE, AUTO)
+        return if (stored == AUTO) null else normalize(stored)
+    }
+
+    @JvmStatic
+    fun writeSelectedTag(context: Context, tag: String?) {
+        prefs(context).edit()
+            .putString(PREF_APP_LANGUAGE, normalize(tag) ?: SYSTEM)
+            .apply()
+    }
+
+    @JvmStatic
+    fun writeReplyTag(context: Context, tag: String?) {
+        prefs(context).edit()
+            .putString(PREF_REPLY_LANGUAGE, normalize(tag) ?: AUTO)
+            .apply()
+    }
+
+    @JvmStatic
+    fun localeFor(tag: String): Locale = Locale.forLanguageTag(tag)
+
+    /** Locale the UI actually renders in (explicit choice or system). */
+    @JvmStatic
+    fun effectiveLocale(context: Context): Locale =
+        selectedTag(context)?.let { localeFor(it) } ?: systemLocale()
+
+    /** Locale model replies should use (explicit reply choice or app locale). */
+    @JvmStatic
+    fun replyLocale(context: Context): Locale =
+        replyTag(context)?.let { localeFor(it) } ?: effectiveLocale(context)
+
+    @JvmStatic
+    fun systemLocale(): Locale {
+        val locales = Resources.getSystem().configuration.locales
+        return if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+
+    /**
+     * Wraps [base] with the selected app language. Call from every Activity's
+     * `attachBaseContext` (chained with `InterfaceSize.wrap`) and from the
+     * Application, so services/notifications resolve strings in the same
+     * language. No-op when following the system.
+     */
+    @JvmStatic
+    fun wrap(base: Context): Context {
+        val tag = selectedTag(base)
+        if (tag == null) {
+            // Undo a previous explicit choice in this process.
+            Locale.setDefault(systemLocale())
+            return base
+        }
+        val locale = localeFor(tag)
+        Locale.setDefault(locale)
+        val configuration = Configuration(base.resources.configuration)
+        configuration.setLocales(LocaleList(locale))
+        return base.createConfigurationContext(configuration)
+    }
+
+    /**
+     * System-prompt directive steering the reply language, or null when the
+     * base prompt ("Reply in the language of the user") is enough: auto mode
+     * with an English UI. Explicit choices always produce a directive so e.g.
+     * an English reply setting wins over a Polish UI and Polish user text.
+     */
+    @JvmStatic
+    fun replyDirective(context: Context): String? =
+        replyDirective(replyTag(context), effectiveLocale(context).language)
+
+    /** Pure core of [replyDirective] for unit tests. */
+    @JvmStatic
+    fun replyDirective(explicitReplyTag: String?, uiLanguage: String?): String? {
+        val explicit = normalize(explicitReplyTag)
+        val ui = normalize(uiLanguage)
+        return when {
+            explicit != null -> "Reply in ${displayName(explicit)}."
+            ui == null || ui == "en" -> null
+            else -> "Reply in ${displayName(ui)} when appropriate."
+        }
+    }
+
+    /**
+     * Locale for system TTS: the selected app language wins, then a detected
+     * language tag from the spoken text, then the system locale. Callers fall
+     * back further when the engine lacks the voice.
+     */
+    @JvmStatic
+    fun ttsLocale(context: Context, detectedTag: String?): Locale =
+        selectedTag(context)?.let { localeFor(it) }
+            ?: normalize(detectedTag)?.let { localeFor(it) }
+            ?: systemLocale()
+
+    /**
+     * Recreates [activity] when the persisted app language differs from the
+     * tag applied in attachBaseContext, so back-stack screens
+     * pick up a Settings change. Mirrors InterfaceSize.recreateIfChanged.
+     */
+    @JvmStatic
+    fun recreateIfChanged(activity: Activity?, attachedTag: String?) {
+        if (activity == null || activity.isFinishing) return
+        if (selectedTag(activity) != attachedTag) activity.recreate()
+    }
+
+    private fun displayName(tag: String): String = when (tag) {
+        "en" -> "English"
+        "pl" -> "Polish"
+        "es" -> "Spanish"
+        "pt-BR" -> "Brazilian Portuguese"
+        "de" -> "German"
+        "hi" -> "Hindi"
+        else -> Locale.forLanguageTag(tag).getDisplayLanguage(Locale.ENGLISH)
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
+}

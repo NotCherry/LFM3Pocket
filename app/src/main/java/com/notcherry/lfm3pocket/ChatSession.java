@@ -32,6 +32,8 @@ public final class ChatSession {
     public interface ToolHost {
         LfmToolCatalog.Capabilities capabilities(boolean useSearch, String searchEndpoint);
         Locale locale();
+        /** AppLanguage reply directive, or null for legacy locale behaviour. */
+        default String replyDirective() { return null; }
         ToolRegistry registry();
         boolean canAutoExecute(ToolRegistry.Request request);
         AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request request);
@@ -1687,10 +1689,13 @@ public final class ChatSession {
                            int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,String toolTrace,
                            ReasoningLevel reasoningLevel) {
         StringBuilder out=new StringBuilder("<|startoftext|><|im_start|>system\n");
+        ToolHost host=toolHost;
+        String replyDirective=host!=null ? host.replyDirective() : null;
         if(capabilities!=null) {
-            out.append(LfmToolCatalog.systemPrompt(capabilities,locale)).append('\n');
+            out.append(LfmToolCatalog.systemPrompt(capabilities,locale,replyDirective)).append('\n');
         } else {
             out.append("You are a concise helpful assistant. Reply in the language of the user. Use attached media when present. Respond in text.\n");
+            if(replyDirective!=null) out.append(replyDirective).append('\n');
         }
         if(!rollingSummary.isEmpty()) {
             out.append("Earlier conversation summary (for context only; full transcript is kept separately):\n")

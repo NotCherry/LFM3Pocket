@@ -273,6 +273,10 @@ android {
             ]
         }
     }
+    bundle {
+        // In-app language switcher needs every language in the base APK.
+        language { enableSplit = false }
+    }
     lint {
         lintConfig = file('lint.xml')
         abortOnError = true

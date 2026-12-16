@@ -168,6 +168,7 @@ internal class MainActivityUiBuilder(
 
         host.appearanceSettings = AppearanceSettingsSection(host)
         host.appearanceSettings.mount(normalGroup, ink, inkMuted)
+        LanguageSettingsSection(host).mount(normalGroup, ink)
         host.searchSettingsSection =
             SearchSettingsSection(
                 host,

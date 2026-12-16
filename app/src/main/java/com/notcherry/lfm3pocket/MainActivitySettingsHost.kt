@@ -17,6 +17,11 @@ interface MainActivitySettingsHost : SettingsUiFactory {
 
     fun prepareSettingsRecreateForInterfaceSize()
 
+    /** Recreates the host with Settings reopened (language change). */
+    fun prepareSettingsRecreate() {
+        prepareSettingsRecreateForInterfaceSize()
+    }
+
     @Suppress("LongParameterList") // Preserves existing Java interface signature during Stage 1 mechanical conversion.
     fun addSettingInput(
         form: LinearLayout?,
