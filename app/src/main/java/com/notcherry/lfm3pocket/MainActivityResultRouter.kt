@@ -25,7 +25,7 @@ internal class MainActivityResultRouter(
             if (granted && !host.destroyed && !host.isBusy()) {
                 host.launchCameraCapture()
             } else {
-                host.setChatStatus("Camera access is needed to take a photo.")
+                host.setChatStatus(host.getString(R.string.status_camera_access_needed))
             }
             host.updateControls()
             return
@@ -72,12 +72,12 @@ internal class MainActivityResultRouter(
             if (path != null && File(path).isFile) {
                 host.attachmentCoordinator.prepareCapturedPhoto(path)
             } else {
-                host.setChatStatus("The camera did not return a photo.")
+                host.setChatStatus(host.getString(R.string.status_camera_no_photo))
             }
             return
         }
         if (code == MainActivity.TAKE_PHOTO && result != Activity.RESULT_OK) {
-            host.setChatStatus("Camera closed without taking a photo.")
+            host.setChatStatus(host.getString(R.string.status_camera_closed_no_photo))
             return
         }
         if (code == MainActivity.PICK_DOCUMENT && result == Activity.RESULT_OK && data != null) {

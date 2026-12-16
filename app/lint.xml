@@ -6,6 +6,9 @@
     <issue id="Instantiatable" severity="error" />
     <issue id="WrongConstant" severity="error" />
     <issue id="DefaultLocale" severity="error" />
+    <!-- i18n stage 0: every user-visible string translated, none hardcoded in layouts/Compose -->
+    <issue id="MissingTranslation" severity="error" />
+    <issue id="HardcodedText" severity="error" />
     <!-- Keep InlinedApi visible as warning (guarded via AndroidPermissionGate) -->
     <issue id="InlinedApi" severity="warning" />
 </lint>

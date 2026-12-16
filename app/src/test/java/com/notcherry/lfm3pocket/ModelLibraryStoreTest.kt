@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class ModelLibraryStoreTest {
 
@@ -324,7 +325,9 @@ class ModelLibraryStoreTest {
         assertEquals("", ModelLibraryStore.formatSize(-1L))
         assertEquals("", ModelLibraryStore.formatSize(0L))
         assertEquals("512 MB", ModelLibraryStore.formatSize(512L * 1024L * 1024L))
-        assertEquals("1.50 GB", ModelLibraryStore.formatSize((1.5 * 1024.0 * 1024.0 * 1024.0).toLong()))
+        val oneAndHalfGb = (1.5 * 1024.0 * 1024.0 * 1024.0).toLong()
+        assertEquals("1.50 GB", ModelLibraryStore.formatSize(oneAndHalfGb, Locale.US))
+        assertEquals("1,50 GB", ModelLibraryStore.formatSize(oneAndHalfGb, Locale.forLanguageTag("pl")))
     }
 
     private class MutablePreferences : SharedPreferences {

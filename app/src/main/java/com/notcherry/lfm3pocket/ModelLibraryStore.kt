@@ -568,12 +568,18 @@ class ModelLibraryStore(private val prefs: SharedPreferences) {
         }
 
         @JvmStatic
-        fun formatSize(bytes: Long): String {
-            if (bytes <= 0L) return ""
+        @JvmOverloads
+        fun formatSize(
+            bytes: Long,
+            locale: Locale = Locale.getDefault(),
+        ): String {
             val mb = bytes / (1024.0 * 1024.0)
-            if (mb >= 1024.0) return String.format(Locale.US, "%.2f GB", mb / 1024.0)
-            if (mb >= 10.0) return String.format(Locale.US, "%.0f MB", mb)
-            return String.format(Locale.US, "%.1f MB", maxOf(0.1, mb))
+            return when {
+                bytes <= 0L -> ""
+                mb >= 1024.0 -> String.format(locale, "%.2f GB", mb / 1024.0)
+                mb >= 10.0 -> String.format(locale, "%.0f MB", mb)
+                else -> String.format(locale, "%.1f MB", maxOf(0.1, mb))
+            }
         }
 
     }

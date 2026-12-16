@@ -428,7 +428,7 @@ class SearchSettingsSection(
                             status.setTextColor(StillwaterUi.MUTED)
                             deps.chatStatus.accept(msg)
                         } else {
-                            val msg = host.getString(R.string.search_test_ok, found, elapsedMs)
+                            val msg = host.getQuantityString(R.plurals.search_test_ok, found, found, elapsedMs)
                             status.setText(msg)
                             status.setTextColor(StillwaterUi.OK)
                             deps.chatStatus.accept(msg)

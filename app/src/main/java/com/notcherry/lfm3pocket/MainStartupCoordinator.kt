@@ -29,7 +29,7 @@ internal class MainStartupCoordinator(
                 host.inferenceSettings = InferenceSettings.DEFAULT
                 host.inferenceEngine.configure(host.inferenceSettings)
                 host.settingsLoaded = true
-                host.setChatStatus("Settings unavailable; using defaults: " + error)
+                host.setChatStatus(host.getString(R.string.status_settings_unavailable_defaults, error))
                 host.syncInlineSettingsFields()
                 host.updateControls()
             },
@@ -46,7 +46,7 @@ internal class MainStartupCoordinator(
                 host.imageSettings = ImageSettings.DEFAULT
                 host.imageSettingsLoaded = true
                 if (host.imageSettingsSection != null) host.imageSettingsSection.syncFields()
-                host.setChatStatus("Image settings unavailable; using defaults: " + error)
+                host.setChatStatus(host.getString(R.string.status_image_settings_unavailable_defaults, error))
             },
         )
     }

@@ -56,7 +56,12 @@
     <string name="photo_attached_status">zdjęcie załączone. Dodaj pytanie i naciśnij Wyślij.</string>
     <string name="attach_document">Dokument</string>
     <string name="attach_document_talkback">Załącz pliki dokumentów</string>
-    <string name="documents_attached_status">Załączono dokumenty: %1$d. Dodaj pytanie i naciśnij Wyślij.</string>
+    <plurals name="documents_attached_status">
+        <item quantity="one">Załączono %1$d dokument. Dodaj pytanie i naciśnij Wyślij.</item>
+        <item quantity="few">Załączono %1$d dokumenty. Dodaj pytanie i naciśnij Wyślij.</item>
+        <item quantity="many">Załączono %1$d dokumentów. Dodaj pytanie i naciśnij Wyślij.</item>
+        <item quantity="other">Załączono %1$d dokumentów. Dodaj pytanie i naciśnij Wyślij.</item>
+    </plurals>
     <string name="importing_document">Czytanie dokumentu…</string>
     <string name="back_to_chat">Wróć do czatu</string>
     <string name="settings_title">Ustawienia</string>
@@ -236,7 +241,6 @@ com.whatsapp</string>
     <string name="calendar_no_writable_calendars">Na tym urządzeniu nie znaleziono kalendarzy z uprawnieniami zapisu.</string>
     <string name="calendar_pick_title">Wybierz kalendarz</string>
     <string name="search_heading">WYSZUKIWANIE W SIECI</string>
-    <string name="search_provider_searxng">SearXNG</string>
     <string name="search_provider_wikipedia">Wikipedia</string>
     <string name="search_provider_brave">Brave Search</string>
     <string name="search_provider_tavily">Tavily</string>
@@ -250,7 +254,12 @@ com.whatsapp</string>
     <string name="search_test_button">Testuj wyszukiwanie</string>
     <string name="search_testing_provider">Testowanie: %1$s…</string>
     <string name="search_saved">Zapisano wyszukiwanie (%1$s).</string>
-    <string name="search_test_ok">Wyszukiwanie działa · %1$d wyników (%2$d ms)</string>
+    <plurals name="search_test_ok">
+        <item quantity="one">Wyszukiwanie działa · %1$d wynik (%2$d ms)</item>
+        <item quantity="few">Wyszukiwanie działa · %1$d wyniki (%2$d ms)</item>
+        <item quantity="many">Wyszukiwanie działa · %1$d wyników (%2$d ms)</item>
+        <item quantity="other">Wyszukiwanie działa · %1$d wyników (%2$d ms)</item>
+    </plurals>
     <string name="search_test_empty">Połączono (%1$d ms), ale wyszukiwanie zwróciło 0 wyników.</string>
     <string name="search_test_failed">Test wyszukiwania nie powiódł się: %1$s</string>
 
@@ -393,7 +402,12 @@ com.whatsapp</string>
     <string name="mcp_removed">Usunięto serwer MCP: %1$s</string>
     <string name="mcp_sync_button">Synchronizuj</string>
     <string name="mcp_syncing">Synchronizowanie narzędzi z %1$s…</string>
-    <string name="mcp_sync_ok">Zsynchronizowano %2$d narzędzi z %1$s.</string>
+    <plurals name="mcp_sync_ok">
+        <item quantity="one">Zsynchronizowano %2$d narzędzie z %1$s.</item>
+        <item quantity="few">Zsynchronizowano %2$d narzędzia z %1$s.</item>
+        <item quantity="many">Zsynchronizowano %2$d narzędzi z %1$s.</item>
+        <item quantity="other">Zsynchronizowano %2$d narzędzi z %1$s.</item>
+    </plurals>
     <string name="mcp_sync_failed">Błąd synchronizacji %1$s: %2$s</string>
     <string name="remove_item">Usuń</string>
     <string name="documents_extracting_heading">Wyodrębnianie dokumentu…</string>
@@ -433,10 +447,20 @@ com.whatsapp</string>
     <string name="pdf_no_text_dialog_message">Plik %1$s wygląda na skan lub PDF złożony z obrazów. Czy wyrenderować do %2$d stron jako obrazy dla wizji?</string>
     <string name="pdf_render_as_images_action">Załącz jako obrazy</string>
     <string name="pdf_rendering_pages_status">Renderowanie stron PDF: %1$s…</string>
-    <string name="pdf_images_attached_status">Załączono %1$d str. PDF jako obrazy (wizja). Wpisz pytanie i wyślij.</string>
+    <plurals name="pdf_images_attached_status">
+        <item quantity="one">Załączono %1$d stronę PDF jako obraz (wizja). Wpisz pytanie i wyślij.</item>
+        <item quantity="few">Załączono %1$d strony PDF jako obrazy (wizja). Wpisz pytanie i wyślij.</item>
+        <item quantity="many">Załączono %1$d stron PDF jako obrazy (wizja). Wpisz pytanie i wyślij.</item>
+        <item quantity="other">Załączono %1$d stron PDF jako obrazy (wizja). Wpisz pytanie i wyślij.</item>
+    </plurals>
     <string name="pdf_images_truncated_status">Załączono pierwsze %1$d z %2$d str. PDF jako obrazy (wizja). Wpisz pytanie i wyślij.</string>
     <string name="status_details_title">Szczegóły statusu</string>
-    <string name="tool_calls_count_header">Wywołania narzędzi: %1$d</string>
+    <plurals name="tool_calls_count_header">
+        <item quantity="one">%1$d wywołanie narzędzia</item>
+        <item quantity="few">%1$d wywołania narzędzi</item>
+        <item quantity="many">%1$d wywołań narzędzi</item>
+        <item quantity="other">%1$d wywołań narzędzi</item>
+    </plurals>
     <string name="tool_call_arguments">Argumenty</string>
     <string name="tool_call_output">Wynik</string>
     <string name="tool_call_running">Wykonywanie…</string>
@@ -556,7 +580,12 @@ com.whatsapp</string>
     <string name="dictation_prompt_decisions">Wypisz konkretne decyzje podjęte w załączonej transkrypcji spotkania.</string>
     <string name="dictation_sheet_agent_title">Wyślij do agenta Hanami</string>
     <string name="dictation_sheet_agent_hint">Załącz transkrypcję z mówcami jako plik kontekstowy do czatu lub lokalnych narzędzi z potwierdzeniem.</string>
-    <string name="dictation_turns_count">%1$d wypowiedzi</string>
+    <plurals name="dictation_turns_count">
+        <item quantity="one">%1$d wypowiedź</item>
+        <item quantity="few">%1$d wypowiedzi</item>
+        <item quantity="many">%1$d wypowiedzi</item>
+        <item quantity="other">%1$d wypowiedzi</item>
+    </plurals>
     <string name="dictation_action_open_in_chat">Otwórz w czacie Hanami</string>
     <string name="dictation_action_extract_tools">Wyodrębnij zadania i wydarzenia</string>
     <string name="dictation_prompt_agent_open">Użyj załączonej transkrypcji jako kontekstu. W czym mogę pomóc?</string>
@@ -705,4 +734,39 @@ com.whatsapp</string>
     <string name="settings_dev_relay_url_invalid">Nieprawidłowy adres: wymagany poprawny punkt końcowy HTTPS (nie publiczny ntfy.sh).</string>
     <string name="settings_dev_relay_url_saved">Zapisano własny adres przekaźnika HTTPS.</string>
     <string name="settings_dev_relay_url_reset_done">Przywrócono domyślny adres przekaźnika.</string>
+    <string name="status_speech_transcription_cancelled">Anulowano transkrypcję mowy.</string>
+    <string name="status_microphone_access_needed">Do wprowadzania głosowego potrzebny jest dostęp do mikrofonu.</string>
+    <string name="status_folder_picker_failed">Nie udało się otworzyć wyboru folderu.</string>
+    <string name="status_default_assistant_settings_failed">Nie udało się otworzyć ustawień domyślnego asystenta.</string>
+    <string name="status_attach_limit">Możesz załączyć maksymalnie %1$d dokumentów.</string>
+    <string name="status_document_import_cancelled">Anulowano import dokumentu.</string>
+    <string name="status_photo_import_cancelled">Anulowano import zdjęcia.</string>
+    <string name="status_photo_import_failed">Import zdjęcia nie powiódł się: %1$s</string>
+    <string name="status_settings_unavailable_defaults">Ustawienia niedostępne; używam domyślnych: %1$s</string>
+    <string name="status_image_settings_unavailable_defaults">Ustawienia obrazu niedostępne; używam domyślnych: %1$s</string>
+    <string name="status_import_failed">Import nie powiódł się: %1$s</string>
+    <string name="status_storage_model_open_failed">Nie udało się otworzyć modelu z pamięci: %1$s</string>
+    <string name="status_notification_access_settings_failed">Nie udało się otworzyć ustawień dostępu do powiadomień.</string>
+    <string name="status_settings_not_saved">Nie zapisano ustawień: %1$s</string>
+    <string name="status_camera_access_needed">Do zrobienia zdjęcia potrzebny jest dostęp do aparatu.</string>
+    <string name="status_camera_no_photo">Aparat nie zwrócił zdjęcia.</string>
+    <string name="status_camera_closed_no_photo">Zamknięto aparat bez zrobienia zdjęcia.</string>
+    <string name="status_cancelling_attachment_import">Anulowanie importu załącznika…</string>
+    <string name="status_pdf_import_cancelled">Anulowano import PDF.</string>
+    <string name="status_document_removed">Usunięto dokument.</string>
+    <string name="status_photo_removed">Usunięto zdjęcie. Dodaj pytanie i naciśnij Wyślij.</string>
+    <string name="status_whistle_model_selected">Wybrano %1$s dla Cactus Whistle STT.</string>
+    <string name="status_whistle_import_failed">Nie udało się zaimportować modelu Whistle: %1$s</string>
+    <string name="status_tstt_model_selected">Wybrano %1$s dla tstt STT.</string>
+    <string name="status_tstt_import_failed">Nie udało się zaimportować modelu tstt: %1$s</string>
+    <string name="status_wifi_log_viewer_failed">Nie udało się uruchomić podglądu logów Wi-Fi: %1$s</string>
+    <string name="status_browser_open_failed">Nie udało się otworzyć przeglądarki: %1$s</string>
+    <string name="status_image_settings_not_saved">Nie zapisano ustawień obrazu: %1$s</string>
+    <string name="status_cancelling_import">Anulowanie importu…</string>
+    <string name="status_unloading_model">Zwalnianie modelu…</string>
+    <string name="status_model_unloaded">Model zwolniony. Wybrane pliki pozostają dostępne do ponownego wczytania.</string>
+    <string name="status_no_model_loaded_short">Nie wczytano modelu.</string>
+    <string name="status_phone_too_warm">Telefon jest zbyt ciepły na nową odpowiedź.</string>
+    <string name="status_camera_start_failed">Nie udało się uruchomić aparatu: %1$s</string>
+    <string name="settings_enter_whole_numbers">Wpisz liczby całkowite dla wszystkich ustawień.</string>
 </resources>

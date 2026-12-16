@@ -54,7 +54,7 @@ class DefaultAssistantSettingsSection(
             try {
                 deps.launchActivity.accept(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
             } catch (nested: Exception) {
-                deps.chatStatus.accept("Could not open the default-assistant settings.")
+                deps.chatStatus.accept(ui.getString(R.string.status_default_assistant_settings_failed))
             }
         }
     }

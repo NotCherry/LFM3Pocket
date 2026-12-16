@@ -209,7 +209,7 @@ class ExternalToolsSettingsSection(
                 deps.runOnUiThread.accept {
                     button.isEnabled = true
                     renderMcpServers()
-                    val okMsg = host.getString(R.string.mcp_sync_ok, server.label, tools.size)
+                    val okMsg = host.getQuantityString(R.plurals.mcp_sync_ok, tools.size, server.label, tools.size)
                     setMcpStatus(okMsg, StillwaterUi.OK)
                     deps.chatStatus.accept(okMsg)
                 }

@@ -115,7 +115,7 @@ internal class MainActivityPickers(
         try {
             host.startActivityForResult(pick, MainActivity.PICK_WORKSPACE_TREE)
         } catch (e: Exception) {
-            host.setChatStatus("Could not open folder picker.")
+            host.setChatStatus(host.getString(R.string.status_folder_picker_failed))
         }
     }
 
