@@ -6,7 +6,7 @@ This file is the authoritative engineering contract for all AI coding agents (An
 Hanami is an offline-first Android app (Java + Kotlin + Jetpack Compose + C++ JNI `llama.cpp` + Rust JNI `hanami_dizione` + optional Cactus Whistle STT).
 
 Treat these four stateful hub files as **high-blast-radius zones** — prefer extracting cohesive helpers/sections instead of growing them:
-- `app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java` (**strict <= 1,200-line contract** enforced by `MainActivityCoordinatorsContractTest`)
+- `app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java` (**strict <= 600-line thin-host contract** enforced by `MainActivityCoordinatorsContractTest`)
 - `app/src/main/java/com/notcherry/lfm3pocket/ChatSession.java` (turn lifecycle, KV/prompt-lookup state, attachments, compaction)
 - `app/src/main/java/com/notcherry/lfm3pocket/ModelRuntime.java` (native handle lifetime, worker thread, voice/playback coordination)
 - `app/src/main/cpp/native.cpp` (JNI bridge, llama.cpp sampler/decode loops, grammar/telemetry callbacks)
