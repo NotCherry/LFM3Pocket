@@ -775,6 +775,7 @@ com.whatsapp</string>
     <string name="language_system">Systemowy</string>
     <string name="language_english">English</string>
     <string name="language_polish">Polski</string>
+    <string name="language_spanish">Español</string>
     <string name="language_reply_label">Język odpowiedzi</string>
     <string name="language_reply_help">Język, w którym odpowiada model. Auto podąża za językiem aplikacji.</string>
     <string name="language_reply_auto">Auto</string>
