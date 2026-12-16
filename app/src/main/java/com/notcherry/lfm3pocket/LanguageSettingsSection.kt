@@ -22,6 +22,10 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
     private var appButtons: List<Pair<String?, Button>> = emptyList()
     private var replyButtons: List<Pair<String?, Button>> = emptyList()
 
+    private companion object {
+        const val MAX_OPTIONS_PER_ROW = 4
+    }
+
     fun mount(configuration: LinearLayout, ink: Int) {
         val section = StillwaterUi.settingsCard(
             configuration,
@@ -75,12 +79,16 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
                 onPick(option.tag)
             }
         }
-        StillwaterReadable.addFlexibleButtonRow(
-            section,
-            host.settingsActivity(),
-            48,
-            *buttons.map { it.second }.toTypedArray(),
-        )
+        val rowCount = (buttons.size + MAX_OPTIONS_PER_ROW - 1) / MAX_OPTIONS_PER_ROW
+        val chunkSize = (buttons.size + rowCount - 1) / rowCount
+        buttons.chunked(chunkSize).forEach { chunk ->
+            StillwaterReadable.addFlexibleButtonRow(
+                section,
+                host.settingsActivity(),
+                48,
+                *chunk.map { it.second }.toTypedArray(),
+            )
+        }
         return buttons
     }
 
