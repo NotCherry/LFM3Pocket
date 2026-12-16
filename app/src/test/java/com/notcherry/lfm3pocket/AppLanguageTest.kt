@@ -14,6 +14,10 @@ class AppLanguageTest {
         assertEquals("es", AppLanguage.normalize("es"))
         assertEquals("es", AppLanguage.normalize("es-MX"))
         assertEquals("es", AppLanguage.normalize("es_ES"))
+        assertEquals("pt-BR", AppLanguage.normalize("pt"))
+        assertEquals("pt-BR", AppLanguage.normalize("pt-BR"))
+        assertEquals("pt-BR", AppLanguage.normalize("pt_BR"))
+        assertEquals("pt-BR", AppLanguage.normalize("pt-PT"))
     }
 
     @Test
@@ -32,6 +36,8 @@ class AppLanguageTest {
         assertEquals("Reply in Spanish.", AppLanguage.replyDirective("es", "en"))
         assertEquals("Reply in Spanish.", AppLanguage.replyDirective("es-MX", "pl"))
         assertEquals("Reply in English.", AppLanguage.replyDirective("en", "es"))
+        assertEquals("Reply in Brazilian Portuguese.", AppLanguage.replyDirective("pt-BR", "en"))
+        assertEquals("Reply in Brazilian Portuguese.", AppLanguage.replyDirective("pt", "pl"))
     }
 
     @Test
@@ -43,6 +49,10 @@ class AppLanguageTest {
         assertEquals(
             "Reply in Spanish when appropriate.",
             AppLanguage.replyDirective(null, "es"),
+        )
+        assertEquals(
+            "Reply in Brazilian Portuguese when appropriate.",
+            AppLanguage.replyDirective(null, "pt"),
         )
         assertNull(AppLanguage.replyDirective(null, "en"))
         assertNull(AppLanguage.replyDirective(null, null))
