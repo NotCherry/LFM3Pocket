@@ -330,12 +330,8 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     static boolean shouldPrewarmSystemPrompt(boolean lowMemory, long availRamMb,
                                              boolean toolModeLikely, long nowMs,
                                              long lastKvReleaseMs) {
-        if (!toolModeLikely || lowMemory || availRamMb < 2560L) return false;
-        if (lastKvReleaseMs > 0L) {
-            long sinceTrim = nowMs - lastKvReleaseMs;
-            if (sinceTrim >= 0L && sinceTrim < 60_000L) return false;
-        }
-        return true;
+        return ModelRuntimeDecisions.shouldPrewarmSystemPrompt(lowMemory, availRamMb,
+                toolModeLikely, nowMs, lastKvReleaseMs);
     }
 
     private void scheduleSystemPromptPrewarm(long targetHandle) {
@@ -424,12 +420,13 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
      * {@code /proc/self/fd/NN} descriptor path that becomes invalid after process restart.
      */
     static boolean shouldPersistModelPath(String path) {
-        return path != null && !path.isEmpty() && !path.startsWith("/proc/self/fd/");
+        return ModelRuntimeDecisions.shouldPersistModelPath(path);
     }
 
     static boolean canSwitchModelNow(boolean loading, boolean unloading, boolean generating,
                                      boolean voiceOrSpeechBusy) {
-        return !loading && !unloading && !generating && !voiceOrSpeechBusy;
+        return ModelRuntimeDecisions.canSwitchModelNow(loading, unloading, generating,
+                voiceOrSpeechBusy);
     }
 
     /**
@@ -925,10 +922,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     static boolean shouldApplyRestore(String requestedId, String activeId,
                                       int requestedConversationEpoch, int activeConversationEpoch,
                                       int requestedSessionEpoch, int activeSessionEpoch) {
-        if (requestedId == null || requestedId.isBlank()) return false;
-        if (requestedSessionEpoch != activeSessionEpoch) return false;
-        if (requestedConversationEpoch != activeConversationEpoch) return false;
-        return requestedId.equals(activeId);
+        return ModelRuntimeDecisions.shouldApplyRestore(requestedId, activeId,
+                requestedConversationEpoch, activeConversationEpoch,
+                requestedSessionEpoch, activeSessionEpoch);
     }
 
     /**
@@ -1117,8 +1113,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
      * {@code TRIM_MEMORY_RUNNING_LOW} (10) fired whenever the user switches apps or locks the screen.
      */
     static boolean shouldReleaseKvForTrim(int level) {
-        return level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-                || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE;
+        return ModelRuntimeDecisions.shouldReleaseKvForTrim(level);
     }
 
     /**
@@ -1130,22 +1125,8 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     static boolean shouldEscalateTrimToUnload(int level, boolean keepLoaded, boolean fgsActive,
                                               boolean systemLowMemory, long availRamMb,
                                               long nowMs, long lastKvReleaseMs) {
-        boolean complete = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE;
-        boolean critical = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL;
-        if (!complete && !critical) return false;
-        if (!keepLoaded) return true;
-        if (systemLowMemory) return true;
-        if (complete) {
-            return !(fgsActive && availRamMb >= 512L);
-        }
-        // TRIM_MEMORY_RUNNING_CRITICAL while keepLoaded is on: shed KV first; escalate only if
-        // pressure repeats after a short debounce window (OEMs like ColorOS/Realme often fire
-        // duplicate trim=15 bursts within <1s even with >1 GB free RAM).
-        long sinceKvRelease = nowMs - lastKvReleaseMs;
-        if (lastKvReleaseMs > 0L && sinceKvRelease >= 0L && sinceKvRelease < 3_000L && availRamMb >= 512L) {
-            return false;
-        }
-        return lastKvReleaseMs > 0L && sinceKvRelease <= 60_000L;
+        return ModelRuntimeDecisions.shouldEscalateTrimToUnload(level, keepLoaded, fgsActive,
+                systemLowMemory, availRamMb, nowMs, lastKvReleaseMs);
     }
 
     public void onTrimMemory(int level) {
