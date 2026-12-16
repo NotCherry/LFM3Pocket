@@ -129,10 +129,11 @@ public final class MainActivityCoordinatorsContractTest {
     @Test
     public void chatPanelRendersOpenSettingsActionForPermissionDeniedToolCards() throws Exception {
         String chatPanel = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
+        String chatToolCard = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatToolCard.kt"));
         assertTrue("ChatPanel tool card must expose tool_open_settings CTA for permission-denied actions",
-                chatPanel.contains("tool_open_settings"));
+                chatToolCard.contains("tool_open_settings"));
         assertTrue("ChatPanel tool card must use localized R.string.open_settings_action label",
-                chatPanel.contains("R.string.open_settings_action"));
+                chatToolCard.contains("R.string.open_settings_action"));
         assertTrue("ChatPanel.renderToolCard must retain @JvmOverloads for Java callers",
                 java.util.regex.Pattern.compile("@JvmOverloads\\s+(?:@\\w+\\s+)*fun\\s+renderToolCard\\(")
                         .matcher(chatPanel).find());
