@@ -1,7 +1,7 @@
 name: Android Stage 1 CI
 
 # Fast lane (same-repo pull requests only): the JVM unit job runs on the
-# self-hosted Freestyle runner (label: hanami-freestyle, warm Gradle/SDK cache)
+# self-hosted AWS EC2 runner (label: hanami-aws, warm Gradle/SDK cache)
 # and the heavy native-assemble + emulator E2E jobs are skipped; Stage 1 CI Gate
 # then requires changes+unit. The full suite (native ARM64/x86_64 assemble,
 # deep emulator E2E shards, aggregate) still runs on GitHub-hosted runners for
@@ -79,7 +79,7 @@ jobs:
     name: JVM unit contracts
     needs: changes
     if: needs.changes.outputs.code_changed == 'true'
-    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') && fromJSON('["self-hosted", "hanami-freestyle"]') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') && fromJSON('["self-hosted", "hanami-aws"]') || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - name: Checkout application
