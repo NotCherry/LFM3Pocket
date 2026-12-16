@@ -67,4 +67,12 @@ class AppLanguageTest {
         assertNull(AppLanguage.replyDirective(null, null))
         assertNull(AppLanguage.replyDirective(null, "fr"))
     }
+
+    @Test
+    fun ttsTagPrefersReplyThenAppThenDetected() {
+        assertEquals("es", AppLanguage.ttsTag("es", "de", "pt"))
+        assertEquals("de", AppLanguage.ttsTag(null, "de", "pt"))
+        assertEquals("pt-BR", AppLanguage.ttsTag(null, null, "pt"))
+        assertNull(AppLanguage.ttsTag(null, null, "fr"))
+    }
 }

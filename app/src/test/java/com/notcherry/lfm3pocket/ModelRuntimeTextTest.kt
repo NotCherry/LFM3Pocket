@@ -102,6 +102,7 @@ class ModelRuntimeTextTest {
         assertEquals(Locale.US, ModelRuntimeText.localeForSpokenText("Hello world"))
         // Non-Polish diacritics do not trigger Polish.
         assertEquals(Locale.US, ModelRuntimeText.localeForSpokenText("café über naïve"))
+        assertEquals(Locale("hi"), ModelRuntimeText.localeForSpokenText("नमस्ते"))
     }
 
     // titleFor
