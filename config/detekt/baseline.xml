@@ -79,8 +79,6 @@
     <ID>CyclomaticComplexMethod:ModelToolBridge.kt$ModelToolBridge$@Suppress("UNUSED_PARAMETER") // toolName preserved from the Java signature. private fun coerceTypedParameter(toolName: String, key: String, raw: String?): Any</ID>
     <ID>CyclomaticComplexMethod:ModelToolBridge.kt$ModelToolBridge$private fun splitTopLevelCommas(input: String): List&lt;String&gt;</ID>
     <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
-    <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$fun open( context: Context, store: VerifiedOnnxPackStore, numThreads: Int = 4, ): NemotronStreamingAsrEngine</ID>
-    <ID>CyclomaticComplexMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$internal fun validateIoNames( encInputs: Set&lt;String&gt;, encOutputs: Set&lt;String&gt;, decInputs: Set&lt;String&gt;, decOutputs: Set&lt;String&gt;, joinInputs: Set&lt;String&gt;, joinOutputs: Set&lt;String&gt;, ): ValidatedIoNames</ID>
     <ID>CyclomaticComplexMethod:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer.Companion$internal fun parseConstantsNpzStrict(npzFile: File): Constants</ID>
     <ID>CyclomaticComplexMethod:NeuralSpeakerDiarizer.kt$NeuralSpeakerDiarizer$fun diarize( wavFile: File, store: SpeakerDiarizationStore, enrolledProfiles: List&lt;EnrolledVoiceprint&gt;, cancelled: AtomicBoolean, context: Context? = null, maxAsrChunkMs: Long = 24_000L, clusterThreshold: Float = CAM_PLUS_CLUSTER_THRESHOLD, ): DiarizationResult</ID>
     <ID>CyclomaticComplexMethod:NeuralSpeakerDiarizer.kt$NeuralSpeakerDiarizer$internal fun buildSpeakerPureAsrWindows( segments: List&lt;DiarizationSegment&gt;, totalDurationMs: Long, maxChunkMs: Long = 28_000L, mergeGapMs: Long = 1_200L, padMs: Long = 100L, ): List&lt;DiarizationSegment&gt;</ID>
@@ -161,7 +159,6 @@
     <ID>LongMethod:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showModelSwitcher( activity: Activity?, snapshot: ModelLibraryStore.Snapshot, loadedModelKey: String?, busy: Boolean, callbacks: SwitcherCallbacks, )</ID>
     <ID>LongMethod:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showProjectorPicker( activity: Activity?, model: ModelLibraryStore.SavedModel?, compatible: List&lt;ModelLibraryStore.SavedProjector&gt;, others: List&lt;ModelLibraryStore.SavedProjector&gt;, effective: ModelLibraryStore.SavedProjector?, callbacks: ProjectorPickerCallbacks, )</ID>
     <ID>LongMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
-    <ID>LongMethod:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$fun open( context: Context, store: VerifiedOnnxPackStore, numThreads: Int = 4, ): NemotronStreamingAsrEngine</ID>
     <ID>LongMethod:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer$fun acceptMelChunk( melChunk: StreamingMelExtractor.MelChunk, cancelled: AtomicBoolean = AtomicBoolean(false), ): List&lt;DiarizationSegment&gt;</ID>
     <ID>LongMethod:NeuralSpeakerDiarizationTest.kt$NeuralSpeakerDiarizationTest$@Test fun neuralDiarizerResolvesPermutedLocalSpeakersAcrossOverlappingWindowsAndAlignsZeroPauseSwitch()</ID>
     <ID>LongMethod:NeuralSpeakerDiarizationTest.kt$NeuralSpeakerDiarizationTest$@Test fun storeDownloadVerifiesSha256SkipsVerifiedAndRejectsCorruption()</ID>
@@ -345,20 +342,6 @@
     <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$map[ioNames.decInTargets] = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(token)), longArrayOf(1L, 1L))</ID>
     <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$throw IOException("Encoder cache_last_channel size mismatch: got ${chBuf.remaining()}, expected ${cacheChannel.size}")</ID>
     <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$throw IOException("Encoder cache_last_time size mismatch: got ${tmBuf.remaining()}, expected ${cacheTime.size}")</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$throw IOException("Device memory is too low to load Nemotron 3.5 Streaming ASR (~750 MB RAM needed)")</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val decInState0 = req(decInputs, "decoder state0 input") { it.contains("state") &amp;&amp; (it.endsWith("1") || it.endsWith("0") || it.contains("h")) }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val decOutState0 = req(decOutputs, "decoder next state0 output") { it.contains("state") &amp;&amp; (it.endsWith("1") || it.endsWith("0") || it.contains("h")) }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val decOutState1 = req(decOutputs, "decoder next state1 output") { it != decOutState0 &amp;&amp; it.contains("state") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encInAudio = req(encInputs, "encoder audio input") { it == "audio_signal" || it == "x" || it.contains("audio") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encInCacheCh = req(encInputs, "encoder cache_last_channel input") { it.contains("cache_last_channel") &amp;&amp; !it.contains("len") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encInCacheLen = req(encInputs, "encoder cache_last_channel_len input") { it.contains("cache_last_channel_len") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encInPrompt = encInputs.firstOrNull { it == "prompt_index" || it.contains("prompt") || it.contains("lang") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encOutAudio = req(encOutputs, "encoder outputs") { it == "outputs" || it == "encoder_out" || (!it.contains("cache") &amp;&amp; !it.contains("len")) }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encOutCacheCh = req(encOutputs, "encoder cache_last_channel_next output") { it.contains("cache_last_channel") &amp;&amp; !it.contains("len") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encOutCacheLen = req(encOutputs, "encoder cache_last_channel_len_next output") { it.contains("cache_last_channel_len") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encOutCacheTm = req(encOutputs, "encoder cache_last_time_next output") { it.contains("cache_last_time") }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val encOutLen = encOutputs.firstOrNull { it == "encoded_lengths" || it == "out_lens" || (it.contains("len") &amp;&amp; !it.contains("cache")) }</ID>
-    <ID>MaxLineLength:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$val preEncode = meta["pre_encode_cache_size"]?.toIntOrNull()?.takeIf { it &gt;= 0 } ?: DEFAULT_PRE_ENCODE_FRAMES</ID>
     <ID>MaxLineLength:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer$val allLogits = FloatArray(logitsTensor.floatBuffer.remaining()).also { logitsTensor.floatBuffer.get(it) }</ID>
     <ID>MaxLineLength:NemotronStreamingDiarizerDownloadTask.kt$NemotronStreamingDiarizerDownloadTask$override fun notifyUiProgress(name: String, written: Long, total: Long)</ID>
     <ID>MaxLineLength:NemotronStreamingDiarizerDownloadTask.kt$NemotronStreamingDiarizerDownloadTask.Companion$internal fun notifyUiProgress(name: String, written: Long, total: Long)</ID>
@@ -648,7 +631,6 @@
     <ID>TooGenericExceptionCaught:LiveDictationCoordinator.kt$LiveDictationCoordinator$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LiveDictationCoordinator.kt$LiveDictationCoordinator$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$failed: Exception</ID>
-    <ID>TooGenericExceptionCaught:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine.Companion$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:OptInTelemetryController.kt$OptInTelemetryController$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$t: Throwable</ID>
     <ID>TooGenericExceptionCaught:ParakeetTdtV3Store.kt$ParakeetTdtV3Store$t: Throwable</ID>
