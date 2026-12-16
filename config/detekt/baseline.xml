@@ -15,7 +15,6 @@
     <ID>ComplexCondition:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$(matched == 0 &amp;&amp; value == '\r'.code) || (matched == 1 &amp;&amp; value == '\n'.code) || (matched == 2 &amp;&amp; value == '\r'.code) || (matched == 3 &amp;&amp; value == '\n'.code)</ID>
     <ID>ComplexCondition:LoopbackAgentApi.kt$LoopbackAgentApi.Companion$requestLine.size != 3 || !("HTTP/1.1" == requestLine[2] || "HTTP/1.0" == requestLine[2]) || requestLine[0].isEmpty() || !requestLine[1].startsWith("/") || requestLine[1].contains("#") || requestLine[1].indexOf('\\') &gt;= 0</ID>
     <ID>ComplexCondition:MarkdownParser.kt$MarkdownParser$i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; !lines[i].startsWith("```") &amp;&amp; headingLevel(lines[i]) == 0 &amp;&amp; !isBullet(lines[i]) &amp;&amp; !isOrdered(lines[i])</ID>
-    <ID>ComplexCondition:ModelLibraryStore.kt$ModelLibraryStore$!state.migratedLegacy &amp;&amp; legacyMmproj.isNotEmpty() &amp;&amp; existing.projectorPreference == ProjectorPreference.AUTO &amp;&amp; existing.projectorId.isEmpty()</ID>
     <ID>ComplexCondition:ModelLibraryStore.kt$ModelLibraryStore$cached != null &amp;&amp; cached.prefs === prefs &amp;&amp; cached.rawJson == rawJson &amp;&amp; cached.modeWire == modeWire &amp;&amp; cached.legacyModel == legacyModel &amp;&amp; cached.legacyMmproj == legacyMmproj</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || model == null</ID>
     <ID>ComplexCondition:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$activity == null || activity.isFinishing || activity.isDestroyed || projector == null</ID>
@@ -74,8 +73,6 @@
     <ID>CyclomaticComplexMethod:MarkdownParser.kt$MarkdownParser$private fun parseBlocks(source: String): List&lt;MdBlock&gt;</ID>
     <ID>CyclomaticComplexMethod:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$@Transaction fun updateSessionTranscriptAtomic( sessionId: String, turns: List&lt;TranscriptTurnEntity&gt;, speakerNames: Map&lt;String, String&gt;, centroidBlobs: Map&lt;String, ByteArray&gt;, defaultSpeakerFormatter: (index: Int) -&gt; String, languageHint: String, status: String, enrolledProfileIds: Map&lt;String, String&gt; = emptyMap(), replaceSpeakers: Boolean = false, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:ModelLibraryStore.kt$ModelLibraryStore$fun backfillMetadataIfMissing( pathOrUri: String?, isProjector: Boolean, sizeBytes: Long, meta: GgufSelection.MetadataSummary?, )</ID>
-    <ID>CyclomaticComplexMethod:ModelLibraryStore.kt$ModelLibraryStore$fun reconcile(externalStore: ExternalModelStore?): Snapshot</ID>
-    <ID>CyclomaticComplexMethod:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>CyclomaticComplexMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable override fun Content()</ID>
     <ID>CyclomaticComplexMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun SavedModelCard( model: ModelLibraryStore.SavedModel, effectiveProjector: ModelLibraryStore.SavedProjector?, autoMatched: Boolean, modality: ModelLibraryStore.Modality, isLoaded: Boolean, isDefault: Boolean, busy: Boolean, onLoad: () -&gt; Unit, onSetDefault: () -&gt; Unit, onPickProjector: () -&gt; Unit, onRemove: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showModelSwitcher( activity: Activity?, snapshot: ModelLibraryStore.Snapshot, loadedModelKey: String?, busy: Boolean, callbacks: SwitcherCallbacks, )</ID>
@@ -161,10 +158,7 @@
     <ID>LongMethod:MarkdownParser.kt$MarkdownParser$internal fun parseInlines(text: String): List&lt;MdInline&gt;</ID>
     <ID>LongMethod:MarkdownParser.kt$MarkdownParser$private fun parseBlocks(source: String): List&lt;MdBlock&gt;</ID>
     <ID>LongMethod:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$@Transaction fun updateSessionTranscriptAtomic( sessionId: String, turns: List&lt;TranscriptTurnEntity&gt;, speakerNames: Map&lt;String, String&gt;, centroidBlobs: Map&lt;String, ByteArray&gt;, defaultSpeakerFormatter: (index: Int) -&gt; String, languageHint: String, status: String, enrolledProfileIds: Map&lt;String, String&gt; = emptyMap(), replaceSpeakers: Boolean = false, ): Boolean</ID>
-    <ID>LongMethod:ModelLibraryStore.kt$ModelLibraryStore$fun reconcile(externalStore: ExternalModelStore?): Snapshot</ID>
     <ID>LongMethod:ModelLibraryStore.kt$ModelLibraryStore$fun snapshot(): Snapshot</ID>
-    <ID>LongMethod:ModelLibraryStore.kt$ModelLibraryStore$private fun persistAndSync(state: MutableState)</ID>
-    <ID>LongMethod:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>LongMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable override fun Content()</ID>
     <ID>LongMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun SavedModelCard( model: ModelLibraryStore.SavedModel, effectiveProjector: ModelLibraryStore.SavedProjector?, autoMatched: Boolean, modality: ModelLibraryStore.Modality, isLoaded: Boolean, isDefault: Boolean, busy: Boolean, onLoad: () -&gt; Unit, onSetDefault: () -&gt; Unit, onPickProjector: () -&gt; Unit, onRemove: () -&gt; Unit, )</ID>
     <ID>LongMethod:ModelManagerPanel.kt$ModelManagerPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun SavedProjectorCard( projector: ModelLibraryStore.SavedProjector, pairedModelNames: List&lt;String&gt;, canPair: Boolean, busy: Boolean, onPair: () -&gt; Unit, onRemove: () -&gt; Unit, )</ID>
@@ -258,7 +252,6 @@
     <ID>LoopWithTooManyJumpStatements:DocumentAttachmentReader.kt$DocumentAttachmentReader$while</ID>
     <ID>LoopWithTooManyJumpStatements:LiveDictationCoordinator.kt$LiveDictationCoordinator$while</ID>
     <ID>LoopWithTooManyJumpStatements:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$for</ID>
-    <ID>LoopWithTooManyJumpStatements:ModelLibraryStore.kt$ModelLibraryStore$for</ID>
     <ID>LoopWithTooManyJumpStatements:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$while</ID>
     <ID>LoopWithTooManyJumpStatements:NeuralSpeakerDiarizer.kt$NeuralSpeakerDiarizer$for</ID>
     <ID>LoopWithTooManyJumpStatements:ParakeetTdtOnnxEngine.kt$ParakeetTdtOnnxEngine.Companion$for</ID>
@@ -347,7 +340,6 @@
     <ID>MaxLineLength:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$@Query("UPDATE transcript_turns SET speakerId = :targetSpeakerId WHERE sessionId = :sessionId AND speakerId = :sourceSpeakerId")</ID>
     <ID>MaxLineLength:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$if</ID>
     <ID>MaxLineLength:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$val sim = com.notcherry.lfm3pocket.dictation.SpeakerClusteringEngine.cosineSimilarity(newVec, oldVec)</ID>
-    <ID>MaxLineLength:ModelLibraryStore.kt$ModelLibraryStore$var mod = if (pMeta == null) Modality.VISION else Modality.fromFlags(pMeta.hasVision, pMeta.hasAudio)</ID>
     <ID>MaxLineLength:ModelLibraryStore.kt$ModelLibraryStore.Snapshot$.</ID>
     <ID>MaxLineLength:ModelLibraryStoreTest.kt$ModelLibraryStoreTest$assertEquals(ModelLibraryStore.ProjectorPreference.AUTO, store.snapshot().findModelById(model.id)?.projectorPreference)</ID>
     <ID>MaxLineLength:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$val title = "${proj.displayName} · ${modalityLabel(activity, proj.modality)} (${activity.getString(R.string.projector_picker_compatible)})"</ID>
@@ -435,7 +427,6 @@
     <ID>NestedBlockDepth:MarkdownParser.kt$MarkdownParser$private fun parseBlocks(source: String): List&lt;MdBlock&gt;</ID>
     <ID>NestedBlockDepth:MeetingTranscriptDatabase.kt$MeetingTranscriptDao$@Transaction fun updateSessionTranscriptAtomic( sessionId: String, turns: List&lt;TranscriptTurnEntity&gt;, speakerNames: Map&lt;String, String&gt;, centroidBlobs: Map&lt;String, ByteArray&gt;, defaultSpeakerFormatter: (index: Int) -&gt; String, languageHint: String, status: String, enrolledProfileIds: Map&lt;String, String&gt; = emptyMap(), replaceSpeakers: Boolean = false, ): Boolean</ID>
     <ID>NestedBlockDepth:MeetingTranscriptDatabase.kt$MeetingTranscriptRepository$fun deleteSession(sessionId: String, exportsDir: File? = null)</ID>
-    <ID>NestedBlockDepth:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>NestedBlockDepth:ModelQuickSwitcherDialog.kt$ModelQuickSwitcherDialog$@JvmStatic fun showModelSwitcher( activity: Activity?, snapshot: ModelLibraryStore.Snapshot, loadedModelKey: String?, busy: Boolean, callbacks: SwitcherCallbacks, )</ID>
     <ID>NestedBlockDepth:NemotronStreamingAsrEngine.kt$NemotronStreamingAsrEngine$private fun runFixedMelSlice( frameMajorSlice: FloatArray, languageHint: LiveLanguageHint, cancelled: AtomicBoolean, ): List&lt;TimedWord&gt;</ID>
     <ID>NestedBlockDepth:NemotronStreamingDiarizer.kt$NemotronStreamingDiarizer$fun acceptMelChunk( melChunk: StreamingMelExtractor.MelChunk, cancelled: AtomicBoolean = AtomicBoolean(false), ): List&lt;DiarizationSegment&gt;</ID>
@@ -533,7 +524,6 @@
     <ID>ReturnCount:MarkdownParserPropertyTest.kt$MarkdownParserPropertyTest$private fun subsequenceInOrder(needle: String, haystack: String): Boolean</ID>
     <ID>ReturnCount:ModelDownloadCoordinator.kt$ModelDownloadCoordinator$@JvmStatic fun run(task: ModelDownloadTask, cancel: ModelDownloadCancelToken): Result</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$fun backfillMetadataIfMissing( pathOrUri: String?, isProjector: Boolean, sizeBytes: Long, meta: GgufSelection.MetadataSummary?, )</ID>
-    <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore$private fun readMutableState(backupOnCorrupt: Boolean): MutableState</ID>
     <ID>ReturnCount:ModelLibraryStore.kt$ModelLibraryStore.Companion$@JvmStatic fun formatSize(bytes: Long): String</ID>
     <ID>ReturnCount:ModelRuntimeService.kt$ModelRuntimeService.Companion$private fun promoteFallback( requestedType: Int, fallbackType: Int, startWithType: IntConsumer, ): Boolean</ID>
     <ID>ReturnCount:ModelToolBridge.kt$ModelToolBridge$@JvmStatic fun extractStructuredCall(assistantText: String?): ExtractedCall?</ID>
