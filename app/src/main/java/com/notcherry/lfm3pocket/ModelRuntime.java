@@ -847,22 +847,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     private static String unloadStatusFor(String why) {
-        if (why != null && why.startsWith("policy-thermal")) {
-            return "Model unloaded due to severe device heat. Reload it in Settings once cooled.";
-        }
-        if (why != null && why.startsWith("policy-memory")) {
-            return "Model unloaded due to critical memory pressure. Reload it in Settings to continue.";
-        }
-        if (why != null && why.startsWith("policy-idle")) {
-            return "Model unloaded after idle timeout. Reload it in Settings to continue.";
-        }
-        if ("policy-cancel".equals(why) || "policy".equals(why)) {
-            return "Model unloaded due to memory or thermal pressure. Reload it in Settings to continue.";
-        }
-        if ("fgs-timeout".equals(why)) {
-            return "Background session timed out; model unloaded. Reload it in Settings to continue.";
-        }
-        return "Model unloaded. Selected files remain available for reload.";
+        return ModelRuntimeText.unloadStatusFor(why);
     }
 
     @Override public void stopTurn() {
@@ -1392,10 +1377,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     private static java.util.Locale localeForSpokenText(String text) {
-        if (text != null && text.matches("(?s).*[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ].*")) {
-            return new java.util.Locale("pl");
-        }
-        return java.util.Locale.US;
+        return ModelRuntimeText.localeForSpokenText(text);
     }
 
     private void generateSystemSpeech(String reply, java.util.Locale locale) {
@@ -1978,10 +1960,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     private String titleFor(String question) {
-        String fresh = defaultHistoryTitle();
-        String title = question == null ? fresh : question.replaceAll("\\s+", " ").trim();
-        if (title.length() > 60) title = title.substring(0, 57) + "…";
-        return title.isEmpty() ? fresh : title;
+        return ModelRuntimeText.titleFor(question, defaultHistoryTitle());
     }
 
     private final class CountingEngine implements InferenceEngine {
