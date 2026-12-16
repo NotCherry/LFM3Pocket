@@ -41,7 +41,7 @@ Most mobile AI apps send your photos, voice recordings, PDFs, and personal notes
 - **Tuned for Liquid AI LFM3 &amp; LFM3-Omni** — Compiled for ARM64 with `armv8.2-a+dotprod` and `-O3`, persistent multi-turn KV-cache reuse, `ngram-mod` prompt-lookup decoding, and a built-in speed benchmark.
 - **An assistant that acts — only when you say so** — Set timers, alarms, reminders, inspect or update your calendar, draft messages, or write notes to your Obsidian vault. Every side effect shows an explicit one-shot **Approve / Reject** card with exact arguments.
 - **Open ecosystem, zero lock-in** — Mount any folder via Android SAF, define offline URI shortcuts, connect an offline **MCP** server in Termux, or opt into your own SearXNG instance and remote HTTPS MCP hubs.
-- **Calm, distraction-free Stillwater UI** — Warm charcoal surfaces, readable typography (`Noto Serif Display`, `Inter`, `JetBrains Mono`), collapsible **Reasoning** rail, English &amp; Polish UI, and app-wide **Interface size** scaling (80–130%).
+- **Calm, distraction-free Stillwater UI** — Warm charcoal surfaces, readable typography (`Noto Serif Display`, `Inter`, `JetBrains Mono`), collapsible **Reasoning** rail, English, Polish, Spanish &amp; Brazilian Portuguese UI, and app-wide **Interface size** scaling (80–130%).
 
 > **Naming note:** **Hanami** is the app (`dev.notcherry.hanami`); **LFM3** is the Liquid AI model family it runs. The GitHub repository keeps its original URL (`NotCherry/LFM3Pocket`).
 
