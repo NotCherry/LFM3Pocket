@@ -8,14 +8,19 @@ import android.widget.LinearLayout
  * reply language (see [AppLanguage]). Changing the app language recreates the
  * host with Settings reopened, mirroring the interface-size flow; changing
  * the reply language only repaints the segmented row.
+ *
+ * Options are data-driven: adding a language is one [Option] row per list
+ * (plus its string and id resources), keeping [mount] under the method-length
+ * budget as pt-BR/de/hi land.
  */
+@Suppress("SpreadOperator") // Data-driven option rows spread into the vararg row builder.
 internal class LanguageSettingsSection(private val host: MainActivitySettingsHost) {
-    private var systemButton: Button? = null
-    private var englishButton: Button? = null
-    private var polishButton: Button? = null
-    private var replyAutoButton: Button? = null
-    private var replyEnglishButton: Button? = null
-    private var replyPolishButton: Button? = null
+    private data class Option(val labelRes: Int, val idRes: Int, val tag: String?)
+
+    private data class RowSpec(val labelRes: Int, val helpRes: Int, val topPaddingDp: Int)
+
+    private var appButtons: List<Pair<String?, Button>> = emptyList()
+    private var replyButtons: List<Pair<String?, Button>> = emptyList()
 
     fun mount(configuration: LinearLayout, ink: Int) {
         val section = StillwaterUi.settingsCard(
@@ -23,61 +28,58 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
             host.getString(R.string.language_heading),
         )
         section.id = R.id.settings_language
-        val title = host.label(host.getString(R.string.language_app_label), 16, ink)
-        title.typeface = StillwaterUi.sansMedium(host.settingsActivity())
-        StillwaterReadable.prepareWrappingLabel(title)
-        section.addView(title)
-        StillwaterUi.settingsHelp(section, host.getString(R.string.language_app_help))
-
-        systemButton = languageButton(
-            host.getString(R.string.language_system),
-            R.id.settings_language_system,
-        ) { applyAppLanguage(null) }
-        englishButton = languageButton(
-            host.getString(R.string.language_english),
-            R.id.settings_language_english,
-        ) { applyAppLanguage("en") }
-        polishButton = languageButton(
-            host.getString(R.string.language_polish),
-            R.id.settings_language_polish,
-        ) { applyAppLanguage("pl") }
-        StillwaterReadable.addFlexibleButtonRow(
+        appButtons = mountRow(
             section,
-            host.settingsActivity(),
-            48,
-            systemButton,
-            englishButton,
-            polishButton,
+            ink,
+            RowSpec(R.string.language_app_label, R.string.language_app_help, 0),
+            options = listOf(
+                Option(R.string.language_system, R.id.settings_language_system, null),
+                Option(R.string.language_english, R.id.settings_language_english, "en"),
+                Option(R.string.language_polish, R.id.settings_language_polish, "pl"),
+                Option(R.string.language_spanish, R.id.settings_language_spanish, "es"),
+            ),
+            onPick = ::applyAppLanguage,
         )
-
-        val replyTitle = host.label(host.getString(R.string.language_reply_label), 16, ink)
-        replyTitle.typeface = StillwaterUi.sansMedium(host.settingsActivity())
-        replyTitle.setPadding(0, host.dp(16), 0, 0)
-        StillwaterReadable.prepareWrappingLabel(replyTitle)
-        section.addView(replyTitle)
-        StillwaterUi.settingsHelp(section, host.getString(R.string.language_reply_help))
-
-        replyAutoButton = languageButton(
-            host.getString(R.string.language_reply_auto),
-            R.id.settings_reply_language_auto,
-        ) { applyReplyLanguage(null) }
-        replyEnglishButton = languageButton(
-            host.getString(R.string.language_english),
-            R.id.settings_reply_language_english,
-        ) { applyReplyLanguage("en") }
-        replyPolishButton = languageButton(
-            host.getString(R.string.language_polish),
-            R.id.settings_reply_language_polish,
-        ) { applyReplyLanguage("pl") }
-        StillwaterReadable.addFlexibleButtonRow(
+        replyButtons = mountRow(
             section,
-            host.settingsActivity(),
-            48,
-            replyAutoButton,
-            replyEnglishButton,
-            replyPolishButton,
+            ink,
+            RowSpec(R.string.language_reply_label, R.string.language_reply_help, 16),
+            options = listOf(
+                Option(R.string.language_reply_auto, R.id.settings_reply_language_auto, null),
+                Option(R.string.language_english, R.id.settings_reply_language_english, "en"),
+                Option(R.string.language_polish, R.id.settings_reply_language_polish, "pl"),
+                Option(R.string.language_spanish, R.id.settings_reply_language_spanish, "es"),
+            ),
+            onPick = ::applyReplyLanguage,
         )
         syncControls()
+    }
+
+    private fun mountRow(
+        section: LinearLayout,
+        ink: Int,
+        spec: RowSpec,
+        options: List<Option>,
+        onPick: (String?) -> Unit,
+    ): List<Pair<String?, Button>> {
+        val title = host.label(host.getString(spec.labelRes), 16, ink)
+        title.typeface = StillwaterUi.sansMedium(host.settingsActivity())
+        if (spec.topPaddingDp > 0) title.setPadding(0, host.dp(spec.topPaddingDp), 0, 0)
+        StillwaterReadable.prepareWrappingLabel(title)
+        section.addView(title)
+        StillwaterUi.settingsHelp(section, host.getString(spec.helpRes))
+        val buttons = options.map { option ->
+            option.tag to languageButton(host.getString(option.labelRes), option.idRes) {
+                onPick(option.tag)
+            }
+        }
+        StillwaterReadable.addFlexibleButtonRow(
+            section,
+            host.settingsActivity(),
+            48,
+            *buttons.map { it.second }.toTypedArray(),
+        )
+        return buttons
     }
 
     private fun languageButton(title: String, id: Int, onClick: () -> Unit): Button {
@@ -104,12 +106,8 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
 
     private fun syncControls() {
         val selected = AppLanguage.selectedTag(host.settingsActivity())
-        StillwaterUi.segmented(systemButton, selected == null)
-        StillwaterUi.segmented(englishButton, selected == "en")
-        StillwaterUi.segmented(polishButton, selected == "pl")
+        appButtons.forEach { (tag, button) -> StillwaterUi.segmented(button, selected == tag) }
         val reply = AppLanguage.replyTag(host.settingsActivity())
-        StillwaterUi.segmented(replyAutoButton, reply == null)
-        StillwaterUi.segmented(replyEnglishButton, reply == "en")
-        StillwaterUi.segmented(replyPolishButton, reply == "pl")
+        replyButtons.forEach { (tag, button) -> StillwaterUi.segmented(button, reply == tag) }
     }
 }
