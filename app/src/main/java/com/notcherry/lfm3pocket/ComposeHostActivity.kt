@@ -17,16 +17,19 @@ import com.notcherry.lfm3pocket.ui.theme.PocketTheme
  */
 class ComposeHostActivity : ComponentActivity() {
     private var attachedInterfaceScale = InterfaceSize.DEFAULT
+    private var attachedLanguageTag: String? = null
     private var preloadSettingsStore: InferenceSettingsStore? = null
 
     override fun attachBaseContext(newBase: Context) {
         attachedInterfaceScale = InterfaceSize.read(newBase)
-        super.attachBaseContext(InterfaceSize.wrap(newBase))
+        attachedLanguageTag = AppLanguage.selectedTag(newBase)
+        super.attachBaseContext(AppLanguage.wrap(InterfaceSize.wrap(newBase)))
     }
 
     override fun onResume() {
         super.onResume()
         InterfaceSize.recreateIfChanged(this, attachedInterfaceScale)
+        AppLanguage.recreateIfChanged(this, attachedLanguageTag)
     }
 
     override fun onDestroy() {

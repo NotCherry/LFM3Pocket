@@ -206,7 +206,8 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     @Override public android.content.SharedPreferences modelPrefs() { return preferences.raw(); }
     @Override public ToolCoordinator toolCoordinator() { return app.toolCoordinator(); }
     @Override public java.util.Locale userLocale() {
-        return app.getResources().getConfiguration().getLocales().get(0);
+        // Reply language (explicit choice, else app language) steers prompts and speech.
+        return AppLanguage.replyLocale(app);
     }
     @Override public void policyListenStarted() {
         main.post(() -> {
@@ -357,7 +358,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                             SystemClock.elapsedRealtime(), lastKvTrimReleaseMs)) {
                         return;
                     }
-                    String prefix = LfmToolCatalog.staticSystemPromptPrefix(caps, userLocale());
+                    String prefix = LfmToolCatalog.staticSystemPromptPrefix(caps, userLocale(), AppLanguage.replyDirective(app));
                     prewarming = true;
                     try {
                         if (gen != prewarmGeneration.get() || handle != targetHandle || unloading) return;
@@ -1357,7 +1358,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         });
     }
 
-    private static java.util.Locale localeForSpokenText(String text) {
+    private java.util.Locale localeForSpokenText(String text) {
+        // Selected app language wins over diacritic detection; system is the fallback.
+        String selected = AppLanguage.selectedTag(app);
+        if (selected != null) return AppLanguage.localeFor(selected);
         return ModelRuntimeText.localeForSpokenText(text);
     }
 
@@ -1639,6 +1643,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
 
             @Override public java.util.Locale locale() {
                 return userLocale();
+            }
+
+            @Override public String replyDirective() {
+                return AppLanguage.replyDirective(app);
             }
 
             @Override public ToolRegistry registry() {

@@ -84,6 +84,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     volatile boolean destroyed = false;
     PlaybackController playbackController;
     private float attachedInterfaceScale = InterfaceSize.DEFAULT;
+    private String attachedLanguageTag;
 
     AppearanceSettingsSection appearanceSettings;
     ImageSettingsSection imageSettingsSection;
@@ -143,12 +144,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     @Override protected void attachBaseContext(Context newBase) {
         attachedInterfaceScale = InterfaceSize.read(newBase);
-        super.attachBaseContext(InterfaceSize.wrap(newBase));
+        attachedLanguageTag = AppLanguage.selectedTag(newBase);
+        super.attachBaseContext(AppLanguage.wrap(InterfaceSize.wrap(newBase)));
     }
 
     @Override protected void onResume() {
         super.onResume();
         InterfaceSize.recreateIfChanged(this, attachedInterfaceScale);
+        AppLanguage.recreateIfChanged(this, attachedLanguageTag);
         if (appearanceSettings != null) appearanceSettings.syncControls();
         if (integrationsSettingsSection != null) {
             integrationsSettingsSection.bindDownloadUis();

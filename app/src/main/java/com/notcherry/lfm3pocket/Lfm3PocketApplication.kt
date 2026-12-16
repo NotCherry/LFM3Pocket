@@ -3,6 +3,7 @@ package com.notcherry.lfm3pocket
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -49,6 +50,10 @@ open class Lfm3PocketApplication : Application() {
     private var customShortcutStoreInstance: CustomShortcutStore? = null
     private var mcpToolProviderInstance: McpToolProvider? = null
     private var toolIoExecutorInstance: ExecutorService? = null
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

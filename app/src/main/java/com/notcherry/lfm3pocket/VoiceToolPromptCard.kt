@@ -10,9 +10,14 @@ object VoiceToolPromptCard {
         onePassAudioPrompt(locale, LfmToolCatalog.Capabilities.offlineDefaults())
 
     @JvmStatic
-    fun onePassAudioPrompt(locale: Locale?, capabilities: LfmToolCatalog.Capabilities?): String =
+    @JvmOverloads
+    fun onePassAudioPrompt(
+        locale: Locale?,
+        capabilities: LfmToolCatalog.Capabilities?,
+        replyDirective: String? = null,
+    ): String =
         "<|startoftext|><|im_start|>system\n" +
-            LfmToolCatalog.voiceOnePassSystemPrompt(capabilities, locale) + "\n" +
+            LfmToolCatalog.voiceOnePassSystemPrompt(capabilities, locale, replyDirective) + "\n" +
             "<|im_end|>\n" +
             "<|im_start|>user\n" +
             LfmToolCatalog.turnContextLine(ZonedDateTime.now(), capabilities) + "\n" +
@@ -26,14 +31,16 @@ object VoiceToolPromptCard {
         onePassTextPrompt(locale, userText, LfmToolCatalog.Capabilities.offlineDefaults())
 
     @JvmStatic
+    @JvmOverloads
     fun onePassTextPrompt(
         locale: Locale?,
         userText: String?,
         capabilities: LfmToolCatalog.Capabilities?,
+        replyDirective: String? = null,
     ): String {
         val safeText = userText?.trim { it <= ' ' } ?: ""
         return "<|startoftext|><|im_start|>system\n" +
-            LfmToolCatalog.voiceOnePassSystemPrompt(capabilities, locale) + "\n" +
+            LfmToolCatalog.voiceOnePassSystemPrompt(capabilities, locale, replyDirective) + "\n" +
             "<|im_end|>\n" +
             "<|im_start|>user\n" +
             LfmToolCatalog.turnContextLine(ZonedDateTime.now(), capabilities) + "\n" +

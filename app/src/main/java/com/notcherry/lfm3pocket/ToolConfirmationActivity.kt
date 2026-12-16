@@ -22,15 +22,18 @@ class ToolConfirmationActivity : Activity() {
     private lateinit var reject: Button
     private lateinit var done: Button
     private var attachedInterfaceScale = InterfaceSize.DEFAULT
+    private var attachedLanguageTag: String? = null
 
     override fun attachBaseContext(newBase: Context) {
         attachedInterfaceScale = InterfaceSize.read(newBase)
-        super.attachBaseContext(InterfaceSize.wrap(newBase))
+        attachedLanguageTag = AppLanguage.selectedTag(newBase)
+        super.attachBaseContext(AppLanguage.wrap(InterfaceSize.wrap(newBase)))
     }
 
     override fun onResume() {
         super.onResume()
         InterfaceSize.recreateIfChanged(this, attachedInterfaceScale)
+        AppLanguage.recreateIfChanged(this, attachedLanguageTag)
     }
 
     private fun dp(n: Int): Int = (n * resources.displayMetrics.density).roundToInt()

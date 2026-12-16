@@ -105,14 +105,21 @@ internal class LabeledSystemTts(context: Context) {
             callback.onError("System voice (labelled TTS) is not ready")
             return
         }
-        val locale = if (languageTag != null && languageTag.startsWith("pl")) {
-            Locale("pl")
-        } else {
-            Locale.US
-        }
+        val locale = AppLanguage.ttsLocale(context, languageTag)
         val lang = current.setLanguage(locale)
         if (lang == TextToSpeech.LANG_MISSING_DATA || lang == TextToSpeech.LANG_NOT_SUPPORTED) {
-            if (locale != Locale.US) current.setLanguage(Locale.US)
+            // Engine lacks the app/detected voice: system locale, then US.
+            val system = AppLanguage.systemLocale()
+            val systemLang = if (system != locale) {
+                current.setLanguage(system)
+            } else {
+                lang
+            }
+            if (systemLang == TextToSpeech.LANG_MISSING_DATA ||
+                systemLang == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                current.setLanguage(Locale.US)
+            }
         }
         val completed = AtomicBoolean()
         current.setOnUtteranceProgressListener(

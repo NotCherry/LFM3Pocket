@@ -278,7 +278,11 @@ class VoiceActionRuntime internal constructor(
                 runSttCommandPass(wav)
                 return
             }
-            val prompt = VoiceToolPromptCard.onePassAudioPrompt(callbacks.userLocale(), currentCapabilities())
+            val prompt = VoiceToolPromptCard.onePassAudioPrompt(
+                callbacks.userLocale(),
+                currentCapabilities(),
+                callbacks.app()?.let { AppLanguage.replyDirective(it) },
+            )
             val reply = StringBuilder()
             callbacks.engine().resetStop()
             val err = callbacks.engine().generateWithMedia(
@@ -302,7 +306,12 @@ class VoiceActionRuntime internal constructor(
             surfaceSttFailure(result)
             return
         }
-        val prompt = VoiceToolPromptCard.onePassTextPrompt(callbacks.userLocale(), result.text, currentCapabilities())
+        val prompt = VoiceToolPromptCard.onePassTextPrompt(
+                callbacks.userLocale(),
+                result.text,
+                currentCapabilities(),
+                callbacks.app()?.let { AppLanguage.replyDirective(it) },
+            )
         val reply = StringBuilder()
         callbacks.engine().resetStop()
         val err = callbacks.engine().generate(

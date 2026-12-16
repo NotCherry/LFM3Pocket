@@ -40,15 +40,18 @@ class CameraCaptureActivity : ComponentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var captureStarted = false
     private var attachedInterfaceScale = InterfaceSize.DEFAULT
+    private var attachedLanguageTag: String? = null
 
     override fun attachBaseContext(newBase: Context) {
         attachedInterfaceScale = InterfaceSize.read(newBase)
-        super.attachBaseContext(InterfaceSize.wrap(newBase))
+        attachedLanguageTag = AppLanguage.selectedTag(newBase)
+        super.attachBaseContext(AppLanguage.wrap(InterfaceSize.wrap(newBase)))
     }
 
     override fun onResume() {
         super.onResume()
         InterfaceSize.recreateIfChanged(this, attachedInterfaceScale)
+        AppLanguage.recreateIfChanged(this, attachedLanguageTag)
     }
 
     override fun onCreate(state: Bundle?) {
