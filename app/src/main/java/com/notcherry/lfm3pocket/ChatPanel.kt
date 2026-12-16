@@ -7,12 +7,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -49,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -58,7 +52,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
@@ -67,6 +60,7 @@ import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import java.io.File
 import java.util.function.Consumer
+
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -100,7 +94,7 @@ class ChatPanel @JvmOverloads constructor(
         val clear: Boolean = true,
         val compact: Boolean = false,
     )
-    private data class ToolCardState(
+    internal data class ToolCardState(
         val details: String,
         val risk: String,
         val status: String,
@@ -111,8 +105,8 @@ class ChatPanel @JvmOverloads constructor(
         val showOpenSettings: Boolean = false,
         val openSettingsOverride: Runnable? = null,
     )
-    private data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
-    private data class AudioAttachment(val label: String, val onRemove: Runnable, val onOpen: Runnable?)
+    internal data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
+    internal data class AudioAttachment(val label: String, val onRemove: Runnable, val onOpen: Runnable?)
 
     private var snapshot by mutableStateOf(ChatSnapshot(emptyList(), "", false))
     private var liveStatus by mutableStateOf("")
@@ -337,126 +331,12 @@ class ChatPanel @JvmOverloads constructor(
                     .semantics { testTagsAsResourceId = true },
             ) {
                 toolCard?.let { card ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space3, vertical = space.space2)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                            .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
-                            .padding(space.space4),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.android_action),
-                                style = type.title,
-                                color = atlas.ink,
-                            )
-                            if (!card.pending) {
-                                TextButton(
-                                    onClick = { toolCard = null },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag(tag("tool_dismiss")),
-                                    contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
-                                    colors = StillwaterControls.textButtonColors(),
-                                ) {
-                                    Text(stringResource(R.string.dismiss), style = type.label, color = atlas.inkMuted)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(space.space1))
-                        // Scroll ONLY the details/preview body so Approve/Decline buttons remain
-                        // permanently visible and unclipped even at fontScale = 2.0 (AGENTS.md §2.6).
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 220.dp)
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            Text(
-                                card.details,
-                                style = type.mono,
-                                color = atlas.ink,
-                                modifier = Modifier.testTag(tag("tool_details")),
-                            )
-                            if (card.risk.isNotBlank()) {
-                                Text(
-                                    card.risk,
-                                    style = type.mono,
-                                    color = riskColor(card.risk, atlas),
-                                    modifier = Modifier
-                                        .padding(top = space.space1)
-                                        .testTag(tag("tool_risk")),
-                                )
-                            }
-                            Text(
-                                card.status,
-                                style = type.bodySmall,
-                                color = atlas.inkMuted,
-                                modifier = Modifier
-                                    .padding(top = space.space1)
-                                    .testTag(tag("tool_status")),
-                            )
-                            if (card.result.isNotBlank()) {
-                                Text(
-                                    card.result,
-                                    style = type.mono,
-                                    color = atlas.ink,
-                                    modifier = Modifier
-                                        .padding(top = space.space1)
-                                        .testTag(tag("tool_result")),
-                                )
-                            }
-                        }
-                        if (card.pending) {
-                            Row(
-                                Modifier.padding(top = space.space3),
-                                horizontalArrangement = Arrangement.spacedBy(space.space2),
-                            ) {
-                                OutlinedButton(
-                                    onClick = { card.reject?.run() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 42.dp)
-                                        .testTag(tag("tool_reject")),
-                                    shape = MaterialTheme.shapes.medium,
-                                    border = BorderStroke(1.dp, atlas.danger),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = atlas.danger,
-                                        disabledContentColor = atlas.inkDisabled,
-                                    ),
-                                ) { Text(stringResource(R.string.reject)) }
-                                Button(
-                                    onClick = { card.approve?.run() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 42.dp)
-                                        .testTag(tag("tool_approve")),
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = StillwaterControls.buttonColors(),
-                                ) { Text(stringResource(R.string.approve)) }
-                            }
-                        } else if (card.showOpenSettings) {
-                            Row(
-                                Modifier.padding(top = space.space3),
-                                horizontalArrangement = Arrangement.spacedBy(space.space2),
-                            ) {
-                                Button(
-                                    onClick = { (card.openSettingsOverride ?: openSettings).run() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 42.dp)
-                                        .testTag(tag("tool_open_settings")),
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = StillwaterControls.buttonColors(),
-                                ) { Text(stringResource(R.string.open_settings_action)) }
-                            }
-                        }
-                    }
+                    ChatToolCard(
+                        card = card,
+                        tag = ::tag,
+                        onDismiss = { toolCard = null },
+                        openSettings = openSettings,
+                    )
                 }
                 ChatTurnList(
                     turns = snapshot.turns,
@@ -472,340 +352,22 @@ class ChatPanel @JvmOverloads constructor(
                     onRetryInterrupted = { turnId -> retryInterrupted.accept(turnId) },
                     onOpenAttachment = { ref -> openAttachment.accept(ref) },
                 )
-                if (modelLoadingState && !modelReadyState && snapshot.turns.isNotEmpty()) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
-                            .padding(horizontal = space.space3, vertical = space.space2)
-                            .testTag(tag("chat_model_loading_banner")),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space.space2),
-                        ) {
-                            CircularProgressIndicator(
-                                Modifier.size(14.dp),
-                                color = atlas.accent,
-                                trackColor = atlas.border,
-                                strokeWidth = 1.8.dp,
-                            )
-                            Text(
-                                stringResource(R.string.chat_empty_loading_model_title),
-                                style = type.label,
-                                color = atlas.accent,
-                            )
-                        }
-                        if (selectedModelName.isNotBlank()) {
-                            Text(
-                                selectedModelName,
-                                style = type.mono,
-                                color = atlas.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
-                    }
-                }
-                if (importingDocumentLabels.isNotEmpty()) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
-                            .padding(horizontal = space.space3, vertical = space.space2)
-                            .testTag(tag("document_importing")),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space.space2),
-                        ) {
-                            CircularProgressIndicator(
-                                Modifier.size(14.dp),
-                                color = atlas.accent,
-                                trackColor = atlas.border,
-                                strokeWidth = 1.8.dp,
-                            )
-                            Text(
-                                stringResource(R.string.documents_extracting_heading),
-                                style = type.label,
-                                color = atlas.accent,
-                            )
-                        }
-                        importingDocumentLabels.forEach { label ->
-                            Text(
-                                label,
-                                style = type.mono,
-                                color = atlas.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 3.dp),
-                            )
-                        }
-                    }
-                }
-                if (documentAttachments.isNotEmpty()) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                            .padding(horizontal = space.space3, vertical = space.space2)
-                            .testTag(tag("document_attachments")),
-                    ) {
-                        Text(
-                            stringResource(R.string.documents_attached_heading),
-                            style = type.label,
-                            color = atlas.inkMuted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        documentAttachments.forEachIndexed { index, doc ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = if (doc.onOpen != null) "${doc.name} ↗" else doc.name,
-                                    style = type.mono,
-                                    color = atlas.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .then(
-                                            if (doc.onOpen != null) {
-                                                Modifier.clickable { doc.onOpen.run() }.padding(vertical = 4.dp)
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .testTag(tag("document_attachment_$index")),
-                                )
-                                TextButton(
-                                    onClick = { doc.onRemove.run() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag(tag("document_remove_$index")),
-                                    contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
-                                    colors = StillwaterControls.dangerTextColors(),
-                                ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
-                            }
-                        }
-                    }
-                } else if (importingDocumentLabels.isEmpty() && snapshot.activeDocumentNames.isNotEmpty()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                            .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
-                            .testTag(tag("active_documents_strip")),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .clickable {
-                                    val first = snapshot.activeDocuments.firstOrNull()
-                                    if (first != null) openAttachment.accept(first)
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.documents_active_context_heading) + " ",
-                                style = type.label,
-                                color = atlas.accent,
-                            )
-                            Text(
-                                snapshot.activeDocumentNames.joinToString(", ") +
-                                    if (snapshot.activeDocuments.isNotEmpty()) " ↗" else "",
-                                style = type.mono,
-                                color = atlas.inkSoft,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        TextButton(
-                            onClick = { clearActiveDocuments.run() },
-                            modifier = Modifier.testTag(tag("active_documents_clear")),
-                            contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
-                            colors = StillwaterControls.dangerTextColors(),
-                        ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
-                    }
-                }
-                if (pendingImages.isNotEmpty()) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1),
-                        verticalArrangement = Arrangement.spacedBy(space.space1),
-                    ) {
-                        pendingImages.forEachIndexed { index, image ->
-                            val bitmap = previewBitmaps[image.path]
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                                    .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                                    .clickable { image.onOpen.run() }
-                                    .padding(space.space2)
-                                    .then(
-                                        if (index == 0) Modifier.testTag(tag("image_attachment"))
-                                        else Modifier.testTag(tag("image_attachment_$index")),
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                bitmap?.let { bmp ->
-                                    Image(
-                                        bmp.asImageBitmap(),
-                                        contentDescription = stringResource(R.string.attached_image_preview_cd),
-                                        modifier = Modifier
-                                            .size(if (pendingImages.size > 1) 44.dp else 56.dp)
-                                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                                            .then(
-                                                if (index == 0) Modifier.testTag(tag("image_preview"))
-                                                else Modifier.testTag(tag("image_preview_$index")),
-                                            ),
-                                        contentScale = ContentScale.Crop,
-                                    )
-                                } ?: if (!previewsLoaded) {
-                                    Text(
-                                        stringResource(R.string.loading_image_preview),
-                                        style = type.bodySmall,
-                                        color = atlas.inkMuted,
-                                        modifier = Modifier.padding(end = space.space2),
-                                    )
-                                } else {
-                                    Spacer(Modifier.width(0.dp))
-                                }
-                                Spacer(Modifier.width(space.space3))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = (if (image.label.isNotBlank()) image.label else stringResource(R.string.image_attached)) + " ↗",
-                                        style = type.label,
-                                        color = atlas.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (image.caption.isNotBlank()) {
-                                        Text(
-                                            image.caption,
-                                            style = type.bodySmall,
-                                            color = atlas.inkMuted,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .padding(top = 2.dp)
-                                                .then(
-                                                    if (index == 0) Modifier.testTag(tag("image_size_caption"))
-                                                    else Modifier,
-                                                ),
-                                        )
-                                    }
-                                }
-                                TextButton(
-                                    onClick = { image.onRemove.run() },
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .then(
-                                            if (index == 0) Modifier.testTag(tag("image_remove"))
-                                            else Modifier.testTag(tag("image_remove_$index")),
-                                        ),
-                                    contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                                    colors = StillwaterControls.dangerTextColors(),
-                                ) { Text(stringResource(R.string.image_remove), style = type.bodySmall) }
-                            }
-                        }
-                    }
-                } else if (snapshot.activeImages.isNotEmpty()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                            .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
-                            .testTag(tag("active_images_strip")),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            Modifier
-                                .weight(1f)
-                                .clickable { openAttachment.accept(snapshot.activeImages.first()) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.photo_active_context_heading) + " ",
-                                style = type.label,
-                                color = atlas.accent,
-                            )
-                            Text(
-                                snapshot.activeImages.joinToString(", ") { it.label } + " ↗",
-                                style = type.mono,
-                                color = atlas.inkSoft,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        TextButton(
-                            onClick = { clearActiveImages.run() },
-                            modifier = Modifier.testTag(tag("active_images_clear")),
-                            contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
-                            colors = StillwaterControls.dangerTextColors(),
-                        ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
-                    }
-                }
-                audioAttachment?.let { audio ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = space.space2, vertical = space.space1)
-                            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                            .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
-                            .testTag(tag("audio_attachment")),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = if (audio.onOpen != null) "${audio.label} ↗" else audio.label,
-                            style = type.label,
-                            color = atlas.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(
-                                    if (audio.onOpen != null) {
-                                        Modifier.clickable { audio.onOpen.run() }.padding(vertical = 6.dp)
-                                    } else {
-                                        Modifier.padding(vertical = 6.dp)
-                                    },
-                                ),
-                        )
-                        TextButton(
-                            onClick = { audio.onRemove.run() },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag(tag("audio_remove")),
-                            contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
-                            colors = StillwaterControls.dangerTextColors(),
-                        ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
-                    }
-                }
+                ChatPanelStrips(
+                    snapshot = snapshot,
+                    modelReadyState = modelReadyState,
+                    modelLoadingState = modelLoadingState,
+                    selectedModelName = selectedModelName,
+                    importingDocumentLabels = importingDocumentLabels,
+                    documentAttachments = documentAttachments,
+                    pendingImages = pendingImages,
+                    previewBitmaps = previewBitmaps,
+                    previewsLoaded = previewsLoaded,
+                    audioAttachment = audioAttachment,
+                    tag = ::tag,
+                    openAttachment = openAttachment,
+                    clearActiveDocuments = clearActiveDocuments,
+                    clearActiveImages = clearActiveImages,
+                )
                 val hasClearableContent = snapshot.turns.isNotEmpty() || input.isNotEmpty() ||
                     pendingImages.isNotEmpty() || audioAttachment != null || documentAttachments.isNotEmpty()
                 val showCompact = controls.compact && snapshot.turns.isNotEmpty()
@@ -947,11 +509,4 @@ class ChatPanel @JvmOverloads constructor(
             }
         }
     }
-
-    private fun riskColor(risk: String, atlas: com.notcherry.lfm3pocket.ui.theme.AtlasColors) =
-        when {
-            risk.contains("confirm", ignoreCase = true) || risk.contains("danger", ignoreCase = true) -> atlas.danger
-            risk.contains("caution", ignoreCase = true) || risk.contains("elevated", ignoreCase = true) -> atlas.warn
-            else -> atlas.ok
-        }
 }

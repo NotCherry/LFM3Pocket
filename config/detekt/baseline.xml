@@ -129,7 +129,6 @@
     <ID>InstanceOfCheckForException:InferenceSettingsStore.kt$InferenceSettingsStore$e is CancellationException</ID>
     <ID>InstanceOfCheckForException:PlaybackController.kt$PlaybackController$e is InterruptedException</ID>
     <ID>InstanceOfCheckForException:RecordingController.kt$RecordingController$e is InterruptedException</ID>
-    <ID>LargeClass:ChatPanel.kt$ChatPanel : LinearLayout</ID>
     <ID>LargeClass:ModelManagerPanel.kt$ModelManagerPanel : AbstractComposeView</ID>
     <ID>LongMethod:AndroidSystemSpeechSynthesizer.kt$AndroidSystemSpeechSynthesizer$fun speak(locale: Locale?, text: String?, callback: Callback?)</ID>
     <ID>LongMethod:AppearanceSettingsSection.kt$AppearanceSettingsSection$fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int)</ID>
@@ -274,7 +273,6 @@
     <ID>MatchingDeclarationName:AtlasTypography.kt$AtlasTypeRoles</ID>
     <ID>MatchingDeclarationName:DictationSheets.kt$DictationSheetType</ID>
     <ID>MaxLineLength:BreadcrumbStore.kt$BreadcrumbStore$val tail = if (merged.size &lt;= maxEntries) merged else merged.subList(merged.size - maxEntries, merged.size)</ID>
-    <ID>MaxLineLength:ChatPanel.kt$ChatPanel$text = (if (image.label.isNotBlank()) image.label else stringResource(R.string.image_attached)) + " ↗"</ID>
     <ID>MaxLineLength:ChatTurnList.kt$.</ID>
     <ID>MaxLineLength:ChatTurnList.kt$val openable = ref.path.isNotEmpty() || ref.sourceUri.isNotEmpty() || ref.fallbackText.isNotEmpty()</ID>
     <ID>MaxLineLength:ComposeHostScreens.kt$.</ID>
