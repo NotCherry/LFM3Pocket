@@ -199,7 +199,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     androidResources {
-        localeFilters += ['en', 'pl']
+        // en-rXA/ar-rXB: debug pseudolocales (pseudoLocalesEnabled); absent in release resources.
+        localeFilters += ['en', 'pl', 'en-rXA', 'ar-rXB']
     }
     buildFeatures {
         compose true
@@ -226,6 +227,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // en-rXA / ar-rXB pseudolocales catch hardcoded text and layout truncation (i18n stage 0).
+            pseudoLocalesEnabled true
+        }
         release {
             minifyEnabled true
             shrinkResources true

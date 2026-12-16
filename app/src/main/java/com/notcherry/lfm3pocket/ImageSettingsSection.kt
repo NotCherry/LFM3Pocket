@@ -169,7 +169,7 @@ class ImageSettingsSection(
                 },
                 { failure ->
                     if (!host.isHostFinishing()) {
-                        chatStatus.accept("Image settings were not saved: $failure")
+                        chatStatus.accept(host.getString(R.string.status_image_settings_not_saved, failure))
                         syncFields()
                     }
                 },

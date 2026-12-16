@@ -57,7 +57,10 @@
     <string name="photo_attached_status">photo attached. Add a question and press Send.</string>
     <string name="attach_document">Document</string>
     <string name="attach_document_talkback">Attach document files</string>
-    <string name="documents_attached_status">%1$d document(s) attached. Add a question and press Send.</string>
+    <plurals name="documents_attached_status">
+        <item quantity="one">%1$d document attached. Add a question and press Send.</item>
+        <item quantity="other">%1$d documents attached. Add a question and press Send.</item>
+    </plurals>
     <string name="importing_document">Reading document…</string>
     <string name="back_to_chat">Back to chat</string>
     <string name="settings_title">Settings</string>
@@ -236,7 +239,7 @@ com.whatsapp</string>
     <string name="calendar_no_writable_calendars">No writable calendars found on this device.</string>
     <string name="calendar_pick_title">Pick a calendar</string>
     <string name="search_heading">WEB SEARCH</string>
-    <string name="search_provider_searxng">SearXNG</string>
+    <string name="search_provider_searxng" translatable="false">SearXNG</string>
     <string name="search_provider_wikipedia">Wikipedia</string>
     <string name="search_provider_brave">Brave Search</string>
     <string name="search_provider_tavily">Tavily</string>
@@ -250,7 +253,10 @@ com.whatsapp</string>
     <string name="search_test_button">Test search</string>
     <string name="search_testing_provider">Testing %1$s…</string>
     <string name="search_saved">Web search saved (%1$s).</string>
-    <string name="search_test_ok">Search OK · %1$d results (%2$d ms)</string>
+    <plurals name="search_test_ok">
+        <item quantity="one">Search OK · %1$d result (%2$d ms)</item>
+        <item quantity="other">Search OK · %1$d results (%2$d ms)</item>
+    </plurals>
     <string name="search_test_empty">Connected (%1$d ms), but search returned 0 results.</string>
     <string name="search_test_failed">Search test failed: %1$s</string>
 
@@ -393,7 +399,10 @@ com.whatsapp</string>
     <string name="mcp_removed">Removed MCP server: %1$s</string>
     <string name="mcp_sync_button">Sync tools</string>
     <string name="mcp_syncing">Syncing tools from %1$s…</string>
-    <string name="mcp_sync_ok">Synced %2$d tool(s) from %1$s.</string>
+    <plurals name="mcp_sync_ok">
+        <item quantity="one">Synced %2$d tool from %1$s.</item>
+        <item quantity="other">Synced %2$d tools from %1$s.</item>
+    </plurals>
     <string name="mcp_sync_failed">Sync failed for %1$s: %2$s</string>
     <string name="remove_item">Remove</string>
     <string name="documents_extracting_heading">Extracting document…</string>
@@ -433,10 +442,16 @@ com.whatsapp</string>
     <string name="pdf_no_text_dialog_message">%1$s looks scanned or image-only. Render up to %2$d pages as images for the multimodal vision projector instead?</string>
     <string name="pdf_render_as_images_action">Attach as images</string>
     <string name="pdf_rendering_pages_status">Rendering PDF pages: %1$s…</string>
-    <string name="pdf_images_attached_status">Attached %1$d PDF page(s) as images (vision). Add a question and press Send.</string>
+    <plurals name="pdf_images_attached_status">
+        <item quantity="one">Attached %1$d PDF page as an image (vision). Add a question and press Send.</item>
+        <item quantity="other">Attached %1$d PDF pages as images (vision). Add a question and press Send.</item>
+    </plurals>
     <string name="pdf_images_truncated_status">Attached first %1$d of %2$d PDF pages as images (vision). Add a question and press Send.</string>
     <string name="status_details_title">Status details</string>
-    <string name="tool_calls_count_header">%1$d tool calls</string>
+    <plurals name="tool_calls_count_header">
+        <item quantity="one">%1$d tool call</item>
+        <item quantity="other">%1$d tool calls</item>
+    </plurals>
     <string name="tool_call_arguments">Arguments</string>
     <string name="tool_call_output">Output</string>
     <string name="tool_call_running">Running…</string>
@@ -556,7 +571,10 @@ com.whatsapp</string>
     <string name="dictation_prompt_decisions">Extract the concrete decisions made in the attached meeting transcript.</string>
     <string name="dictation_sheet_agent_title">Send to Hanami Agent</string>
     <string name="dictation_sheet_agent_hint">Attach this speaker-annotated transcript as a context file to chat or trigger local tools with confirmation.</string>
-    <string name="dictation_turns_count">%1$d speaker turns</string>
+    <plurals name="dictation_turns_count">
+        <item quantity="one">%1$d speaker turn</item>
+        <item quantity="other">%1$d speaker turns</item>
+    </plurals>
     <string name="dictation_action_open_in_chat">Open in Hanami Chat</string>
     <string name="dictation_action_extract_tools">Extract tasks &amp; calendar events</string>
     <string name="dictation_prompt_agent_open">Use the attached transcript as context. What would you like me to help with?</string>
@@ -705,4 +723,39 @@ com.whatsapp</string>
     <string name="settings_dev_relay_url_invalid">Invalid URL: must be a valid HTTPS relay endpoint (not public ntfy.sh).</string>
     <string name="settings_dev_relay_url_saved">Custom HTTPS relay URL saved.</string>
     <string name="settings_dev_relay_url_reset_done">Restored default relay URL.</string>
+    <string name="status_speech_transcription_cancelled">Speech transcription cancelled.</string>
+    <string name="status_microphone_access_needed">Microphone access is needed for voice input.</string>
+    <string name="status_folder_picker_failed">Could not open folder picker.</string>
+    <string name="status_default_assistant_settings_failed">Could not open the default-assistant settings.</string>
+    <string name="status_attach_limit">You can attach up to %1$d documents.</string>
+    <string name="status_document_import_cancelled">Document import cancelled.</string>
+    <string name="status_photo_import_cancelled">Photo import cancelled.</string>
+    <string name="status_photo_import_failed">Photo import failed: %1$s</string>
+    <string name="status_settings_unavailable_defaults">Settings unavailable; using defaults: %1$s</string>
+    <string name="status_image_settings_unavailable_defaults">Image settings unavailable; using defaults: %1$s</string>
+    <string name="status_import_failed">Import failed: %1$s</string>
+    <string name="status_storage_model_open_failed">Could not open storage model: %1$s</string>
+    <string name="status_notification_access_settings_failed">Could not open notification access settings.</string>
+    <string name="status_settings_not_saved">Settings were not saved: %1$s</string>
+    <string name="status_camera_access_needed">Camera access is needed to take a photo.</string>
+    <string name="status_camera_no_photo">The camera did not return a photo.</string>
+    <string name="status_camera_closed_no_photo">Camera closed without taking a photo.</string>
+    <string name="status_cancelling_attachment_import">Cancelling attachment import…</string>
+    <string name="status_pdf_import_cancelled">PDF import cancelled.</string>
+    <string name="status_document_removed">Document removed.</string>
+    <string name="status_photo_removed">Photo removed. Add a question and press Send.</string>
+    <string name="status_whistle_model_selected">%1$s selected for Cactus Whistle STT.</string>
+    <string name="status_whistle_import_failed">Could not import Whistle model: %1$s</string>
+    <string name="status_tstt_model_selected">%1$s selected for tstt STT.</string>
+    <string name="status_tstt_import_failed">Could not import tstt model: %1$s</string>
+    <string name="status_wifi_log_viewer_failed">Could not start Wi-Fi log viewer: %1$s</string>
+    <string name="status_browser_open_failed">Could not open browser: %1$s</string>
+    <string name="status_image_settings_not_saved">Image settings were not saved: %1$s</string>
+    <string name="status_cancelling_import">Cancelling import…</string>
+    <string name="status_unloading_model">Unloading model…</string>
+    <string name="status_model_unloaded">Model unloaded. Selected files remain available for reload.</string>
+    <string name="status_no_model_loaded_short">No model loaded.</string>
+    <string name="status_phone_too_warm">Phone is too warm for a new reply.</string>
+    <string name="status_camera_start_failed">Could not start camera: %1$s</string>
+    <string name="settings_enter_whole_numbers">Enter whole numbers for all settings.</string>
 </resources>

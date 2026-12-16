@@ -92,7 +92,7 @@ class AttachmentImportCoordinator(private val deps: Deps) {
     fun cancelImportIfActive(): Boolean {
         if (!isImporting()) return false
         importCancellation?.set(true)
-        deps.setChatStatus.accept("Cancelling attachment import…")
+        deps.setChatStatus.accept(deps.activity.getString(R.string.status_cancelling_attachment_import))
         return true
     }
 
@@ -278,7 +278,7 @@ class AttachmentImportCoordinator(private val deps: Deps) {
                     endImport(cancellation)
                     if (deps.isDestroyed.asBoolean) return@runOnUiThread
                     if (wasCancelled) {
-                        deps.setChatStatus.accept("PDF import cancelled.")
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.status_pdf_import_cancelled))
                     } else if (finalError != null) {
                         deps.setChatStatus.accept(finalError)
                     } else if (renderedImages.isNotEmpty()) {
@@ -293,8 +293,9 @@ class AttachmentImportCoordinator(private val deps: Deps) {
                             )
                         } else {
                             deps.setChatStatus.accept(
-                                deps.activity.getString(
-                                    R.string.pdf_images_attached_status,
+                                deps.activity.resources.getQuantityString(
+                                    R.plurals.pdf_images_attached_status,
+                                    renderedImages.size,
                                     renderedImages.size,
                                 ),
                             )
@@ -404,10 +405,14 @@ class AttachmentImportCoordinator(private val deps: Deps) {
         pendingDocuments.removeAt(index)
         syncPendingDocumentsUi()
         if (pendingDocuments.isEmpty()) {
-            deps.setChatStatus.accept("Document removed.")
+            deps.setChatStatus.accept(deps.activity.getString(R.string.status_document_removed))
         } else {
             deps.setChatStatus.accept(
-                deps.activity.getString(R.string.documents_attached_status, pendingDocuments.size),
+                deps.activity.resources.getQuantityString(
+                    R.plurals.documents_attached_status,
+                    pendingDocuments.size,
+                    pendingDocuments.size,
+                ),
             )
         }
         deps.updateControls.run()
@@ -544,9 +549,13 @@ class AttachmentImportCoordinator(private val deps: Deps) {
         syncPendingImagesUi()
         deps.setChatStatus.accept(
             if (pendingImages.isEmpty()) {
-                "Photo removed. Add a question and press Send."
+                deps.activity.getString(R.string.status_photo_removed)
             } else {
-                deps.activity.getString(R.string.pdf_images_attached_status, pendingImages.size)
+                deps.activity.resources.getQuantityString(
+                    R.plurals.pdf_images_attached_status,
+                    pendingImages.size,
+                    pendingImages.size,
+                )
             },
         )
         deps.updateControls.run()
@@ -556,8 +565,8 @@ class AttachmentImportCoordinator(private val deps: Deps) {
         @JvmStatic
         fun formatByteSize(bytes: Long): String {
             if (bytes < 1024L) return "$bytes B"
-            if (bytes < 1024L * 1024L) return String.format(Locale.US, "%.0f KB", bytes / 1024.0)
-            return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+            if (bytes < 1024L * 1024L) return String.format(Locale.getDefault(), "%.0f KB", bytes / 1024.0)
+            return String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
         }
 
         @JvmStatic

@@ -127,7 +127,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
             voiceSttCancelled.set(true)
             transcribingVoiceInput = false
             deps.setBusy.accept(false)
-            deps.setChatStatus.accept("Speech transcription cancelled.")
+            deps.setChatStatus.accept(deps.activity.getString(R.string.status_speech_transcription_cancelled))
             deps.updateControls.run()
             return true
         }
@@ -291,7 +291,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
         ) {
             if (ensureSttInputReadyIfSelected()) recordingController.start()
         } else {
-            deps.setChatStatus.accept("Microphone access is needed for voice input.")
+            deps.setChatStatus.accept(deps.activity.getString(R.string.status_microphone_access_needed))
         }
         if (!granted) pendingAssistantVoiceSession = false
     }
@@ -359,7 +359,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
                 if (stt == null || stt.status == SttResult.Status.CANCELLED ||
                     voiceSttCancelled.get()
                 ) {
-                    deps.setChatStatus.accept("Speech transcription cancelled.")
+                    deps.setChatStatus.accept(deps.activity.getString(R.string.status_speech_transcription_cancelled))
                     deps.updateControls.run()
                     return@post
                 }

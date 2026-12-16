@@ -179,7 +179,7 @@ class ModelImportCoordinator(private val deps: Deps) {
     fun cancelImportIfActive(): Boolean {
         val active = importCancellation ?: return false
         active.set(true)
-        deps.setChatStatus.accept("Cancelling import...")
+        deps.setChatStatus.accept(deps.activity.getString(R.string.status_cancelling_import))
         return true
     }
 
@@ -209,12 +209,12 @@ class ModelImportCoordinator(private val deps: Deps) {
     fun unloadSelectedModel() {
         if (deps.isBusy.asBoolean || deps.runtime.handle() == 0L) return
         beginUnload()
-        deps.setChatStatus.accept("Unloading model...")
+        deps.setChatStatus.accept(deps.activity.getString(R.string.status_unloading_model))
         deps.updateControls.run()
         deps.runtime.unload("user") {
             endUnload()
             if (deps.isDestroyed.asBoolean) return@unload
-            deps.setChatStatus.accept("Model unloaded. Selected files remain available for reload.")
+            deps.setChatStatus.accept(deps.activity.getString(R.string.status_model_unloaded))
             deps.updateControls.run()
         }
     }
@@ -310,7 +310,7 @@ class ModelImportCoordinator(private val deps: Deps) {
             target.pathOrUri == deps.runtime.loadedModelKey()
         if (isActive) {
             beginUnload()
-            deps.setChatStatus.accept("Unloading model...")
+            deps.setChatStatus.accept(deps.activity.getString(R.string.status_unloading_model))
             deps.updateControls.run()
             deps.runtime.unload("user") {
                 finishRemoveModel(store, ext, modelId)
@@ -497,7 +497,9 @@ class ModelImportCoordinator(private val deps: Deps) {
                     val message = e.message ?: e.toString()
                     deps.activity.runOnUiThread {
                         if (!deps.isDestroyed.asBoolean) {
-                            deps.setChatStatus.accept("Could not open storage model: $message")
+                            deps.setChatStatus.accept(
+                                deps.activity.getString(R.string.status_storage_model_open_failed, message),
+                            )
                         }
                     }
                 } finally {

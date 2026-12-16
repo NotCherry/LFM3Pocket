@@ -298,7 +298,7 @@ class CrashLogSettingsSection(
             copyToClipboard("Hanami Wi-Fi log URL", url)
             deps.chatStatus.accept(ui.getString(R.string.settings_diag_lan_copied))
         } catch (e: Throwable) {
-            deps.chatStatus.accept("Could not start Wi-Fi log viewer: " + e.message)
+            deps.chatStatus.accept(ui.getString(R.string.status_wifi_log_viewer_failed, e.message))
         }
     }
 
@@ -455,7 +455,7 @@ class CrashLogSettingsSection(
                 activity.startActivity(intent)
             } catch (e: Throwable) {
                 if (statusSink != null) {
-                    statusSink.accept("Could not open browser: " + e.message)
+                    statusSink.accept(activity.getString(R.string.status_browser_open_failed, e.message))
                 }
             }
         }

@@ -130,7 +130,7 @@ internal object IntegrationsSettingsRows {
             try {
                 host.settingsActivity().startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (e: Exception) {
-                deps.chatStatus.accept("Could not open notification access settings.")
+                deps.chatStatus.accept(host.getString(R.string.status_notification_access_settings_failed))
             }
         }
         StillwaterReadable.addFlexibleFullWidth(notifCard, openNotificationAccessSettings, 48)

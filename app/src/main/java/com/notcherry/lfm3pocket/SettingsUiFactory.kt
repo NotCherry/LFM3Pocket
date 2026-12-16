@@ -17,4 +17,10 @@ interface SettingsUiFactory {
     fun getString(resId: Int): String
 
     fun getString(resId: Int, vararg formatArgs: Any?): String
+
+    fun getQuantityString(
+        resId: Int,
+        quantity: Int,
+        vararg formatArgs: Any?,
+    ): String = settingsActivity().resources.getQuantityString(resId, quantity, *formatArgs)
 }

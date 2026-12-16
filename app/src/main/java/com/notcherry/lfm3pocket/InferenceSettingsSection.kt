@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService
 import java.util.function.BiFunction
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
+import java.util.function.Function
 import java.util.function.Predicate
 import java.util.function.Supplier
 
@@ -307,10 +308,10 @@ class InferenceSettingsSection(
                 chatStatus.accept(next.summary())
             }, { failure ->
                 if (host.isHostFinishing()) return@save
-                settingsInlineError?.text = "Settings were not saved: $failure"
+                settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
             })
         } catch (invalid: NumberFormatException) {
-            settingsInlineError?.text = "Enter whole numbers for all settings."
+            settingsInlineError?.text = host.getString(R.string.settings_enter_whole_numbers)
         } catch (invalid: IllegalArgumentException) {
             val message = invalid.message
             settingsInlineError?.text = message ?: ""
@@ -327,6 +328,7 @@ class InferenceSettingsSection(
         setCheckedQuietly: Consumer<Boolean>, onSettingsSaved: Consumer<InferenceSettings>,
         configureEngine: Consumer<InferenceSettings>, updateControls: Runnable,
         chatStatus: Consumer<CharSequence>, inlineError: Consumer<String>,
+        settingsNotSavedMessage: Function<String, String>,
     ) {
         fun interface StoreSave {
             fun save(settings: InferenceSettings, onSuccess: Runnable, onFailure: Consumer<String>)
@@ -335,7 +337,7 @@ class InferenceSettingsSection(
         private val delegate = InferenceBooleanToggle(
             currentSettings, readFlag, applyFlag, activityBusy, settingsLoaded, hostFinishing,
             saveStore, setCheckedQuietly, onSettingsSaved, configureEngine, updateControls,
-            chatStatus, inlineError,
+            chatStatus, inlineError, settingsNotSavedMessage,
         )
 
         fun onUserToggled(checked: Boolean) {
@@ -350,6 +352,7 @@ class InferenceSettingsSection(
         setCheckedQuietly: Consumer<Boolean>, onSettingsSaved: Consumer<InferenceSettings>,
         configureEngine: Consumer<InferenceSettings>, updateControls: Runnable,
         chatStatus: Consumer<CharSequence>, inlineError: Consumer<String>,
+        settingsNotSavedMessage: Function<String, String>,
     ) {
         fun interface StoreSave {
             fun save(settings: InferenceSettings, onSuccess: Runnable, onFailure: Consumer<String>)
@@ -358,6 +361,7 @@ class InferenceSettingsSection(
         private val delegate = InferencePromptLookupToggle(
             currentSettings, activityBusy, settingsLoaded, hostFinishing, saveStore,
             setCheckedQuietly, onSettingsSaved, configureEngine, updateControls, chatStatus, inlineError,
+            settingsNotSavedMessage,
         )
 
         fun onUserToggled(checked: Boolean) {
@@ -373,10 +377,12 @@ class InferenceSettingsSection(
         onSettingsSaved: Consumer<InferenceSettings>,
         configureEngine: Consumer<InferenceSettings>, updateControls: Runnable,
         chatStatus: Consumer<CharSequence>, inlineError: Consumer<String>,
+        settingsNotSavedMessage: Function<String, String>,
     ) {
         private val delegate = InferenceGpuBackendSelector(
             currentSettings, activityBusy, settingsLoaded, hostFinishing, saveStore,
             setSelectionQuietly, onSettingsSaved, configureEngine, updateControls, chatStatus, inlineError,
+            settingsNotSavedMessage,
         )
 
         fun onUserSelected(backend: GpuBackend?) {
@@ -444,6 +450,7 @@ class InferenceSettingsSection(
             Consumer { value -> setPromptLookupCheckedQuietly(value) },
             onSettingsSaved, configureEngine, updateControls, chatStatus,
             Consumer { message -> settingsInlineError?.text = message ?: "" },
+            Function { failure -> host.getString(R.string.status_settings_not_saved, failure) },
         ).also { promptLookupToggle = it }
         toggle.onUserToggled(checked)
     }
@@ -467,6 +474,7 @@ class InferenceSettingsSection(
             Consumer { value -> setGpuBackendQuietly(value) },
             onSettingsSaved, configureEngine, updateControls, chatStatus,
             Consumer { message -> settingsInlineError?.text = message ?: "" },
+            Function { failure -> host.getString(R.string.status_settings_not_saved, failure) },
         ).also { gpuBackendSelector = it }
         selector.onUserSelected(backend)
     }
@@ -500,7 +508,7 @@ class InferenceSettingsSection(
                 chatStatus.accept(toSave.summary())
             }, { failure ->
                 if (host.isHostFinishing()) return@save
-                settingsInlineError?.text = "Settings were not saved: $failure"
+                settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
             })
         }
         return choice

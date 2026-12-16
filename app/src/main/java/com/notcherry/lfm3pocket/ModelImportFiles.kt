@@ -202,7 +202,7 @@ internal class ModelImportFiles(
                 val message = e.message ?: e.toString()
                 deps.activity.runOnUiThread {
                     if (!deps.isDestroyed.asBoolean) {
-                        deps.setChatStatus.accept("Import failed: $message")
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.status_import_failed, message))
                     }
                 }
             } finally {
@@ -520,7 +520,9 @@ internal class ModelImportFiles(
                 val message = e.message ?: e.toString()
                 deps.activity.runOnUiThread {
                     if (!deps.isDestroyed.asBoolean) {
-                        deps.setChatStatus.accept("Could not open storage model: $message")
+                        deps.setChatStatus.accept(
+                            deps.activity.getString(R.string.status_storage_model_open_failed, message),
+                        )
                     }
                 }
             } finally {

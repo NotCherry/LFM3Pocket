@@ -48,7 +48,9 @@ internal class ModelImportVoiceFiles(
                         .setCactusWhistleModelPath(saved.absolutePath)
                     deps.runtime.refreshVoiceAvailability()
                     deps.onWhistleImported.run()
-                    deps.setChatStatus.accept("${saved.name} selected for Cactus Whistle STT.")
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_whistle_model_selected, saved.name),
+                    )
                     deps.updateControls.run()
                 }
             } catch (e: Throwable) {
@@ -57,7 +59,9 @@ internal class ModelImportVoiceFiles(
                 deps.activity.runOnUiThread {
                     endOp()
                     if (deps.isDestroyed.asBoolean) return@runOnUiThread
-                    deps.setChatStatus.accept("Could not import Whistle model: $message")
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_whistle_import_failed, message),
+                    )
                     deps.updateControls.run()
                 }
             }
@@ -88,7 +92,9 @@ internal class ModelImportVoiceFiles(
                     RuntimePreferences(deps.activity).setTsttModelPath(saved.absolutePath)
                     deps.runtime.refreshVoiceAvailability()
                     deps.onWhistleImported.run()
-                    deps.setChatStatus.accept("${saved.name} selected for tstt STT.")
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_tstt_model_selected, saved.name),
+                    )
                     deps.updateControls.run()
                 }
             } catch (e: Throwable) {
@@ -97,7 +103,9 @@ internal class ModelImportVoiceFiles(
                 deps.activity.runOnUiThread {
                     endOp()
                     if (deps.isDestroyed.asBoolean) return@runOnUiThread
-                    deps.setChatStatus.accept("Could not import tstt model: $message")
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_tstt_import_failed, message),
+                    )
                     deps.updateControls.run()
                 }
             }

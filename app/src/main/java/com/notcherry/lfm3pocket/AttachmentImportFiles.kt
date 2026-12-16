@@ -50,7 +50,9 @@ internal class AttachmentImportFiles(
     fun importDocumentsAsText(uris: List<Uri>?) {
         if (uris.isNullOrEmpty()) return
         if (pendingDocuments.size + uris.size > DocumentAttachmentReader.MAX_FILES) {
-            deps.setChatStatus.accept("You can attach up to ${DocumentAttachmentReader.MAX_FILES} documents.")
+            deps.setChatStatus.accept(
+                deps.activity.getString(R.string.status_attach_limit, DocumentAttachmentReader.MAX_FILES),
+            )
             return
         }
         val cancellation = beginImport()
@@ -185,7 +187,7 @@ internal class AttachmentImportFiles(
                     val panel = deps.chatPanel.get()
                     if (panel != null) panel.setImportingDocuments(emptyList<String>())
                     if (wasCancelled) {
-                        deps.setChatStatus.accept("Document import cancelled.")
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.status_document_import_cancelled))
                     } else if (importError != null) {
                         deps.setChatStatus.accept(importError)
                         if (fallbackPdfUri != null) {
@@ -208,7 +210,11 @@ internal class AttachmentImportFiles(
                     } else if (ok.isNotEmpty()) {
                         pendingDocuments.addAll(ok)
                         deps.setChatStatus.accept(
-                            deps.activity.getString(R.string.documents_attached_status, pendingDocuments.size),
+                            deps.activity.resources.getQuantityString(
+                                R.plurals.documents_attached_status,
+                                pendingDocuments.size,
+                                pendingDocuments.size,
+                            ),
                         )
                     }
                     syncPendingDocumentsUi()
@@ -303,10 +309,12 @@ internal class AttachmentImportFiles(
                     endImport(cancellation)
                     if (deps.isDestroyed.asBoolean) return@runOnUiThread
                     if (wasCancelled) {
-                        deps.setChatStatus.accept("Photo import cancelled.")
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.status_photo_import_cancelled))
                         deps.updateControls.run()
                     } else if (finalError != null || finalPath == null) {
-                        deps.setChatStatus.accept("Photo import failed: $finalError")
+                        deps.setChatStatus.accept(
+                                deps.activity.getString(R.string.status_photo_import_failed, finalError),
+                            )
                         deps.updateControls.run()
                     } else {
                         applyPendingMediaOnUi(finalPath, "photo", finalCaption)
@@ -366,10 +374,12 @@ internal class AttachmentImportFiles(
                     endImport(cancellation)
                     if (deps.isDestroyed.asBoolean) return@runOnUiThread
                     if (wasCancelled) {
-                        deps.setChatStatus.accept("Photo import cancelled.")
+                        deps.setChatStatus.accept(deps.activity.getString(R.string.status_photo_import_cancelled))
                         deps.updateControls.run()
                     } else if (finalError != null || finalPath == null) {
-                        deps.setChatStatus.accept("Photo import failed: $finalError")
+                        deps.setChatStatus.accept(
+                                deps.activity.getString(R.string.status_photo_import_failed, finalError),
+                            )
                         deps.updateControls.run()
                     } else {
                         applyPendingMediaOnUi(finalPath, "photo", finalCaption)

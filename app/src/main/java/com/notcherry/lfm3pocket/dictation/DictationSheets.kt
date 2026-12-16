@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -177,7 +178,7 @@ internal fun DictationActionSheet(
                         Text(fileName, style = typeRoles.mono, color = atlas.accent)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.dictation_turns_count, bundle.turns.size),
+                            pluralStringResource(R.plurals.dictation_turns_count, bundle.turns.size, bundle.turns.size),
                             style = typeRoles.bodySmall,
                             color = atlas.inkMuted,
                         )

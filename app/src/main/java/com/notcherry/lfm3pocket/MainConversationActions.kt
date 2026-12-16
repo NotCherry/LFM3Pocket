@@ -118,7 +118,7 @@ internal class MainConversationActions(
             try {
                 host.attachmentCoordinator.copySelectedPhoto(Uri.parse(shared))
             } catch (failed: Exception) {
-                host.setChatStatus("Photo import failed: " + failed.message)
+                host.setChatStatus(host.getString(R.string.status_photo_import_failed, failed.message))
             }
         }
         val sharedDocs = intent.getStringArrayListExtra(MainActivity.EXTRA_SHARED_DOCUMENTS)

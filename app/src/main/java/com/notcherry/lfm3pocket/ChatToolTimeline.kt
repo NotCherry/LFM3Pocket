@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +65,7 @@ fun ToolCallTimeline(
     ) {
         if (toolCalls.size > 1) {
             Text(
-                text = stringResource(R.string.tool_calls_count_header, toolCalls.size),
+                text = pluralStringResource(R.plurals.tool_calls_count_header, toolCalls.size, toolCalls.size),
                 style = type.label,
                 color = atlas.inkMuted,
                 modifier = Modifier
@@ -114,7 +115,7 @@ private fun ToolCallStepRow(
         when {
             call.running || call.durationMs <= 0L -> ""
             call.durationMs < 1000L -> "${call.durationMs}ms"
-            else -> String.format(java.util.Locale.US, "%.1fs", call.durationMs / 1000.0)
+            else -> String.format(java.util.Locale.getDefault(), "%.1fs", call.durationMs / 1000.0)
         }
     }
     Column(

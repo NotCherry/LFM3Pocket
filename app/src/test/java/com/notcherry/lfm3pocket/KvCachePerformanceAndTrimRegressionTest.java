@@ -396,7 +396,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 saved -> configured[0] = saved,
                 () -> {},
                 status -> statuses.add(status.toString()),
-                err -> lastError[0] = err);
+                err -> lastError[0] = err,
+                failure -> "Settings were not saved: " + failure);
 
         // 1. Rapid off -> on -> off while first save is still in flight must NOT drop the second save.
         checkboxState[0] = true;
@@ -487,7 +488,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 saved -> configured[0] = saved,
                 () -> {},
                 status -> statuses.add(status.toString()),
-                err -> lastError[0] = err);
+                err -> lastError[0] = err,
+                failure -> "Settings were not saved: " + failure);
 
         checkboxState[0] = true;
         gpuToggle.onUserToggled(true);
@@ -597,7 +599,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 nextSaved -> selConfigured[0] = nextSaved,
                 () -> {},
                 status -> selStatuses.add(status.toString()),
-                err -> selError[0] = err);
+                err -> selError[0] = err,
+                failure -> "Settings were not saved: " + failure);
 
         selector.onUserSelected(GpuBackend.OPENCL);
         assertEquals(GpuBackend.OPENCL, uiSelection[0]);

@@ -293,7 +293,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     void requestCompact() {
         if (isBusy() || generating || speaking || voiceCoordinator.recordingActive()
                 || voiceCoordinator.playbackActive() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) {
-            if (modelHandle() == 0L) setChatStatus("No model loaded.");
+            if (modelHandle() == 0L) setChatStatus(getString(R.string.status_no_model_loaded_short));
             return;
         }
         session = runtime.session();
@@ -432,7 +432,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     void send(String text) {
         if (isBusy() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) return;
         if (!runtime.acceptsTurn()) {
-            setChatStatus("Phone is too warm for a new reply.");
+            setChatStatus(getString(R.string.status_phone_too_warm));
             return;
         }
         runtime.noteSubmission(text, inferenceSettings.maxTokens);

@@ -14,6 +14,7 @@ import java.io.File
 import java.util.function.BiFunction
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
+import java.util.function.Function
 import java.util.function.Predicate
 import java.util.function.Supplier
 
@@ -32,6 +33,7 @@ internal class InferenceBooleanToggle(
     private val updateControls: Runnable,
     private val chatStatus: Consumer<CharSequence>,
     private val inlineError: Consumer<String>,
+    private val settingsNotSavedMessage: Function<String, String>,
 ) {
     private var saveSeq = 0L
 
@@ -60,7 +62,7 @@ internal class InferenceBooleanToggle(
             if (hostFinishing.getAsBoolean()) return@save
             if (seq == saveSeq) {
                 setCheckedQuietly.accept(readFlag.test(currentSettings.get()))
-                inlineError.accept("Settings were not saved: $failure")
+                inlineError.accept(settingsNotSavedMessage.apply(failure))
             }
         })
     }
@@ -79,6 +81,7 @@ internal class InferencePromptLookupToggle(
     updateControls: Runnable,
     chatStatus: Consumer<CharSequence>,
     inlineError: Consumer<String>,
+    settingsNotSavedMessage: Function<String, String>,
 ) {
     private val delegate = InferenceBooleanToggle(
         currentSettings,
@@ -94,6 +97,7 @@ internal class InferencePromptLookupToggle(
             saveStore.save(settings, onSuccess, onFailure)
         },
         setCheckedQuietly, onSettingsSaved, configureEngine, updateControls, chatStatus, inlineError,
+        settingsNotSavedMessage,
     )
 
     fun onUserToggled(checked: Boolean) {
@@ -114,6 +118,7 @@ internal class InferenceGpuBackendSelector(
     private val updateControls: Runnable,
     private val chatStatus: Consumer<CharSequence>,
     private val inlineError: Consumer<String>,
+    private val settingsNotSavedMessage: Function<String, String>,
 ) {
     private var saveSeq = 0L
 
@@ -143,7 +148,7 @@ internal class InferenceGpuBackendSelector(
             if (hostFinishing.getAsBoolean()) return@save
             if (seq == saveSeq) {
                 setSelectionQuietly.accept(currentSettings.get().gpuBackend)
-                inlineError.accept("Settings were not saved: $failure")
+                inlineError.accept(settingsNotSavedMessage.apply(failure))
             }
         })
     }

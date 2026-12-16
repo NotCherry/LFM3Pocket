@@ -54,9 +54,9 @@ internal class DictationDownloads(
         return if (total > 0L) {
             val totalMb = total / (1024.0 * 1024.0)
             val pct = ((written * 100L) / total).coerceIn(0L, 100L)
-            String.format(Locale.US, "%s • %.1f / %.1f MB (%d%%)", label, writtenMb, totalMb, pct)
+            String.format(Locale.getDefault(), "%s • %.1f / %.1f MB (%d%%)", label, writtenMb, totalMb, pct)
         } else {
-            String.format(Locale.US, "%s • %.1f MB", label, writtenMb)
+            String.format(Locale.getDefault(), "%s • %.1f MB", label, writtenMb)
         }
     }
 
