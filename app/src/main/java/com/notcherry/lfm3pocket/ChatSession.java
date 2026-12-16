@@ -247,11 +247,10 @@ public final class ChatSession {
     private static final int COMPACT_KEEP_RECENT = 4;
     private static final int MAX_TOOL_STEPS = 6;
     private static final int MAX_WEB_SEARCH_CALLS_PER_TURN = 2;
-    // Sized against the 8192-token mobile context (~300–400 tok/step, ~900–1200 tok/turn):
-    // preserves KV prefix reuse for concise/no-think tool steps while guaranteeing long
-    // AUTO/HIGH reasoning chains fall back to cleaned tool markup instead of overflowing context.
-    static final int MAX_RAW_TRACE_STEP_CHARS = 1200;
-    static final int MAX_RAW_TRACE_TOTAL_CHARS = 3600;
+    // Raw-trace budget constants live in ChatSessionTrace; re-exported here
+    // under their original names for existing callers/tests.
+    static final int MAX_RAW_TRACE_STEP_CHARS = ChatSessionTrace.MAX_RAW_TRACE_STEP_CHARS;
+    static final int MAX_RAW_TRACE_TOTAL_CHARS = ChatSessionTrace.MAX_RAW_TRACE_TOTAL_CHARS;
     private static final String SUMMARY_PROMPT_PREFIX = "<|startoftext|><|im_start|>system\n"
             + "You summarize conversations for a local assistant. Write a concise, factual rolling summary of the conversation so far. "
             + "Preserve user goals, key facts, decisions, names, numbers, tasks, and important assistant answers. "
@@ -442,19 +441,7 @@ public final class ChatSession {
     private static boolean mergeToolCall(List<ChatSnapshot.ToolCall> list,
                                          ChatSnapshot.ToolCall call,
                                          boolean appendIfMissing) {
-        for(int j=list.size()-1;j>=0;j--) {
-            ChatSnapshot.ToolCall existing=list.get(j);
-            if((!call.id.isEmpty() && call.id.equals(existing.id))
-                    || (existing.pending && existing.toolName.equals(call.toolName))) {
-                list.set(j,call);
-                return true;
-            }
-        }
-        if(appendIfMissing) {
-            list.add(call);
-            return true;
-        }
-        return false;
+        return ChatSessionTrace.mergeToolCall(list,call,appendIfMissing);
     }
 
     /** Detaches carried photo context from future turns while keeping earlier chips viewable. */
@@ -1282,51 +1269,14 @@ public final class ChatSession {
         pending.setLength(0);
     }
     private static void appendToolTurn(StringBuilder trace, String assistantCall, String toolResult) {
-        trace.append("<|im_start|>assistant\n").append(assistantCall == null ? "" : assistantCall).append("<|im_end|>\n")
-                .append("<|im_start|>tool\n<tool_response>\n")
-                .append(toolResult == null ? "" : toolResult)
-                .append("\n</tool_response><|im_end|>\n");
+        ChatSessionTrace.appendToolTurn(trace,assistantCall,toolResult);
     }
-    /**
-     * Preserves the exact raw assistant tokens emitted during an in-flight tool step (including
-     * any {@code <think>...</think>} prefix and leading/trailing whitespace) while within the
-     * per-step and per-turn trace budget, so the next tool step strictly extends
-     * {@code native.cpp}'s cached token prefix instead of rolling hybrid LFM3 KV back to the
-     * system prompt checkpoint. Falls back to {@code cleanedStep} once the raw trace budget is
-     * exceeded so long reasoning chains cannot overflow context or bloat prefill.
-     */
     private static String rawStepForKvTrace(String rawGenerated, String cleanedStep,
                                             ReasoningLevel reasoningLevel, int existingTraceAssistantChars) {
-        String safeClean = cleanedStep == null ? "" : cleanedStep;
-        if (rawGenerated == null || rawGenerated.isEmpty()) {
-            return safeClean;
-        }
-        if (rawGenerated.contains("<|") || rawGenerated.contains("<__media__>")
-                || rawGenerated.contains("<tool_response>") || rawGenerated.contains("</tool_response>")) {
-            return safeClean;
-        }
-        ReasoningLevel level = reasoningLevel == null ? ReasoningLevel.AUTO : reasoningLevel;
-        String candidate = level.promptPrefix() + rawGenerated;
-        if (candidate.length() > MAX_RAW_TRACE_STEP_CHARS
-                || existingTraceAssistantChars + candidate.length() > MAX_RAW_TRACE_TOTAL_CHARS) {
-            return safeClean;
-        }
-        return candidate;
+        return ChatSessionTrace.rawStepForKvTrace(rawGenerated,cleanedStep,reasoningLevel,existingTraceAssistantChars);
     }
     private static String canonicalToolCallKey(ToolRegistry.Request req) {
-        String wire = ToolCoordinator.wireName(req);
-        if (req.arguments == null || req.arguments.isEmpty()) return wire;
-        TreeMap<String, String> sorted = new TreeMap<>();
-        for (Map.Entry<String, Object> e : req.arguments.entrySet()) {
-            if (e.getKey() == null) continue;
-            String val = e.getValue() == null ? "" : String.valueOf(e.getValue()).trim().toLowerCase(Locale.ROOT);
-            sorted.put(e.getKey().trim().toLowerCase(Locale.ROOT), val);
-        }
-        StringBuilder sb = new StringBuilder(wire);
-        for (Map.Entry<String, String> e : sorted.entrySet()) {
-            sb.append('\0').append(e.getKey()).append('=').append(e.getValue());
-        }
-        return sb.toString();
+        return ChatSessionTrace.canonicalToolCallKey(req);
     }
     private static void addUniqueSources(List<WebSearch.Source> target, List<WebSearch.Source> incoming) {
         ChatSessionText.addUniqueSources(target,incoming);
