@@ -764,6 +764,7 @@ com.whatsapp</string>
     <string name="language_polish">Polski</string>
     <string name="language_spanish">Español</string>
     <string name="language_portuguese">Português (Brasil)</string>
+    <string name="language_german">Deutsch</string>
     <string name="language_reply_label">Idioma das respostas</string>
     <string name="language_reply_help">Idioma em que o modelo responde. Automático segue o idioma do app.</string>
     <string name="language_reply_auto">Automático</string>

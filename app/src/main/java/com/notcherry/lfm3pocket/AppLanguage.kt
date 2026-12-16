@@ -20,12 +20,12 @@ import java.util.Locale
  *
  * Adding a language = add its tag to [SUPPORTED_TAGS], ship
  * `values-<tag>/strings.xml`, add it to `res/xml/locales_config.xml` and to
- * `localeFilters` in `app/build.gradle`. Shipped: en, pl, es, pt-BR. Planned next: de, hi.
+ * `localeFilters` in `app/build.gradle`. Shipped: en, pl, es, pt-BR, de. Planned next: hi.
  */
 @Suppress("TooManyFunctions") // Single language-state manager: prefs, wrap, directive, TTS locale.
 object AppLanguage {
     /** BCP-47 tags with shipped translations, in switcher display order. */
-    val SUPPORTED_TAGS: List<String> = listOf("en", "pl", "es", "pt-BR")
+    val SUPPORTED_TAGS: List<String> = listOf("en", "pl", "es", "pt-BR", "de")
 
     internal const val PREF_APP_LANGUAGE = "app_language"
     internal const val PREF_REPLY_LANGUAGE = "reply_language"

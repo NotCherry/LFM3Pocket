@@ -11,7 +11,7 @@ import android.widget.LinearLayout
  *
  * Options are data-driven: adding a language is one [Option] row per list
  * (plus its string and id resources), keeping [mount] under the method-length
- * budget as de/hi land.
+ * budget as hi lands.
  */
 @Suppress("SpreadOperator") // Data-driven option rows spread into the vararg row builder.
 internal class LanguageSettingsSection(private val host: MainActivitySettingsHost) {
@@ -38,6 +38,7 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
                 Option(R.string.language_polish, R.id.settings_language_polish, "pl"),
                 Option(R.string.language_spanish, R.id.settings_language_spanish, "es"),
                 Option(R.string.language_portuguese, R.id.settings_language_portuguese, "pt-BR"),
+                Option(R.string.language_german, R.id.settings_language_german, "de"),
             ),
             onPick = ::applyAppLanguage,
         )
@@ -51,6 +52,7 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
                 Option(R.string.language_polish, R.id.settings_reply_language_polish, "pl"),
                 Option(R.string.language_spanish, R.id.settings_reply_language_spanish, "es"),
                 Option(R.string.language_portuguese, R.id.settings_reply_language_portuguese, "pt-BR"),
+                Option(R.string.language_german, R.id.settings_reply_language_german, "de"),
             ),
             onPick = ::applyReplyLanguage,
         )
