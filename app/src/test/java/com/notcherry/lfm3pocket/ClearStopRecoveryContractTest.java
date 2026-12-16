@@ -33,11 +33,13 @@ public final class ClearStopRecoveryContractTest {
         String source = read(repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java"));
         assertFalse("MainActivity must derive busy state via isBusy() instead of a single mutable busy flag",
                 source.contains("private boolean busy"));
-        String stopBody = methodBody(source, "private void stopActiveWork()");
+        String stopBody = methodBody(source, "void stopActiveWork()");
         assertTrue("stopActiveWork must call runtime.stopSpeech() when speaking", stopBody.contains("runtime.stopSpeech()"));
         assertFalse("stopActiveWork must not toggle runtime.speak()", stopBody.contains("runtime.speak("));
 
-        String clearBody = methodBody(source, "private void onChatPanelNewChat()");
+        String actions = read(repoRoot().resolve(
+                "app/src/main/java/com/notcherry/lfm3pocket/MainConversationActions.kt"));
+        String clearBody = methodBody(actions, "fun onChatPanelNewChat()");
         assertTrue("Clear must cancel voice/STT via coordinator", clearBody.contains("voiceCoordinator.cancelAllOnClear()"));
         assertTrue("Clear must reset speaking", clearBody.contains("speaking = false"));
         assertTrue("Clear must refresh UI controls", clearBody.contains("updateControls()"));

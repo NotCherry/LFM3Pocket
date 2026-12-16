@@ -2,13 +2,9 @@ package com.notcherry.lfm3pocket;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,19 +12,21 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.StringRes;
 
-import java.io.File;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * Thin host (batch 56): lifecycle, coordinator wiring, and turn submission
+ * stay here; UI construction, pickers, result routing, startup sequencing,
+ * conversation actions, and runtime callbacks live in the Main* Kotlin
+ * helpers. Fields/methods the helpers touch are package-private, not public.
+ */
 public final class MainActivity extends androidx.activity.ComponentActivity implements MainActivitySettingsHost {
     public static final String EXTRA_HISTORY_CONVERSATION_ID = "history_conversation_id";
     public static final String EXTRA_HISTORY_TITLE = "history_title";
@@ -41,92 +39,100 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     public static final String EXTRA_ASSISTANT_VOICE_SESSION = "assistant_voice_session";
     public static final String EXTRA_SHARED_IMAGE = "shared_image_uri";
     public static final String EXTRA_SHARED_DOCUMENTS = "shared_document_uris";
-    private static final int PICK_MODEL = 42;
-    private static final int PICK_MMPROJ = 43;
-    private static final int PICK_PHOTO = 44;
-    private static final int TAKE_PHOTO = 45;
-    private static final int REQUEST_AUDIO = 46;
-    private static final int REQUEST_CAMERA = 47;
-    private static final int OPEN_MODEL_URI = 48;
-    private static final int OPEN_MMPROJ_URI = 49;
-    private static final int PICK_WHISTLE_MODEL = 50;
-    private static final int REQUEST_READ_CALENDAR = 51;
-    private static final int REQUEST_POST_NOTIFICATIONS_WHISTLE = 52;
-    private static final int PICK_DOCUMENT = 53;
-    private static final int REQUEST_ASSISTANT_ROLE = 54;
-    private static final int PICK_WORKSPACE_TREE = 55;
-    private static final int REQUEST_READ_CONTACTS = 56;
-    private static final int PICK_DRAFT_MODEL = 57;
-    private static final int PICK_TSTT_MODEL = 58;
+    static final int PICK_MODEL = 42;
+    static final int PICK_MMPROJ = 43;
+    static final int PICK_PHOTO = 44;
+    static final int TAKE_PHOTO = 45;
+    static final int REQUEST_AUDIO = 46;
+    static final int REQUEST_CAMERA = 47;
+    static final int OPEN_MODEL_URI = 48;
+    static final int OPEN_MMPROJ_URI = 49;
+    static final int PICK_WHISTLE_MODEL = 50;
+    static final int REQUEST_READ_CALENDAR = 51;
+    static final int REQUEST_POST_NOTIFICATIONS_WHISTLE = 52;
+    static final int PICK_DOCUMENT = 53;
+    static final int REQUEST_ASSISTANT_ROLE = 54;
+    static final int PICK_WORKSPACE_TREE = 55;
+    static final int REQUEST_READ_CONTACTS = 56;
+    static final int PICK_DRAFT_MODEL = 57;
+    static final int PICK_TSTT_MODEL = 58;
 
-    private ExecutorService worker;
+    final MainActivityUiBuilder uiBuilder = new MainActivityUiBuilder(this);
+    final MainActivityPickers pickers = new MainActivityPickers(this);
+    final MainActivityResultRouter resultRouter = new MainActivityResultRouter(this);
+    final MainConversationActions conversationActions = new MainConversationActions(this);
+    final MainStartupCoordinator startupCoordinator = new MainStartupCoordinator(this);
+
+    ExecutorService worker;
     /** Dedicated non-inference I/O pool for attachments and Settings probes so hanami-infer never stalls. */
-    private final ExecutorService ioWorker = Executors.newFixedThreadPool(2, r -> {
+    final ExecutorService ioWorker = Executors.newFixedThreadPool(2, r -> {
         Thread t = new Thread(r, "hanami-io");
         t.setDaemon(true);
         return t;
     });
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private ModelRuntime runtime;
-    private ChatSession session;
-    private ChatPanel chatPanel;
-    private HistoryRepository historyRepository;
-    private String historyConversationId = "default";
-    private String historyTitle = "Hanami";
-    private InferenceEngine inferenceEngine;
-    private boolean modelBusy = false;
-    private boolean generating = false;
-    private boolean speaking = false;
-    private volatile boolean destroyed = false;
-    private PlaybackController playbackController;
+    final Handler mainHandler = new Handler(Looper.getMainLooper());
+    ModelRuntime runtime;
+    ChatSession session;
+    ChatPanel chatPanel;
+    HistoryRepository historyRepository;
+    String historyConversationId = "default";
+    String historyTitle = "Hanami";
+    InferenceEngine inferenceEngine;
+    boolean modelBusy = false;
+    boolean generating = false;
+    boolean speaking = false;
+    volatile boolean destroyed = false;
+    PlaybackController playbackController;
     private float attachedInterfaceScale = InterfaceSize.DEFAULT;
 
-    private AppearanceSettingsSection appearanceSettings;
-    private ImageSettingsSection imageSettingsSection;
-    private InferenceSettingsSection inferenceSettingsSection;
-    private SearchSettingsSection searchSettingsSection;
-    private BackgroundSettingsSection backgroundSettingsSection;
-    private IntegrationsSettingsSection integrationsSettingsSection;
-    private WorkspaceSettingsSection workspaceSettingsSection;
-    private ExternalToolsSettingsSection externalToolsSection;
-    private ChatShellSection chatShellSection;
-    private ModelImportSettingsSection modelImportSection;
-    private CrashLogSettingsSection crashLogSettingsSection;
-    private SettingsModeController settingsModeController;
+    AppearanceSettingsSection appearanceSettings;
+    ImageSettingsSection imageSettingsSection;
+    InferenceSettingsSection inferenceSettingsSection;
+    SearchSettingsSection searchSettingsSection;
+    BackgroundSettingsSection backgroundSettingsSection;
+    IntegrationsSettingsSection integrationsSettingsSection;
+    WorkspaceSettingsSection workspaceSettingsSection;
+    ExternalToolsSettingsSection externalToolsSection;
+    ChatShellSection chatShellSection;
+    ModelImportSettingsSection modelImportSection;
+    CrashLogSettingsSection crashLogSettingsSection;
+    SettingsModeController settingsModeController;
 
-    private ModelImportCoordinator modelImportCoordinator;
-    private AttachmentImportCoordinator attachmentCoordinator;
-    private VoiceInputCoordinator voiceCoordinator;
-    private ModelDownloadDialogs modelDownloadDialogs;
-    private ToolOutcomePresenter toolOutcomePresenter;
-    private CalendarPickerHelper calendarPickerHelper;
+    ModelImportCoordinator modelImportCoordinator;
+    AttachmentImportCoordinator attachmentCoordinator;
+    VoiceInputCoordinator voiceCoordinator;
+    ModelDownloadDialogs modelDownloadDialogs;
+    ToolOutcomePresenter toolOutcomePresenter;
+    CalendarPickerHelper calendarPickerHelper;
 
-    private boolean foreground;
-    private boolean cameraRequested;
-    private String lastAssistantReply = "";
+    boolean foreground;
+    boolean cameraRequested;
+    String lastAssistantReply = "";
     boolean assistantVoiceSessionLaunchRequested;
     boolean freshChatRequestedFromAssist;
 
-    private View settingsHost;
-    private InferenceSettings inferenceSettings = InferenceSettings.DEFAULT;
-    private InferenceSettingsStore settingsStore;
-    private ImageSettings imageSettings = ImageSettings.DEFAULT;
-    private ImageSettingsStore imageSettingsStore;
-    private boolean settingsLoaded;
-    private boolean imageSettingsLoaded;
-    private boolean settingsOpen;
-    private Button photoButton, cameraButton, documentButton, recordButton, speakButton;
-    private SearchConfig searchConfig = new SearchConfig(SearchProvider.SEARXNG, "", "", false);
-    private boolean searchEnabled = false;
-    private String searchEndpoint = "";
-    private String pendingProjectorTargetModelId = "";
-    private String voiceUiStatus = "";
+    View settingsHost;
+    InferenceSettings inferenceSettings = InferenceSettings.DEFAULT;
+    InferenceSettingsStore settingsStore;
+    ImageSettings imageSettings = ImageSettings.DEFAULT;
+    ImageSettingsStore imageSettingsStore;
+    boolean settingsLoaded;
+    boolean imageSettingsLoaded;
+    boolean settingsOpen;
+    Button photoButton, cameraButton, documentButton, recordButton, speakButton;
+    SearchConfig searchConfig = new SearchConfig(SearchProvider.SEARXNG, "", "", false);
+    boolean searchEnabled = false;
+    String searchEndpoint = "";
+    String pendingProjectorTargetModelId = "";
+    String voiceUiStatus = "";
 
-    private final List<Runnable> pendingResumeRestores = new ArrayList<>();
-    private String pendingSwitchId;
-    private String pendingSwitchTitle;
+    final List<Runnable> pendingResumeRestores = new ArrayList<>();
+    String pendingSwitchId;
+    String pendingSwitchTitle;
 
-    private boolean isBusy() {
+    private final ModelRuntime.Ui viewer = new MainRuntimeViewer(this);
+
+    boolean isBusy() {
         return generating || speaking || modelBusy
                 || (runtime != null && (runtime.isLoading() || runtime.isUnloading()))
                 || (voiceCoordinator != null && (voiceCoordinator.recordingActive()
@@ -134,69 +140,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 || (attachmentCoordinator != null && attachmentCoordinator.isImporting())
                 || (modelImportCoordinator != null && modelImportCoordinator.isBusy());
     }
-
-    private final ModelRuntime.Ui viewer = new ModelRuntime.Ui() {
-        @Override public void onChat(String transcript, String message, boolean running) {
-            if (destroyed || chatPanel == null || chatShellSection == null) return;
-            generating = running;
-            chatPanel.render(transcript, message);
-            chatShellSection.applyChatStatusDuringTurn(message, running);
-            updateControls();
-        }
-        @Override public void onSnapshot(ChatSnapshot snapshot) {
-            if (destroyed || chatPanel == null) return;
-            chatPanel.renderSnapshot(snapshot);
-        }
-        @Override public void onAssistantReply(String text) {
-            if (text != null && !text.isBlank()) {
-                lastAssistantReply = text;
-                updateControls();
-            }
-        }
-        @Override public void onHistoryTitle(String title) {
-            if (title == null || title.isBlank()) return;
-            historyTitle = title;
-            if (chatShellSection != null) chatShellSection.setBrandTitle(historyTitle);
-        }
-        @Override public void onPlayback(String message) {
-            if (destroyed || chatShellSection == null) return;
-            setChatStatus(message);
-            updateControls();
-        }
-        @Override public void onSpeech(boolean active, String message) {
-            if (destroyed || chatShellSection == null) return;
-            speaking = active;
-            setChatStatus(message);
-            updateControls();
-        }
-        @Override public void onToolOutcome(ToolRegistry.Request request, ToolCoordinator.Outcome outcome) {
-            if (destroyed) return;
-            presentToolOutcome(request, outcome);
-        }
-        @Override public void onVoiceStatus(String message) {
-            if (destroyed || chatShellSection == null) return;
-            if (message != null) {
-                voiceUiStatus = message;
-                setChatStatus(message);
-            }
-            updateControls();
-        }
-        @Override public void onModelStateChanged(boolean loaded, String message) {
-            if (destroyed || chatShellSection == null) return;
-            if (runtime != null && !runtime.isLoading() && !runtime.isUnloading()) {
-                modelBusy = false;
-            }
-            if (!loaded) {
-                generating = runtime != null && runtime.isGenerating();
-                speaking = false;
-            }
-            if (message != null && !message.isEmpty()) {
-                setChatStatus(message);
-            }
-            updateControls();
-        }
-        @Override public boolean isUsable() { return !destroyed && chatPanel != null; }
-    };
 
     @Override protected void attachBaseContext(Context newBase) {
         attachedInterfaceScale = InterfaceSize.read(newBase);
@@ -230,7 +173,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         initCoordinators();
         settingsStore = new InferenceSettingsStore(this);
         imageSettingsStore = new ImageSettingsStore(this);
-        buildUi(state);
+        buildUi();
         session = runtime.session();
         runtime.attach(viewer);
         updateControls();
@@ -280,159 +223,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 }));
     }
 
-    private void loadStoredSettings() {
-        settingsStore.load(settings -> {
-            if (destroyed) return;
-            inferenceSettings = settings;
-            inferenceEngine.configure(settings);
-            settingsLoaded = true;
-            syncInlineSettingsFields();
-            updateControls();
-        }, error -> {
-            if (destroyed) return;
-            inferenceSettings = InferenceSettings.DEFAULT;
-            inferenceEngine.configure(inferenceSettings);
-            settingsLoaded = true;
-            setChatStatus("Settings unavailable; using defaults: " + error);
-            syncInlineSettingsFields();
-            updateControls();
-        });
-        imageSettingsStore.load(settings -> {
-            if (destroyed) return;
-            imageSettings = settings;
-            imageSettingsLoaded = true;
-            if (imageSettingsSection != null) imageSettingsSection.syncFields();
-        }, error -> {
-            if (destroyed) return;
-            imageSettings = ImageSettings.DEFAULT;
-            imageSettingsLoaded = true;
-            if (imageSettingsSection != null) imageSettingsSection.syncFields();
-            setChatStatus("Image settings unavailable; using defaults: " + error);
-        });
-    }
-
-    private void restoreModelAndStartupFlow(Intent intent) {
-        searchConfig = SearchConfig.fromPreferences(pocketPreferences());
-        searchEndpoint = searchConfig.endpoint;
-        searchEnabled = searchConfig.isReady();
-        chatPanel.setIdleMode(searchEnabled);
-        syncInlineSettingsFields();
-        syncBackgroundControls();
-        final boolean launchNewChat = shouldDeferNewChat(intent);
-        consumeAssistantVoiceSessionIntent(intent);
-        final boolean modelInMemory = runtime.handle() != 0L && !runtime.isUnloading();
-        if (modelInMemory) {
-            if (!launchNewChat && !runtime.isGenerating()) {
-                String activeProj = runtime.loadedProjectorKey();
-                setChatStatus(activeProj == null || activeProj.isEmpty()
-                        ? getString(R.string.status_text_model_ready)
-                        : getString(R.string.status_omni_model_ready));
-            }
-        } else if (runtime.isLoading()) {
-            modelBusy = true;
-            setChatStatus(R.string.loading_model);
-            updateControls();
-        } else if (!modelImportCoordinator.loadDefaultOnStartup() && runtime.handle() == 0L) {
-            setChatStatus(R.string.status_no_model_loaded);
-        }
-        if (launchNewChat) {
-            mainHandler.post(() -> handlePendingNewChatRequests(intent));
-        } else {
-            // Resume path: re-apply persisted history if async restore raced with startup/model load.
-            scheduleResumeRestores(historyConversationId);
-        }
-        if (pendingSwitchId != null) confirmSwitchConversation();
-        voiceCoordinator.maybeStartPendingAssistantVoiceSession();
-    }
-
-    private void scheduleResumeRestores(String resumeId) {
-        cancelPendingResumeRestores();
-        if (resumeId == null || resumeId.isEmpty()) return;
-        long[] delays = { 1200L, 3500L };
-        for (long delay : delays) {
-            Runnable task = () -> {
-                if (destroyed || runtime == null) return;
-                if (!resumeId.equals(historyConversationId)) return;
-                if (!resumeId.equals(runtime.conversationId())) return;
-                if (runtime.isGenerating()) return;
-                runtime.restoreOpenConversation();
-            };
-            pendingResumeRestores.add(task);
-            mainHandler.postDelayed(task, delay);
-        }
-    }
-
-    private void cancelPendingResumeRestores() {
-        for (Runnable task : pendingResumeRestores) {
-            mainHandler.removeCallbacks(task);
-        }
-        pendingResumeRestores.clear();
-    }
-
-    private void adoptConversation(Intent intent) {
-        cancelPendingResumeRestores();
-        String requested = intent == null ? null : intent.getStringExtra(EXTRA_HISTORY_CONVERSATION_ID);
-        String requestedTitle = intent == null ? null : intent.getStringExtra(EXTRA_HISTORY_TITLE);
-        boolean explicit = requested != null && !requested.isBlank();
-        SharedPreferences prefs = pocketPreferences();
-        OpenConversation choice = OpenConversation.choose(
-                explicit ? requested : null,
-                prefs.getString("history_conversation_id", ""),
-                runtime.conversationId(),
-                runtime.isGenerating(),
-                UUID.randomUUID().toString());
-        String id = choice.id;
-        String title = requestedTitle != null && !requestedTitle.isBlank() ? requestedTitle
-                : prefs.getString("history_title", runtime.historyTitle());
-        if (choice.confirmSwitch) {
-            pendingSwitchId = id;
-            pendingSwitchTitle = title;
-            historyConversationId = runtime.conversationId();
-            historyTitle = runtime.historyTitle();
-            return;
-        }
-        boolean newChatIntent = intent != null && (intent.getBooleanExtra(EXTRA_REQUEST_NEW_CHAT, false)
-                || intent.getBooleanExtra(EXTRA_FRESH_CHAT, false));
-        boolean resumeFromStored = !newChatIntent && (explicit
-                || !prefs.getString("history_conversation_id", "").isBlank());
-        if (!runtime.isGenerating() && !runtime.conversationId().isBlank()
-                && (!id.equals(runtime.conversationId()) || resumeFromStored)) {
-            runtime.clearConversation();
-            lastAssistantReply = "";
-        }
-        historyConversationId = id;
-        historyTitle = title == null || title.isBlank() ? getString(R.string.new_conversation_title) : title;
-        runtime.setConversation(historyConversationId, historyTitle);
-        if (!newChatIntent) {
-            runtime.restoreOpenConversation();
-        }
-    }
-
-    private void confirmSwitchConversation() {
-        String id = pendingSwitchId;
-        String title = pendingSwitchTitle;
-        pendingSwitchId = null;
-        pendingSwitchTitle = null;
-        StillwaterUi.showDialog(new AlertDialog.Builder(this)
-                .setTitle(R.string.reply_still_running_title)
-                .setMessage(R.string.reply_still_running_message)
-                .setPositiveButton(R.string.stop_and_start_new, (dialog, which) -> {
-                    runtime.stopTurn();
-                    runtime.clearConversation();
-                    lastAssistantReply = "";
-                    historyConversationId = id;
-                    historyTitle = title == null || title.isBlank()
-                            ? getString(R.string.new_conversation_title) : title;
-                    runtime.setConversation(historyConversationId, historyTitle);
-                    if (chatShellSection != null) chatShellSection.setBrandTitle(historyTitle);
-                })
-                .setNegativeButton(R.string.keep_this_reply, (dialog, which) -> {
-                    historyConversationId = runtime.conversationId();
-                    historyTitle = runtime.historyTitle();
-                }));
-    }
-
-    private long modelHandle() { return runtime == null ? 0L : runtime.handle(); }
+    long modelHandle() { return runtime == null ? 0L : runtime.handle(); }
 
     @Override public Activity settingsActivity() { return this; }
 
@@ -460,7 +251,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         setChatStatus(getString(resId, formatArgs));
     }
 
-    private CharSequence currentChatStatus() {
+    CharSequence currentChatStatus() {
         return chatShellSection == null ? "" : chatShellSection.chatStatusText();
     }
 
@@ -488,22 +279,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         return b;
     }
 
-    private void onChatPanelNewChat() {
-        cancelPendingResumeRestores();
-        voiceCoordinator.cancelAllOnClear();
-        speaking = false;
-        attachmentCoordinator.cancelPendingImportSilently();
-        attachmentCoordinator.clearAndDeletePending(true);
-        lastAssistantReply = "";
-        if (voiceCoordinator.playbackActive()) playbackController.stop();
-        chatPanel.clearToolCard();
-        runtime.clearConversation();
-        generating = runtime.isGenerating();
-        lastAssistantReply = "";
-        updateControls();
-    }
-
-    private void onChatPanelRetryTurn(String turnId) {
+    void onChatPanelRetryTurn(String turnId) {
         if (isBusy() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) return;
         runtime.noteSubmission("retry", inferenceSettings.maxTokens);
         if (runtime.retryInterrupted(turnId)) {
@@ -514,261 +290,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
     }
 
-    private void buildUi(Bundle state) {
-        int surface = StillwaterUi.SURFACE;
-        int ink = StillwaterUi.INK;
-        int inkMuted = StillwaterUi.MUTED;
-        int accent = StillwaterUi.CANDLE;
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(surface);
-        StillwaterUi.applySystemAndImeInsets(this, root, dp(16), dp(6), dp(16), dp(8), imeVisible -> {
-            if (chatShellSection != null) chatShellSection.setImeVisible(imeVisible);
-        });
-
-        chatShellSection = new ChatShellSection(this, new ChatShellSection.Deps(
-                () -> historyTitle, () -> searchEnabled, () -> requestNewChat(false),
-                () -> setSettingsOpen(true), this::showSearchSettings,
-                () -> ModelQuickSwitcherDialog.showForActivity(this, modelImportCoordinator,
-                        runtime, isBusy(), () -> setSettingsOpen(true)),
-                new ChatShellSection.ChatPanelDeps(this::send, this::stopActiveWork, this::onChatPanelNewChat,
-                        this::onChatPanelRetryTurn, this::requestCompact,
-                        ref -> {
-                            String err = AttachmentViewer.open(this, ref);
-                            if (err != null && !err.isEmpty()) setChatStatus(err);
-                        },
-                        () -> {
-                            if (session != null) session.clearActiveDocuments();
-                        },
-                        () -> {
-                            if (session != null) session.clearActiveImages();
-                        })));
-        chatShellSection.mountChrome(root, ink, inkMuted, accent);
-
-        settingsHost = buildSettingsHost(surface, ink, inkMuted, accent);
-        settingsHost.setVisibility(View.GONE);
-        root.addView(settingsHost, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        // --- Chat shell (primary viewport) ---
-        chatShellSection.mountViewport(root, surface);
-        chatPanel = chatShellSection.chatPanel();
-        photoButton = chatShellSection.photoButton();
-        cameraButton = chatShellSection.cameraButton();
-        documentButton = chatShellSection.documentButton();
-        recordButton = chatShellSection.recordButton();
-        speakButton = chatShellSection.speakButton();
-
-        setContentView(root);
-
-        photoButton.setOnClickListener(v -> pickPhoto());
-        cameraButton.setOnClickListener(v -> takePhoto());
-        documentButton.setOnClickListener(v -> pickDocument());
-        voiceCoordinator.bindRecordButton(recordButton);
-        speakButton.setOnClickListener(v -> voiceCoordinator.toggleSpokenReply());
-        // Keep Settings open across interface-size recreate via EXTRA_OPEN_SETTINGS only.
-        // Do not persist settings_open in savedInstanceState — InferenceSettingsE2eTest and
-        // other recreate paths expect to return to chat after scenario.recreate().
-        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
-            setSettingsOpen(true);
-        }
-        applyDraft(getIntent());
-    }
-
-    private LinearLayout buildSettingsHost(int surface, int ink, int inkMuted, int accent) {
-        LinearLayout settingsRoot = new LinearLayout(this);
-        settingsRoot.setOrientation(LinearLayout.VERTICAL);
-        settingsRoot.setBackgroundColor(surface);
-        settingsModeController = new SettingsModeController(this);
-        settingsModeController.mountHeader(settingsRoot, ink, () -> setSettingsOpen(false));
-
-        LinearLayout configuration = new LinearLayout(this);
-        configuration.setOrientation(LinearLayout.VERTICAL);
-        configuration.setPadding(0, 0, 0, dp(8));
-        settingsModeController.mountSwitcher(configuration);
-        settingsModeController.mountGroups(configuration);
-        LinearLayout normalGroup = settingsModeController.normalContainer();
-        LinearLayout advancedGroup = settingsModeController.advancedContainer();
-
-        modelImportSection = new ModelImportSettingsSection(this, new ModelImportSettingsSection.Deps(
-                this::pickModel, this::pickMmproj,
-                () -> pickExternalModel(OPEN_MODEL_URI),
-                () -> { pendingProjectorTargetModelId = ""; pickExternalModel(OPEN_MMPROJ_URI); },
-                modelImportCoordinator::reloadSelectedModel,
-                modelImportCoordinator::unloadSelectedModel,
-                this::showInferenceSettings,
-                ModelQuickSwitcherDialog.createHubCallbacks(this, modelImportCoordinator,
-                        (externalUri, targetModelId) -> {
-                            pendingProjectorTargetModelId = targetModelId;
-                            if (externalUri) pickExternalModel(OPEN_MMPROJ_URI);
-                            else pickModel(PICK_MMPROJ);
-                        })));
-        modelImportSection.mount(normalGroup, accent);
-
-        appearanceSettings = new AppearanceSettingsSection(this);
-        appearanceSettings.mount(normalGroup, ink, inkMuted);
-        searchSettingsSection = new SearchSettingsSection(this, new SearchSettingsSection.Deps(
-                () -> searchConfig,
-                provider -> SearchConfig.readApiKey(pocketPreferences(), provider),
-                nextConfig -> {
-                    searchConfig = nextConfig;
-                    searchEndpoint = nextConfig.endpoint;
-                    searchEnabled = nextConfig.enabled;
-                    SearchConfig.saveToPreferences(pocketPreferences(), nextConfig);
-                },
-                enabled -> chatPanel.setIdleMode(enabled), this::updateControls, this::isBusy,
-                this::showSearchSettings, this::setChatStatus, ioWorker, this::runOnUiThread));
-        searchSettingsSection.mount(normalGroup, ink, inkMuted);
-        workspaceSettingsSection = new WorkspaceSettingsSection(this, new WorkspaceSettingsSection.Deps(
-                () -> new RuntimePreferences(this), this::pickWorkspaceFolder, this::setChatStatus));
-        workspaceSettingsSection.mount(normalGroup, ink);
-        new DefaultAssistantSettingsSection(this, new DefaultAssistantSettingsSection.Deps(
-                this::startActivity, intent -> startActivityForResult(intent, REQUEST_ASSISTANT_ROLE),
-                this::setChatStatus)).mount(normalGroup, inkMuted);
-        settingsModeController.mountNormalFooterCta();
-
-        imageSettingsSection = new ImageSettingsSection(this, imageSettingsStore,
-                () -> imageSettings, validated -> {
-            imageSettings = validated;
-            imageSettingsLoaded = true;
-        }, this::setChatStatus);
-        inferenceSettingsSection = new InferenceSettingsSection(this, settingsStore,
-                () -> inferenceSettings, validated -> inferenceSettings = validated,
-                inferenceEngine::configure, () -> settingsLoaded, this::isBusy, () -> generating,
-                this::modelHandle, worker, this::updateControls,
-                new InferenceSettingsSection.BundledImageSettings() {
-                    @Override public ImageSettings readForBundledSave() {
-                        return imageSettingsSection == null
-                                ? imageSettings
-                                : imageSettingsSection.readForInlineInferenceSave();
-                    }
-                    @Override public void persistBundledQuiet(ImageSettings next) {
-                        if (imageSettingsSection != null) imageSettingsSection.persist(next, false);
-                    }
-                }, this::setChatStatus, new InferenceSettingsSection.DraftModelHooks() {
-                    @Override public void onPickDraftModel() { pickModel(PICK_DRAFT_MODEL); }
-                    @Override public void onClearDraftModel() { modelImportCoordinator.clearDraftModel(); }
-                    @Override public String activeDraftLabel() { return runtime == null ? "" : runtime.activeDraftLabel(); }
-                });
-        inferenceSettingsSection.mount(advancedGroup, ink, inkMuted);
-        imageSettingsSection.mount(advancedGroup, ink, inkMuted);
-        backgroundSettingsSection = new BackgroundSettingsSection(this, new BackgroundSettingsSection.Deps(
-                () -> new RuntimePreferences(this),
-                (keep, idle, lock, loopback) -> runtime.updateBackgroundSettings(keep, idle, lock, loopback),
-                () -> runtime.loopbackToken(), () -> runtime.loopbackPort(), this::setChatStatus));
-        backgroundSettingsSection.mount(advancedGroup, ink, inkMuted);
-        integrationsSettingsSection = new IntegrationsSettingsSection(this, new IntegrationsSettingsSection.Deps(
-                () -> new RuntimePreferences(this), () -> {
-                    if (runtime != null) runtime.refreshVoiceAvailability();
-                    updateControls();
-                }, calendarPickerHelper::pickCalendarTarget,
-                this::pickWhistleModel, modelDownloadDialogs::downloadCactusWhistleModel,
-                this::pickTsttModel, modelDownloadDialogs::downloadTsttModel,
-                modelDownloadDialogs::downloadTinyVocaPack,
-                this::runOnUiThread, this::setChatStatus));
-        integrationsSettingsSection.mount(advancedGroup, ink, inkMuted);
-        Lfm3PocketApplication app = (Lfm3PocketApplication) getApplication();
-        externalToolsSection = new ExternalToolsSettingsSection(this, new ExternalToolsSettingsSection.Deps(
-                app::customShortcutStore, app::mcpToolProvider,
-                () -> requestPermissions(new String[] { Manifest.permission.READ_CONTACTS }, REQUEST_READ_CONTACTS),
-                ioWorker, this::runOnUiThread, this::setChatStatus));
-        externalToolsSection.mount(advancedGroup, ink);
-        crashLogSettingsSection = new CrashLogSettingsSection(this, new CrashLogSettingsSection.Deps(
-                this::setChatStatus,
-                () -> CrashLogSettingsSection.collectDeviceInfo(this, runtime.loadedPath(),
-                        !runtime.loadedProjectorKey().isEmpty(), inferenceSettings),
-                app::processingTelemetry, app::diagnostics, ioWorker, this::runOnUiThread));
-        crashLogSettingsSection.mount(advancedGroup, ink, inkMuted);
-
-        ScrollView configurationScroll = new ScrollView(this);
-        configurationScroll.setId(R.id.model_configuration_scroll);
-        configurationScroll.setBackgroundColor(surface);
-        configurationScroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
-        configurationScroll.setClipToPadding(false);
-        configurationScroll.setPadding(0, dp(10), 0, dp(24));
-        configurationScroll.addView(configuration);
-        settingsRoot.addView(configurationScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        View footerDivider = new View(this);
-        footerDivider.setBackgroundColor(StillwaterUi.BORDER_SUBTLE);
-        settingsRoot.addView(footerDivider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
-        LinearLayout settingsActions = new LinearLayout(this);
-        settingsActions.setOrientation(LinearLayout.VERTICAL);
-        settingsActions.setBackgroundColor(surface);
-        settingsActions.setPadding(0, dp(8), 0, dp(6));
-        Button saveInference = button(getString(R.string.save));
-        saveInference.setId(R.id.settings_save);
-        StillwaterUi.primary(saveInference);
-        StillwaterReadable.setTextSizeSp(saveInference, 15f);
-        saveInference.setOnClickListener(v -> {
-            if (inferenceSettingsSection != null) inferenceSettingsSection.saveInline();
-        });
-        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50);
-        Button saveSearch = searchSettingsSection.createSaveButton();
-        StillwaterReadable.setTextSizeSp(saveSearch, 15f);
-        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveSearch, 50);
-        settingsModeController.bindScrollAndFooter(configurationScroll, saveInference, saveSearch);
-        settingsRoot.addView(settingsActions, new LinearLayout.LayoutParams(-1, -2));
-        return settingsRoot;
-    }
-
-    private void setSettingsOpen(boolean open) {
-        settingsOpen = open;
-        if (!open && getIntent() != null) {
-            // Interface-size recreate sets EXTRA_OPEN_SETTINGS; clear it when the user leaves
-            // Settings so a later scenario.recreate() returns to chat.
-            getIntent().removeExtra(EXTRA_OPEN_SETTINGS);
-        }
-        if (settingsHost != null) settingsHost.setVisibility(open ? View.VISIBLE : View.GONE);
-        if (chatShellSection != null) chatShellSection.hideChatUiWhenSettingsOpen(open);
-        if (open) syncInlineSettingsFields();
-    }
-
-    private void updateControls() {
-        boolean busyNow = isBusy();
-        boolean modelLoading = (runtime != null && runtime.isLoading())
-                || (modelImportCoordinator != null && modelImportCoordinator.isLoadingModel());
-        boolean modelUnloading = (runtime != null && runtime.isUnloading())
-                || (modelImportCoordinator != null && modelImportCoordinator.isUnloadingModel());
-        boolean modelReady = modelHandle() != 0L && !modelLoading && !modelUnloading;
-        ModelImportCoordinator.UiState modelState = modelImportCoordinator.currentUiState(modelReady, modelLoading);
-
-        if (searchSettingsSection != null) searchSettingsSection.paintWebSearchControl(busyNow);
-        if (inferenceSettingsSection != null) inferenceSettingsSection.paintControls(busyNow);
-        if (chatShellSection != null) {
-            chatShellSection.paintModePill(searchEnabled);
-            chatShellSection.paintQuietDockControls(busyNow, speaking || !lastAssistantReply.isEmpty());
-        }
-        if (modelImportSection != null) modelImportSection.paintImportButtons(busyNow);
-        photoButton.setEnabled(!busyNow);
-        cameraButton.setEnabled(!busyNow);
-        if (documentButton != null) documentButton.setEnabled(!busyNow);
-        voiceCoordinator.paintVoiceControls(recordButton, speakButton, voiceUiStatus);
-
-        boolean recording = voiceCoordinator.recordingActive();
-        boolean playback = voiceCoordinator.playbackActive();
-        boolean transcribing = voiceCoordinator.isTranscribing();
-        boolean importing = modelImportCoordinator.isImporting();
-        boolean importingAttachment = attachmentCoordinator != null && attachmentCoordinator.isImporting();
-        boolean canCompact = !busyNow && !speaking && !recording && !playback
-                && !importing && !importingAttachment && modelReady && settingsLoaded;
-        chatPanel.setModelState(modelReady, modelLoading, modelState.modelLabel);
-        chatPanel.updateControls(!busyNow && modelReady && settingsLoaded,
-                generating || speaking || recording || playback || transcribing || importing || importingAttachment,
-                !busyNow || generating || transcribing || importingAttachment,
-                canCompact);
-
-        if (modelImportSection != null) {
-            String description = currentChatStatus().toString();
-            modelImportSection.paintModelManager(
-                    settingsLoaded ? inferenceSettings.summary() : "Loading inference settings...",
-                    modelState.modelLabel, modelState.projectorLabel, busyNow, modelReady,
-                    description.startsWith("Model error") || description.startsWith("Import failed"),
-                    modelLoading, modelUnloading, modelState.snapshot, modelState.activeModelKey);
-        }
-    }
-
-    private void requestCompact() {
+    void requestCompact() {
         if (isBusy() || generating || speaking || voiceCoordinator.recordingActive()
                 || voiceCoordinator.playbackActive() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) {
             if (modelHandle() == 0L) setChatStatus("No model loaded.");
@@ -785,126 +307,76 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
             updateControls();
         }
     }
-    private void syncInlineSettingsFields() {
-        if (inferenceSettingsSection != null) inferenceSettingsSection.syncFields();
-        if (searchSettingsSection != null) searchSettingsSection.syncFields();
-        if (integrationsSettingsSection != null) integrationsSettingsSection.syncFields();
-        if (workspaceSettingsSection != null) workspaceSettingsSection.refreshStatus();
-        if (externalToolsSection != null) externalToolsSection.refreshStatus();
+
+    // --- Delegates to the Main* Kotlin helpers (batch 56 thin host) ---
+
+    void buildUi() { uiBuilder.buildUi(); }
+
+    void setSettingsOpen(boolean open) { uiBuilder.setSettingsOpen(open); }
+
+    void updateControls() { uiBuilder.updateControls(); }
+
+    void syncInlineSettingsFields() { uiBuilder.syncInlineSettingsFields(); }
+
+    void syncBackgroundControls() { uiBuilder.syncBackgroundControls(); }
+
+    void showInferenceSettings() { uiBuilder.showInferenceSettings(); }
+
+    void showSearchSettings() { uiBuilder.showSearchSettings(); }
+
+    void pickPhoto() { pickers.pickPhoto(); }
+
+    void takePhoto() { pickers.takePhoto(); }
+
+    void launchCameraCapture() { pickers.launchCameraCapture(); }
+
+    void pickDocument() { pickers.pickDocument(); }
+
+    void pickModel() { pickers.pickModel(); }
+
+    void pickMmproj() { pickers.pickMmproj(); }
+
+    void pickModel(int requestCode) { pickers.pickModel(requestCode); }
+
+    void pickExternalModel(int requestCode) { pickers.pickExternalModel(requestCode); }
+
+    void pickWhistleModel() { pickers.pickWhistleModel(); }
+
+    void pickTsttModel() { pickers.pickTsttModel(); }
+
+    void pickWorkspaceFolder() { pickers.pickWorkspaceFolder(); }
+
+    void requestNotificationPermissionForModelDownloadIfNeeded() {
+        pickers.requestNotificationPermissionForModelDownloadIfNeeded();
     }
 
-    private void syncBackgroundControls() {
-        if (backgroundSettingsSection != null) backgroundSettingsSection.syncControls();
-        if (integrationsSettingsSection != null) integrationsSettingsSection.syncControls();
-        if (workspaceSettingsSection != null) workspaceSettingsSection.refreshStatus();
-        if (externalToolsSection != null) externalToolsSection.refreshStatus();
+    void loadStoredSettings() { startupCoordinator.loadStoredSettings(); }
+
+    void restoreModelAndStartupFlow(Intent intent) { startupCoordinator.restoreModelAndStartupFlow(intent); }
+
+    void scheduleResumeRestores(String resumeId) { startupCoordinator.scheduleResumeRestores(resumeId); }
+
+    void cancelPendingResumeRestores() { startupCoordinator.cancelPendingResumeRestores(); }
+
+    void adoptConversation(Intent intent) { startupCoordinator.adoptConversation(intent); }
+
+    void confirmSwitchConversation() { startupCoordinator.confirmSwitchConversation(); }
+
+    boolean shouldDeferNewChat(Intent intent) { return conversationActions.shouldDeferNewChat(intent); }
+
+    void handlePendingNewChatRequests(Intent intent) {
+        conversationActions.handlePendingNewChatRequests(intent);
     }
 
-    private void showInferenceSettings() {
-        if (isBusy() || !settingsLoaded) return;
-        setSettingsOpen(true);
-        if (settingsModeController != null) settingsModeController.setAdvancedMode(true, false);
-        syncInlineSettingsFields();
-        if (inferenceSettingsSection != null) inferenceSettingsSection.focusContextField();
+    void consumeAssistantVoiceSessionIntent(Intent intent) {
+        conversationActions.consumeAssistantVoiceSessionIntent(intent);
     }
 
-    private void showSearchSettings() {
-        setSettingsOpen(true);
-        if (settingsModeController != null) settingsModeController.setAdvancedMode(false, false);
-        syncInlineSettingsFields();
-        if (searchSettingsSection != null) searchSettingsSection.focusEndpointField();
-    }
+    void onChatPanelNewChat() { conversationActions.onChatPanelNewChat(); }
 
-    private void pickPhoto() {
-        if (isBusy()) return;
-        if (chatShellSection != null) chatShellSection.collapseAttachTray();
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        startActivityForResult(pick, PICK_PHOTO);
-    }
+    void requestNewChat(boolean fromSystemAssist) { conversationActions.requestNewChat(fromSystemAssist); }
 
-    private void takePhoto() {
-        if (isBusy()) return;
-        if (chatShellSection != null) chatShellSection.collapseAttachTray();
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            cameraRequested = true;
-            requestPermissions(new String[] { Manifest.permission.CAMERA }, REQUEST_CAMERA);
-            return;
-        }
-        launchCameraCapture();
-    }
-
-    private void launchCameraCapture() {
-        startActivityForResult(new Intent(this, CameraCaptureActivity.class), TAKE_PHOTO);
-    }
-
-    private void pickDocument() {
-        if (isBusy()) return;
-        if (chatShellSection != null) chatShellSection.collapseAttachTray();
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
-                "text/plain", "text/markdown", "text/csv", "text/html", "text/xml",
-                "application/json", "application/xml", "application/pdf"
-        });
-        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        startActivityForResult(pick, PICK_DOCUMENT);
-    }
-
-    private void pickModel() { pickModel(PICK_MODEL); }
-
-    private void pickMmproj() {
-        pendingProjectorTargetModelId = "";
-        pickModel(PICK_MMPROJ);
-    }
-
-    private void pickModel(int requestCode) {
-        if (isBusy()) return;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        startActivityForResult(pick, requestCode);
-    }
-
-    private void pickExternalModel(int requestCode) {
-        if (isBusy()) return;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(pick, requestCode);
-    }
-
-    private void pickWhistleModel() {
-        if (isBusy() || CactusWhistleModelDownloader.isDownloading()) return;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        startActivityForResult(pick, PICK_WHISTLE_MODEL);
-    }
-
-    private void pickTsttModel() {
-        if (isBusy() || TsttModelDownloader.isDownloading()) return;
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("*/*");
-        startActivityForResult(pick, PICK_TSTT_MODEL);
-    }
-
-    private void pickWorkspaceFolder() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-        try {
-            startActivityForResult(pick, PICK_WORKSPACE_TREE);
-        } catch (Exception e) {
-            setChatStatus("Could not open folder picker.");
-        }
-    }
+    void applyDraft(Intent intent) { conversationActions.applyDraft(intent); }
 
     String pendingMediaPathForTest() { return attachmentCoordinator.pendingMediaPathForTest(); }
 
@@ -916,36 +388,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-        if (requestCode == REQUEST_CAMERA && cameraRequested) {
-            cameraRequested = false;
-            if (granted && !destroyed && !isBusy()) {
-                launchCameraCapture();
-            } else {
-                setChatStatus("Camera access is needed to take a photo.");
-            }
-            updateControls();
-            return;
-        }
-        if (requestCode == REQUEST_AUDIO) {
-            voiceCoordinator.onAudioPermissionResult(granted);
-            return;
-        }
-        if (requestCode == REQUEST_READ_CALENDAR) {
-            boolean allGranted = grantResults.length > 0;
-            for (int result : grantResults) {
-                if (result != PackageManager.PERMISSION_GRANTED) {
-                    allGranted = false;
-                    break;
-                }
-            }
-            calendarPickerHelper.onPermissionResult(allGranted);
-            return;
-        }
-        if (requestCode == REQUEST_READ_CONTACTS) {
-            if (externalToolsSection != null) externalToolsSection.refreshStatus();
-            setChatStatus(granted ? R.string.contacts_status_ready : R.string.contacts_status_off);
-        }
+        resultRouter.onRequestPermissionsResult(requestCode, grantResults);
     }
 
     @Override protected void onStart() {
@@ -961,126 +404,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code == PICK_WORKSPACE_TREE && result == RESULT_OK && data != null && data.getData() != null) {
-            if (workspaceSettingsSection != null) {
-                workspaceSettingsSection.onFolderPicked(data.getData(), data.getFlags());
-            }
-            return;
-        }
-        if (code == PICK_PHOTO && result == RESULT_OK && data != null && data.getData() != null) {
-            attachmentCoordinator.copySelectedPhoto(data.getData());
-            return;
-        }
-        if (code == TAKE_PHOTO && result == RESULT_OK && data != null) {
-            String path = data.getStringExtra(CameraCaptureActivity.EXTRA_PHOTO_PATH);
-            if (path != null && new File(path).isFile()) attachmentCoordinator.prepareCapturedPhoto(path);
-            else setChatStatus("The camera did not return a photo.");
-            return;
-        }
-        if (code == TAKE_PHOTO && result != RESULT_OK) {
-            setChatStatus("Camera closed without taking a photo.");
-            return;
-        }
-        if (code == PICK_DOCUMENT && result == RESULT_OK && data != null) {
-            attachmentCoordinator.importSelectedDocuments(data);
-            return;
-        }
-        if ((code == OPEN_MODEL_URI || code == OPEN_MMPROJ_URI)
-                && result == RESULT_OK && data != null && data.getData() != null) {
-            String targetId = code == OPEN_MMPROJ_URI ? pendingProjectorTargetModelId : "";
-            if (code == OPEN_MMPROJ_URI) pendingProjectorTargetModelId = "";
-            modelImportCoordinator.openExternalDocument(data.getData(), code == OPEN_MMPROJ_URI, targetId);
-            return;
-        }
-        if (code == PICK_WHISTLE_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
-            modelImportCoordinator.importWhistleModel(data.getData());
-            return;
-        }
-        if (code == PICK_TSTT_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
-            modelImportCoordinator.importTsttModel(data.getData());
-            return;
-        }
-        if (code == PICK_DRAFT_MODEL && result == RESULT_OK && data != null && data.getData() != null) {
-            modelImportCoordinator.importDraftGguf(data.getData());
-            return;
-        }
-        if ((code == PICK_MODEL || code == PICK_MMPROJ)
-                && result == RESULT_OK && data != null && data.getData() != null) {
-            String targetId = code == PICK_MMPROJ ? pendingProjectorTargetModelId : "";
-            if (code == PICK_MMPROJ) pendingProjectorTargetModelId = "";
-            modelImportCoordinator.importPickedGguf(data.getData(), code == PICK_MMPROJ, targetId);
-        }
+        resultRouter.onActivityResult(code, result, data);
     }
 
-    private static boolean shouldDeferNewChat(Intent intent) {
-        return intent != null && (intent.getBooleanExtra(EXTRA_REQUEST_NEW_CHAT, false)
-                || intent.getBooleanExtra(EXTRA_FRESH_CHAT, false));
-    }
-
-    private void handlePendingNewChatRequests(Intent intent) {
-        if (intent == null) return;
-        if (intent.getBooleanExtra(EXTRA_REQUEST_NEW_CHAT, false)) {
-            requestNewChat(false);
-            intent.removeExtra(EXTRA_REQUEST_NEW_CHAT);
-            return;
-        }
-        if (intent.getBooleanExtra(EXTRA_FRESH_CHAT, false)) {
-            freshChatRequestedFromAssist = true;
-            requestNewChat(true);
-            intent.removeExtra(EXTRA_FRESH_CHAT);
-        }
-    }
-
-    private void consumeAssistantVoiceSessionIntent(Intent intent) {
-        if (voiceCoordinator.consumeAssistantVoiceSessionIntent(intent)) {
-            assistantVoiceSessionLaunchRequested = true;
-        }
-    }
-
-    private void requestNewChat(boolean fromSystemAssist) {
-        if (runtime.isGenerating()) {
-            StillwaterUi.showDialog(new AlertDialog.Builder(this)
-                    .setTitle(R.string.reply_still_running_title)
-                    .setMessage(R.string.reply_still_running_message)
-                    .setPositiveButton(R.string.stop_and_start_new, (dialog, which) -> {
-                        runtime.stopTurn();
-                        startFreshChat(fromSystemAssist);
-                    })
-                    .setNegativeButton(R.string.keep_this_reply, null));
-            return;
-        }
-        startFreshChat(fromSystemAssist);
-    }
-
-    private void startFreshChat(boolean fromSystemAssist) {
-        cancelPendingResumeRestores();
-        voiceCoordinator.cancelAllOnClear();
-        speaking = false;
-        attachmentCoordinator.cancelPendingImportSilently();
-        attachmentCoordinator.clearAndDeletePending(true);
-        lastAssistantReply = "";
-        if (voiceCoordinator.playbackActive()) playbackController.stop();
-        if (chatPanel != null) chatPanel.clearToolCard();
-        String id = UUID.randomUUID().toString();
-        historyConversationId = id;
-        historyTitle = getString(R.string.new_conversation_title);
-        if (chatShellSection != null) chatShellSection.setBrandTitle(historyTitle);
-        runtime.setConversation(id, historyTitle);
-        runtime.clearConversation();
-        generating = runtime.isGenerating();
-        setSettingsOpen(false);
-        String freshStatus = fromSystemAssist
-                ? getString(R.string.fresh_chat_from_assist)
-                : getString(R.string.new_chat_ready);
-        setChatStatus(freshStatus);
-        if (chatPanel != null) {
-            chatPanel.renderSnapshot(new ChatSnapshot(Collections.emptyList(), freshStatus, false));
-            chatPanel.render(FlatTranscriptFormatter.EMPTY_TRANSCRIPT, freshStatus);
-        }
-        updateControls();
-    }
-
-    private void stopActiveWork() {
+    void stopActiveWork() {
         if (voiceCoordinator.stopActiveWorkIfHandling()) return;
         if (attachmentCoordinator.cancelImportIfActive()) return;
         if (voiceCoordinator.playbackActive()) {
@@ -1102,43 +429,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         toolOutcomePresenter.present(request, outcome);
     }
 
-    private void requestNotificationPermissionForModelDownloadIfNeeded() {
-        if (Build.VERSION.SDK_INT < 33) return;
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS },
-                REQUEST_POST_NOTIFICATIONS_WHISTLE);
-    }
-
-    private void applyDraft(Intent intent) {
-        if (intent == null || chatPanel == null) return;
-        String draft = intent.getStringExtra(EXTRA_DRAFT_TEXT);
-        if (draft != null && !draft.isBlank()) {
-            chatPanel.setDraft(draft);
-            intent.removeExtra(EXTRA_DRAFT_TEXT);
-        }
-        String shared = intent.getStringExtra(EXTRA_SHARED_IMAGE);
-        if (shared != null && !shared.isBlank()) {
-            intent.removeExtra(EXTRA_SHARED_IMAGE);
-            try {
-                attachmentCoordinator.copySelectedPhoto(Uri.parse(shared));
-            } catch (Exception failed) {
-                setChatStatus("Photo import failed: " + failed.getMessage());
-            }
-        }
-        ArrayList<String> sharedDocs = intent.getStringArrayListExtra(EXTRA_SHARED_DOCUMENTS);
-        if (sharedDocs != null && !sharedDocs.isEmpty()) {
-            intent.removeExtra(EXTRA_SHARED_DOCUMENTS);
-            ArrayList<Uri> uris = new ArrayList<>(sharedDocs.size());
-            for (String s : sharedDocs) {
-                if (s != null && !s.isBlank()) uris.add(Uri.parse(s));
-            }
-            attachmentCoordinator.importDocumentUris(uris);
-        }
-    }
-
-    private void send(String text) {
+    void send(String text) {
         if (isBusy() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) return;
         if (!runtime.acceptsTurn()) {
             setChatStatus("Phone is too warm for a new reply.");
@@ -1187,7 +478,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
      * The shared model and conversation file. {@code getPreferences} would name
      * that file from the install id and miss the seeded {@code MainActivity} file.
      */
-    private SharedPreferences pocketPreferences() {
+    SharedPreferences pocketPreferences() {
         return getSharedPreferences(RuntimePreferences.FILE, MODE_PRIVATE);
     }
 }

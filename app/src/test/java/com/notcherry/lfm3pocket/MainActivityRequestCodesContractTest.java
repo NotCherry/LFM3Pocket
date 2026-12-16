@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 /** Regression contracts for issue #298 (unique request codes, document attach wiring, manifest, status glyph). */
 public final class MainActivityRequestCodesContractTest {
     private static final Pattern REQUEST_CODE = Pattern.compile(
-            "private\\s+static\\s+final\\s+int\\s+((?:PICK|TAKE|OPEN|REQUEST)_[A-Z0-9_]+)\\s*=\\s*(\\d+)\\s*;");
+            "(?:private\\s+)?static\\s+final\\s+int\\s+((?:PICK|TAKE|OPEN|REQUEST)_[A-Z0-9_]+)\\s*=\\s*(\\d+)\\s*;");
 
     @Test
     public void activityRequestCodesAreUniqueAndPickDocumentIsHandled() throws Exception {
@@ -38,12 +38,16 @@ public final class MainActivityRequestCodesContractTest {
         assertTrue("Expected OPEN_MMPROJ_URI constant", seen.containsValue("OPEN_MMPROJ_URI"));
         assertTrue("Expected REQUEST_ASSISTANT_ROLE constant", seen.containsValue("REQUEST_ASSISTANT_ROLE"));
 
-        int onResult = source.indexOf("onActivityResult(");
+        assertTrue("MainActivity must delegate onActivityResult to the result router",
+                source.contains("resultRouter.onActivityResult(code, result, data)"));
+        String router = read(repoRoot().resolve(
+                "app/src/main/java/com/notcherry/lfm3pocket/MainActivityResultRouter.kt"));
+        int onResult = router.indexOf("fun onActivityResult(");
         assertTrue("onActivityResult missing", onResult >= 0);
         assertTrue("onActivityResult must handle PICK_DOCUMENT",
-                source.indexOf("PICK_DOCUMENT", onResult) > onResult);
+                router.indexOf("PICK_DOCUMENT", onResult) > onResult);
         assertTrue("onActivityResult must call importSelectedDocuments",
-                source.indexOf("importSelectedDocuments(data)", onResult) > onResult);
+                router.indexOf("importSelectedDocuments(data)", onResult) > onResult);
     }
 
     @Test

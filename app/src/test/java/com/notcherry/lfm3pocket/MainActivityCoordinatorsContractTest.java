@@ -19,14 +19,14 @@ import java.util.Locale;
  * Contracts and unit tests for the non-UI coordinators extracted from {@link MainActivity} (#322).
  */
 public final class MainActivityCoordinatorsContractTest {
-    private static final int MAX_MAIN_ACTIVITY_LINES = 1200;
+    private static final int MAX_MAIN_ACTIVITY_LINES = 600;
 
     @Test
     public void mainActivityStaysUnderLineCeilingAndDelegatesToCoordinators() throws Exception {
         Path mainPath = repoRoot().resolve("app/src/main/java/com/notcherry/lfm3pocket/MainActivity.java");
         List<String> lines = Files.readAllLines(mainPath);
         assertTrue("MainActivity.java grew to " + lines.size() + " lines (ceiling " + MAX_MAIN_ACTIVITY_LINES + ")",
-                lines.size() < MAX_MAIN_ACTIVITY_LINES);
+                lines.size() <= MAX_MAIN_ACTIVITY_LINES);
 
         String source = read(mainPath);
         assertTrue(source.contains("ModelImportCoordinator"));
