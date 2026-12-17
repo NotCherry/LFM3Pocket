@@ -84,7 +84,9 @@ object ModelDownloadCoordinator {
             if (cancel.isCancelled) {
                 return outcomeForCancel(task, cancel)
             }
-            task.discardPartialOnly()
+            if (!task.preservePartialOnFailure) {
+                task.discardPartialOnly()
+            }
             val message = failed.message ?: failed.toString()
             task.notifyUiError(message)
             return Result.FAILED
