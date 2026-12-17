@@ -14,18 +14,28 @@ class StarterRecipeTest {
         StarterRecipes.byId(id) ?: error("missing recipe $id")
 
     @Test
-    fun catalogHasFiveUniqueRecipesInDemoOrder() {
+    fun catalogHasSixUniqueRecipesInDemoOrder() {
         assertEquals(
-            listOf("review_contract", "ask_vault", "menu_abroad", "meeting_notes", "airplane_check"),
+            listOf(
+                "voice_capture", "review_contract", "ask_vault",
+                "menu_abroad", "meeting_notes", "airplane_check",
+            ),
             StarterRecipes.all.map { it.id },
         )
-        assertEquals(5, StarterRecipes.all.map { it.titleRes }.toSet().size)
+        assertEquals(6, StarterRecipes.all.map { it.titleRes }.toSet().size)
         assertNull(StarterRecipes.byId("nope"))
     }
 
     @Test
-    fun everyRecipeNeedsAModelAndOnlyAirplaneSendsImmediately() {
-        assertTrue(StarterRecipes.all.all { RecipeRequirement.MODEL in it.requirements })
+    fun everyRecipeNeedsAModelExceptVoiceCapture() {
+        // Voice capture is deterministic (offline STT + classifier), so it
+        // is the one starter job that works before any model is loaded.
+        assertTrue(
+            StarterRecipes.all.filter { it.id != "voice_capture" }
+                .all { RecipeRequirement.MODEL in it.requirements },
+        )
+        assertTrue(recipe("voice_capture").requirements.isEmpty())
+        assertEquals(RecipeInput.VOICE, recipe("voice_capture").input)
         assertEquals(
             listOf("airplane_check"),
             StarterRecipes.all.filter { it.sendImmediately }.map { it.id },
@@ -49,13 +59,17 @@ class StarterRecipeTest {
     }
 
     @Test
-    fun missingModelIsFirstBlockerForEveryRecipe() {
-        StarterRecipes.all.forEach { recipe ->
+    fun missingModelIsFirstBlockerExceptVoiceCapture() {
+        StarterRecipes.all.filter { it.id != "voice_capture" }.forEach { recipe ->
             assertEquals(
                 RecipeAvailability.Unavailable(RecipeRequirement.MODEL, RecipeRepair.OPEN_SETTINGS),
                 StarterRecipes.availability(recipe, nothing),
             )
         }
+        assertEquals(
+            RecipeAvailability.Ready,
+            StarterRecipes.availability(recipe("voice_capture"), nothing),
+        )
     }
 
     @Test
