@@ -62,6 +62,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     final MainActivityResultRouter resultRouter = new MainActivityResultRouter(this);
     final MainConversationActions conversationActions = new MainConversationActions(this);
     final MainStartupCoordinator startupCoordinator = new MainStartupCoordinator(this);
+    final MainRecipeActions recipeActions = new MainRecipeActions(this);
 
     ExecutorService worker;
     /** Dedicated non-inference I/O pool for attachments and Settings probes so hanami-infer never stalls. */
