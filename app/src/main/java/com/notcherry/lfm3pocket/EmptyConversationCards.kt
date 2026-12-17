@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -124,40 +123,9 @@ private fun EmptyLoadingModelButton(packageName: String) {
 
 @Composable
 private fun EmptyNoModelCard(packageName: String, onOpenSettings: () -> Unit) {
-    val atlas = MaterialTheme.atlasColors
-    val type = MaterialTheme.atlasTypography
-    val space = MaterialTheme.atlasSpacing
-
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-            .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
-            .padding(space.space4),
-    ) {
-        Text(
-            text = stringResource(R.string.chat_empty_no_model_title),
-            style = type.title,
-            color = atlas.ink,
-        )
-        Spacer(Modifier.height(space.space1))
-        Text(
-            text = stringResource(R.string.chat_empty_no_model_body),
-            style = type.bodySmall,
-            color = atlas.inkSoft,
-        )
-        Spacer(Modifier.height(space.space3))
-        Button(
-            onClick = onOpenSettings,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 42.dp)
-                .testTag("$packageName:id/chat_empty_open_settings"),
-            shape = MaterialTheme.shapes.medium,
-            colors = StillwaterControls.buttonColors(),
-        ) {
-            Text(stringResource(R.string.chat_empty_open_settings))
-        }
-    }
-    Spacer(Modifier.height(space.space5))
+    RecommendedModelCard(
+        packageName = packageName,
+        onOpenSettings = onOpenSettings,
+    )
+    Spacer(Modifier.height(MaterialTheme.atlasSpacing.space5))
 }

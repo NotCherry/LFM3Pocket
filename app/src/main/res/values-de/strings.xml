@@ -783,4 +783,42 @@ com.whatsapp</string>
     <string name="language_reply_label">Antwortsprache</string>
     <string name="language_reply_help">Sprache, in der das Modell antwortet. Auto folgt der App-Sprache.</string>
     <string name="language_reply_auto">Auto</string>
+
+    <!-- One-tap recommended model download & device-fit guard -->
+    <string name="rec_model_title">Mit einem Offline-KI-Modell starten</string>
+    <string name="rec_model_checking">Arbeitsspeicher und Speicherplatz werden geprüft…</string>
+    <string name="rec_model_summary_omni">Text, Fotos und Sprache — gemeinsam als geprüftes Paket heruntergeladen.</string>
+    <string name="rec_model_summary_text">Kompaktes reines Textmodell für schnellere Offline-Antworten.</string>
+    <string name="rec_model_fit_ok">Empfohlen für dieses Gerät (%1$s GB RAM)</string>
+    <string name="rec_model_fit_tight_ram">Knapper Speicher (%1$s GB RAM) — kompaktes Modell gewählt</string>
+    <string name="rec_model_tight_ram_detail">Geräte mit 4 GB RAM liegen nahe der Untergrenze für lokale Modelle. Schließe andere Apps; nur Textantworten — das größere Omni-Paket wurde zur Vermeidung von Abstürzen übersprungen.</string>
+    <string name="rec_model_fit_tight_storage">Wenig freier Speicher — kompaktes Modell gewählt</string>
+    <string name="rec_model_tight_storage_detail">Das vollständige Omni-Paket benötigt %1$s freien Speicher (%2$s verfügbar). Gib später Speicher frei, um Bild und Sprache zu nutzen.</string>
+    <string name="rec_model_cpu_slow_note">Diese CPU unterstützt kein ARM64 dotprod, daher sind Antworten langsamer.</string>
+    <string name="rec_model_privacy_note">Der Download dieses Modells ist die einzige Netzwerkverbindung. Danach arbeitet Hanami offline. Lizenz: %1$s.</string>
+    <string name="rec_model_cta_download">Empfohlenes Modell herunterladen</string>
+    <string name="rec_model_cta_download_smaller">Kompaktes Modell herunterladen</string>
+    <string name="rec_model_cta_resume">Download fortsetzen</string>
+    <string name="rec_model_cta_retry">Erneut versuchen</string>
+    <string name="rec_model_cta_discard">Teildatei löschen</string>
+    <string name="rec_model_downloading_title">Modell wird heruntergeladen…</string>
+    <string name="rec_model_background_note">Läuft bei ausgeschaltetem Bildschirm weiter. Du kannst die App verlassen.</string>
+    <string name="rec_model_blocked_arch">Die Architektur dieses Geräts wird nicht unterstützt (64-Bit ARM64 erforderlich).</string>
+    <string name="rec_model_blocked_ram">Zu wenig Arbeitsspeicher (%1$s GB RAM). Mindestens 4 GB RAM sind erforderlich, um ein LFM3-Modell sicher ohne Abstürze auszuführen.</string>
+    <string name="rec_model_blocked_storage">Zu wenig freier Speicher (%1$s benötigt, %2$s verfügbar). Gib vor dem Download Speicher frei.</string>
+    <string name="rec_model_err_title">Download pausiert</string>
+    <string name="rec_model_err_no_network">Keine Internetverbindung. Verbinde dich erneut und setze den Download fort.</string>
+    <string name="rec_model_err_no_space">Während des Downloads ging der Speicherplatz aus. Gib Speicher frei und setze fort.</string>
+    <string name="rec_model_err_sha_mismatch">Die heruntergeladene Datei hat die Integritätsprüfung nicht bestanden und wurde gelöscht. Tippe auf Erneut versuchen.</string>
+    <string name="rec_model_err_server">Der Modellserver konnte nicht erreicht werden. Bitte versuche es gleich erneut.</string>
+    <string name="rec_model_err_interrupted">Der Download wurde unterbrochen. Dein Fortschritt ist gespeichert — tippe auf Fortsetzen.</string>
+    <string name="rec_model_err_unknown">Beim Herunterladen des Modells ist ein Fehler aufgetreten. Bitte versuche es erneut.</string>
+    <plurals name="rec_model_eta_minutes">
+        <item quantity="one">~%1$d Min. übrig</item>
+        <item quantity="other">~%1$d Min. übrig</item>
+    </plurals>
+    <plurals name="rec_model_eta_seconds">
+        <item quantity="one">~%1$d Sek. übrig</item>
+        <item quantity="other">~%1$d Sek. übrig</item>
+    </plurals>
 </resources>
