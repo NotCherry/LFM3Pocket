@@ -77,10 +77,28 @@ final class SettingsScrollHelper {
             device.waitForIdle(250);
         }
         String id = advanced ? "settings_mode_advanced" : "settings_mode_normal";
-        UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
-        assertNotNull("Expected settings mode button: " + id, tab);
-        tab.click();
-        device.waitForIdle(250);
+        // Small API 35 AVD (320x640dp): a single tab click can miss while the
+        // ScrollView settles, leaving the target group GONE. Retry bounded
+        // and verify the group actually became visible.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
+            assertNotNull("Expected settings mode button: " + id, tab);
+            device.waitForIdle(250);
+            try { Thread.sleep(600L); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            android.graphics.Point center = tab.getVisibleCenter();
+            device.click(center.x, center.y);
+            device.waitForIdle(500);
+            if (scenario == null) return;
+            final boolean[] visible = { false };
+            scenario.onActivity(activity -> {
+                View group = activity.findViewById(
+                        advanced ? R.id.settings_advanced_group : R.id.settings_normal_group);
+                visible[0] = group != null && group.getVisibility() == View.VISIBLE;
+            });
+            if (visible[0]) return;
+        }
     }
 
     static void scrollToViewId(ActivityScenario<MainActivity> scenario, UiDevice device, int viewId) {
