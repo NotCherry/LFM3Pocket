@@ -77,6 +77,7 @@ internal class AttachmentImportFiles(
             var error: String? = null
             var scannedPdfUri: Uri? = null
             var scannedPdfName: String? = null
+            var pdfCoverage: PdfCoverage? = null
             var cancelled = false
             try {
                 for (idx in uris.indices) {
@@ -153,6 +154,7 @@ internal class AttachmentImportFiles(
                             "ok ${result.displayName}$sizeSuffix chars=${(result.text ?: "").length}" +
                                 " ~${Math.max(1, ((result.text ?: "").length + 3) / 4)}tok",
                         )
+                        if (result.coverage?.known == true) pdfCoverage = result.coverage
                         imported.add(
                             ChatSession.Attachment.document(result.displayName, result.text ?: "", uri.toString()),
                         )
@@ -209,12 +211,17 @@ internal class AttachmentImportFiles(
                         }
                     } else if (ok.isNotEmpty()) {
                         pendingDocuments.addAll(ok)
+                        val coverage = pdfCoverage
                         deps.setChatStatus.accept(
-                            deps.activity.resources.getQuantityString(
-                                R.plurals.documents_attached_status,
-                                pendingDocuments.size,
-                                pendingDocuments.size,
-                            ),
+                            if (coverage != null) {
+                                coverageStatus(coverage)
+                            } else {
+                                deps.activity.resources.getQuantityString(
+                                    R.plurals.documents_attached_status,
+                                    pendingDocuments.size,
+                                    pendingDocuments.size,
+                                )
+                            },
                         )
                     }
                     syncPendingDocumentsUi()
@@ -222,6 +229,24 @@ internal class AttachmentImportFiles(
                 }
             }
         }
+    }
+
+    /** Localized PDF coverage: pages read, scan pages skipped — never silent. */
+    private fun coverageStatus(coverage: PdfCoverage): String {
+        val resources = deps.activity.resources
+        val read = deps.activity.getString(
+            R.string.pdf_coverage_read,
+            coverage.readPages,
+            coverage.totalPages,
+        )
+        if (coverage.skippedPages.isEmpty()) return read
+        val skipped = resources.getQuantityString(
+            R.plurals.pdf_coverage_skipped,
+            coverage.skippedPages.size,
+            coverage.skippedPages.size,
+            coverage.skippedPages.joinToString(", "),
+        )
+        return "$read $skipped"
     }
 
     fun copySelectedPhoto(uri: Uri?) {

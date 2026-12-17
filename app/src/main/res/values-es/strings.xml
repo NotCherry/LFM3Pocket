@@ -317,6 +317,12 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Abrir Ajustes</string>
     <string name="recipe_repair_choose_vault">Elegir carpeta del vault</string>
     <string name="grounded_not_found">No lo encontré en tu vault/PDF, así que no voy a adivinar. Prueba con otras palabras o indícame la nota/página.</string>
+    <string name="citation_source">Fuente: %1$s</string>
+    <string name="pdf_coverage_read">PDF adjunto. Texto leído de %1$d de %2$d páginas.</string>
+    <plurals name="pdf_coverage_skipped">
+        <item quantity="one">%1$d página sin capa de texto (escaneo) se omitió: %2$s.</item>
+        <item quantity="other">%1$d páginas sin capa de texto (escaneos) se omitieron: %2$s.</item>
+    </plurals>
     <string name="status_no_model_loaded">Ningún modelo cargado. Abre Ajustes para seleccionar un archivo GGUF de LFM3.</string>
     <string name="status_text_model_ready">Modelo de texto listo · sin conexión</string>
     <string name="status_omni_model_ready">Modelo y proyector cargados · sin conexión</string>

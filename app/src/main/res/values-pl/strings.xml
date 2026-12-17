@@ -327,6 +327,14 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Otwórz Ustawienia</string>
     <string name="recipe_repair_choose_vault">Wybierz folder vaulta</string>
     <string name="grounded_not_found">Nie znalazłem tego w Twoim vaulcie/PDF, więc nie zgaduję. Spróbuj innych słów albo wskaż notatkę/stronę.</string>
+    <string name="citation_source">Źródło: %1$s</string>
+    <string name="pdf_coverage_read">Załączono PDF. Przeczytano tekst z %1$d z %2$d stron.</string>
+    <plurals name="pdf_coverage_skipped">
+        <item quantity="one">%1$d strona bez warstwy tekstowej (skan) została pominięta: %2$s.</item>
+        <item quantity="few">%1$d strony bez warstwy tekstowej (skany) zostały pominięte: %2$s.</item>
+        <item quantity="many">%1$d stron bez warstwy tekstowej (skany) zostało pominiętych: %2$s.</item>
+        <item quantity="other">%1$d stron bez warstwy tekstowej (skany) zostało pominiętych: %2$s.</item>
+    </plurals>
     <string name="status_no_model_loaded">Brak modelu. Otwórz Ustawienia i wybierz plik LFM3 GGUF.</string>
     <string name="status_text_model_ready">Model tekstowy gotowy · offline</string>
     <string name="status_omni_model_ready">Model i projektor załadowane · offline</string>

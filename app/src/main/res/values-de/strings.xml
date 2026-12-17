@@ -322,6 +322,12 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Einstellungen öffnen</string>
     <string name="recipe_repair_choose_vault">Vault-Ordner wählen</string>
     <string name="grounded_not_found">Das habe ich in deinem Vault/PDF nicht gefunden, also rate ich nicht. Versuch andere Wörter oder zeig mir die Notiz/Seite.</string>
+    <string name="citation_source">Quelle: %1$s</string>
+    <string name="pdf_coverage_read">PDF angehängt. Text von %1$d von %2$d Seiten gelesen.</string>
+    <plurals name="pdf_coverage_skipped">
+        <item quantity="one">%1$d Seite ohne Textebene (Scan) wurde übersprungen: %2$s.</item>
+        <item quantity="other">%1$d Seiten ohne Textebene (Scans) wurden übersprungen: %2$s.</item>
+    </plurals>
     <string name="status_no_model_loaded">Kein Modell geladen. Einstellungen öffnen und LFM3-GGUF-Datei wählen.</string>
     <string name="status_text_model_ready">Textmodell bereit · offline</string>
     <string name="status_omni_model_ready">Modell und Projektor geladen · offline</string>

@@ -296,6 +296,8 @@ private fun AssistantAnswerColumn(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
+    val citations = remember(turn.text) { GroundedCitations.parseCitations(turn.text) }
+    val body = remember(turn.text) { GroundedCitations.stripCitationLines(turn.text) }
     Column(modifier) {
         SelectionContainer {
             Column(
@@ -303,13 +305,19 @@ private fun AssistantAnswerColumn(
                     .then(if (bodyTag != null) Modifier.testTag(bodyTag) else Modifier)
                     .semantics { contentDescription = turn.text },
             ) {
-                if (turn.text.isNotBlank()) {
+                if (body.isNotBlank()) {
+                    MarkdownBody(body)
+                } else if (citations.isEmpty() && turn.text.isNotBlank()) {
                     MarkdownBody(turn.text)
                 }
                 if (turn.streaming) {
                     StreamingCursor()
                 }
             }
+        }
+        if (!turn.streaming && citations.isNotEmpty()) {
+            Spacer(Modifier.height(space.space2))
+            CitationCards(citations = citations, packageName = packageName)
         }
         if (!turn.streaming && turn.sources.isNotEmpty()) {
             Spacer(Modifier.height(space.space2))
