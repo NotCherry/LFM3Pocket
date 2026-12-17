@@ -111,6 +111,30 @@ class ResumablePackDownloaderTest {
         target.delete()
     }
 
+    @Test
+    fun truncatedBodyKeepsPartialForResumeInsteadOfDeletingIt() {
+        val payload = "0123456789abcdef-hanami-truncated-payload".toByteArray()
+        val target = File.createTempFile("res-trunc", ".partial")
+        target.delete()
+        withHttpServer {
+            HttpResponse("HTTP/1.1 200 OK", emptyMap(), payload.copyOfRange(0, 10))
+        }.use { port ->
+            val spec = PackDownloadSpec(
+                url = "http://127.0.0.1:$port/file",
+                expectedSha256 = sha256(payload),
+                displayName = "file",
+                target = target,
+                totalFallbackBytes = payload.size.toLong(),
+            )
+            assertThrows(java.io.IOException::class.java) {
+                ResumablePackDownloader.download(spec, null, LongSupplier { 0L }, null)
+            }
+            assertTrue("Interrupted partial must be kept for resume", target.isFile)
+            assertEquals(10L, target.length())
+        }
+        target.delete()
+    }
+
     private data class HttpResponse(
         val statusLine: String,
         val headers: Map<String, String>,

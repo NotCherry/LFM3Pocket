@@ -154,9 +154,9 @@ object ResumablePackDownloader {
             hashPrefix(spec.target, digest)
             progress?.onFile(spec.displayName, existingOffset, total)
         }
+        var written = existingOffset
         FileOutputStream(spec.target, append).use { output ->
             val buffer = ByteArray(COPY_BUFFER_BYTES)
-            var written = existingOffset
             var lastProgressMs = Long.MIN_VALUE
             while (true) {
                 cancel?.throwIfCancelled()
@@ -168,6 +168,14 @@ object ResumablePackDownloader {
                 lastProgressMs = emitThrottled(progress, spec.displayName, written, total, clock, lastProgressMs)
             }
             progress?.onFile(spec.displayName, written, total)
+        }
+        if (spec.totalFallbackBytes > 0L && written < spec.totalFallbackBytes) {
+            // Truncated body: keep the partial so the next run resumes
+            // instead of treating it as corruption and deleting it.
+            throw IOException(
+                "${spec.errorName}: download interrupted at $written of " +
+                    "${spec.totalFallbackBytes} bytes",
+            )
         }
         val actual = toHex(digest.digest())
         if (!actual.equals(spec.expectedSha256, ignoreCase = true)) {
