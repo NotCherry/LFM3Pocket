@@ -62,6 +62,20 @@ Most mobile AI apps send your photos, voice recordings, PDFs, and personal notes
 
 ---
 
+## Starter Jobs
+
+Open Hanami with a model loaded and the empty chat shows **Starter jobs** — ready-made work, one tap away. No prompt engineering, no setup tour:
+
+| Starter job | What happens | Needs |
+| :--- | :--- | :--- |
+| **Review a contract** | Pick a PDF; Hanami lists your obligations, deadlines, payments and anything unusual — on-device. | Any LFM3 model |
+| **Ask my vault** | Ask a question; Hanami searches your Obsidian/notes folder and answers with citations to your own notes. | Local Workspace folder |
+| **Menu abroad** | Snap a menu or label; get a translation, a recommendation and what to watch out for. | LFM3-Omni + projector |
+| **Meeting → notes + tasks** | Paste rough notes; get a summary, the decisions and a task list. Saving to your vault still asks first, with a diff preview. | Any LFM3 model |
+| **Airplane Mode check** | Turn on Airplane Mode and tap. Hanami answers anyway — proof, not a promise. | Any LFM3 model |
+
+If a job needs something you don't have yet — a vision model, a vault folder — the card says so and takes you to the fix instead of failing. Every job runs offline, and anything that would change your data still goes through the same Approve/Reject card as always.
+
 ## Real-World Use Cases
 
 ### ✈️ Flights, Trains &amp; Off-Grid Travel
