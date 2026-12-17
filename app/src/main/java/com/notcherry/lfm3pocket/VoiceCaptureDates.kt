@@ -78,7 +78,7 @@ object VoiceCaptureDates {
 
     /** Parses the first date/time expression in [text], or null when there is none. */
     fun parse(text: String, now: ZonedDateTime): CaptureWhen? {
-        val folded = fold(text)
+        val folded = foldCaptureText(text)
         val relative = relativeOffset(folded, text, now)
         if (relative != null) return relative
         val time = timeOfDay(folded)
@@ -246,7 +246,7 @@ object VoiceCaptureDates {
 }
 
 /** Lowercases and folds Polish diacritics 1:1, so match indices map to the original. */
-private fun fold(text: String): String {
+internal fun foldCaptureText(text: String): String {
     val folded = StringBuilder(text.length)
     for (ch in text.lowercase()) {
         folded.append(
