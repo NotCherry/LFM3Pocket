@@ -83,7 +83,8 @@ public final class ComposeHostE2eTest {
                 UiObject2 about = scrollHomeUntilVisible("home_about");
                 assertNotNull("About entry must be reachable by scrolling home", about);
                 device.waitForIdle(1000L);
-                about.click();
+                UiObject2 label = device.findObject(By.text("About offline mode"));
+                (label != null ? label : about).click();
                 back = device.wait(
                         Until.findObject(By.text("Back to home")), 3000L);
             }
@@ -107,7 +108,7 @@ public final class ComposeHostE2eTest {
             if (target != null
                     && target.getVisibleBounds().height() > 0
                     && target.getVisibleBounds().top >= 0
-                    && target.getVisibleBounds().bottom <= height) {
+                    && target.getVisibleBounds().bottom <= height * 17 / 20) {
                 return target;
             }
             device.swipe(width / 2, height * 3 / 4, width / 2, height / 4, 18);
