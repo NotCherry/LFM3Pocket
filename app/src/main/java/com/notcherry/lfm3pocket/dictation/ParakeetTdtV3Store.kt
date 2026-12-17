@@ -1,16 +1,13 @@
 package com.notcherry.lfm3pocket.dictation
 
 import android.content.Context
+import com.notcherry.lfm3pocket.PackDownloader
+import com.notcherry.lfm3pocket.VerifiedPackArtifact
+import com.notcherry.lfm3pocket.VerifiedPackSpec
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Locale
-import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -27,9 +24,6 @@ class ParakeetTdtV3Store(private val dir: File) {
         const val DIR_NAME = "parakeet-tdt-v3"
         private const val MARKER_FILE = ".parakeet-v3-complete"
         private const val REVISION_FILE = ".parakeet-v3-revision"
-        private const val CONNECT_TIMEOUT_MS = 20_000
-        private const val READ_TIMEOUT_MS = 30_000
-        private const val IO_BUFFER_BYTES = 64 * 1024
     }
 
     private val marker = File(dir, MARKER_FILE)
@@ -128,7 +122,14 @@ class ParakeetTdtV3Store(private val dir: File) {
             artifacts = ParakeetTdtV3Manifest.ALL_ARTIFACTS,
             cancelled = cancelled,
             checkCancelled = checkCancelled,
-            openStream = { artifact -> openHttpStream(artifact) },
+            openStream = { artifact ->
+                PackDownloader.openVerifiedHttpStream(
+                    VerifiedPackArtifact(
+                        artifact.fileName, artifact.downloadUrl(),
+                        artifact.expectedBytes, artifact.sha256,
+                    ),
+                )
+            },
             onProgress = onProgress,
         )
     }
@@ -140,135 +141,30 @@ class ParakeetTdtV3Store(private val dir: File) {
         openStream: (ParakeetTdtV3Manifest.Artifact) -> Pair<InputStream, () -> Unit>,
         onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -> Unit,
     ) {
-        checkCancelled()
-        if (cancelled.get()) throw CancellationException("Download cancelled")
-        dir.mkdirs()
-
-        val totalBytes = artifacts.sumOf { it.expectedBytes }
-        var completedBytes = 0L
-
-        try {
-            for (artifact in artifacts) {
-                checkCancelled()
-                if (cancelled.get()) throw CancellationException("Download cancelled")
-                val target = fileFor(artifact)
-                if (target.isFile && target.length() == artifact.expectedBytes &&
-                    sha256Hex(target) == artifact.sha256
-                ) {
-                    completedBytes += artifact.expectedBytes
-                    onProgress(completedBytes, totalBytes, artifact.fileName)
-                    continue
+        val pending = artifacts.toMutableList()
+        PackDownloader.downloadVerifiedPack(
+            spec = VerifiedPackSpec(
+                dir = dir,
+                artifacts = artifacts.map {
+                    VerifiedPackArtifact(it.fileName, it.downloadUrl(), it.expectedBytes, it.sha256)
+                },
+                // Parakeet asymmetry: discard partials of ALL manifest artifacts.
+                discardPartialNames = ParakeetTdtV3Manifest.ALL_ARTIFACTS.map { it.fileName },
+                markerFile = marker,
+                markerErrorMessage = "Could not create Parakeet TDT v3 completion marker",
+                revisionFile = revisionFile,
+                revisionPin = ParakeetTdtV3Manifest.REVISION_PIN,
+            ),
+            cancelled = cancelled,
+            checkCancelled = checkCancelled,
+            openStream = { verified ->
+                val index = pending.indexOfFirst {
+                    it.fileName == verified.fileName && it.downloadUrl() == verified.downloadUrl &&
+                        it.expectedBytes == verified.expectedBytes && it.sha256 == verified.sha256
                 }
-
-                val partial = partialFor(artifact)
-                downloadAndVerifyArtifact(
-                    artifact = artifact,
-                    partial = partial,
-                    target = target,
-                    baseBytes = completedBytes,
-                    totalBytes = totalBytes,
-                    cancelled = cancelled,
-                    checkCancelled = checkCancelled,
-                    openStream = openStream,
-                    onProgress = onProgress,
-                )
-                completedBytes += artifact.expectedBytes
-            }
-            markComplete()
-        } catch (t: Throwable) {
-            discardPartials()
-            throw t
-        }
-    }
-
-    private fun openHttpStream(artifact: ParakeetTdtV3Manifest.Artifact): Pair<InputStream, () -> Unit> {
-        val conn = (URL(artifact.downloadUrl()).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            requestMethod = "GET"
-        }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            conn.disconnect()
-            throw IOException("HTTP $code downloading ${artifact.fileName}")
-        }
-        return conn.inputStream to { conn.disconnect() }
-    }
-
-    private fun downloadAndVerifyArtifact(
-        artifact: ParakeetTdtV3Manifest.Artifact,
-        partial: File,
-        target: File,
-        baseBytes: Long,
-        totalBytes: Long,
-        cancelled: AtomicBoolean,
-        checkCancelled: () -> Unit,
-        openStream: (ParakeetTdtV3Manifest.Artifact) -> Pair<InputStream, () -> Unit>,
-        onProgress: (Long, Long, String) -> Unit,
-    ) {
-        val (stream, closer) = openStream(artifact)
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buf = ByteArray(IO_BUFFER_BYTES)
-            var fileBytes = 0L
-            var lastReportedPct = -1
-
-            stream.use { input ->
-                FileOutputStream(partial).use { output ->
-                    while (true) {
-                        checkCancelled()
-                        if (cancelled.get()) throw CancellationException("Download cancelled")
-                        val read = input.read(buf)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        output.write(buf, 0, read)
-                        digest.update(buf, 0, read)
-                        fileBytes += read
-                        val overall = baseBytes + fileBytes
-                        val pct = if (totalBytes > 0L) ((overall * 100L) / totalBytes).toInt() else 0
-                        if (pct != lastReportedPct || fileBytes == artifact.expectedBytes) {
-                            lastReportedPct = pct
-                            onProgress(overall, totalBytes, artifact.fileName)
-                        }
-                    }
-                    output.flush()
-                }
-            }
-
-            if (fileBytes != artifact.expectedBytes) {
-                throw IOException(
-                    "Size mismatch for ${artifact.fileName}: got $fileBytes, expected ${artifact.expectedBytes}",
-                )
-            }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
-            if (!actualHash.equals(artifact.sha256, ignoreCase = true)) {
-                throw IOException("SHA-256 mismatch for ${artifact.fileName}")
-            }
-            if (target.exists() && !target.delete()) {
-                throw IOException("Could not replace ${artifact.fileName}")
-            }
-            if (!partial.renameTo(target)) {
-                throw IOException("Could not commit ${artifact.fileName}")
-            }
-        } finally {
-            try {
-                closer()
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun sha256Hex(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buf = ByteArray(IO_BUFFER_BYTES)
-        file.inputStream().use { input ->
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                digest.update(buf, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
+                openStream(pending.removeAt(index))
+            },
+            onProgress = onProgress,
+        )
     }
 }
