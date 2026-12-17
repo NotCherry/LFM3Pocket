@@ -71,6 +71,9 @@ class ModelDownloadManager(
     fun startNemotronStreamingDiar(meteredConfirmed: Boolean): StartResult =
         start(ModelDownloadKind.NEMOTRON_STREAMING_DIAR, meteredConfirmed)
 
+    fun startRecommendedLfm3(meteredConfirmed: Boolean): StartResult =
+        start(ModelDownloadKind.RECOMMENDED_LFM3, meteredConfirmed)
+
     fun start(kind: ModelDownloadKind, meteredConfirmed: Boolean): StartResult {
         val task = taskFor(appContext, kind)
             ?: throw IllegalArgumentException("Unsupported download kind: $kind")
@@ -206,6 +209,7 @@ class ModelDownloadManager(
                 ModelDownloadKind.SPEAKER_DIARIZATION -> SpeakerDiarizationDownloadTask(context)
                 ModelDownloadKind.NEMOTRON_STREAMING_ASR -> NemotronStreamingAsrDownloadTask(context)
                 ModelDownloadKind.NEMOTRON_STREAMING_DIAR -> NemotronStreamingDiarizerDownloadTask(context)
+                ModelDownloadKind.RECOMMENDED_LFM3 -> RecommendedModelDownloadTask(context)
                 null -> null
             }
 
@@ -221,6 +225,8 @@ class ModelDownloadManager(
                     ModelDownloadJobService.JOB_ID_NEMOTRON_STREAMING_ASR
                 ModelDownloadKind.NEMOTRON_STREAMING_DIAR ->
                     ModelDownloadJobService.JOB_ID_NEMOTRON_STREAMING_DIAR
+                ModelDownloadKind.RECOMMENDED_LFM3 ->
+                    ModelDownloadJobService.JOB_ID_RECOMMENDED_LFM3
             }
     }
 }

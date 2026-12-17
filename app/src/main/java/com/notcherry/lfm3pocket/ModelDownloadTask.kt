@@ -15,6 +15,15 @@ interface ModelDownloadTask {
     fun discardPartialOnly()
 
     /**
+     * When true, [ModelDownloadCoordinator] keeps partial files after a failure
+     * (e.g. network drop) so the next attempt can resume via HTTP Range.
+     * Non-recoverable errors (SHA mismatch, 416) discard their own partials
+     * inside [execute]. Defaults to false to preserve existing speech packs.
+     */
+    val preservePartialOnFailure: Boolean
+        get() = false
+
+    /**
      * Runs the download into [partialFile], verifies integrity, atomically publishes the
      * model, and selects it in preferences when appropriate.
      */

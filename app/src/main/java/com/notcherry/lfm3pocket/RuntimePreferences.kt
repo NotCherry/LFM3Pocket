@@ -110,6 +110,10 @@ class RuntimePreferences(context: Context?) {
             prefs.getString("tstt_model_variant", TsttModelManifest.Variant.TINY.wireName),
         )
 
+    /** Selected recommended LFM3 variant id for one-tap download, or empty if unset. */
+    fun recommendedModelVariantId(): String =
+        prefs.getString("recommended_model_variant_id", "") ?: ""
+
     /** Optional speculative draft GGUF path (DSpark / DFlash / Draft-Simple). Empty means disabled. */
     fun draftModelPath(): String = prefs.getString("draft_model_path", "") ?: ""
 
@@ -198,6 +202,10 @@ class RuntimePreferences(context: Context?) {
     fun setTsttModelVariant(variant: TsttModelManifest.Variant?) {
         val value = variant ?: TsttModelManifest.Variant.TINY
         prefs.edit().putString("tstt_model_variant", value.wireName).apply()
+    }
+
+    fun setRecommendedModelVariantId(variantId: String?) {
+        prefs.edit().putString("recommended_model_variant_id", variantId?.trim() ?: "").apply()
     }
 
     fun setDraftModel(path: String?, name: String?) {
