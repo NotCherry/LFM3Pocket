@@ -62,14 +62,20 @@ object AppLanguage {
     }
 
     @JvmStatic
-    fun writeSelectedTag(context: Context, tag: String?) {
+    fun writeSelectedTag(
+        context: Context,
+        tag: String?,
+    ) {
         prefs(context).edit()
             .putString(PREF_APP_LANGUAGE, normalize(tag) ?: SYSTEM)
             .apply()
     }
 
     @JvmStatic
-    fun writeReplyTag(context: Context, tag: String?) {
+    fun writeReplyTag(
+        context: Context,
+        tag: String?,
+    ) {
         prefs(context).edit()
             .putString(PREF_REPLY_LANGUAGE, normalize(tag) ?: AUTO)
             .apply()
@@ -78,10 +84,10 @@ object AppLanguage {
     @JvmStatic
     fun localeFor(tag: String): Locale = Locale.forLanguageTag(tag)
 
-    /** Locale the UI actually renders in (explicit choice or system). */
+    /** Locale the UI actually renders in (explicit choice, per-app, or system). */
     @JvmStatic
     fun effectiveLocale(context: Context): Locale =
-        selectedTag(context)?.let { localeFor(it) } ?: systemLocale()
+        selectedTag(context)?.let { localeFor(it) } ?: contextLocale(context)
 
     /** Locale model replies should use (explicit reply choice or app locale). */
     @JvmStatic
@@ -94,6 +100,11 @@ object AppLanguage {
         return if (!locales.isEmpty) locales[0] else Locale.getDefault()
     }
 
+    private fun contextLocale(context: Context): Locale {
+        val locales = context.resources.configuration.locales
+        return if (!locales.isEmpty) locales[0] else systemLocale()
+    }
+
     /**
      * Wraps [base] with the selected app language. Call from every Activity's
      * `attachBaseContext` (chained with `InterfaceSize.wrap`) and from the
@@ -104,8 +115,9 @@ object AppLanguage {
     fun wrap(base: Context): Context {
         val tag = selectedTag(base)
         if (tag == null) {
-            // Undo a previous explicit choice in this process.
-            Locale.setDefault(systemLocale())
+            // Undo a previous explicit choice in this process, keeping any
+            // Android per-app language applied to the base context.
+            Locale.setDefault(contextLocale(base))
             return base
         }
         val locale = localeFor(tag)
@@ -138,15 +150,20 @@ object AppLanguage {
     }
 
     /**
-     * Locale for system TTS: the selected app language wins, then a detected
-     * language tag from the spoken text, then the system locale. Callers fall
-     * back further when the engine lacks the voice.
+     * Locale for system TTS: explicit reply language wins, then selected app
+     * language, then a detected language tag, then the effective locale.
+     * Callers fall back further when the engine lacks the voice.
      */
     @JvmStatic
     fun ttsLocale(context: Context, detectedTag: String?): Locale =
-        selectedTag(context)?.let { localeFor(it) }
-            ?: normalize(detectedTag)?.let { localeFor(it) }
-            ?: systemLocale()
+        ttsTag(replyTag(context), selectedTag(context), detectedTag)
+            ?.let { localeFor(it) }
+            ?: effectiveLocale(context)
+
+    /** Pure core of [ttsLocale] for unit tests. */
+    @JvmStatic
+    fun ttsTag(replyTag: String?, appTag: String?, detectedTag: String?): String? =
+        normalize(replyTag) ?: normalize(appTag) ?: normalize(detectedTag)
 
     /**
      * Recreates [activity] when the persisted app language differs from the

@@ -1359,10 +1359,16 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     private java.util.Locale localeForSpokenText(String text) {
-        // Selected app language wins over diacritic detection; system is the fallback.
-        String selected = AppLanguage.selectedTag(app);
-        if (selected != null) return AppLanguage.localeFor(selected);
-        return ModelRuntimeText.localeForSpokenText(text);
+        // Explicit reply/app language wins over script/diacritic detection.
+        if (AppLanguage.replyTag(app) != null || AppLanguage.selectedTag(app) != null) {
+            return AppLanguage.replyLocale(app);
+        }
+        java.util.Locale detected = ModelRuntimeText.localeForSpokenText(text);
+        if (!java.util.Locale.US.equals(detected)) return detected;
+        java.util.Locale effective = AppLanguage.effectiveLocale(app);
+        return AppLanguage.normalize(effective.toLanguageTag()) != null
+            ? effective
+            : java.util.Locale.US;
     }
 
     private void generateSystemSpeech(String reply, java.util.Locale locale) {
