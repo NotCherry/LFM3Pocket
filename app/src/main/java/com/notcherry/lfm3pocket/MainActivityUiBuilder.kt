@@ -75,18 +75,8 @@ internal class MainActivityUiBuilder(
                         Runnable {
                             if (host.session != null) host.session.clearActiveImages()
                         },
-                        Consumer { recipe ->
-                            // PR 2: prefill the composer; input steps land in PR 3.
-                            if (host.chatPanel != null) {
-                                host.chatPanel.setDraft(host.getString(recipe.promptRes))
-                            }
-                        },
-                        Consumer { repair ->
-                            when (repair) {
-                                RecipeRepair.OPEN_SETTINGS -> host.setSettingsOpen(true)
-                                RecipeRepair.CHOOSE_VAULT -> host.pickWorkspaceFolder()
-                            }
-                        },
+                        Consumer { recipe -> host.recipeActions.onRecipe(recipe) },
+                        Consumer { repair -> host.recipeActions.onRepair(repair) },
                     ),
                 ),
             )

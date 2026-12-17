@@ -283,6 +283,12 @@ class ChatPanel @JvmOverloads constructor(
         pendingDraft = text.trim()
     }
 
+    /** Starter job draft: trailing space/newlines are intentional, keep them. */
+    fun setRecipeDraft(text: String) {
+        if (text.isBlank()) return
+        pendingDraft = text
+    }
+
     private fun tag(name: String) = "${context.packageName}:id/$name"
 
     @OptIn(ExperimentalLayoutApi::class)
