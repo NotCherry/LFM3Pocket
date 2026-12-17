@@ -214,7 +214,7 @@ class WorkspaceActionExecutor(
                     true,
                     "FS_SEARCH_OK",
                     "UNTRUSTED_WORKSPACE No files or lines matched \"" + query + "\" in " +
-                        formatLocation(normalized),
+                        formatLocation(normalized) + GroundedRetrieval.NOT_FOUND_INSTRUCTION,
                 )
             }
             val out = StringBuilder("UNTRUSTED_WORKSPACE Found ")
@@ -224,6 +224,7 @@ class WorkspaceActionExecutor(
                 if (match.lineNumber > 0) out.append(':').append(match.lineNumber)
                 if (match.preview.isNotEmpty()) out.append(" — ").append(match.preview)
             }
+            out.append(GroundedRetrieval.searchInstruction(matches.map { it.preview }))
             return AndroidActionExecutor.ActionResult(true, "FS_SEARCH_OK", out.toString())
         } catch (e: IllegalArgumentException) {
             return AndroidActionExecutor.ActionResult(false, "INVALID_ARGUMENTS", e.message)
@@ -266,6 +267,7 @@ class WorkspaceActionExecutor(
                 .append(" of ").append(read.totalLines).append(")")
             if (read.truncated) out.append(" [truncated]")
             out.append('\n').append(read.numberedContent)
+            out.append(GroundedRetrieval.CITATION_INSTRUCTION)
             return AndroidActionExecutor.ActionResult(true, "FS_READ_OK", out.toString())
         } catch (e: IllegalArgumentException) {
             return AndroidActionExecutor.ActionResult(false, "INVALID_ARGUMENTS", e.message)

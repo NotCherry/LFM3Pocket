@@ -772,7 +772,7 @@ public final class LfmAgentHarnessTest {
         engine.replies.add(s2Raw);
         engine.replies.add(s3Raw);
         engine.replies.add(s4Raw);
-        engine.replies.add("Read all four notes.");
+        engine.replies.add("Read all four notes.\n[cite: a.md] \"Note content is here for reading.\"");
 
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
                 (ep, q) -> Collections.emptyList(),
@@ -787,7 +787,8 @@ public final class LfmAgentHarnessTest {
                 return req.tool == ToolRegistry.Tool.FS_READ;
             }
             @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request req) {
-                return new AndroidActionExecutor.ActionResult(true, "OK", "content");
+                return new AndroidActionExecutor.ActionResult(true, "FS_READ_OK",
+                        "UNTRUSTED_WORKSPACE File a.md (lines 1-1 of 1)\n1: Note content is here for reading.");
             }
             @Override public void proposeTool(ToolRegistry.Request req) {}
         });
@@ -806,6 +807,6 @@ public final class LfmAgentHarnessTest {
                 engine.prompts.get(4).contains("T4_OVERFLOW"));
         assertTrue("Step 4 cleaned tool call must remain in Step 5 prompt",
                 engine.prompts.get(4).contains("<function=fs_read><parameter=path>d.md</parameter>"));
-        assertEquals("Read all four notes.", session.snapshot().turns.get(1).text);
+        assertTrue(session.snapshot().turns.get(1).text.startsWith("Read all four notes."));
     }
 }

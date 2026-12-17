@@ -1655,6 +1655,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 return AppLanguage.replyDirective(app);
             }
 
+            @Override public String groundedNotFoundText() {
+                return app.getString(R.string.grounded_not_found);
+            }
+
             @Override public ToolRegistry registry() {
                 return new ToolRegistry(() -> System.currentTimeMillis() / 1000L, app.externalToolProviders());
             }

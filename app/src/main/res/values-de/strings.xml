@@ -321,6 +321,7 @@ com.whatsapp</string>
     <string name="recipe_unavailable_no_vault">Noch kein Vault verbunden. Wähle deinen Notizordner, und dieser Job antwortet daraus.</string>
     <string name="recipe_repair_open_settings">Einstellungen öffnen</string>
     <string name="recipe_repair_choose_vault">Vault-Ordner wählen</string>
+    <string name="grounded_not_found">Das habe ich in deinem Vault/PDF nicht gefunden, also rate ich nicht. Versuch andere Wörter oder zeig mir die Notiz/Seite.</string>
     <string name="status_no_model_loaded">Kein Modell geladen. Einstellungen öffnen und LFM3-GGUF-Datei wählen.</string>
     <string name="status_text_model_ready">Textmodell bereit · offline</string>
     <string name="status_omni_model_ready">Modell und Projektor geladen · offline</string>

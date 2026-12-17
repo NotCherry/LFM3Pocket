@@ -35,6 +35,7 @@ public class ChatSessionDocumentTest {
     @Test public void documentContentIsInjectedAsUntrustedAndCitesFilename() {
         Queue worker = new Queue(), ui = new Queue();
         FakeEngine engine = new FakeEngine();
+        engine.reply = "Summary from the document.\n[cite: notes.txt] \"Secret fact: blue cat.\"";
         List<ChatSession.CompletedTurn> saved = new ArrayList<>();
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1,
                 (endpoint, question) -> Collections.emptyList(),
@@ -55,7 +56,7 @@ public class ChatSessionDocumentTest {
         assertTrue("document turns must be marked untrusted", saved.get(0).untrustedDocumentContext);
         ChatSnapshot snapshot = session.snapshot();
         assertTrue(snapshot.turns.get(0).text.contains("[documents attached: notes.txt]"));
-        assertEquals("Summary from the document.", snapshot.turns.get(1).text);
+        assertEquals(engine.reply, snapshot.turns.get(1).text);
     }
 
     @Test public void plantedToolJsonInDocumentCreatesNoToolProposal() {
