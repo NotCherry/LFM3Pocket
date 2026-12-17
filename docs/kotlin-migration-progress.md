@@ -41,3 +41,6 @@ Tracking autonomous execution of [ADR 0070](adr/0070-kotlin-first.md) and the `A
 - [ ] MCP client on coroutines + `kotlinx-serialization`
 - [ ] Generic `PackDownloader` with `Flow` progress replacing duplicated download families
 - [ ] Chat state as `StateFlow` extracted from `ChatSession`
+
+### New Kotlin-only feature files (ADR 0070)
+- **One-tap model download + device-fit guard (#507, #509, #510)**: `RecommendedModelManifest.kt`, `DeviceFitEvaluator.kt`, `ResumablePackDownloader.kt` (split out from `PackDownloader.kt`), `RecommendedModelDownloadTask.kt` (`StateFlow` + ETA estimator), `RecommendedModelCard.kt` (Compose UI), plus Kotlin JVM tests.
