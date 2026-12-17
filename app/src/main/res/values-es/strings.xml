@@ -316,6 +316,7 @@ com.whatsapp</string>
     <string name="recipe_unavailable_no_vault">Aún no hay vault conectado. Elige tu carpeta de notas y esta tarea responderá desde ella.</string>
     <string name="recipe_repair_open_settings">Abrir Ajustes</string>
     <string name="recipe_repair_choose_vault">Elegir carpeta del vault</string>
+    <string name="grounded_not_found">No lo encontré en tu vault/PDF, así que no voy a adivinar. Prueba con otras palabras o indícame la nota/página.</string>
     <string name="status_no_model_loaded">Ningún modelo cargado. Abre Ajustes para seleccionar un archivo GGUF de LFM3.</string>
     <string name="status_text_model_ready">Modelo de texto listo · sin conexión</string>
     <string name="status_omni_model_ready">Modelo y proyector cargados · sin conexión</string>
