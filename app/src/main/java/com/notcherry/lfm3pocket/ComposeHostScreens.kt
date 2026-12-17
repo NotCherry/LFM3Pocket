@@ -497,7 +497,9 @@ private fun StillwaterHome(
                     }
                     TextButton(
                         onClick = onAbout,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("${context.packageName}:id/home_about"),
                         contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
                         colors = StillwaterControls.textButtonColors(),
                     ) {
