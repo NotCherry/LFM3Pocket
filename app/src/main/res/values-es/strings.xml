@@ -295,12 +295,6 @@ com.whatsapp</string>
     <string name="unloading_model">Descargando…</string>
     <string name="unload_model_loading">Descargar (cargando…)</string>
     <string name="loading_short">Cargando…</string>
-    <string name="chat_suggest_photo_prompt">¿Qué colores y formas hay en la imagen?</string>
-    <string name="chat_suggest_photo_hint">Foto · en el dispositivo</string>
-    <string name="chat_suggest_text_prompt">Escribe un párrafo conciso sobre la privacidad local en el dispositivo.</string>
-    <string name="chat_suggest_text_hint">Texto · local</string>
-    <string name="chat_suggest_tool_prompt">Pon un temporizador de cuarenta y cinco segundos</string>
-    <string name="chat_suggest_tool_hint">Necesita tu aprobación</string>
     <string name="recipe_heading">Tareas para empezar</string>
     <string name="recipe_contract_title">Revisar un contrato</string>
     <string name="recipe_contract_subtitle">Obligaciones y plazos, en el dispositivo</string>

@@ -300,12 +300,6 @@ com.whatsapp</string>
     <string name="unloading_model">Wird entladen…</string>
     <string name="unload_model_loading">Entladen (lädt…)</string>
     <string name="loading_short">Lädt…</string>
-    <string name="chat_suggest_photo_prompt">Welche Farben und Formen sind im Bild?</string>
-    <string name="chat_suggest_photo_hint">Foto · auf dem Gerät</string>
-    <string name="chat_suggest_text_prompt">Schreibe einen knappen Absatz über lokale Privatsphäre auf dem Gerät.</string>
-    <string name="chat_suggest_text_hint">Text · lokal</string>
-    <string name="chat_suggest_tool_prompt">Stelle einen Timer auf fünfundvierzig Sekunden</string>
-    <string name="chat_suggest_tool_hint">Braucht deine Genehmigung</string>
     <string name="recipe_heading">Starter-Jobs</string>
     <string name="recipe_contract_title">Vertrag prüfen</string>
     <string name="recipe_contract_subtitle">Pflichten und Fristen, auf dem Gerät</string>

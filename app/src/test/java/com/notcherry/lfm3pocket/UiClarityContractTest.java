@@ -44,7 +44,8 @@ public final class UiClarityContractTest {
     @Test
     public void autoLoadingUiIsExposedInChatAndModelManager() throws Exception {
         Path root = repoRoot();
-        String chatTurnList = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatTurnList.kt"));
+        // Empty-state model cards live in EmptyConversationCards.kt since starter jobs.
+        String chatTurnList = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/EmptyConversationCards.kt"));
         assertTrue("Empty chat must show auto-loading card", chatTurnList.contains("chat_empty_loading_model"));
         assertTrue("Auto-loading card must show informative loading button", chatTurnList.contains("chat_empty_loading_button"));
         assertTrue("Auto-loading card must use dedicated title string", chatTurnList.contains("R.string.chat_empty_loading_model_title"));

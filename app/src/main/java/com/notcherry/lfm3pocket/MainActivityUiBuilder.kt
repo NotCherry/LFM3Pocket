@@ -75,6 +75,18 @@ internal class MainActivityUiBuilder(
                         Runnable {
                             if (host.session != null) host.session.clearActiveImages()
                         },
+                        Consumer { recipe ->
+                            // PR 2: prefill the composer; input steps land in PR 3.
+                            if (host.chatPanel != null) {
+                                host.chatPanel.setDraft(host.getString(recipe.promptRes))
+                            }
+                        },
+                        Consumer { repair ->
+                            when (repair) {
+                                RecipeRepair.OPEN_SETTINGS -> host.setSettingsOpen(true)
+                                RecipeRepair.CHOOSE_VAULT -> host.pickWorkspaceFolder()
+                            }
+                        },
                     ),
                 ),
             )
@@ -427,6 +439,13 @@ internal class MainActivityUiBuilder(
                 modelReady &&
                 host.settingsLoaded
         host.chatPanel.setModelState(modelReady, modelLoading, modelState.modelLabel)
+        host.chatPanel.setRecipeEnvironment(
+            RecipeEnvironment(
+                modelReady = modelReady,
+                visionReady = modelReady && !host.runtime.loadedProjectorKey().isNullOrEmpty(),
+                vaultReady = RuntimePreferences(host).workspaceTreeUri().isNotBlank(),
+            ),
+        )
         host.chatPanel.updateControls(
             !busyNow && modelReady && host.settingsLoaded,
             host.generating ||

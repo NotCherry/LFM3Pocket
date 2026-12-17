@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
  * Chat shell: Compose Atlas turns plus a real Android [R.id.chat_transcript] TextView so
  * UiAutomator Stage 1 can read flat transcript text without Compose occlusion/alpha issues.
  */
+@Suppress("LongParameterList") // Host wiring bundle; each callback is one existing host action.
 class ChatPanel @JvmOverloads constructor(
     context: Context,
     private val send: Consumer<String>,
@@ -79,6 +80,8 @@ class ChatPanel @JvmOverloads constructor(
     private val openAttachment: Consumer<ChatSnapshot.AttachmentRef> = Consumer { },
     private val clearActiveDocuments: Runnable = Runnable { },
     private val clearActiveImages: Runnable = Runnable { },
+    private val onRecipe: Consumer<StarterRecipe> = Consumer { },
+    private val onRecipeRepair: Consumer<RecipeRepair> = Consumer { },
 ) : LinearLayout(context) {
     class ImageItem(
         val path: String,
@@ -121,6 +124,7 @@ class ChatPanel @JvmOverloads constructor(
     private var importingDocumentLabels by mutableStateOf<List<String>>(emptyList())
     private var controls by mutableStateOf(Controls())
     private var pendingDraft by mutableStateOf<String?>(null)
+    private var recipeEnvState by mutableStateOf(RecipeEnvironment(false, false, false))
 
     private val transcriptHost = TextView(context).apply {
         id = R.id.chat_transcript
@@ -162,6 +166,11 @@ class ChatPanel @JvmOverloads constructor(
         snapshot = next
         publishFlatTranscript(FlatTranscriptFormatter.formatSnapshot(next))
         liveStatus = next.status
+    }
+
+    /** Starter job availability, refreshed by the host on every control paint. */
+    fun setRecipeEnvironment(environment: RecipeEnvironment) {
+        recipeEnvState = environment
     }
 
     fun setIdleMode(searchEnabled: Boolean) {
@@ -348,7 +357,11 @@ class ChatPanel @JvmOverloads constructor(
                     modelLoading = modelLoadingState,
                     selectedModelName = selectedModelName,
                     onOpenSettings = { openSettings.run() },
-                    onSuggest = { input = it },
+                    recipes = RecipeCardsDeps(
+                        environment = recipeEnvState,
+                        onRecipe = { recipe -> onRecipe.accept(recipe) },
+                        onRepair = { repair -> onRecipeRepair.accept(repair) },
+                    ),
                     onRetryInterrupted = { turnId -> retryInterrupted.accept(turnId) },
                     onOpenAttachment = { ref -> openAttachment.accept(ref) },
                 )
