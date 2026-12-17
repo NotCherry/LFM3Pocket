@@ -79,8 +79,8 @@ public final class InferenceSettingsE2eTest {
             int w=device.getDisplayWidth(), h=device.getDisplayHeight();
             // Down first (field below fold), then up (field scrolled off top
             // after the inline error banner appears).
-            if(swipe<4) device.swipe(w/2,h*3/4,w/2,h/4,18);
-            else device.swipe(w/2,h/4,w/2,h*3/4,18);
+            if(swipe<6) device.swipe(w/2,h*3/4,w/2,h/2,24);
+            else device.swipe(w/2,h/2,w/2,h*3/4,24);
             device.waitForIdle(500);
             try{Thread.sleep(600L);}catch(InterruptedException e){Thread.currentThread().interrupt();}
             field=device.findObject(By.res(pkg,id));
