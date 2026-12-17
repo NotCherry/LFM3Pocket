@@ -82,7 +82,18 @@ public final class InferenceSettingsE2eTest {
             try{Thread.sleep(600L);}catch(InterruptedException e){Thread.currentThread().interrupt();}
             field=device.findObject(By.res(pkg,id));
         }
-        assertNotNull(id,field);
+        if(field==null) {
+            StringBuilder diag=new StringBuilder(id).append(" not found; visible texts:");
+            for(UiObject2 o:device.findObjects(By.clazz("android.widget.TextView"))) {
+                String t=o.getText(); if(t!=null && !t.isEmpty()) diag.append(" [").append(t).append("]");
+            }
+            diag.append(" buttons:");
+            for(UiObject2 o:device.findObjects(By.clazz("android.widget.Button"))) {
+                String t=o.getText(); diag.append(" [").append(t).append(" ").append(o.getVisibleBounds()).append("]");
+            }
+            diag.append(" edits:").append(device.findObjects(By.clazz("android.widget.EditText")).size());
+            org.junit.Assert.fail(diag.toString());
+        }
         field.click();
         field.setText(value);
     }
