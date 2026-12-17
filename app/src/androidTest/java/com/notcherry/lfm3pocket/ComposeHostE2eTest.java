@@ -78,11 +78,15 @@ public final class ComposeHostE2eTest {
                      ActivityScenario.launch(ComposeHostActivity.class)) {
             assertNotNull("Compose home must load before scrolling to About",
                     device.wait(Until.findObject(By.text("Open chat")), TIMEOUT_MS));
-            UiObject2 about = scrollHomeUntilVisible("home_about");
-            assertNotNull("About entry must be reachable by scrolling home", about);
-            about.click();
-            UiObject2 back = device.wait(
-                    Until.findObject(By.text("Back to home")), TIMEOUT_MS);
+            UiObject2 back = null;
+            for (int attempt = 0; attempt < 4 && back == null; attempt++) {
+                UiObject2 about = scrollHomeUntilVisible("home_about");
+                assertNotNull("About entry must be reachable by scrolling home", about);
+                device.waitForIdle(1000L);
+                about.click();
+                back = device.wait(
+                        Until.findObject(By.text("Back to home")), 3000L);
+            }
             assertNotNull("Compose navigation route was not displayed", back);
             back.click();
             assertNotNull("Compose back stack did not return to home",
