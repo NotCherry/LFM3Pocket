@@ -200,7 +200,7 @@ android {
     }
     androidResources {
         // en-rXA/ar-rXB: debug pseudolocales (pseudoLocalesEnabled); absent in release resources.
-        localeFilters += ['en', 'pl', 'es', 'pt-rBR', 'en-rXA', 'ar-rXB']
+        localeFilters += ['en', 'pl', 'es', 'pt-rBR', 'de', 'en-rXA', 'ar-rXB']
     }
     buildFeatures {
         compose true
