@@ -78,6 +78,22 @@ object ResumablePackDownload {
         }
     }
 
+
+    /** Bytes already on disk as resumable partials (completed files excluded). */
+    fun partialBytes(dir: File, artifacts: List<VerifiedPackArtifact>): Long =
+        artifacts.sumOf { if (isCompleteSize(dir, it)) 0L else partialSize(dir, it) }
+
+    /** Bytes still to fetch; size-complete files count as done (SHA checked on download). */
+    fun remainingBytes(dir: File, artifacts: List<VerifiedPackArtifact>): Long =
+        artifacts.sumOf {
+            if (isCompleteSize(dir, it)) 0L else it.expectedBytes - partialSize(dir, it)
+        }
+
+    /** Explicit user cleanup of resumable partials; completed files stay. */
+    fun discardPartials(dir: File, artifacts: List<VerifiedPackArtifact>) {
+        artifacts.forEach { File(dir, partialName(it)).delete() }
+    }
+
     private class Session(
         val cancel: ModelDownloadCancelToken?,
         val clock: LongSupplier,
@@ -88,6 +104,14 @@ object ResumablePackDownload {
     )
 
     private fun partialName(artifact: VerifiedPackArtifact): String = "${artifact.fileName}.partial"
+
+    private fun partialSize(dir: File, artifact: VerifiedPackArtifact): Long =
+        minOf(File(dir, partialName(artifact)).length(), artifact.expectedBytes)
+
+    private fun isCompleteSize(dir: File, artifact: VerifiedPackArtifact): Boolean {
+        val target = File(dir, artifact.fileName)
+        return target.isFile && target.length() == artifact.expectedBytes
+    }
 
     private fun downloadArtifact(
         dir: File,
