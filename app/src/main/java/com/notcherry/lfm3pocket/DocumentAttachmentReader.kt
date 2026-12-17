@@ -21,6 +21,7 @@ internal object DocumentAttachmentReader {
         text: String?,
         error: String?,
         noExtractableText: Boolean,
+        val coverage: PdfCoverage? = null,
     ) {
         @JvmField
         val displayName: String = displayName ?: "document"
@@ -40,6 +41,10 @@ internal object DocumentAttachmentReader {
             @JvmStatic
             fun ok(displayName: String?, text: String?): Result =
                 Result(displayName, text, null, false)
+
+            @JvmStatic
+            fun ok(displayName: String?, text: String?, coverage: PdfCoverage?): Result =
+                Result(displayName, text, null, false, coverage)
 
             @JvmStatic
             fun error(displayName: String?, error: String?): Result =
@@ -94,7 +99,9 @@ internal object DocumentAttachmentReader {
                             "or encrypted). Attach a text file or render pages as images for vision.",
                     )
                 }
-                return Result.ok(name, extracted.trim { it <= ' ' })
+                val coverage = PdfCoverageAnalyzer.analyze(file)
+                val withCoverage = coverage.promptLine() + "\n" + extracted.trim { it <= ' ' }
+                return Result.ok(name, withCoverage, coverage)
             } catch (_: IOException) {
                 return Result.error(name, "Could not read this PDF file.")
             } catch (_: OutOfMemoryError) {
