@@ -38,10 +38,14 @@ internal class ChatShellSection(
         openAttachment: Consumer<ChatSnapshot.AttachmentRef>?,
         clearActiveDocuments: Runnable?,
         clearActiveImages: Runnable?,
+        onRecipe: Consumer<StarterRecipe>? = null,
+        onRecipeRepair: Consumer<RecipeRepair>? = null,
     ) {
         val openAttachment: Consumer<ChatSnapshot.AttachmentRef> = openAttachment ?: Consumer {}
         val clearActiveDocuments: Runnable = clearActiveDocuments ?: Runnable {}
         val clearActiveImages: Runnable = clearActiveImages ?: Runnable {}
+        val onRecipe: Consumer<StarterRecipe> = onRecipe ?: Consumer {}
+        val onRecipeRepair: Consumer<RecipeRepair> = onRecipeRepair ?: Consumer {}
 
         constructor(
             send: Consumer<String>,
@@ -241,6 +245,8 @@ internal class ChatShellSection(
                 panel.openAttachment,
                 panel.clearActiveDocuments,
                 panel.clearActiveImages,
+                panel.onRecipe,
+                panel.onRecipeRepair,
             )
         chatPanelView = chatPanel
         chatRoot.addView(chatPanel, LinearLayout.LayoutParams(-1, 0, 1f))

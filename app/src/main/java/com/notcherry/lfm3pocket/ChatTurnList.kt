@@ -89,6 +89,7 @@ internal fun parseUserTurnAttachments(raw: String): ParsedUserTurn {
  * Atlas chat transcript visuals: open text blocks, Reasoning rail, expandable tool calls, markdown, sources.
  * Flat Automator text lives on ChatPanel's real [R.id.chat_transcript] TextView (U08/U15).
  */
+@Suppress("LongParameterList") // Transcript state + host callbacks; recipes already bundled.
 @Composable
 fun ChatTurnList(
     turns: List<ChatSnapshot.Turn>,
@@ -101,7 +102,7 @@ fun ChatTurnList(
     modelLoading: Boolean = false,
     selectedModelName: String = "",
     onOpenSettings: () -> Unit = {},
-    onSuggest: (String) -> Unit = {},
+    recipes: RecipeCardsDeps = RecipeCardsDeps(),
     onRetryInterrupted: (String) -> Unit = {},
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
 ) {
@@ -128,7 +129,7 @@ fun ChatTurnList(
                 modelLoading = modelLoading,
                 selectedModelName = selectedModelName,
                 onOpenSettings = onOpenSettings,
-                onSuggest = onSuggest,
+                recipes = recipes,
             )
         } else {
             turns.forEachIndexed { index, turn ->
@@ -337,6 +338,7 @@ private fun AssistantAnswerColumn(
     }
 }
 
+@Suppress("LongParameterList") // Empty-state state + bundled recipe deps.
 @Composable
 private fun EmptyConversation(
     packageName: String,
@@ -344,110 +346,13 @@ private fun EmptyConversation(
     modelLoading: Boolean,
     selectedModelName: String,
     onOpenSettings: () -> Unit,
-    onSuggest: (String) -> Unit,
+    recipes: RecipeCardsDeps,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     Column(Modifier.padding(horizontal = space.space2, vertical = space.space4)) {
-        if (!modelReady && modelLoading) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                    .border(1.dp, atlas.accent, MaterialTheme.shapes.large)
-                    .padding(space.space4)
-                    .testTag("$packageName:id/chat_empty_loading_model"),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(space.space2),
-                ) {
-                    CircularProgressIndicator(
-                        Modifier.size(18.dp),
-                        color = atlas.accent,
-                        trackColor = atlas.border,
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = stringResource(R.string.chat_empty_loading_model_title),
-                        style = type.title,
-                        color = atlas.ink,
-                    )
-                }
-                if (selectedModelName.isNotBlank()) {
-                    Spacer(Modifier.height(space.space1))
-                    Text(
-                        text = selectedModelName,
-                        style = type.mono,
-                        color = atlas.accent,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(space.space1))
-                Text(
-                    text = stringResource(R.string.chat_empty_loading_model_body),
-                    style = type.bodySmall,
-                    color = atlas.inkSoft,
-                )
-                Spacer(Modifier.height(space.space3))
-                OutlinedButton(
-                    onClick = {},
-                    enabled = false,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 42.dp)
-                        .testTag("$packageName:id/chat_empty_loading_button"),
-                    shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, atlas.accent.copy(alpha = 0.6f)),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    CircularProgressIndicator(
-                        Modifier.size(14.dp),
-                        color = atlas.accent,
-                        trackColor = atlas.border,
-                        strokeWidth = 1.8.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.loading_model))
-                }
-            }
-            Spacer(Modifier.height(space.space5))
-        } else if (!modelReady) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                    .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
-                    .padding(space.space4),
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_empty_no_model_title),
-                    style = type.title,
-                    color = atlas.ink,
-                )
-                Spacer(Modifier.height(space.space1))
-                Text(
-                    text = stringResource(R.string.chat_empty_no_model_body),
-                    style = type.bodySmall,
-                    color = atlas.inkSoft,
-                )
-                Spacer(Modifier.height(space.space3))
-                Button(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 42.dp)
-                        .testTag("$packageName:id/chat_empty_open_settings"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = StillwaterControls.buttonColors(),
-                ) {
-                    Text(stringResource(R.string.chat_empty_open_settings))
-                }
-            }
-            Spacer(Modifier.height(space.space5))
-        }
+        EmptyModelStateCard(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings)
         Text(
             text = stringResource(R.string.chat_empty_title),
             style = type.headline,
@@ -460,31 +365,7 @@ private fun EmptyConversation(
             color = atlas.inkSoft,
         )
         Spacer(Modifier.height(space.space4))
-        val prompts = listOf(
-            stringResource(R.string.chat_suggest_photo_prompt) to stringResource(R.string.chat_suggest_photo_hint),
-            stringResource(R.string.chat_suggest_text_prompt) to stringResource(R.string.chat_suggest_text_hint),
-            stringResource(R.string.chat_suggest_tool_prompt) to stringResource(R.string.chat_suggest_tool_hint),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(space.space2)) {
-            prompts.forEach { (prompt, hint) ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                        .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                        .clickable { onSuggest(prompt) }
-                        .padding(horizontal = space.space4, vertical = space.space3),
-                ) {
-                    Text(prompt, style = type.body, color = atlas.ink)
-                    Text(
-                        hint,
-                        style = type.bodySmall,
-                        color = atlas.inkMuted,
-                        modifier = Modifier.padding(top = 3.dp),
-                    )
-                }
-            }
-        }
+        StarterRecipeCards(packageName = packageName, deps = recipes)
     }
 }
 
