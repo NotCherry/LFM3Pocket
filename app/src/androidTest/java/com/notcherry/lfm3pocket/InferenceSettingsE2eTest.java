@@ -76,14 +76,33 @@ public final class InferenceSettingsE2eTest {
         // inference fields sit below the fold and the legacy ScrollView
         // helper cannot scroll them into view. Swipe-search bounded.
         for(int swipe=0;field==null && swipe<12;swipe++) {
-            int w=device.getDisplayWidth(), h=device.getDisplayHeight();
-            // Down first (field below fold), then up (field scrolled off top
-            // after the inline error banner appears).
-            if(swipe<6) device.swipe(w/2,h*3/4,w/2,h/2,24);
-            else device.swipe(w/2,h/2,w/2,h*3/4,24);
+            // Deterministic: ask the real ScrollView to reveal the field.
+            // Swipe gestures miss on the small AVD once the keyboard/error
+            // banner shrinks the viewport.
+            scenario.onActivity(activity -> {
+                android.view.View target=activity.findViewById(viewId);
+                android.widget.ScrollView scroll=
+                        activity.findViewById(R.id.model_configuration_scroll);
+                if(target==null || scroll==null) return;
+                android.graphics.Rect rect=new android.graphics.Rect(
+                        0,0,target.getWidth(),target.getHeight());
+                try {
+                    scroll.offsetDescendantRectToMyCoords(target,rect);
+                    scroll.scrollTo(0,Math.max(0,rect.top-120));
+                } catch(IllegalArgumentException ignored) { }
+                target.requestRectangleOnScreen(
+                        new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),true);
+            });
             device.waitForIdle(500);
             try{Thread.sleep(600L);}catch(InterruptedException e){Thread.currentThread().interrupt();}
             field=device.findObject(By.res(pkg,id));
+            if(field==null) {
+                int w=device.getDisplayWidth(), h=device.getDisplayHeight();
+                if(swipe<6) device.swipe(w/2,h*3/4,w/2,h/2,24);
+                else device.swipe(w/2,h/2,w/2,h*3/4,24);
+                device.waitForIdle(500);
+                field=device.findObject(By.res(pkg,id));
+            }
         }
         if(field==null) {
             StringBuilder diag=new StringBuilder(id).append(" not found; visible texts:");
