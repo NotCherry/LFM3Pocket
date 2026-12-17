@@ -20,6 +20,7 @@ enum class RecipeInput {
     PHOTO,
     VAULT,
     TEXT,
+    VOICE,
 }
 
 /** Capability that must already be in place for the recipe to run. */
@@ -65,6 +66,18 @@ sealed interface RecipeAvailability {
 object StarterRecipes {
     val all: List<StarterRecipe> =
         listOf(
+            // Deterministic classifier + offline STT: the one starter job
+            // that needs no loaded model, so it leads the empty chat.
+            StarterRecipe(
+                id = "voice_capture",
+                titleRes = R.string.recipe_voice_title,
+                subtitleRes = R.string.recipe_voice_subtitle,
+                promptRes = R.string.recipe_voice_prompt,
+                icon = "🎙",
+                input = RecipeInput.VOICE,
+                requirements = emptySet(),
+                sendImmediately = false,
+            ),
             StarterRecipe(
                 id = "review_contract",
                 titleRes = R.string.recipe_contract_title,

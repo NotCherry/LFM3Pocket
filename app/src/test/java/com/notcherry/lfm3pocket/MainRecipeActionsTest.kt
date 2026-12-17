@@ -29,6 +29,11 @@ class MainRecipeActionsTest {
     }
 
     @Test
+    fun voiceCaptureStartsRecordingFlow() {
+        assertEquals(RecipeAction.VOICE_CAPTURE, recipeActionFor(recipe("voice_capture")))
+    }
+
+    @Test
     fun airplaneSendsImmediatelyWithoutInputStep() {
         assertEquals(RecipeAction.SEND_NOW, recipeActionFor(recipe("airplane_check")))
     }

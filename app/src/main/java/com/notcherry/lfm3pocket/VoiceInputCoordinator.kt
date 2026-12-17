@@ -51,6 +51,10 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
 
     @Volatile
     private var transcribingVoiceInput: Boolean = false
+
+    /** Next STT transcript goes to the voice-capture card, not the chat. */
+    @Volatile
+    private var captureNextTranscript: Boolean = false
     private var pendingAssistantVoiceSession: Boolean = false
     private var microphoneRequested: Boolean = false
 
@@ -116,6 +120,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
 
     @JvmName("cancelAllOnClear")
     internal fun cancelAllOnClear() {
+        captureNextTranscript = false
         voiceSttCancelled.set(true)
         transcribingVoiceInput = false
         if (recordingActive()) recordingController.cancel()
@@ -210,6 +215,36 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
         recordingController.start()
     }
 
+    /**
+     * Voice capture entry (recipe card): record with the existing offline
+     * STT pipeline, then hand the transcript to the Approve/Reject capture
+     * card. Needs the STT text pipeline — Omni audio attachments have no
+     * transcript to classify, so that mode gets an honest status instead.
+     * Nothing records in the background: this is the same tap-to-record
+     * flow as voice input, stopped by the user's tap on Stop.
+     */
+    @JvmName("startVoiceCapture")
+    internal fun startVoiceCapture() {
+        when {
+            recordingActive() || deps.isBusy.asBoolean || !deps.isForeground.asBoolean -> Unit
+            !SpeechInputProviders.usesSttTextPipeline(deps.activity) ->
+                deps.setChatStatus.accept(deps.activity.getString(R.string.voice_capture_needs_stt))
+            ensureSttInputReadyIfSelected() -> {
+                captureNextTranscript = true
+                if (!(deps.activity.application as Lfm3PocketApplication).hasMicrophonePermission()) {
+                    microphoneRequested = true
+                    deps.requestAudioPermission.run()
+                } else {
+                    voiceSttCancelled.set(false)
+                    deps.setChatStatus.accept(deps.activity.getString(R.string.voice_capture_started))
+                    recordingController.start()
+                    deps.updateControls.run()
+                }
+            }
+            else -> Unit
+        }
+    }
+
     @JvmName("toggleSpokenReply")
     internal fun toggleSpokenReply() {
         val reply = deps.lastAssistantReply.get()
@@ -291,6 +326,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
         ) {
             if (ensureSttInputReadyIfSelected()) recordingController.start()
         } else {
+            captureNextTranscript = false
             deps.setChatStatus.accept(deps.activity.getString(R.string.status_microphone_access_needed))
         }
         if (!granted) pendingAssistantVoiceSession = false
@@ -298,6 +334,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
 
     @JvmName("onStop")
     internal fun onStop() {
+        captureNextTranscript = false
         voiceSttCancelled.set(true)
         if (recordingActive()) recordingController.cancel()
     }
@@ -381,6 +418,13 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
                     return@post
                 }
                 deps.updateControls.run()
+                if (captureNextTranscript) {
+                    captureNextTranscript = false
+                    VoiceCaptureDialog.show(deps.activity, stt.text) { status ->
+                        deps.setChatStatus.accept(status)
+                    }
+                    return@post
+                }
                 val runtime = deps.runtime
                 val handle = if (runtime == null) 0L else runtime.handle()
                 val unloading = runtime != null && runtime.isUnloading()

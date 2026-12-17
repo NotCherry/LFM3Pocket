@@ -350,6 +350,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
 
     void pickWorkspaceFolder() { pickers.pickWorkspaceFolder(); }
 
+    void startVoiceCapture() { voiceCoordinator.startVoiceCapture(); }
+
     void requestNotificationPermissionForModelDownloadIfNeeded() {
         pickers.requestNotificationPermissionForModelDownloadIfNeeded();
     }

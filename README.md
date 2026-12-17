@@ -68,6 +68,7 @@ Open Hanami with a model loaded and the empty chat shows **Starter jobs** — re
 
 | Starter job | What happens | Needs |
 | :--- | :--- | :--- |
+| **Voice capture** | Tap, talk, tap Stop. Hanami transcribes offline and proposes a vault note, calendar event, or reminder — deterministic, no model needed. Nothing is saved until you approve the card. | Offline speech-to-text pack |
 | **Review a contract** | Pick a PDF; Hanami lists your obligations, deadlines, payments and anything unusual — on-device. | Any LFM3 model |
 | **Ask my vault** | Ask a question; Hanami searches your Obsidian/notes folder and answers with citations to your own notes. | Local Workspace folder |
 | **Menu abroad** | Snap a menu or label; get a translation, a recommendation and what to watch out for. | LFM3-Omni + projector |

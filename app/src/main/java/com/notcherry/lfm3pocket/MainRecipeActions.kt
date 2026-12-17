@@ -23,6 +23,7 @@ internal class MainRecipeActions(
                 host.takePhoto()
             }
             RecipeAction.PREFILL -> host.chatPanel.setRecipeDraft(recipeDraftText(prompt, recipe))
+            RecipeAction.VOICE_CAPTURE -> host.startVoiceCapture()
         }
     }
 
@@ -51,6 +52,7 @@ internal class MainRecipeActions(
 
 internal enum class RecipeAction {
     PREFILL,
+    VOICE_CAPTURE,
     PREFILL_AND_PICK_DOCUMENT,
     PREFILL_AND_TAKE_PHOTO,
     SEND_NOW,
@@ -61,6 +63,7 @@ internal fun recipeActionFor(recipe: StarterRecipe): RecipeAction =
         recipe.sendImmediately -> RecipeAction.SEND_NOW
         recipe.input == RecipeInput.DOCUMENT -> RecipeAction.PREFILL_AND_PICK_DOCUMENT
         recipe.input == RecipeInput.PHOTO -> RecipeAction.PREFILL_AND_TAKE_PHOTO
+        recipe.input == RecipeInput.VOICE -> RecipeAction.VOICE_CAPTURE
         else -> RecipeAction.PREFILL
     }
 
