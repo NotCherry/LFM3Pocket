@@ -9,6 +9,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.LongSupplier
 
 class PackDownloaderTest {
@@ -77,6 +78,65 @@ class PackDownloaderTest {
         }
         assertTrue(failed)
         target.delete()
+    }
+
+
+    @Test
+    fun downloadVerifiedPackCommitsSkipsAndDiscardsPartialsOnError() {
+        val dir = java.nio.file.Files.createTempDirectory("verified-pack").toFile()
+        val payload = "verified-bytes".toByteArray()
+        val artifact = VerifiedPackArtifact(
+            fileName = "model.onnx",
+            downloadUrl = "https://example.invalid/model.onnx",
+            expectedBytes = payload.size.toLong(),
+            sha256 = sha256(payload),
+        )
+        fun spec(artifacts: List<VerifiedPackArtifact>) = VerifiedPackSpec(
+            dir = dir,
+            artifacts = artifacts,
+            discardPartialNames = artifacts.map { it.fileName },
+            markerFile = File(dir, ".complete"),
+            markerErrorMessage = "marker failed",
+            revisionFile = File(dir, ".revision"),
+            revisionPin = "rev-1",
+        )
+        var opens = 0
+        val progress = mutableListOf<Long>()
+        PackDownloader.downloadVerifiedPack(
+            spec = spec(listOf(artifact)),
+            cancelled = AtomicBoolean(false),
+            openStream = { opens++; ByteArrayInputStream(payload) to {} },
+            onProgress = { done, _, _ -> progress.add(done) },
+        )
+        assertTrue(File(dir, ".complete").exists())
+        assertEquals("rev-1", File(dir, ".revision").readText())
+        assertTrue(File(dir, "model.onnx").readBytes().contentEquals(payload))
+        assertEquals(payload.size.toLong(), progress.last())
+
+        // Already-verified file is skipped without opening a stream.
+        PackDownloader.downloadVerifiedPack(
+            spec = spec(listOf(artifact)),
+            cancelled = AtomicBoolean(false),
+            openStream = { opens++; ByteArrayInputStream(payload) to {} },
+            onProgress = { _, _, _ -> },
+        )
+        assertEquals(1, opens)
+
+        // SHA mismatch: error, partial discarded, target and marker untouched.
+        File(dir, ".complete").delete()
+        val bad = artifact.copy(fileName = "bad.onnx", sha256 = "0".repeat(64))
+        assertThrows(java.io.IOException::class.java) {
+            PackDownloader.downloadVerifiedPack(
+                spec = spec(listOf(bad)),
+                cancelled = AtomicBoolean(false),
+                openStream = { ByteArrayInputStream(payload) to {} },
+                onProgress = { _, _, _ -> },
+            )
+        }
+        assertTrue(!File(dir, "bad.onnx").exists())
+        assertTrue(!File(dir, "bad.onnx.partial").exists())
+        assertTrue(!File(dir, ".complete").exists())
+        dir.deleteRecursively()
     }
 
     private fun sha256(bytes: ByteArray): String =

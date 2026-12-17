@@ -1,16 +1,13 @@
 package com.notcherry.lfm3pocket.dictation
 
 import android.content.Context
+import com.notcherry.lfm3pocket.PackDownloader
+import com.notcherry.lfm3pocket.VerifiedPackArtifact
+import com.notcherry.lfm3pocket.VerifiedPackSpec
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Locale
-import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -32,9 +29,6 @@ class VerifiedOnnxPackStore(
     )
 
     companion object {
-        private const val CONNECT_TIMEOUT_MS = 20_000
-        private const val READ_TIMEOUT_MS = 30_000
-        private const val IO_BUFFER_BYTES = 64 * 1024
 
         fun forNemotronStreamingAsr(context: Context): VerifiedOnnxPackStore =
             forNemotronStreamingAsr(File(context.applicationContext.filesDir, "nemotron-3.5-asr-streaming"))
@@ -121,7 +115,14 @@ class VerifiedOnnxPackStore(
             entries = artifacts,
             cancelled = cancelled,
             checkCancelled = checkCancelled,
-            openStream = { entry -> openHttpStream(entry) },
+            openStream = { entry ->
+                PackDownloader.openVerifiedHttpStream(
+                    VerifiedPackArtifact(
+                        entry.fileName, entry.downloadUrl,
+                        entry.expectedBytes, entry.sha256,
+                    ),
+                )
+            },
             onProgress = onProgress,
         )
     }
@@ -133,116 +134,30 @@ class VerifiedOnnxPackStore(
         openStream: (Entry) -> Pair<InputStream, () -> Unit>,
         onProgress: (downloadedBytes: Long, totalBytes: Long, fileName: String) -> Unit,
     ) {
-        checkCancelled()
-        if (cancelled.get()) throw CancellationException("Download cancelled")
-        dir.mkdirs()
-
-        val totalBytes = entries.sumOf { it.expectedBytes }
-        var completedBytes = 0L
-        try {
-            for (entry in entries) {
-                checkCancelled()
-                if (cancelled.get()) throw CancellationException("Download cancelled")
-                val target = fileFor(entry.fileName)
-                if (target.isFile && target.length() == entry.expectedBytes && sha256Hex(target) == entry.sha256) {
-                    completedBytes += entry.expectedBytes
-                    onProgress(completedBytes, totalBytes, entry.fileName)
-                    continue
+        val pending = entries.toMutableList()
+        PackDownloader.downloadVerifiedPack(
+            spec = VerifiedPackSpec(
+                dir = dir,
+                artifacts = entries.map {
+                    VerifiedPackArtifact(it.fileName, it.downloadUrl, it.expectedBytes, it.sha256)
+                },
+                discardPartialNames = entries.map { it.fileName },
+                markerFile = marker,
+                markerErrorMessage = "Could not create completion marker $markerFileName",
+                revisionFile = revisionFile,
+                revisionPin = revisionPin,
+                mkdirsBeforeMark = false,
+            ),
+            cancelled = cancelled,
+            checkCancelled = checkCancelled,
+            openStream = { verified ->
+                val index = pending.indexOfFirst {
+                    it.fileName == verified.fileName && it.downloadUrl == verified.downloadUrl &&
+                        it.expectedBytes == verified.expectedBytes && it.sha256 == verified.sha256
                 }
-                downloadAndVerify(entry, partialFor(entry.fileName), target, completedBytes, totalBytes, cancelled, checkCancelled, openStream, onProgress)
-                completedBytes += entry.expectedBytes
-            }
-            revisionFile.writeText(revisionPin, StandardCharsets.UTF_8)
-            if (!marker.exists() && !marker.createNewFile()) {
-                throw IOException("Could not create completion marker $markerFileName")
-            }
-        } catch (t: Throwable) {
-            discardPartials(entries)
-            throw t
-        }
-    }
-
-    private fun openHttpStream(entry: Entry): Pair<InputStream, () -> Unit> {
-        val conn = (URL(entry.downloadUrl).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            requestMethod = "GET"
-        }
-        val code = conn.responseCode
-        if (code !in 200..299) {
-            conn.disconnect()
-            throw IOException("HTTP $code downloading ${entry.fileName}")
-        }
-        return conn.inputStream to { conn.disconnect() }
-    }
-
-    private fun downloadAndVerify(
-        entry: Entry,
-        partial: File,
-        target: File,
-        baseBytes: Long,
-        totalBytes: Long,
-        cancelled: AtomicBoolean,
-        checkCancelled: () -> Unit,
-        openStream: (Entry) -> Pair<InputStream, () -> Unit>,
-        onProgress: (Long, Long, String) -> Unit,
-    ) {
-        val (stream, closer) = openStream(entry)
-        try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            val buf = ByteArray(IO_BUFFER_BYTES)
-            var fileBytes = 0L
-            var lastPct = -1
-            stream.use { input ->
-                FileOutputStream(partial).use { output ->
-                    while (true) {
-                        checkCancelled()
-                        if (cancelled.get()) throw CancellationException("Download cancelled")
-                        val read = input.read(buf)
-                        if (read < 0) break
-                        if (read == 0) continue
-                        output.write(buf, 0, read)
-                        digest.update(buf, 0, read)
-                        fileBytes += read
-                        val overall = baseBytes + fileBytes
-                        val pct = if (totalBytes > 0L) ((overall * 100L) / totalBytes).toInt() else 0
-                        if (pct != lastPct || fileBytes == entry.expectedBytes) {
-                            lastPct = pct
-                            onProgress(overall, totalBytes, entry.fileName)
-                        }
-                    }
-                    output.flush()
-                }
-            }
-            if (fileBytes != entry.expectedBytes) {
-                throw IOException("Size mismatch for ${entry.fileName}: got $fileBytes, expected ${entry.expectedBytes}")
-            }
-            val actualHash = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
-            if (!actualHash.equals(entry.sha256, ignoreCase = true)) {
-                throw IOException("SHA-256 mismatch for ${entry.fileName}")
-            }
-            if (target.exists() && !target.delete()) {
-                throw IOException("Could not replace ${entry.fileName}")
-            }
-            if (!partial.renameTo(target)) {
-                throw IOException("Could not commit ${entry.fileName}")
-            }
-        } finally {
-            try { closer() } catch (_: Throwable) {}
-        }
-    }
-
-    private fun sha256Hex(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buf = ByteArray(IO_BUFFER_BYTES)
-        file.inputStream().use { input ->
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                digest.update(buf, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
+                openStream(pending.removeAt(index))
+            },
+            onProgress = onProgress,
+        )
     }
 }
