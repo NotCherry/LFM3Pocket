@@ -79,16 +79,30 @@ public final class ComposeHostE2eTest {
             assertNotNull("Compose home must load before scrolling to About",
                     device.wait(Until.findObject(By.text("Open chat")), TIMEOUT_MS));
             UiObject2 back = null;
+            StringBuilder diag = new StringBuilder();
             for (int attempt = 0; attempt < 4 && back == null; attempt++) {
                 UiObject2 about = scrollHomeUntilVisible("home_about");
                 assertNotNull("About entry must be reachable by scrolling home", about);
                 device.waitForIdle(1000L);
+                try { Thread.sleep(1200L); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
                 UiObject2 label = device.findObject(By.text("About offline mode"));
-                (label != null ? label : about).click();
+                UiObject2 target = label != null ? label : about;
+                diag.append(" attempt=").append(attempt)
+                        .append(" bounds=").append(target.getVisibleBounds())
+                        .append(" clickable=").append(target.isClickable())
+                        .append(" enabled=").append(target.isEnabled())
+                        .append(" display=").append(device.getDisplayWidth())
+                        .append("x").append(device.getDisplayHeight());
+                android.graphics.Point center = target.getVisibleCenter();
+                device.click(center.x, center.y);
                 back = device.wait(
                         Until.findObject(By.text("Back to home")), 3000L);
+                diag.append(" openChatStillThere=")
+                        .append(device.findObject(By.text("Open chat")) != null);
             }
-            assertNotNull("Compose navigation route was not displayed", back);
+            assertNotNull("Compose navigation route was not displayed:" + diag, back);
             back.click();
             assertNotNull("Compose back stack did not return to home",
                     device.wait(Until.findObject(By.text("Open chat")), TIMEOUT_MS));
