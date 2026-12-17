@@ -71,7 +71,17 @@ public final class InferenceSettingsE2eTest {
     }
     private void setField(ActivityScenario<MainActivity> scenario,UiDevice device,String pkg,String id,int viewId,String value) throws Exception {
         SettingsScrollHelper.scrollToViewId(scenario,device,viewId);
-        UiObject2 field=device.wait(Until.findObject(By.res(pkg,id)),WAIT);
+        UiObject2 field=device.findObject(By.res(pkg,id));
+        // Compose settings column: on the small API 35 AVD (320x640dp) the
+        // inference fields sit below the fold and the legacy ScrollView
+        // helper cannot scroll them into view. Swipe-search bounded.
+        for(int swipe=0;field==null && swipe<8;swipe++) {
+            int w=device.getDisplayWidth(), h=device.getDisplayHeight();
+            device.swipe(w/2,h*3/4,w/2,h/4,18);
+            device.waitForIdle(500);
+            try{Thread.sleep(600L);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+            field=device.findObject(By.res(pkg,id));
+        }
         assertNotNull(id,field);
         field.click();
         field.setText(value);
