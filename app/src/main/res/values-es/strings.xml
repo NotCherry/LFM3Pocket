@@ -765,4 +765,42 @@ com.whatsapp</string>
     <string name="language_reply_label">Idioma de respuesta</string>
     <string name="language_reply_help">Idioma en el que responde el modelo. Auto sigue el idioma de la app.</string>
     <string name="language_reply_auto">Auto</string>
+
+    <!-- One-tap recommended model download & device-fit guard -->
+    <string name="rec_model_title">Empieza con un modelo de IA sin conexión</string>
+    <string name="rec_model_checking">Comprobando memoria RAM y almacenamiento…</string>
+    <string name="rec_model_summary_omni">Texto, fotos y voz — descargados juntos como un paquete verificado.</string>
+    <string name="rec_model_summary_text">Modelo compacto solo de texto optimizado para respuestas rápidas sin conexión.</string>
+    <string name="rec_model_fit_ok">Recomendado para este dispositivo (%1$s GB de RAM)</string>
+    <string name="rec_model_fit_tight_ram">Memoria justa (%1$s GB de RAM) — modelo compacto seleccionado</string>
+    <string name="rec_model_tight_ram_detail">Los dispositivos con 4 GB de RAM están cerca del límite inferior para modelos locales. Cierra otras apps y usa solo texto; se omitió el paquete Omni para evitar cierres.</string>
+    <string name="rec_model_fit_tight_storage">Espacio libre limitado — modelo compacto seleccionado</string>
+    <string name="rec_model_tight_storage_detail">El paquete Omni completo necesita %1$s libres (%2$s disponibles). Libera espacio más tarde si deseas visión y voz.</string>
+    <string name="rec_model_cpu_slow_note">Este procesador no tiene aceleración ARM64 dotprod, por lo que las respuestas serán más lentas.</string>
+    <string name="rec_model_privacy_note">Descargar este modelo es la única conexión de red. Una vez guardado, Hanami funciona sin conexión. Licencia: %1$s.</string>
+    <string name="rec_model_cta_download">Descargar modelo recomendado</string>
+    <string name="rec_model_cta_download_smaller">Descargar modelo compacto</string>
+    <string name="rec_model_cta_resume">Reanudar descarga</string>
+    <string name="rec_model_cta_retry">Intentar de nuevo</string>
+    <string name="rec_model_cta_discard">Eliminar parcial</string>
+    <string name="rec_model_downloading_title">Descargando modelo…</string>
+    <string name="rec_model_background_note">Continúa con la pantalla apagada. Puedes salir de la app mientras termina.</string>
+    <string name="rec_model_blocked_arch">La arquitectura de este dispositivo no es compatible (se requiere ARM64 de 64 bits).</string>
+    <string name="rec_model_blocked_ram">Memoria insuficiente (%1$s GB de RAM). Se requieren al menos 4 GB de RAM para ejecutar un modelo LFM3 sin cierres.</string>
+    <string name="rec_model_blocked_storage">Espacio libre insuficiente (se necesitan %1$s, hay %2$s). Libera espacio antes de descargar.</string>
+    <string name="rec_model_err_title">Descarga en pausa</string>
+    <string name="rec_model_err_no_network">Sin conexión a internet. Vuelve a conectarte y reanuda donde lo dejaste.</string>
+    <string name="rec_model_err_no_space">Se acabó el espacio durante la descarga. Libera espacio e intenta reanudar.</string>
+    <string name="rec_model_err_sha_mismatch">El archivo descargado no superó la verificación de integridad y fue eliminado. Toca Intentar de nuevo para descargar una copia limpia.</string>
+    <string name="rec_model_err_server">No se pudo conectar con el servidor de modelos. Inténtalo de nuevo en un momento.</string>
+    <string name="rec_model_err_interrupted">La descarga se interrumpió. Tu progreso está guardado — toca Reanudar para continuar.</string>
+    <string name="rec_model_err_unknown">Ocurrió un problema al descargar el modelo. Inténtalo de nuevo.</string>
+    <plurals name="rec_model_eta_minutes">
+        <item quantity="one">~%1$d min restante</item>
+        <item quantity="other">~%1$d min restantes</item>
+    </plurals>
+    <plurals name="rec_model_eta_seconds">
+        <item quantity="one">~%1$d s restante</item>
+        <item quantity="other">~%1$d s restantes</item>
+    </plurals>
 </resources>

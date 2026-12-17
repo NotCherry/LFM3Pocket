@@ -41,6 +41,7 @@ class ModelImportSettingsSection(
         card.addView(manager, LinearLayout.LayoutParams(-1, -2))
 
         StillwaterUi.settingsDivider(card)
+        mountRecommendedCard(card)
 
         val addHeading = ui.label(ui.getString(R.string.add_gguf_heading), 12, accent)
         addHeading.typeface = StillwaterUi.sansMedium(ui.settingsActivity())
@@ -91,6 +92,21 @@ class ModelImportSettingsSection(
             importModel,
             importProjector,
         )
+    }
+
+    private fun mountRecommendedCard(card: LinearLayout) {
+        val host = androidx.compose.ui.platform.ComposeView(ui.settingsActivity()).apply {
+            setContent {
+                com.notcherry.lfm3pocket.ui.theme.PocketTheme {
+                    RecommendedModelCard(
+                        packageName = ui.settingsActivity().packageName,
+                        onOpenSettings = null,
+                    )
+                }
+            }
+        }
+        card.addView(host, LinearLayout.LayoutParams(-1, -2))
+        StillwaterUi.settingsDivider(card)
     }
 
     fun paintImportButtons(busy: Boolean) {

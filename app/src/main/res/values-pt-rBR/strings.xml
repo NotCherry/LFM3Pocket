@@ -783,4 +783,42 @@ com.whatsapp</string>
     <string name="language_reply_label">Idioma das respostas</string>
     <string name="language_reply_help">Idioma em que o modelo responde. Automático segue o idioma do app.</string>
     <string name="language_reply_auto">Automático</string>
+
+    <!-- One-tap recommended model download & device-fit guard -->
+    <string name="rec_model_title">Comece com um modelo de IA offline</string>
+    <string name="rec_model_checking">Verificando memória RAM e armazenamento…</string>
+    <string name="rec_model_summary_omni">Texto, fotos e voz — baixados juntos como um pacote verificado.</string>
+    <string name="rec_model_summary_text">Modelo compacto apenas de texto otimizado para respostas rápidas offline.</string>
+    <string name="rec_model_fit_ok">Recomendado para este aparelho (%1$s GB de RAM)</string>
+    <string name="rec_model_fit_tight_ram">Memória limitada (%1$s GB de RAM) — modelo compacto selecionado</string>
+    <string name="rec_model_tight_ram_detail">Aparelhos com 4 GB de RAM estão perto do limite mínimo para modelos locais. Feche outros apps e use apenas texto; o pacote Omni foi ignorado para evitar travamentos.</string>
+    <string name="rec_model_fit_tight_storage">Pouco espaço livre — modelo compacto selecionado</string>
+    <string name="rec_model_tight_storage_detail">O pacote Omni completo precisa de %1$s livres (%2$s disponíveis). Libere espaço depois se quiser visão e voz.</string>
+    <string name="rec_model_cpu_slow_note">Este processador não possui aceleração ARM64 dotprod, então as respostas serão mais lentas.</string>
+    <string name="rec_model_privacy_note">Baixar este modelo é a única conexão de rede. Depois de salvo, o Hanami funciona offline. Licença: %1$s.</string>
+    <string name="rec_model_cta_download">Baixar modelo recomendado</string>
+    <string name="rec_model_cta_download_smaller">Baixar modelo compacto</string>
+    <string name="rec_model_cta_resume">Retomar download</string>
+    <string name="rec_model_cta_retry">Tentar novamente</string>
+    <string name="rec_model_cta_discard">Excluir parcial</string>
+    <string name="rec_model_downloading_title">Baixando modelo…</string>
+    <string name="rec_model_background_note">Continua com a tela desligada. Você pode sair do app enquanto termina.</string>
+    <string name="rec_model_blocked_arch">A arquitetura deste dispositivo não é suportada (é necessário ARM64 de 64 bits).</string>
+    <string name="rec_model_blocked_ram">Memória insuficiente (%1$s GB de RAM). São necessários pelo menos 4 GB de RAM para executar um modelo LFM3 com segurança.</string>
+    <string name="rec_model_blocked_storage">Espaço livre insuficiente (precisa de %1$s, há %2$s). Libere espaço antes de baixar.</string>
+    <string name="rec_model_err_title">Download pausado</string>
+    <string name="rec_model_err_no_network">Sem conexão com a internet. Reconecte e retome de onde parou.</string>
+    <string name="rec_model_err_no_space">O espaço acabou durante o download. Libere espaço e tente retomar.</string>
+    <string name="rec_model_err_sha_mismatch">O arquivo baixado falhou na verificação de integridade e foi removido. Toque em Tentar novamente para baixar outra cópia.</string>
+    <string name="rec_model_err_server">Não foi possível conectar ao servidor de modelos. Tente novamente em instantes.</string>
+    <string name="rec_model_err_interrupted">O download foi interrompido. Seu progresso foi salvo — toque em Retomar para continuar.</string>
+    <string name="rec_model_err_unknown">Algo deu errado ao baixar o modelo. Tente novamente.</string>
+    <plurals name="rec_model_eta_minutes">
+        <item quantity="one">~%1$d min restante</item>
+        <item quantity="other">~%1$d min restantes</item>
+    </plurals>
+    <plurals name="rec_model_eta_seconds">
+        <item quantity="one">~%1$d s restante</item>
+        <item quantity="other">~%1$d s restantes</item>
+    </plurals>
 </resources>

@@ -4,6 +4,8 @@ import android.Manifest
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import java.util.function.Function
@@ -109,6 +111,22 @@ internal class MainActivityUiBuilder(
             host.setSettingsOpen(true)
         }
         host.applyDraft(host.intent)
+        observeRecommendedModelDownload()
+    }
+
+    private fun observeRecommendedModelDownload() {
+        host.lifecycleScope.launch {
+            RecommendedModelDownloadTask.state.collect { state ->
+                if (state is RecommendedDownloadState.Completed && !host.destroyed) {
+                    RecommendedModelDownloadTask.clearTerminalState()
+                    if (!host.isBusy() && host.modelHandle() == 0L) {
+                        host.modelImportCoordinator.loadSavedModel(state.modelId)
+                        host.setSettingsOpen(false)
+                    }
+                    host.updateControls()
+                }
+            }
+        }
     }
 
     @Suppress("LongMethod") // Verbatim settings construction from MainActivity.

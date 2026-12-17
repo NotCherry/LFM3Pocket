@@ -796,4 +796,46 @@ com.whatsapp</string>
     <string name="language_reply_label">Język odpowiedzi</string>
     <string name="language_reply_help">Język, w którym odpowiada model. Auto podąża za językiem aplikacji.</string>
     <string name="language_reply_auto">Auto</string>
+
+    <!-- One-tap recommended model download & device-fit guard -->
+    <string name="rec_model_title">Zacznij od modelu AI offline</string>
+    <string name="rec_model_checking">Sprawdzanie pamięci RAM i miejsca…</string>
+    <string name="rec_model_summary_omni">Tekst, zdjęcia i głos — pobierane razem jako jeden zweryfikowany pakiet.</string>
+    <string name="rec_model_summary_text">Kompaktowy model tekstowy zoptymalizowany pod szybkie odpowiedzi offline.</string>
+    <string name="rec_model_fit_ok">Zalecany dla tego telefonu (%1$s GB RAM)</string>
+    <string name="rec_model_fit_tight_ram">Mało pamięci (%1$s GB RAM) — wybrano mniejszy model</string>
+    <string name="rec_model_tight_ram_detail">Urządzenia z 4 GB RAM są na dolnej granicy dla lokalnych modeli. Zamknij inne aplikacje; tryb tylko tekstowy — większy pakiet Omni został pominięty, aby uniknąć zawieszania.</string>
+    <string name="rec_model_fit_tight_storage">Mało wolnego miejsca — wybrano mniejszy model</string>
+    <string name="rec_model_tight_storage_detail">Pełny pakiet Omni wymaga %1$s wolnego miejsca (dostępne: %2$s). Zwolnij miejsce później, jeśli chcesz korzystać z obrazu i głosu.</string>
+    <string name="rec_model_cpu_slow_note">Ten procesor nie obsługuje akceleracji ARM64 dotprod, więc odpowiedzi będą wolniejsze.</string>
+    <string name="rec_model_privacy_note">Pobranie modelu to jedyne połączenie sieciowe. Po zapisaniu Hanami działa offline. Licencja: %1$s.</string>
+    <string name="rec_model_cta_download">Pobierz zalecany model</string>
+    <string name="rec_model_cta_download_smaller">Pobierz mniejszy model</string>
+    <string name="rec_model_cta_resume">Wznów pobieranie</string>
+    <string name="rec_model_cta_retry">Spróbuj ponownie</string>
+    <string name="rec_model_cta_discard">Usuń częściowe pliki</string>
+    <string name="rec_model_downloading_title">Pobieranie modelu…</string>
+    <string name="rec_model_background_note">Pobieranie trwa przy wyłączonym ekranie. Możesz opuścić aplikację.</string>
+    <string name="rec_model_blocked_arch">Architektura tego urządzenia nie jest obsługiwana (wymagany 64-bitowy ARM64).</string>
+    <string name="rec_model_blocked_ram">Za mało pamięci RAM (%1$s GB). Do bezpiecznego uruchomienia modelu LFM3 bez crashy wymagane są co najmniej 4 GB RAM.</string>
+    <string name="rec_model_blocked_storage">Za mało wolnego miejsca (wymagane: %1$s, dostępne: %2$s). Zwolnij miejsce przed pobraniem.</string>
+    <string name="rec_model_err_title">Pobieranie wstrzymane</string>
+    <string name="rec_model_err_no_network">Brak połączenia z internetem. Połącz się ponownie i wznów pobieranie.</string>
+    <string name="rec_model_err_no_space">Zabrakło miejsca podczas pobierania. Zwolnij pamięć i wznów.</string>
+    <string name="rec_model_err_sha_mismatch">Pobrany plik nie przeszedł weryfikacji sumy kontrolnej i został usunięty. Kliknij Spróbuj ponownie, aby pobrać go jeszcze raz.</string>
+    <string name="rec_model_err_server">Nie udało się połączyć z serwerem modeli. Spróbuj ponownie za chwilę.</string>
+    <string name="rec_model_err_interrupted">Pobieranie zostało przerwane. Postęp został zapisany — kliknij Wznów, aby kontynuować.</string>
+    <string name="rec_model_err_unknown">Wystąpił problem podczas pobierania modelu. Spróbuj ponownie.</string>
+    <plurals name="rec_model_eta_minutes">
+        <item quantity="one">pozostała ~%1$d min</item>
+        <item quantity="few">pozostały ~%1$d min</item>
+        <item quantity="many">pozostało ~%1$d min</item>
+        <item quantity="other">pozostało ~%1$d min</item>
+    </plurals>
+    <plurals name="rec_model_eta_seconds">
+        <item quantity="one">pozostała ~%1$d s</item>
+        <item quantity="few">pozostały ~%1$d s</item>
+        <item quantity="many">pozostało ~%1$d s</item>
+        <item quantity="other">pozostało ~%1$d s</item>
+    </plurals>
 </resources>
