@@ -76,9 +76,10 @@ public final class ComposeHostE2eTest {
     @Test public void composeAboutRouteCanReturnHome() {
         try (ActivityScenario<ComposeHostActivity> scenario =
                      ActivityScenario.launch(ComposeHostActivity.class)) {
-            UiObject2 about = device.wait(
-                    Until.findObject(By.text("About offline mode")), TIMEOUT_MS);
-            assertNotNull(about);
+            assertNotNull("Compose home must load before scrolling to About",
+                    device.wait(Until.findObject(By.text("Open chat")), TIMEOUT_MS));
+            UiObject2 about = scrollHomeUntilVisible("home_about");
+            assertNotNull("About entry must be reachable by scrolling home", about);
             about.click();
             UiObject2 back = device.wait(
                     Until.findObject(By.text("Back to home")), TIMEOUT_MS);
@@ -87,5 +88,27 @@ public final class ComposeHostE2eTest {
             assertNotNull("Compose back stack did not return to home",
                     device.wait(Until.findObject(By.text("Open chat")), TIMEOUT_MS));
         }
+    }
+
+    /**
+     * The API 35 nightly AVD is 320x640dp, so the About entry sits below the
+     * fold of the scrollable home column and UiAutomator cannot find it until
+     * scrolled into view. Swipe up (bounded) until the target is visible.
+     */
+    private UiObject2 scrollHomeUntilVisible(String resourceId) {
+        int width = device.getDisplayWidth();
+        int height = device.getDisplayHeight();
+        for (int swipe = 0; swipe <= 6; swipe++) {
+            UiObject2 target = device.findObject(By.res(packageName, resourceId));
+            if (target != null
+                    && target.getVisibleBounds().height() > 0
+                    && target.getVisibleBounds().top >= 0
+                    && target.getVisibleBounds().bottom <= height) {
+                return target;
+            }
+            device.swipe(width / 2, height * 3 / 4, width / 2, height / 4, 18);
+            device.waitForIdle(1000L);
+        }
+        return device.findObject(By.res(packageName, resourceId));
     }
 }
