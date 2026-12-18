@@ -16,19 +16,32 @@ object LanguageGuard {
     // candidate languages score less than unique words (ES/PT overlap).
     private val STOPWORDS: Map<String, Set<String>> = mapOf(
         "es" to (
-            "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde a me te tu tus mi mis si ni puedo tengo estoy está están hay gracias hola enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre será convertir millas kilómetros resumen fórmula cálculo"
+            "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se " +
+                "no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde a me te tu tus mi " +
+                "mis si ni puedo tengo estoy está están hay gracias hola enero febrero marzo abril mayo junio " +
+                "julio agosto septiembre octubre noviembre diciembre será convertir millas kilómetros resumen " +
+                "fórmula cálculo"
             ).split(" ").toSet(),
         "pt-br" to (
-            "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até desde você me te meu minha vou tenho estou está estão obrigado oi amanhã às janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro será daqui converter milhas quilômetros resumo fórmula cálculo"
+            "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como " +
+                "mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até " +
+                "desde você me te meu minha vou tenho estou está estão obrigado oi amanhã às janeiro fevereiro " +
+                "março abril maio junho julho agosto setembro outubro novembro dezembro será daqui converter " +
+                "milhas quilômetros resumo fórmula cálculo"
             ).split(" ").toSet(),
         "de" to (
-            "der die das den dem des ein eine einen einem einer und oder ist sind in im am an auf mit für von zu zum zur als auch nicht sich es ich du er sie wir ihr bei nach vor über unter durch wenn wo was wie so noch nur schon sehr mehr um wurde wird bin bist haben hat kann können uhr halb januar februar märz april mai juni juli august september oktober november dezember"
+            "der die das den dem des ein eine einen einem einer und oder ist sind in im am an auf mit für von " +
+                "zu zum zur als auch nicht sich es ich du er sie wir ihr bei nach vor über unter durch wenn wo " +
+                "was wie so noch nur schon sehr mehr um wurde wird bin bist haben hat kann können uhr halb januar " +
+                "februar märz april mai juni juli august september oktober november dezember"
             ).split(" ").toSet(),
         "en" to (
-            "the a an and or is are was were in on at to for of with as by it this that you i we they he she not no yes if when where what how can will would from currently"
+            "the a an and or is are was were in on at to for of with as by it this that you i we they he she " +
+                "not no yes if when where what how can will would from currently"
             ).split(" ").toSet(),
         "pl" to (
-            "i w na z do nie się to jest są jak ale po za od dla przez przy już też tylko bardzo kiedy gdzie co który która które ten ta te"
+            "i w na z do nie się to jest są jak ale po za od dla przez przy już też tylko bardzo kiedy gdzie " +
+                "co który która które ten ta te"
             ).split(" ").toSet(),
     )
     private val DIACRITICS: Map<String, String> = mapOf(
@@ -59,11 +72,13 @@ object LanguageGuard {
     fun detect(text: String): String? {
         val letters = text.count { it.isLetter() }
         val devanagari = text.count { it in 'ऀ'..'ॿ' }
-        if (letters > 0 && devanagari.toDouble() / letters > 0.5) return "hi"
         val ranked = scores(text).entries.sortedByDescending { it.value }
-        if (ranked.isEmpty() || ranked[0].value < 3) return null
-        if (ranked.size > 1 && ranked[0].value == ranked[1].value) return null
-        return ranked[0].key
+        return when {
+            letters > 0 && devanagari.toDouble() / letters > 0.5 -> "hi"
+            ranked.isEmpty() || ranked[0].value < 3 -> null
+            ranked.size > 1 && ranked[0].value == ranked[1].value -> null
+            else -> ranked[0].key
+        }
     }
 
     /**
@@ -75,16 +90,18 @@ object LanguageGuard {
      * never mismatches.
      */
     fun isMismatch(answer: String, expectedTag: String?): Boolean {
-        val expected = (AppLanguage.normalize(expectedTag) ?: expectedTag ?: return false).lowercase()
-        if (answer.isBlank()) return false
-        val detected = detect(answer)
-        if (detected != null) return detected != expected
-        if (expected == "hi") {
-            val letters = answer.count { it.isLetter() }
-            val devanagari = answer.count { it in 'ऀ'..'ॿ' }
-            return letters > 10 && devanagari.toDouble() / letters < 0.1
-        }
+        val expected = (AppLanguage.normalize(expectedTag) ?: expectedTag)
+            ?.lowercase()
+        val detected = if (answer.isBlank()) null else detect(answer)
         val scores = scores(answer)
-        return (scores[expected] ?: 0) == 0 && (scores["en"] ?: 0) >= 2
+        val letters = answer.count { it.isLetter() }
+        val devanagari = answer.count { it in 'ऀ'..'ॿ' }
+        return when {
+            expected == null || answer.isBlank() -> false
+            detected != null -> detected != expected
+            expected == "hi" ->
+                letters > 10 && devanagari.toDouble() / letters < 0.1
+            else -> (scores[expected] ?: 0) == 0 && (scores["en"] ?: 0) >= 2
+        }
     }
 }
