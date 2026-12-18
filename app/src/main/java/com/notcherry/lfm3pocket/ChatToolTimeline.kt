@@ -42,6 +42,44 @@ import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 
 /**
+ * Localized timeline title for the tools whose English wire title would leak
+ * into a non-English UI (design-standards: app language everywhere). Other
+ * tools keep their stored title until their own batch localizes them.
+ */
+@Composable
+internal fun localizedToolTitle(wireName: String?, title: String): String = when {
+    wireName == "fs_search" || title == "Search workspace" ->
+        stringResource(R.string.tool_title_search_workspace)
+    wireName == "set_timer" || title == "Timer request" || title == "Set timer" ->
+        stringResource(R.string.tool_title_timer)
+    wireName == "set_alarm" || title == "Alarm request" || title == "Set alarm" ->
+        stringResource(R.string.tool_title_alarm)
+    else -> title
+}
+
+/** Human timer duration for a stored "300s" / "300s · label" compact summary. */
+@Composable
+private fun localizedTimerSummary(summary: String): String {
+    val match = Regex("^(\\d+)s(?: · (.*))?$").matchEntire(summary)
+    if (match == null) return summary
+    val parts = ToolCoordinator.durationParts(match.groupValues[1].take(9).toInt())
+    val plurals = intArrayOf(
+        R.plurals.tool_duration_hours,
+        R.plurals.tool_duration_minutes,
+        R.plurals.tool_duration_seconds,
+    )
+    val words = parts.indices.filter { parts[it] > 0 }
+        .map { pluralStringResource(plurals[it], parts[it], parts[it]) }
+    val duration = if (words.isEmpty()) {
+        pluralStringResource(R.plurals.tool_duration_seconds, 0, 0)
+    } else {
+        words.joinToString(" ")
+    }
+    val label = match.groupValues[2]
+    return if (label.isEmpty()) duration else "$duration · $label"
+}
+
+/**
  * Antigravity-style collapsible tool call timeline shown above assistant replies in live chat
  * and in saved History. Each step starts collapsed as a crisp one-line summary and smoothly
  * expands on tap to reveal tool wire name, status, arguments, and output.
@@ -101,10 +139,22 @@ private fun ToolCallStepRow(
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     var expanded by remember(call.id, call.toolName) { mutableStateOf(false) }
-    val cleanResult = remember(call.resultText) {
+    val rawResult = remember(call.resultText) {
         ToolCoordinator.stripUntrustedPrefix(call.resultText)
     }
-    val displayTitle = call.title.ifBlank { ToolCoordinator.titleForWireName(call.toolName) }
+    // Stored pending rows carry the English wire label; render it localized.
+    val cleanResult = if (rawResult == "Awaiting user approval") {
+        stringResource(R.string.tool_call_pending)
+    } else {
+        rawResult
+    }
+    val displaySummary = if (call.toolName == "set_timer") {
+        localizedTimerSummary(call.summary)
+    } else {
+        call.summary
+    }
+    val displayTitle = localizedToolTitle(
+        call.toolName, call.title.ifBlank { ToolCoordinator.titleForWireName(call.toolName) })
     val statusColor = when {
         call.running -> atlas.accent
         call.pending -> atlas.warn
@@ -157,7 +207,9 @@ private fun ToolCallStepRow(
                 overflow = TextOverflow.Ellipsis,
             )
             val inlineDetail = when {
-                call.summary.isNotBlank() -> call.summary
+                call.pending && displaySummary.isNotBlank() ->
+                    displaySummary + " · " + stringResource(R.string.tool_call_pending)
+                displaySummary.isNotBlank() -> displaySummary
                 call.running -> stringResource(R.string.tool_call_running)
                 call.pending -> stringResource(R.string.tool_call_pending)
                 else -> ""

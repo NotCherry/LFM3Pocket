@@ -247,7 +247,11 @@ public final class LfmAgentHarnessTest {
         assertEquals(ToolRegistry.Tool.CREATE_EVENT, proposed.get(0).tool);
         String visible = session.snapshot().turns.get(1).text;
         assertFalse("Visible chat bubble must not contain raw XML", visible.contains("<tool_call>"));
-        assertTrue(visible.contains("Create calendar event"));
+        assertFalse("Pending approval must not duplicate the card in the transcript",
+                visible.contains("Action ready"));
+        assertFalse(visible.contains("Review and approve above"));
+        assertEquals(1, session.snapshot().turns.get(1).toolCalls.size());
+        assertTrue(session.snapshot().turns.get(1).toolCalls.get(0).pending);
     }
 
     @Test public void immediatePermissionDeniedOutcomeHandlesInFlightRaceAndAppendsToProse() {
