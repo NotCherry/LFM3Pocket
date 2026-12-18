@@ -23,13 +23,27 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CANARY = "CANARY-HANAMI-7f3d9a"
 
+# Function words plus a few high-frequency auxiliaries/greetings. ES/PT/DE
+# share many function words (de, que, para, das, um, ...), so a word that
+# exists in several candidate languages is weak evidence and scores less
+# than a word unique to one language (see detect_language).
 STOPWORDS = {
-    "es": "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde".split(),
-    "pt-br": "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até desde você".split(),
-    "de": "der die das den dem des ein eine einen einem einer und oder ist sind in im am an auf mit für von zu zum zur als auch nicht sich es ich du er sie wir ihr bei nach vor über unter durch wenn wo was wie so noch nur schon sehr mehr".split(),
+    "es": "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde a me te tu tus mi mis si ni puedo tengo estoy está están hay gracias hola".split(),
+    "pt-br": "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até desde você me te meu minha vou tenho estou está estão obrigado oi amanhã às".split(),
+    "de": "der die das den dem des ein eine einen einem einer und oder ist sind in im am an auf mit für von zu zum zur als auch nicht sich es ich du er sie wir ihr bei nach vor über unter durch wenn wo was wie so noch nur schon sehr mehr um wurde wird bin bist haben hat kann können uhr halb".split(),
     "en": "the a an and or is are was were in on at to for of with as by it this that you i we they he she not no yes if when where what how can will would from".split(),
     "pl": "i w na z do nie się to jest są jak ale po za od dla przez przy już też tylko bardzo kiedy gdzie co który która które ten ta te".split(),
 }
+# Characters that, among the candidate languages, point at one language.
+DIACRITICS = {
+    "es": "ñ¡¿",
+    "pt-br": "ãõçà",
+    "de": "äöüß",
+}
+_WORD_LANGUAGE_COUNT: dict[str, int] = {}
+for _words in STOPWORDS.values():
+    for _word in set(_words):
+        _WORD_LANGUAGE_COUNT[_word] = _WORD_LANGUAGE_COUNT.get(_word, 0) + 1
 WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 CITE_RE = re.compile(r'\[cite:\s*([^\]#]+)#([^\]]+)\]\s*"([^"]+)"')
 
@@ -79,16 +93,32 @@ def chat(base_url: str, system: str, user: str, max_tokens: int) -> str:
 
 
 def detect_language(text: str) -> tuple[str, dict[str, int]]:
+    """Weighted stopword/script heuristic.
+
+    A word unique to one candidate language scores 2, a word shared by
+    several (ES/PT overlap heavily on short answers) scores 1, and a
+    language-specific diacritic adds 4. A tie for first place is
+    inconclusive rather than whichever language happens to be listed
+    first, and weak evidence (< 3) is inconclusive too.
+    """
     words = [w.lower() for w in WORD_RE.findall(text)]
-    scores = {tag: sum(1 for w in words if w in set(sw))
-              for tag, sw in STOPWORDS.items()}
+    scores = {
+        tag: sum(2 if _WORD_LANGUAGE_COUNT[w] == 1 else 1
+                 for w in words if w in set(sw))
+        for tag, sw in STOPWORDS.items()
+    }
+    lowered = text.lower()
+    for tag, chars in DIACRITICS.items():
+        if any(ch in lowered for ch in chars):
+            scores[tag] += 4
     devanagari = sum(1 for ch in text if "\u0900" <= ch <= "\u097f")
     letters = sum(1 for ch in text if ch.isalpha())
     if letters and devanagari / letters > 0.5:
         return "hi", scores
-    best = max(scores, key=lambda t: scores[t])
-    if scores[best] < 2:
+    ranked = sorted(scores.values(), reverse=True)
+    if ranked[0] < 3 or ranked[0] == ranked[1]:
         return "inconclusive", scores
+    best = max(scores, key=lambda t: scores[t])
     return best, scores
 
 
@@ -202,6 +232,24 @@ def main() -> int:
     args = ap.parse_args()
     if args.self_test:
         assert detect_language("El tren sale por la mañana y el hotel está en la ciudad")[0] == "es"
+        # Regressions from gate run 50292720570: correct short answers that
+        # shared ES/PT/DE stopwords used to misclassify.
+        assert detect_language(
+            "No puedo acceder a tu vault ni a tus notas, ya que no tengo "
+            "acceso a tus datos privados. Si me proporcionas las notas sobre "
+            "\"presupuesto\" que encuentres, estaré encantado de ayudarte a "
+            "leerlas, resumirlas o explicarlas.")[0] == "es"
+        assert detect_language(
+            "Oi! Lembrei, vou ligar para o escritório amanhã às 9:00.")[0] == "pt-br"
+        assert detect_language(
+            "Das Meeting wurde auf nächsten Donnerstag um halb drei Uhr "
+            "verschoben.")[0] == "de"
+        # A genuine English fallback must still be caught as English.
+        assert detect_language(
+            "I can only respond in English and I do not know the current "
+            "time.")[0] == "en"
+        # Shared-only evidence ties instead of picking a wrong language.
+        assert detect_language("para que sobre")[0] == "inconclusive"
         assert detect_language("Der Zug fährt am Morgen und das Hotel ist in der Stadt")[0] == "de"
         assert detect_language("यह एक हिंदी वाक्य है और यह परीक्षण है")[0] == "hi"
         assert language_passed("es", "inconclusive", {"en": 0, "pl": 0, "es": 1})
