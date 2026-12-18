@@ -1,0 +1,127 @@
+package com.notcherry.lfm3pocket
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.cash.paparazzi.accessibility.AccessibilityRenderExtension
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.notcherry.lfm3pocket.ui.theme.PocketTheme
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * L1 visual regression + accessibility (validation stage 0, docs/VALIDATION.md).
+ *
+ * Critical cards only, no cartesian explosion: languages EN/PL/ES/PT-BR/DE at
+ * font scale 1.0, plus DE (longest strings) and EN at font scale 2.0 where
+ * Approve/Reject must stay reachable and unclipped (AGENTS.md UI contract).
+ * Goldens live in src/test/snapshots; regenerate with recordPaparazziSmokeDebug
+ * and review the image diff in the PR — never auto-accept in the same PR.
+ * Paparazzi renders on the JVM: this catches truncation/missing labels, not
+ * TalkBack behaviour (pre-stable device check).
+ */
+class CriticalScreensSnapshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.PIXEL_5,
+        theme = "android:Theme.Material.NoActionBar",
+        renderExtensions = setOf(AccessibilityRenderExtension()),
+    )
+
+    private fun snap(
+        name: String,
+        locale: String,
+        fontScale: Float,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) {
+        paparazzi.unsafeUpdateConfig(
+            deviceConfig = DeviceConfig.PIXEL_5.copy(locale = locale, fontScale = fontScale),
+        )
+        paparazzi.snapshot(name = name) {
+            PocketTheme {
+                Column(Modifier.padding(16.dp)) { content() }
+            }
+        }
+    }
+
+    @Test
+    fun citationCardsLanguages() {
+        for (locale in listOf("en", "pl", "es", "pt-rBR", "de")) {
+            snap("citation_$locale", locale, 1.0f) {
+                CitationCards(
+                    citations = listOf(
+                        "notes/trip.md#Budget" to
+                            "The train to Gdańsk costs 189 zł and leaves at 06:12.",
+                        "notes/work.md#Contract" to
+                            "The notice period is three months from the end of " +
+                            "the calendar quarter.",
+                    ),
+                    packageName = "dev.notcherry.hanami",
+                )
+            }
+        }
+        snap("citation_de_font2", "de", 2.0f) {
+            CitationCards(
+                citations = listOf(
+                    "notes/trip.md#Budget" to
+                        "The train to Gdańsk costs 189 zł and leaves at 06:12.",
+                ),
+                packageName = "dev.notcherry.hanami",
+            )
+        }
+    }
+
+    @Test
+    fun toolApprovalCard() {
+        val card = ChatPanel.ToolCardState(
+            details = "note_create\npath: vault/notes/very/long/path/meeting-notes-2026-12-18.md\n" +
+                "content: Summary of the meeting with action items for the whole team.",
+            risk = "Writes a file in your vault.",
+            status = "Waiting for your approval.",
+            result = "",
+            pending = true,
+            approve = Runnable {},
+            reject = Runnable {},
+        )
+        for ((name, locale, font) in listOf(
+            Triple("tool_approve_en", "en", 1.0f),
+            Triple("tool_approve_de", "de", 1.0f),
+            Triple("tool_approve_de_font2", "de", 2.0f),
+            Triple("tool_approve_en_font2", "en", 2.0f),
+        )) {
+            snap(name, locale, font) {
+                ChatToolCard(
+                    card = card,
+                    tag = { "dev.notcherry.hanami:id/$it" },
+                    onDismiss = {},
+                    openSettings = Runnable {},
+                )
+            }
+        }
+    }
+
+    @Test
+    fun starterRecipeCards() {
+        for ((name, locale, font) in listOf(
+            Triple("recipes_en", "en", 1.0f),
+            Triple("recipes_de", "de", 1.0f),
+            Triple("recipes_es", "es", 1.0f),
+            Triple("recipes_de_font2", "de", 2.0f),
+        )) {
+            snap(name, locale, font) {
+                StarterRecipeCards(
+                    packageName = "dev.notcherry.hanami",
+                    deps = RecipeCardsDeps(
+                        environment = RecipeEnvironment(
+                            modelReady = true,
+                            visionReady = false,
+                            vaultReady = false,
+                        ),
+                    ),
+                )
+            }
+        }
+    }
+}
