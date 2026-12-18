@@ -20,6 +20,9 @@ class WorkspaceSettingsSection(
         @JvmField val preferences: Supplier<RuntimePreferences>,
         @JvmField val pickWorkspaceFolder: Runnable,
         @JvmField val chatStatus: Consumer<CharSequence>,
+        // Notified after the workspace target is stored or cleared so the host
+        // can repaint state derived from it (starter-recipe vault readiness).
+        @JvmField val onWorkspaceChanged: Runnable = Runnable {},
     )
 
     private var statusText: TextView? = null
@@ -94,6 +97,7 @@ class WorkspaceSettingsSection(
         }
         val label = AndroidWorkspaceGateway.queryTreeLabel(host.settingsActivity(), treeUri)
         deps.preferences.get().setWorkspaceTarget(treeUri.toString(), label)
+        deps.onWorkspaceChanged.run()
         refreshStatus()
         deps.chatStatus.accept(host.getString(R.string.workspace_picked, label))
     }
@@ -113,6 +117,7 @@ class WorkspaceSettingsSection(
             }
         }
         prefs.setWorkspaceTarget("", "")
+        deps.onWorkspaceChanged.run()
         refreshStatus()
         deps.chatStatus.accept(host.getString(R.string.workspace_cleared))
     }

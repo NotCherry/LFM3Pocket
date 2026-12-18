@@ -220,6 +220,10 @@ internal class MainActivityUiBuilder(
                     Supplier { RuntimePreferences(host) },
                     Runnable { host.pickWorkspaceFolder() },
                     Consumer { message -> host.setChatStatus(message) },
+                    // updateControls() re-reads workspaceTreeUri() into the
+                    // starter-recipe environment, so the vault card flips to
+                    // Ready right after the folder grant (#535).
+                    Runnable { host.updateControls() },
                 ),
             )
         host.workspaceSettingsSection.mount(normalGroup, ink)
