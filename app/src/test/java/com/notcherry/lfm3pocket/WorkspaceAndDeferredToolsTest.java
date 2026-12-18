@@ -389,6 +389,11 @@ public final class WorkspaceAndDeferredToolsTest {
         assertTrue(LfmToolCatalog.shouldEngageToolMode("Jakie masz narzędzia?", false, caps));
         assertTrue(LfmToolCatalog.shouldEngageToolMode("Sprawdź Termux", false, caps));
         assertFalse(LfmToolCatalog.shouldEngageToolMode("Jak upiec szarlotkę?", false, caps));
+        // #538: personal/project facts must ground in the granted vault, not hallucinate.
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("Jaki jest kod projektu Hanami?", false, caps));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("What is my project code?", false, caps));
+        assertTrue(LfmToolCatalog.shouldEngageToolMode("Kiedy jest moje spotkanie?", false, caps));
+        assertFalse(LfmToolCatalog.shouldEngageToolMode("Ile to jest 17 plus 25?", false, caps));
     }
 
     @Test public void documentTaintedTurnBlocksAutoWebSearchAndRequiresTaintedConfirmation() {

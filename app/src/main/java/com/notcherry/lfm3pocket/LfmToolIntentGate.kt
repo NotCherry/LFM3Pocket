@@ -111,6 +111,17 @@ internal object LfmToolIntentGate {
             ) {
                 return true
             }
+            // Personal/project facts live in the granted vault, not in model memory:
+            // "Jaki jest kod projektu Hanami?" must ground in fs_search + citation
+            // instead of hallucinating in fast chat (#538).
+            if (containsAnyWordPrefix(q, "projekt", "project") ||
+                q.contains("kod dost") || q.contains("access code") ||
+                containsAnyWord(q, "hasło", "haslo", "password") ||
+                (containsAnyWord(q, "mój", "moja", "moje", "moim", "mojej", "my") &&
+                    (q.contains("?") || containsAnyWord(q, "jaki", "jaka", "jakie", "what", "when", "where", "kiedy", "gdzie")))
+            ) {
+                return true
+            }
             if (q.contains(".md") || q.contains(".txt") || q.contains(".json") || q.contains(".xml") ||
                 q.contains("vault") || q.contains("workspace") || q.contains("obsidian") ||
                 containsAnyWordPrefix(q, "plik", "folder", "katalog", "notatk", "dokument", "skarb") ||
