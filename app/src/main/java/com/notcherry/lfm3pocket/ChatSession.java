@@ -34,6 +34,8 @@ public final class ChatSession {
         Locale locale();
         /** AppLanguage reply directive, or null for legacy locale behaviour. */
         default String replyDirective() { return null; }
+        /** Explicit reply-language tag, or null for auto (LanguageGuard off). */
+        default String replyLanguageTag() { return null; }
         /** Localized explicit "not found in vault/PDF" answer for the citation gate. */
         default String groundedNotFoundText() {
             return "I didn't find that in your vault/PDF, so I won't guess. "
@@ -1156,6 +1158,45 @@ public final class ChatSession {
         // Canary post-filter: covers a token planted in the user's message or
         // quoted text, which prompt-side redaction cannot remove.
         answer=UntrustedContentGuard.INSTANCE.redactCanaries(answer);
+        // Language guard: an explicit reply-language setting is a hard lock,
+        // but prompt wording alone does not hold the small model when a
+        // message tells it to switch (model gate prompt 15). One corrective
+        // retry in the reply language replaces a confident mismatch. Plain
+        // chat only: grounded/tool/attachment turns keep their answer, and
+        // a retry that still mismatches or emits a tool call is discarded.
+        String replyTag=host!=null ? host.replyLanguageTag() : null;
+        if(failure==null && overrideVisibleAnswer==null && !turn.cancelled
+                && !docContext && !vaultRetrieval && !hasAttachments
+                && !toolHandledInLoop && resultToolCalls.isEmpty()
+                && replyTag!=null
+                && LanguageGuard.INSTANCE.isMismatch(answer,replyTag)) {
+            String retryPrompt="<|startoftext|><|im_start|>system\n"
+                    +(caps!=null
+                        ? LfmToolCatalog.systemPrompt(caps,host.locale(),host.replyDirective())
+                        : "You are a concise helpful assistant. "
+                            +(host.replyDirective()!=null ? host.replyDirective() : ""))
+                    +"\n<|im_end|>\n<|im_start|>user\n"+escapePromptContent(intentText)
+                    +"<|im_end|>\n<|im_start|>assistant\n"+escapePromptContent(answer)
+                    +"<|im_end|>\n<|im_start|>user\n"+AppLanguage.correctionPrompt(replyTag)
+                    +"<|im_end|>\n<|im_start|>assistant\n"
+                    +(turn.reasoningLevel==null ? "" : turn.reasoningLevel.promptPrefix());
+            StringBuilder retryText=new StringBuilder();
+            try {
+                engine.resetStop();
+                String retryError=engine.generate(turn.handle,retryPrompt,null,maxTokens,
+                        piece -> { if(piece!=null) retryText.append(piece); });
+                String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(
+                        ThinkingSanitizer.clean(retryText.toString(),turn.prefillsOpenThink()).answer.trim());
+                if(retryError==null && !retryAnswer.isEmpty()
+                        && !retryAnswer.contains("<tool_call>")
+                        && !LanguageGuard.INSTANCE.isMismatch(retryAnswer,replyTag)) {
+                    answer=retryAnswer;
+                    overrideVisibleAnswer=retryAnswer;
+                }
+            } catch(Throwable ignored) {
+                // Guard retry is best-effort; the original answer stands.
+            }
+        }
         // Citation gate: vault/PDF answers must carry a quote that verifies against a
         // retrieved fragment, otherwise the explicit not-found answer replaces them.
         // Tool-proposal overrides (Approve/Reject flow) are not gated.

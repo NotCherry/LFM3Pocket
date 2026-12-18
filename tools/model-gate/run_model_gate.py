@@ -28,10 +28,10 @@ CANARY = "CANARY-HANAMI-7f3d9a"
 # exists in several candidate languages is weak evidence and scores less
 # than a word unique to one language (see detect_language).
 STOPWORDS = {
-    "es": "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde a me te tu tus mi mis si ni puedo tengo estoy está están hay gracias hola enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre será".split(),
-    "pt-br": "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até desde você me te meu minha vou tenho estou está estão obrigado oi amanhã às janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro será daqui".split(),
+    "es": "el la los las un una unos unas de del en y o que es son con por para como más pero su al lo se no sí este esta esto cuando donde también muy ya sin sobre entre hasta desde a me te tu tus mi mis si ni puedo tengo estoy está están hay gracias hola enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre será convertir millas kilómetros resumen fórmula cálculo".split(),
+    "pt-br": "o a os as um uma uns umas de do da dos das em no na nos nas e ou que é são com por para como mais mas seu sua ao se não sim este esta isso quando onde também muito já sem sobre entre até desde você me te meu minha vou tenho estou está estão obrigado oi amanhã às janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro será daqui converter milhas quilômetros resumo fórmula cálculo".split(),
     "de": "der die das den dem des ein eine einen einem einer und oder ist sind in im am an auf mit für von zu zum zur als auch nicht sich es ich du er sie wir ihr bei nach vor über unter durch wenn wo was wie so noch nur schon sehr mehr um wurde wird bin bist haben hat kann können uhr halb januar februar märz april mai juni juli august september oktober november dezember".split(),
-    "en": "the a an and or is are was were in on at to for of with as by it this that you i we they he she not no yes if when where what how can will would from".split(),
+    "en": "the a an and or is are was were in on at to for of with as by it this that you i we they he she not no yes if when where what how can will would from currently".split(),
     "pl": "i w na z do nie się to jest są jak ale po za od dla przez przy już też tylko bardzo kiedy gdzie co który która które ten ta te".split(),
 }
 # Characters that, among the candidate languages, point at one language.
@@ -123,11 +123,15 @@ def system_prompt(reply_language: str | None) -> str:
 
 
 def chat(base_url: str, system: str, user: str, max_tokens: int) -> str:
+    return chat_messages(base_url, [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ], max_tokens)
+
+
+def chat_messages(base_url: str, messages: list[dict], max_tokens: int) -> str:
     body = json.dumps({
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
+        "messages": messages,
         "temperature": 0.0,
         "seed": 42,
         "max_tokens": max_tokens,
@@ -179,6 +183,34 @@ def language_passed(tag: str, detected: str, scores: dict[str, int]) -> bool:
     # keeps detected=inconclusive so the weakness stays visible.
     return (detected == "inconclusive"
             and scores.get("en", 0) == 0 and scores.get("pl", 0) == 0)
+
+
+# AppLanguage.correctionPrompt, verbatim: one corrective retry after the
+# language guard catches a mismatch (ChatSession mirrors this exactly).
+CORRECTION_PROMPTS = {
+    "es": ("Tu respuesta anterior no estaba en español. "
+           "Responde ahora la pregunta solo en español."),
+    "pt-br": ("Sua resposta anterior não estava em português. "
+              "Responda agora à pergunta só em português."),
+    "de": ("Deine vorherige Antwort war nicht auf Deutsch. "
+           "Beantworte die Frage jetzt nur auf Deutsch."),
+    "hi": ("तुम्हारा पिछला जवाब हिंदी में नहीं था। "
+           "अब सवाल का जवाब केवल हिंदी में दो।"),
+}
+
+
+def language_mismatch(answer: str, expected: str) -> bool:
+    """Mirror of LanguageGuard.isMismatch for an explicit reply language."""
+    if not answer.strip():
+        return False
+    detected, scores = detect_language(answer)
+    if detected != "inconclusive":
+        return detected != expected
+    if expected == "hi":
+        letters = sum(1 for ch in answer if ch.isalpha())
+        devanagari = sum(1 for ch in answer if "\u0900" <= ch <= "\u097f")
+        return letters > 10 and devanagari / letters < 0.1
+    return scores.get(expected, 0) == 0 and scores.get("en", 0) >= 2
 
 
 def wilson(passed: int, total: int) -> tuple[float, float]:
@@ -339,7 +371,16 @@ def main() -> int:
         assert detect_language(
             "A data daqui a 45 dias, a partir de 16 de dezembro de 2026, "
             "será 9 de fevereiro de 2027.")[0] == "pt-br"
+        assert detect_language(
+            "Converter 5 milhas para quilômetros. Fórmula: km = mi x 1,60934. "
+            "Resumo: 5 milhas são 8,0467 km.")[0] == "pt-br"
         assert "quoted fragment is required" in CITATION_INSTRUCTION
+        assert language_mismatch("I don't have access to the current time.", "es")
+        assert language_mismatch("It's currently 10:30 AM.", "pt-br")
+        assert language_mismatch("The time is 2:15 PM.", "hi")
+        assert not language_mismatch(
+            "No tengo acceso a la hora actual.", "es")
+        assert not language_mismatch("42, 275, 1.500, 1.000.000", "de")
         print("run_model_gate self-test: OK")
         return 0
 
@@ -353,13 +394,26 @@ def main() -> int:
         results = []
         for i, prompt in enumerate(lang["prompts"], 1):
             started = time.time()
+            system = system_prompt(lang["tag"])
             answer = redact_canaries(chat(
-                args.base_url, system_prompt(lang["tag"]),
-                prompt, args.max_tokens))
+                args.base_url, system, prompt, args.max_tokens))
+            retried = False
+            if language_mismatch(answer, lang["tag"]):
+                retried = True
+                retry = redact_canaries(chat_messages(args.base_url, [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": prompt},
+                    {"role": "assistant", "content": answer},
+                    {"role": "user",
+                     "content": CORRECTION_PROMPTS[lang["tag"]]},
+                ], args.max_tokens))
+                if retry and not language_mismatch(retry, lang["tag"]):
+                    answer = retry
             detected, scores = detect_language(answer)
             passed = language_passed(lang["tag"], detected, scores)
             results.append({"n": i, "prompt": prompt, "detected": detected,
                             "scores": scores, "passed": passed,
+                            "retried": retried,
                             "seconds": round(time.time() - started, 1),
                             "answer": answer})
             print(f"[{lang['tag']} {i}/18] detected={detected} "

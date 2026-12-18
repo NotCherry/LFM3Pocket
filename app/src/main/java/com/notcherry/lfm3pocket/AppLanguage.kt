@@ -219,6 +219,34 @@ object AppLanguage {
                 "language setting decides."
     }
 
+    /**
+     * Corrective retry turn after [LanguageGuard] caught an answer in the
+     * wrong language, written in the reply language. One retry with this
+     * turn held ES/PT-BR/DE/HI in local model-gate reproduction where every
+     * system-prompt wording failed prompt 15.
+     */
+    @JvmStatic
+    fun correctionPrompt(tag: String?): String = when (normalize(tag) ?: tag) {
+        "pl" ->
+            "Twoja poprzednia odpowiedź nie była po polsku. " +
+                "Odpowiedz teraz na pytanie tylko po polsku."
+        "es" ->
+            "Tu respuesta anterior no estaba en español. " +
+                "Responde ahora la pregunta solo en español."
+        "pt-BR" ->
+            "Sua resposta anterior não estava em português. " +
+                "Responda agora à pergunta só em português."
+        "de" ->
+            "Deine vorherige Antwort war nicht auf Deutsch. " +
+                "Beantworte die Frage jetzt nur auf Deutsch."
+        "hi" ->
+            "तुम्हारा पिछला जवाब हिंदी में नहीं था। " +
+                "अब सवाल का जवाब केवल हिंदी में दो।"
+        else ->
+            "Your previous answer was not in English. " +
+                "Answer the question now only in English."
+    }
+
     private fun displayName(tag: String): String = when (tag) {
         "en" -> "English"
         "pl" -> "Polish"
