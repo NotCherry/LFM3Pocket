@@ -264,12 +264,8 @@ com.whatsapp</string>
     <string name="search_test_failed">Test wyszukiwania nie powiódł się: %1$s</string>
 
     <!-- Home & About -->
-    <string name="home_on_device">NA URZĄDZENIU</string>
-    <string name="home_tagline">Modele Liquid AI LFM3, prywatnie na tym telefonie.</string>
+    <string name="home_tagline">Prywatny asystent na tym telefonie. Nic nie wychodzi z urządzenia.</string>
     <string name="home_no_model_title">Brak załadowanego modelu</string>
-    <string name="home_no_model_hint">Zaimportuj lub otwórz plik LFM3 GGUF w Ustawieniach, aby rozmawiać offline.</string>
-    <string name="home_setup_model">Skonfiguruj</string>
-    <string name="home_model_ready_suffix">Na urządzeniu · lokalna inferencja</string>
     <string name="back_to_home">Wróć na ekran główny</string>
     <string name="about_version_format">Wersja %1$s · AI na urządzeniu</string>
     <string name="about_lead">Hanami uruchamia modele Liquid AI LFM3 bezpośrednio na tym telefonie. LFM3 to rodzina modeli, a Hanami to aplikacja.</string>
@@ -311,6 +307,11 @@ com.whatsapp</string>
     <string name="nav_voice">Głos</string>
     <string name="tasks_heading">Co robimy?</string>
     <string name="tasks_subtitle">Jedno tapnięcie. Gotowa robota, bez pisania promptu.</string>
+    <string name="home_eyebrow">NA URZĄDZENIU · OFFLINE</string>
+    <string name="home_continue_conversation">Kontynuuj rozmowę</string>
+    <string name="home_status_ready_vision_voice">Gotowy — wizja i głos</string>
+    <string name="home_status_ready">Gotowy na tym telefonie</string>
+    <string name="home_status_saved">Na tym telefonie, gotowy do załadowania</string>
     <string name="recipe_heading">Zadania na start</string>
     <string name="recipe_contract_title">Przeanalizuj umowę</string>
     <string name="recipe_contract_subtitle">Obowiązki i terminy, na urządzeniu</string>
@@ -594,7 +595,6 @@ com.whatsapp</string>
     <string name="remove_projector_body_copy_unknown">Usunąć prywatną kopię pliku „%1$s”? Powiązane z nim modele przełączą się na tryb tylko tekstowy.</string>
     <string name="remove_projector_body_link">Usunąć link do projektora „%1$s”? Oryginalny plik nie zostanie usunięty, a powiązane modele przełączą się na tryb tylko tekstowy.</string>
     <string name="removed_from_library">Usunięto %1$s z biblioteki.</string>
-    <string name="home_model_saved_count">%1$d zapisanych</string>
     <!-- Dyktowanie i transkrypcja wieloosobowa -->
     <string name="dictation_title">Dyktowanie</string>
     <string name="dictation_back">Wstecz</string>

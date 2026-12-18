@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -109,6 +107,8 @@ internal fun PocketNavigation(
         NavRoutes.DICTATION -> NavTab.VOICE
         else -> NavTab.CHAT
     }
+    val onRepair: (RecipeRepair) -> Unit =
+        { repair -> runRepair(repair, onOpenSettings, onOpenRecipe) }
     Column(Modifier.fillMaxSize()) {
         NavHost(
             navController = controller,
@@ -120,14 +120,13 @@ internal fun PocketNavigation(
                     onOpenChat = onOpenChat,
                     onNewChat = onNewChat,
                     onOpenSettings = onOpenSettings,
+                    onRecipe = onOpenRecipe,
+                    onRepair = onRepair,
                     onAbout = { controller.navigate(NavRoutes.ABOUT) },
                 )
             }
             composable(NavRoutes.TASKS) {
-                StillwaterTasks(
-                    onRecipe = onOpenRecipe,
-                    onRepair = { repair -> runRepair(repair, onOpenSettings, onOpenRecipe) },
-                )
+                StillwaterTasks(onRecipe = onOpenRecipe, onRepair = onRepair)
             }
             composable(NavRoutes.DICTATION) {
                 com.notcherry.lfm3pocket.dictation.DictationScreen(
@@ -343,11 +342,14 @@ private fun StillwaterAbout(onBack: () -> Unit) {
     }
 }
 
+@Suppress("LongParameterList") // Host callbacks, same wiring shape as PocketNavigation.
 @Composable
 private fun StillwaterHome(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    onRecipe: (StarterRecipe) -> Unit,
+    onRepair: (RecipeRepair) -> Unit,
     onAbout: () -> Unit,
 ) {
     val atlas = MaterialTheme.atlasColors
@@ -358,7 +360,9 @@ private fun StillwaterHome(
     val app = context.applicationContext as? Lfm3PocketApplication
     val runtime = app?.modelRuntime()
     var modelName by remember { mutableStateOf("") }
-    var modelSubtitle by remember { mutableStateOf("") }
+    var hasProjector by remember { mutableStateOf(false) }
+    var hasConversation by remember { mutableStateOf(false) }
+    var vaultReady by remember { mutableStateOf(false) }
     var isModelLoaded by remember { mutableStateOf(false) }
     var isModelLoading by remember { mutableStateOf(false) }
     var librarySnapshot by remember {
@@ -377,9 +381,8 @@ private fun StillwaterHome(
         val snap = ModelLibraryStore(prefs).snapshot()
         librarySnapshot = snap
         val loadedNow = runtime != null && runtime.handle() != 0L && !runtime.isUnloading
-        val loadingNow = runtime != null && runtime.isLoading
         isModelLoaded = loadedNow
-        isModelLoading = loadingNow
+        isModelLoading = runtime != null && runtime.isLoading
         val activeKey = runtime?.loadedModelKey().orEmpty()
         val activeSaved = if (activeKey.isNotEmpty()) snap.findModelByPathOrUri(activeKey) else null
         val displaySaved = activeSaved ?: snap.defaultModel()
@@ -393,35 +396,20 @@ private fun StillwaterHome(
             storedPath.isNotBlank() -> java.io.File(storedPath).name
             else -> ""
         }
-        val projName = when {
-            loadedNow -> runtime?.loadedProjectorName().orEmpty()
-            displaySaved != null -> snap.resolveEffectiveProjector(displaySaved)?.displayName.orEmpty()
-            else -> prefs.getString("projector_name", "").orEmpty()
+        hasProjector = when {
+            loadedNow -> !runtime?.loadedProjectorKey().isNullOrEmpty()
+            displaySaved != null -> snap.resolveEffectiveProjector(displaySaved) != null
+            else -> prefs.getString("projector_name", "").orEmpty().isNotBlank()
         }
-        val stateWord = when {
-            loadingNow -> context.getString(R.string.loading_short)
-            loadedNow -> context.getString(R.string.model_badge_loaded)
-            displaySaved != null -> context.getString(R.string.model_badge_default)
-            else -> ""
-        }
-        val parts = ArrayList<String>()
-        if (stateWord.isNotEmpty()) parts.add(stateWord)
-        if (projName.isNotEmpty()) {
-            parts.add(projName)
-        } else if (modelName.isNotEmpty()) {
-            parts.add(context.getString(R.string.home_model_ready_suffix))
-        }
-        if (snap.models.size > 1) {
-            parts.add(context.getString(R.string.home_model_saved_count, snap.models.size))
-        }
-        modelSubtitle = parts.joinToString(" · ")
+        hasConversation = prefs.getString("history_conversation_id", "").orEmpty().isNotBlank()
+        vaultReady = RuntimePreferences(context).workspaceTreeUri().isNotBlank()
     }
 
     DisposableEffect(lifecycleOwner, context) {
         refreshModel()
         // #534: the startup preload finishes with no Ui viewer attached
         // (MainActivity is not created yet), so nothing repainted Home and
-        // the strip stayed on "loading" until ON_RESUME. Follow runtime
+        // the status stayed on "loading" until ON_RESUME. Follow runtime
         // model-state changes for as long as Home is composed.
         val modelStateListener = Runnable { refreshModel() }
         runtime?.addModelStateListener(modelStateListener)
@@ -443,178 +431,189 @@ private fun StillwaterHome(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
+
+    // One-tap download lives on Home now: when it completes here, load
+    // the model and repaint the desk instead of waiting for a resume.
+    LaunchedEffect(Unit) {
+        RecommendedModelDownloadTask.state.collect { state ->
+            if (state is RecommendedDownloadState.Completed) {
+                RecommendedModelDownloadTask.clearTerminalState()
+                runtime?.loadSavedModelAsync(state.modelId) { refreshModel() }
+                refreshModel()
+            }
+        }
+    }
+
     val hasModel = modelName.isNotBlank()
-    Box(
+    val statusText = when {
+        isModelLoading -> stringResource(R.string.loading_short)
+        isModelLoaded && hasProjector -> stringResource(R.string.home_status_ready_vision_voice)
+        isModelLoaded -> stringResource(R.string.home_status_ready)
+        hasModel -> stringResource(R.string.home_status_saved)
+        else -> stringResource(R.string.home_no_model_title)
+    }
+    Column(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    listOf(atlas.surfaceGlow, atlas.surface),
-                    radius = 1400f,
-                ),
-            )
+            .background(atlas.surface)
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = space.space6, vertical = space.space5),
+            .padding(horizontal = 28.dp, vertical = space.space5)
+            .verticalScroll(rememberScrollState()),
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(6.dp)
-                            .background(if (hasModel) atlas.ok else atlas.warn, CircleShape),
-                    )
-                    Spacer(Modifier.width(space.space2))
-                    Text(
-                        stringResource(R.string.home_on_device),
-                        style = type.label,
-                        color = atlas.accent,
-                    )
-                }
-                Spacer(Modifier.height(space.space6))
-                Text(stringResource(R.string.app_name), style = type.display, color = atlas.ink)
-                Spacer(Modifier.height(space.space4))
+        Text(
+            stringResource(R.string.home_eyebrow),
+            style = type.label,
+            color = atlas.inkMuted,
+        )
+        Spacer(Modifier.height(space.space4))
+        Text(stringResource(R.string.app_name), style = type.display, color = atlas.ink)
+        Spacer(Modifier.height(space.space4))
+        Text(
+            stringResource(R.string.home_tagline),
+            style = type.body,
+            color = atlas.inkSoft,
+        )
+        Spacer(Modifier.height(space.space6))
+        // Status once, in one quiet line.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .background(
+                        when {
+                            isModelLoaded -> atlas.ok
+                            isModelLoading -> atlas.warn
+                            else -> atlas.inkMuted
+                        },
+                        CircleShape,
+                    ),
+            )
+            Spacer(Modifier.width(space.space2))
+            Text(statusText, style = type.bodySmall, color = atlas.inkMuted)
+        }
+        Spacer(Modifier.height(space.space6))
+        if (hasModel) {
+            Button(
+                onClick = onOpenChat,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 56.dp)
+                    .testTag("${context.packageName}:id/open_chat"),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                colors = StillwaterControls.buttonColors(),
+            ) {
                 Text(
-                    stringResource(R.string.home_tagline),
-                    style = type.body,
-                    color = atlas.inkSoft,
-                    modifier = Modifier.fillMaxWidth(0.92f),
+                    stringResource(
+                        if (hasConversation) R.string.home_continue_conversation else R.string.open_chat,
+                    ),
+                    style = type.body.copy(color = atlas.candleInk),
                 )
             }
-
-            Column(Modifier.fillMaxWidth()) {
-                Spacer(Modifier.height(space.space8))
-                // Model readiness strip: opens quick switcher when models exist, or Settings on first run.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                        .border(1.dp, if (hasModel) atlas.borderSubtle else atlas.borderStrong, MaterialTheme.shapes.large)
-                        .clickable {
-                            val activity = context as? android.app.Activity
-                            if (activity != null && librarySnapshot.models.isNotEmpty()) {
-                                ModelQuickSwitcherDialog.showModelSwitcher(
-                                    activity,
-                                    librarySnapshot,
-                                    runtime?.loadedModelKey().orEmpty(),
-                                    isModelLoading || runtime?.isUnloading == true || runtime?.isGenerating == true,
-                                    object : ModelQuickSwitcherDialog.SwitcherCallbacks {
-                                        override fun onLoadModel(modelId: String) {
-                                            runtime?.loadSavedModelAsync(modelId) { refreshModel() }
-                                        }
-
-                                        override fun onSetDefaultModel(modelId: String) {
-                                            val prefs = context.getSharedPreferences(
-                                                RuntimePreferences.FILE,
-                                                Context.MODE_PRIVATE,
-                                            )
-                                            ModelLibraryStore(prefs).setDefaultModel(modelId)
-                                            refreshModel()
-                                        }
-
-                                        override fun onManageModels() {
-                                            onOpenSettings()
-                                        }
-                                    },
-                                )
-                            } else {
-                                onOpenSettings()
-                            }
-                        }
-                        .padding(horizontal = space.space4, vertical = space.space3)
-                        .testTag("${context.packageName}:id/home_import_model"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = if (hasModel) modelName else stringResource(R.string.home_no_model_title),
-                            style = if (hasModel) type.mono else type.body,
-                            color = atlas.ink,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (hasModel) {
-                                modelSubtitle.ifEmpty { stringResource(R.string.home_model_ready_suffix) }
-                            } else {
-                                stringResource(R.string.home_no_model_hint)
-                            },
-                            style = type.bodySmall,
-                            color = atlas.inkMuted,
-                        )
-                    }
-                    if (!hasModel) {
-                        Spacer(Modifier.width(space.space3))
-                        Text(
-                            text = stringResource(R.string.home_setup_model),
-                            style = type.label,
-                            color = atlas.accent,
-                        )
-                    } else {
-                        Spacer(Modifier.width(space.space3))
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .background(
-                                    when {
-                                        isModelLoading -> atlas.accent
-                                        isModelLoaded -> atlas.ok
-                                        else -> atlas.warn
-                                    },
-                                    CircleShape,
-                                ),
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(space.space4))
-                Button(
-                    onClick = onOpenChat,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 50.dp)
-                        .testTag("${context.packageName}:id/open_chat"),
-                    shape = MaterialTheme.shapes.medium,
-                    colors = StillwaterControls.buttonColors(),
-                ) {
-                    Text(stringResource(R.string.open_chat), style = type.body.copy(color = atlas.candleInk))
-                }
-                Spacer(Modifier.height(space.space2))
-                OutlinedButton(
-                    onClick = onNewChat,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .testTag("${context.packageName}:id/home_new_chat"),
-                    shape = MaterialTheme.shapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, atlas.borderStrong),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    Text(stringResource(R.string.new_chat), style = type.body)
-                }
-                Spacer(Modifier.height(space.space2))
-                // History / Voice / Settings live in the bottom
-                // navigation now; About stays a quiet text link.
-                TextButton(
-                    onClick = onAbout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("${context.packageName}:id/home_about"),
-                    contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                    colors = StillwaterControls.textButtonColors(),
-                ) {
-                    Text(stringResource(R.string.about_offline_mode), style = type.bodySmall, color = atlas.inkSoft)
-                }
+            TextButton(
+                onClick = onNewChat,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("${context.packageName}:id/home_new_chat"),
+                colors = StillwaterControls.textButtonColors(),
+            ) {
+                Text(stringResource(R.string.new_chat), style = type.body, color = atlas.inkSoft)
             }
+        } else {
+            // No model yet: the download is the primary action on Home,
+            // not buried in Settings.
+            RecommendedModelCard(
+                packageName = context.packageName,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+        Spacer(Modifier.height(space.space6))
+        Text(
+            stringResource(R.string.recipe_heading),
+            style = type.label,
+            color = atlas.inkMuted,
+        )
+        Spacer(Modifier.height(space.space2))
+        StarterTaskList(
+            recipes = StarterRecipes.all.take(3),
+            environment = RecipeEnvironment(
+                modelReady = hasModel,
+                visionReady = hasModel && hasProjector,
+                vaultReady = vaultReady,
+            ),
+            packageName = context.packageName,
+            onRecipe = onRecipe,
+            onRepair = onRepair,
+        )
+        if (hasModel) {
+            Spacer(Modifier.height(space.space4))
+            // Quiet model row: name only, tap to switch. File names and
+            // projector details live in Settings, not on the desk.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable {
+                        val activity = context as? android.app.Activity
+                        if (activity != null && librarySnapshot.models.isNotEmpty()) {
+                            ModelQuickSwitcherDialog.showModelSwitcher(
+                                activity,
+                                librarySnapshot,
+                                runtime?.loadedModelKey().orEmpty(),
+                                isModelLoading || runtime?.isUnloading == true ||
+                                    runtime?.isGenerating == true,
+                                object : ModelQuickSwitcherDialog.SwitcherCallbacks {
+                                    override fun onLoadModel(modelId: String) {
+                                        runtime?.loadSavedModelAsync(modelId) { refreshModel() }
+                                    }
+
+                                    override fun onSetDefaultModel(modelId: String) {
+                                        val prefs = context.getSharedPreferences(
+                                            RuntimePreferences.FILE,
+                                            Context.MODE_PRIVATE,
+                                        )
+                                        ModelLibraryStore(prefs).setDefaultModel(modelId)
+                                        refreshModel()
+                                    }
+
+                                    override fun onManageModels() {
+                                        onOpenSettings()
+                                    }
+                                },
+                            )
+                        } else {
+                            onOpenSettings()
+                        }
+                    }
+                    .testTag("${context.packageName}:id/home_import_model"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    modelName,
+                    style = type.bodySmall,
+                    color = atlas.inkMuted,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("›", style = type.body, color = atlas.inkMuted)
+            }
+        }
+        Spacer(Modifier.height(space.space2))
+        TextButton(
+            onClick = onAbout,
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("${context.packageName}:id/home_about"),
+            contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
+            colors = StillwaterControls.textButtonColors(),
+        ) {
+            Text(
+                stringResource(R.string.about_offline_mode),
+                style = type.bodySmall,
+                color = atlas.inkSoft,
+            )
         }
     }
 }
