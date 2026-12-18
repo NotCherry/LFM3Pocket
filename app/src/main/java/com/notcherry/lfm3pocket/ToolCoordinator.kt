@@ -405,9 +405,47 @@ class ToolCoordinator(
                         "\n- " + truncatePreview(request.oldText, 140) +
                         "\n+ " + truncatePreview(request.newText, 140)
                 is ToolRegistry.FsDeleteRequest -> title(request) + "\nFile: " + request.path
+                is ToolRegistry.TimerRequest -> {
+                    val out = StringBuilder("Set a timer for ")
+                        .append(humanDuration(request.seconds)).append('?')
+                    appendFieldIfNotEmpty(out, "\nLabel: ", request.label)
+                    out.toString()
+                }
+                is ToolRegistry.AlarmRequest -> {
+                    val out = StringBuilder("Set an alarm for ")
+                        .append(String.format(Locale.US, "%02d:%02d", request.hour, request.minute))
+                        .append('?')
+                    appendFieldIfNotEmpty(out, "\nLabel: ", request.label)
+                    if (request.days.isNotEmpty()) {
+                        out.append("\nRepeats: ").append(request.days.joinToString(", ") { weekdayName(it) })
+                    }
+                    out.toString()
+                }
                 else -> describe(request)
             }
         }
+
+        /** Human duration for consent copy: 300 -> "5 minutes", 75 -> "1 minute 15 seconds". */
+        @JvmStatic
+        fun humanDuration(totalSeconds: Int): String {
+            val parts = durationParts(totalSeconds)
+            val units = arrayOf("hour", "minute", "second")
+            val words = parts.indices
+                .filter { parts[it] > 0 }
+                .map { "${parts[it]} ${units[it]}${if (parts[it] == 1) "" else "s"}" }
+            return if (words.isEmpty()) "0 seconds" else words.joinToString(" ")
+        }
+
+        /** [hours, minutes, seconds] for a non-negative duration; negatives clamp to zero. */
+        @JvmStatic
+        fun durationParts(totalSeconds: Int): IntArray {
+            val safe = maxOf(0, totalSeconds)
+            return intArrayOf(safe / 3600, (safe % 3600) / 60, safe % 60)
+        }
+
+        private fun weekdayName(calendarDay: Int): String =
+            arrayOf("", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+                .getOrElse(calendarDay) { calendarDay.toString() }
 
         private fun appendTrimmedField(out: StringBuilder, label: String, value: String?) {
             if (value != null && value.javaTrim().isNotEmpty()) {

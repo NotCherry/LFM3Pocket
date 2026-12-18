@@ -107,6 +107,7 @@ class ChatPanel @JvmOverloads constructor(
         val reject: Runnable?,
         val showOpenSettings: Boolean = false,
         val openSettingsOverride: Runnable? = null,
+        val riskConfirm: Boolean = false,
     )
     internal data class DocumentAttachment(val name: String, val onRemove: Runnable, val onOpen: Runnable?)
     internal data class AudioAttachment(val label: String, val onRemove: Runnable, val onOpen: Runnable?)
@@ -199,13 +200,15 @@ class ChatPanel @JvmOverloads constructor(
         reject: Runnable?,
         showOpenSettings: Boolean = false,
         openSettingsOverride: Runnable? = null,
+        riskConfirm: Boolean = false,
     ) {
         if (details.isBlank() && status.isBlank() && result.isBlank() && !pending) {
             toolCard = null
             return
         }
         toolCard = ToolCardState(
-            details, risk, status, result, pending, approve, reject, showOpenSettings, openSettingsOverride,
+            details, risk, status, result, pending, approve, reject,
+            showOpenSettings, openSettingsOverride, riskConfirm,
         )
     }
 
