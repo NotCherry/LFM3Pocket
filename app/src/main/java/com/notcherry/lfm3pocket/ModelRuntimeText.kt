@@ -35,16 +35,11 @@ internal object ModelRuntimeText {
     }
 
     @JvmStatic
-    @Suppress("ReturnCount") // Guard returns per script detection.
-    fun localeForSpokenText(text: String?): Locale {
-        if (text != null && text.any { it in '\u0900'..'\u097F' }) {
-            return Locale("hi")
+    fun localeForSpokenText(text: String?): Locale =
+        when (val result = LanguageIdGate.detect(text)) {
+            is LanguageIdGate.Result.Detected -> result.locale
+            LanguageIdGate.Result.Inconclusive -> Locale.US
         }
-        if (text != null && text.matches(Regex("(?s).*[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ].*"))) {
-            return Locale("pl")
-        }
-        return Locale.US
-    }
 
     @JvmStatic
     fun titleFor(
