@@ -66,6 +66,9 @@ class ToolCoordinator(
         @JvmField val result: AndroidActionExecutor.ActionResult = unchecked(result)
     }
 
+    /** Shadow-first Reflex Compiler observation; null disables recording. */
+    var reflexObserver: ReflexObserver? = null
+
     private val pending = LinkedHashMap<String?, Proposal>()
     private val inFlight = LinkedHashMap<String?, Proposal>()
     private val completed = LinkedHashMap<String?, Outcome>()
@@ -96,7 +99,11 @@ class ToolCoordinator(
         }
         if (!permitted(request)) return permissionDenied(request)
         // USER_ACTION means an explicit app control with these exact arguments, not any ordinary chat message.
-        if (!tainted && proposalSource == Source.USER_ACTION && risk(request) == Risk.SAFE) return execute(request)
+        if (!tainted && proposalSource == Source.USER_ACTION && risk(request) == Risk.SAFE) {
+            val outcome = execute(request)
+            observe(request, outcome)
+            return outcome
+        }
         if (pending.size >= 32) return denied("TOO_MANY_REQUESTS", "Resolve pending actions first")
         val proposal = Proposal(request, proposalSource, clock.asLong, tainted)
         pending[proposal.id] = proposal
@@ -144,6 +151,7 @@ class ToolCoordinator(
         try {
             val outcome = execute(proposal.request)
             result = outcome
+            observe(proposal.request, outcome)
             return outcome
         } finally {
             synchronized(this) {
@@ -166,7 +174,25 @@ class ToolCoordinator(
         }
         val result = denied("DECLINED", "Action was not executed")
         remember(id, result)
+        observe(proposal.request, ReflexDecision.REJECTED)
         return result
+    }
+
+    private fun observe(request: ToolRegistry.Request, outcome: Outcome) {
+        val decision = when {
+            outcome.result.succeeded && risk(request) == Risk.SAFE -> ReflexDecision.AUTO_SAFE
+            outcome.result.succeeded -> ReflexDecision.APPROVED
+            else -> ReflexDecision.FAILED
+        }
+        observe(request, decision)
+    }
+
+    private fun observe(request: ToolRegistry.Request, decision: ReflexDecision) {
+        try {
+            reflexObserver?.observe(request, decision)
+        } catch (ignored: RuntimeException) {
+            // Observation must never break tool execution.
+        }
     }
 
     private fun permitted(request: ToolRegistry.Request): Boolean =
