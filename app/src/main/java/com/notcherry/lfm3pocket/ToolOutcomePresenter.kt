@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Handler
 import android.provider.Settings
 import org.json.JSONObject
+import java.text.DateFormatSymbols
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -61,23 +62,13 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
             // Keep the empty label when preferences are unavailable.
         }
         val tainted = proposal != null && proposal.tainted
-        val details = if (actionRequest == null) {
-            "Android action"
-        } else {
-            ToolCoordinator.formatForDisplay(actionRequest, pickedCalendarLabel, tainted)
-        }
+        val details = displayDetails(actionRequest, pickedCalendarLabel, tainted)
         val actionRisk = if (proposal == null) {
             ToolCoordinator.risk(actionRequest)
         } else {
             proposal.risk
         }
-        val risk = if (actionRequest == null) {
-            "Risk unavailable"
-        } else if (actionRisk == ToolCoordinator.Risk.CONFIRM) {
-            "Risk: confirmation required"
-        } else {
-            "Risk: safe action"
-        }
+        val risk = riskText(actionRisk, actionRequest != null)
         val result = if (outcome.result == null) {
             ""
         } else {
@@ -103,13 +94,14 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
         panel.renderToolCard(
             details,
             risk,
-            labelFor(outcome),
+            statusText(outcome, pending),
             result,
             pending,
             approve,
             reject,
             showOpenSettings,
             openSettingsOverride,
+            actionRisk == ToolCoordinator.Risk.CONFIRM,
         )
         if (pending && proposal != null) {
             deps.runtime.showConsent(
@@ -155,17 +147,18 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
         val calendarLabel = pickedCalendarLabel
         if (panel != null) {
             panel.renderToolCard(
-                ToolCoordinator.formatForDisplay(request, calendarLabel, proposal.tainted),
-                if (proposal.risk == ToolCoordinator.Risk.CONFIRM) {
-                    "Risk: confirmation required"
-                } else {
-                    "Risk: safe action"
-                },
-                if (approve) "Executing Android action…" else "Declining Android action…",
+                displayDetails(request, calendarLabel, proposal.tainted),
+                riskText(proposal.risk, request != null),
+                deps.activity.getString(
+                    if (approve) R.string.tool_executing else R.string.tool_declining,
+                ),
                 "",
                 false,
                 null,
                 null,
+                showOpenSettings = false,
+                openSettingsOverride = null,
+                riskConfirm = proposal.risk == ToolCoordinator.Risk.CONFIRM,
             )
         }
         deps.worker.execute {
@@ -183,21 +176,16 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
                         val p = deps.chatPanel.get()
                         if (p != null) {
                             p.renderToolCard(
-                                ToolCoordinator.formatForDisplay(
-                                    request,
-                                    calendarLabel,
-                                    proposal.tainted,
-                                ),
-                                if (proposal.risk == ToolCoordinator.Risk.CONFIRM) {
-                                    "Risk: confirmation required"
-                                } else {
-                                    "Risk: safe action"
-                                },
-                                "Action failed",
+                                displayDetails(request, calendarLabel, proposal.tainted),
+                                riskText(proposal.risk, request != null),
+                                deps.activity.getString(R.string.tool_status_failed),
                                 msg,
                                 false,
                                 null,
                                 null,
+                                showOpenSettings = false,
+                                openSettingsOverride = null,
+                                riskConfirm = proposal.risk == ToolCoordinator.Risk.CONFIRM,
                             )
                         }
                         deps.runtime.clearConsent()
@@ -249,29 +237,104 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
             resultMessage != null &&
                 resultMessage.lowercase(Locale.US).contains("android app settings")
 
+        /** String resource for a tool outcome status; the presenter resolves it in the app language. */
         @JvmStatic
-        fun labelFor(outcome: ToolCoordinator.Outcome): String =
-            labelFor(outcome.status, outcome.result)
-
-        @JvmStatic
-        fun labelFor(status: String, result: AndroidActionExecutor.ActionResult?): String =
+        fun labelResFor(status: String, result: AndroidActionExecutor.ActionResult?): Int =
             when (status) {
-                "PENDING_CONFIRMATION" -> "Needs your approval"
-                "DECLINED" -> "Declined"
-                "EXPIRED" -> "Approval expired"
-                "PERMISSION_DENIED" -> "Permission denied"
-                "UNTRUSTED_SOURCE" -> "Request blocked"
-                "ALREADY_RESOLVED" -> "Action already resolved"
-                "UNKNOWN_PROPOSAL" -> "Action no longer available"
-                else -> {
-                    if (result == null) {
-                        "Action unavailable"
-                    } else if (result.succeeded) {
-                        "Action complete"
-                    } else {
-                        "Action failed"
-                    }
+                "PENDING_CONFIRMATION" -> R.string.tool_status_needs_approval
+                "DECLINED" -> R.string.tool_status_declined
+                "EXPIRED" -> R.string.tool_status_expired
+                "PERMISSION_DENIED" -> R.string.tool_status_permission_denied
+                "UNTRUSTED_SOURCE" -> R.string.tool_status_blocked
+                "ALREADY_RESOLVED" -> R.string.tool_status_already_resolved
+                "UNKNOWN_PROPOSAL" -> R.string.tool_status_no_longer_available
+                else -> when {
+                    result == null -> R.string.tool_status_unavailable
+                    result.succeeded -> R.string.tool_status_complete
+                    else -> R.string.tool_status_failed
                 }
             }
+    }
+
+    private fun riskText(risk: ToolCoordinator.Risk, hasRequest: Boolean): String =
+        deps.activity.getString(
+            when {
+                !hasRequest -> R.string.tool_risk_unavailable
+                risk == ToolCoordinator.Risk.CONFIRM -> R.string.tool_risk_confirm
+                else -> R.string.tool_risk_safe
+            },
+        )
+
+    private fun statusText(outcome: ToolCoordinator.Outcome, pending: Boolean): String =
+        if (pending) {
+            // Consent expires after 60 s (ToolCoordinator.Proposal); say so on the card.
+            deps.activity.getString(R.string.tool_status_needs_approval_expiring)
+        } else {
+            deps.activity.getString(labelResFor(outcome.status, outcome.result))
+        }
+
+    /**
+     * Card copy in the app language. Timer/alarm become a human question with a human
+     * duration ("Set a timer for 5 minutes?"); other tools keep the coordinator summary
+     * until their own batch localizes them.
+     */
+    private fun displayDetails(
+        request: ToolRegistry.Request?,
+        calendarLabel: String,
+        tainted: Boolean,
+    ): String {
+        val activity = deps.activity
+        val body = when (request) {
+            null -> activity.getString(R.string.android_action)
+            is ToolRegistry.TimerRequest -> buildString {
+                append(
+                    activity.getString(
+                        R.string.tool_timer_question,
+                        localizedDuration(request.seconds),
+                    ),
+                )
+                if (request.label.isNotBlank()) {
+                    append('\n').append(activity.getString(R.string.tool_label_line, request.label))
+                }
+            }
+            is ToolRegistry.AlarmRequest -> buildString {
+                val time = String.format(Locale.US, "%02d:%02d", request.hour, request.minute)
+                append(activity.getString(R.string.tool_alarm_question, time))
+                if (request.label.isNotBlank()) {
+                    append('\n').append(activity.getString(R.string.tool_label_line, request.label))
+                }
+                if (request.days.isNotEmpty()) {
+                    val locale = activity.resources.configuration.locales[0]
+                    val names = DateFormatSymbols(locale).weekdays
+                    val days = request.days.joinToString(", ") { day ->
+                        names.getOrElse(day) { day.toString() }
+                    }
+                    append('\n').append(activity.getString(R.string.tool_alarm_days, days))
+                }
+            }
+            else -> return ToolCoordinator.formatForDisplay(request, calendarLabel, tainted)
+        }
+        return if (tainted) {
+            body + "\n\n" + activity.getString(R.string.tool_tainted_note)
+        } else {
+            body
+        }
+    }
+
+    private fun localizedDuration(totalSeconds: Int): String {
+        val parts = ToolCoordinator.durationParts(totalSeconds)
+        val plurals = intArrayOf(
+            R.plurals.tool_duration_hours,
+            R.plurals.tool_duration_minutes,
+            R.plurals.tool_duration_seconds,
+        )
+        val words = parts.indices
+            .filter { parts[it] > 0 }
+            .map { deps.activity.resources.getQuantityString(plurals[it], parts[it], parts[it]) }
+        return if (words.isEmpty()) {
+            deps.activity.resources.getQuantityString(R.plurals.tool_duration_seconds, 0, 0)
+        } else {
+            words.joinToString(" ")
+        }
     }
 }

@@ -78,7 +78,7 @@ public final class ToolChatE2eTest {
         ToolCoordinator.Outcome proposal=alarmProposal();
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
-            assertTrue(find("tool_details").getText().contains("Alarm request"));
+            assertTrue(find("tool_details").getText().contains("Set an alarm for 07:30?"));
             find("tool_reject").click();
             assertTrue(find("tool_status").getText().contains("Declined"));
             assertTrue(find("tool_result").getText().contains("Action was not executed"));
@@ -133,9 +133,10 @@ public final class ToolChatE2eTest {
 
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
-            assertTrue(find("tool_details").getText().contains("Timer request"));
-            assertTrue(find("tool_details").getText().contains("seconds: 75"));
-            assertTrue(find("tool_details").getText().contains("Tea break"));
+            assertTrue(find("tool_details").getText().contains("Set a timer for 1 minute 15 seconds?"));
+            assertFalse(find("tool_details").getText().contains("seconds:"));
+            assertTrue(device.wait(Until.findObject(By.textContains("Tea break")), 5000) != null);
+            assertTrue(find("tool_status").getText().contains("expires in 60 seconds"));
             assertTrue(find("tool_status").getText().contains("Needs your approval"));
             find("tool_approve").click();
             assertTrue(find("tool_status").getText().contains("Action complete"));
@@ -162,10 +163,9 @@ public final class ToolChatE2eTest {
 
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
-            assertTrue(find("tool_details").getText().contains("Alarm request"));
-            assertTrue(find("tool_details").getText().contains("hour: 8"));
-            assertTrue(find("tool_details").getText().contains("minute: 15"));
-            assertTrue(find("tool_details").getText().contains("Standup"));
+            assertTrue(find("tool_details").getText().contains("Set an alarm for 08:15?"));
+            assertFalse(find("tool_details").getText().contains("hour:"));
+            assertTrue(device.wait(Until.findObject(By.textContains("Standup")), 5000) != null);
             assertTrue(find("tool_risk").getText().contains("confirmation"));
             assertTrue(find("tool_status").getText().contains("Needs your approval"));
             find("tool_approve").click();

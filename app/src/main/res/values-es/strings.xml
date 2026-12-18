@@ -839,4 +839,35 @@ com.whatsapp</string>
     <string name="settings_reflex_install">Instalar</string>
     <string name="settings_reflex_rollback">Revertir</string>
     <string name="settings_reflex_clear">Olvidar rastros</string>
+    <string name="tool_risk_safe">Riesgo: acción segura</string>
+    <string name="tool_risk_confirm">Riesgo: requiere confirmación</string>
+    <string name="tool_risk_unavailable">Riesgo no disponible</string>
+    <string name="tool_status_needs_approval">Necesita tu aprobación</string>
+    <string name="tool_status_needs_approval_expiring">Necesita tu aprobación · caduca en 60 segundos</string>
+    <string name="tool_status_declined">Rechazada</string>
+    <string name="tool_status_expired">La aprobación caducó</string>
+    <string name="tool_status_permission_denied">Permiso denegado</string>
+    <string name="tool_status_blocked">Solicitud bloqueada</string>
+    <string name="tool_status_already_resolved">Acción ya resuelta</string>
+    <string name="tool_status_no_longer_available">Acción ya no disponible</string>
+    <string name="tool_status_unavailable">Acción no disponible</string>
+    <string name="tool_status_complete">Acción completada</string>
+    <string name="tool_status_failed">La acción falló</string>
+    <string name="tool_timer_question">¿Poner un temporizador de %1$s?</string>
+    <string name="tool_alarm_question">¿Poner una alarma a las %1$s?</string>
+    <string name="tool_label_line">Etiqueta: %1$s</string>
+    <string name="tool_alarm_days">Se repite: %1$s</string>
+    <string name="tool_tainted_note">Nota: propuesto mientras se leía contenido adjunto o externo. Verifica los detalles antes de aprobar.</string>
+    <plurals name="tool_duration_hours">
+        <item quantity="one">%1$d hora</item>
+        <item quantity="other">%1$d horas</item>
+    </plurals>
+    <plurals name="tool_duration_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
+    <plurals name="tool_duration_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
 </resources>

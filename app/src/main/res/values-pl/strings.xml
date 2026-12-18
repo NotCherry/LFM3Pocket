@@ -876,4 +876,41 @@ com.whatsapp</string>
     <string name="settings_reflex_install">Instaluj</string>
     <string name="settings_reflex_rollback">Wycofaj</string>
     <string name="settings_reflex_clear">Zapomnij ślady</string>
+    <string name="tool_risk_safe">Ryzyko: bezpieczna akcja</string>
+    <string name="tool_risk_confirm">Ryzyko: wymaga potwierdzenia</string>
+    <string name="tool_risk_unavailable">Ryzyko niedostępne</string>
+    <string name="tool_status_needs_approval">Czeka na Twoją zgodę</string>
+    <string name="tool_status_needs_approval_expiring">Czeka na Twoją zgodę · wygasa za 60 sekund</string>
+    <string name="tool_status_declined">Odrzucono</string>
+    <string name="tool_status_expired">Zgoda wygasła</string>
+    <string name="tool_status_permission_denied">Brak uprawnienia</string>
+    <string name="tool_status_blocked">Prośba zablokowana</string>
+    <string name="tool_status_already_resolved">Akcja już rozstrzygnięta</string>
+    <string name="tool_status_no_longer_available">Akcja już niedostępna</string>
+    <string name="tool_status_unavailable">Akcja niedostępna</string>
+    <string name="tool_status_complete">Akcja wykonana</string>
+    <string name="tool_status_failed">Akcja nie powiodła się</string>
+    <string name="tool_timer_question">Ustawić minutnik na %1$s?</string>
+    <string name="tool_alarm_question">Ustawić alarm na %1$s?</string>
+    <string name="tool_label_line">Etykieta: %1$s</string>
+    <string name="tool_alarm_days">Powtarza się: %1$s</string>
+    <string name="tool_tainted_note">Uwaga: zaproponowano podczas czytania załączonej lub zewnętrznej treści. Sprawdź szczegóły przed zatwierdzeniem.</string>
+    <plurals name="tool_duration_hours">
+        <item quantity="one">%1$d godzina</item>
+        <item quantity="few">%1$d godziny</item>
+        <item quantity="many">%1$d godzin</item>
+        <item quantity="other">%1$d godziny</item>
+    </plurals>
+    <plurals name="tool_duration_minutes">
+        <item quantity="one">%1$d minuta</item>
+        <item quantity="few">%1$d minuty</item>
+        <item quantity="many">%1$d minut</item>
+        <item quantity="other">%1$d minuty</item>
+    </plurals>
+    <plurals name="tool_duration_seconds">
+        <item quantity="one">%1$d sekunda</item>
+        <item quantity="few">%1$d sekundy</item>
+        <item quantity="many">%1$d sekund</item>
+        <item quantity="other">%1$d sekundy</item>
+    </plurals>
 </resources>

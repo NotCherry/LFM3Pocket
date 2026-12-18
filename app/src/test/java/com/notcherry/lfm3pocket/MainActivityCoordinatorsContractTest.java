@@ -87,29 +87,34 @@ public final class MainActivityCoordinatorsContractTest {
 
     @Test
     public void toolOutcomeLabelCoversAllStatusesAndResults() {
-        assertEquals("Needs your approval", ToolOutcomePresenter.labelFor("PENDING_CONFIRMATION", null));
-        assertEquals("Declined", ToolOutcomePresenter.labelFor("DECLINED", null));
-        assertEquals("Approval expired", ToolOutcomePresenter.labelFor("EXPIRED", null));
-        assertEquals("Permission denied", ToolOutcomePresenter.labelFor("PERMISSION_DENIED", null));
-        assertEquals("Request blocked", ToolOutcomePresenter.labelFor("UNTRUSTED_SOURCE", null));
-        assertEquals("Action already resolved", ToolOutcomePresenter.labelFor("ALREADY_RESOLVED", null));
-        assertEquals("Action no longer available", ToolOutcomePresenter.labelFor("UNKNOWN_PROPOSAL", null));
-        assertEquals("Action unavailable", ToolOutcomePresenter.labelFor("EXECUTED", null));
-        assertEquals("Action complete", ToolOutcomePresenter.labelFor("EXECUTED",
+        assertEquals(R.string.tool_status_needs_approval, ToolOutcomePresenter.labelResFor("PENDING_CONFIRMATION", null));
+        assertEquals(R.string.tool_status_declined, ToolOutcomePresenter.labelResFor("DECLINED", null));
+        assertEquals(R.string.tool_status_expired, ToolOutcomePresenter.labelResFor("EXPIRED", null));
+        assertEquals(R.string.tool_status_permission_denied, ToolOutcomePresenter.labelResFor("PERMISSION_DENIED", null));
+        assertEquals(R.string.tool_status_blocked, ToolOutcomePresenter.labelResFor("UNTRUSTED_SOURCE", null));
+        assertEquals(R.string.tool_status_already_resolved, ToolOutcomePresenter.labelResFor("ALREADY_RESOLVED", null));
+        assertEquals(R.string.tool_status_no_longer_available, ToolOutcomePresenter.labelResFor("UNKNOWN_PROPOSAL", null));
+        assertEquals(R.string.tool_status_unavailable, ToolOutcomePresenter.labelResFor("EXECUTED", null));
+        assertEquals(R.string.tool_status_complete, ToolOutcomePresenter.labelResFor("EXECUTED",
                 new AndroidActionExecutor.ActionResult(true, "OK", "Done")));
-        assertEquals("Action failed", ToolOutcomePresenter.labelFor("EXECUTED",
+        assertEquals(R.string.tool_status_failed, ToolOutcomePresenter.labelResFor("EXECUTED",
                 new AndroidActionExecutor.ActionResult(false, "ERR", "Failed")));
 
         ToolCoordinator coordinator = new ToolCoordinator(
                 req -> new AndroidActionExecutor.ActionResult(true, "EXECUTED", "Done"),
                 req -> true, () -> 1_000L);
         ToolRegistry.Request req = new ToolRegistry().parse("{\"tool\":\"show_alarms\",\"arguments\":{}}").request;
-        assertEquals("Action complete", ToolOutcomePresenter.labelFor(
-                coordinator.propose(req, ToolCoordinator.Source.USER_ACTION)));
-        assertEquals("Request blocked", ToolOutcomePresenter.labelFor(
-                coordinator.propose(req, ToolCoordinator.Source.IMAGE)));
-        assertEquals("Action no longer available", ToolOutcomePresenter.labelFor(
-                coordinator.lookup("missing-id")));
+        ToolCoordinator.Outcome executed =
+                coordinator.propose(req, ToolCoordinator.Source.USER_ACTION);
+        assertEquals(R.string.tool_status_complete,
+                ToolOutcomePresenter.labelResFor(executed.status, executed.result));
+        ToolCoordinator.Outcome blocked =
+                coordinator.propose(req, ToolCoordinator.Source.IMAGE);
+        assertEquals(R.string.tool_status_blocked,
+                ToolOutcomePresenter.labelResFor(blocked.status, blocked.result));
+        ToolCoordinator.Outcome missing = coordinator.lookup("missing-id");
+        assertEquals(R.string.tool_status_no_longer_available,
+                ToolOutcomePresenter.labelResFor(missing.status, missing.result));
 
         assertTrue(ToolOutcomePresenter.shouldShowOpenSettings("PERMISSION_DENIED"));
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("PENDING_CONFIRMATION"));
@@ -153,5 +158,29 @@ public final class MainActivityCoordinatorsContractTest {
         while (dir != null && !Files.exists(dir.resolve("settings.gradle"))) dir = dir.getParent();
         assertNotNull("settings.gradle", dir);
         return dir;
+    }
+
+    @Test
+    public void timerAndAlarmConsentCopyIsHumanNotRawParameters() {
+        assertEquals("5 minutes", ToolCoordinator.humanDuration(300));
+        assertEquals("1 minute 15 seconds", ToolCoordinator.humanDuration(75));
+        assertEquals("1 hour", ToolCoordinator.humanDuration(3600));
+        assertEquals("1 hour 1 minute 1 second", ToolCoordinator.humanDuration(3661));
+        assertEquals("0 seconds", ToolCoordinator.humanDuration(0));
+        assertEquals("0 seconds", ToolCoordinator.humanDuration(-5));
+
+        ToolRegistry.Request timer = new ToolRegistry().parse(
+                "{\"tool\":\"set_timer\",\"arguments\":{\"seconds\":300,\"label\":\"Tea\"}}").request;
+        String timerCard = ToolCoordinator.formatForDisplay(timer, "");
+        assertTrue(timerCard.contains("Set a timer for 5 minutes?"));
+        assertTrue(timerCard.contains("Label: Tea"));
+        assertFalse(timerCard.contains("seconds:"));
+
+        ToolRegistry.Request alarm = new ToolRegistry().parse(
+                "{\"tool\":\"set_alarm\",\"arguments\":{\"hour\":7,\"minute\":30,\"label\":\"Standup\"}}").request;
+        String alarmCard = ToolCoordinator.formatForDisplay(alarm, "");
+        assertTrue(alarmCard.contains("Set an alarm for 07:30?"));
+        assertTrue(alarmCard.contains("Label: Standup"));
+        assertFalse(alarmCard.contains("hour:"));
     }
 }
