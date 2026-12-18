@@ -1163,9 +1163,10 @@ public final class ChatSession {
                                         callId,wire,title,summary,argsJson,
                                         "PENDING_CONFIRMATION","Awaiting user approval",false,true,false,0L),true);
                             }
-                            overrideVisibleAnswer=prose.isEmpty()
-                                    ? "Action ready: "+title+". Review and approve above."
-                                    : prose;
+                            // The Approve card and the pending timeline row are the ask;
+                            // a transcript line repeating it goes stale after the decision
+                            // (design-standards: no duplicated status).
+                            overrideVisibleAnswer=prose;
                         } else {
                             String outcomeStatus=(outcome.result!=null && outcome.result.status!=null
                                     && !outcome.result.status.isEmpty())
