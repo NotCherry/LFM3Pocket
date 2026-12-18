@@ -50,10 +50,11 @@ public final class UiClarityContractTest {
         assertTrue("Auto-loading card must show informative loading button", chatTurnList.contains("chat_empty_loading_button"));
         assertTrue("Auto-loading card must use dedicated title string", chatTurnList.contains("R.string.chat_empty_loading_model_title"));
 
-        String chatPanel = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanel.kt"));
+        // Composer pill (incl. Send) lives in ChatComposer.kt since batch 2.
+        String chatComposer = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatComposer.kt"));
         String chatPanelStrips = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatPanelStrips.kt"));
         assertTrue("Non-empty chat must show loading banner", chatPanelStrips.contains("chat_model_loading_banner"));
-        assertTrue("Send button must show loading_short while model is loading", chatPanel.contains("R.string.loading_short"));
+        assertTrue("Send button must show loading_short while model is loading", chatComposer.contains("R.string.loading_short"));
 
         String modelManager = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ModelManagerPanel.kt"));
         assertTrue("ModelManagerPanel must show auto-loading status", modelManager.contains("R.string.model_auto_loading_status"));

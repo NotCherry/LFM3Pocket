@@ -282,6 +282,7 @@ com.whatsapp</string>
     <string name="mode_web_search_short">Sieć · lokalny model</string>
     <string name="mode_composer_web_search">Tryb · Wyszukiwanie w sieci + lokalny model</string>
     <string name="chat_more_options">Więcej opcji</string>
+    <string name="chat_conversation_options">Opcje rozmowy</string>
     <string name="web_search_menu">Wyszukiwanie w sieci</string>
     <string name="chat_write_message">Napisz wiadomość…</string>
     <string name="clear_conversation">Wyczyść</string>

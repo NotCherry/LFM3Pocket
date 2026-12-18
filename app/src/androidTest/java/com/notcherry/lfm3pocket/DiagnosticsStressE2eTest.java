@@ -83,7 +83,7 @@ public final class DiagnosticsStressE2eTest {
     @Test public void unloadReloadStopLoopsRecoverWithoutStrandedMicOrTelemetry() throws Exception {
         assertFalse(app.diagnostics().uploadsTelemetry());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             assertTrue("Initial model load must leave a local diagnostic breadcrumb",
                     app.diagnostics().count(LocalDiagnostics.Kind.MODEL_LOAD) >= 1);
 
@@ -96,7 +96,7 @@ public final class DiagnosticsStressE2eTest {
                 openSettings();
                 clickText(scenario, "Load model");
                 backToChat();
-                waitEnabled("chat_send");
+                waitEnabled("chat_attach_toggle");
                 app.diagnostics().record(LocalDiagnostics.Kind.STRESS, 0, "unload-reload-" + i);
 
                 TestLfm3PocketApplication.ScriptedInferenceEngine engine = app.scriptedEngine();
@@ -113,7 +113,7 @@ public final class DiagnosticsStressE2eTest {
                 waitEnabled("chat_stop").click();
                 assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_live_status")
                         .textContains("Response stopped")), UI_TIMEOUT_MS));
-                waitEnabled("chat_send");
+                waitEnabled("chat_attach_toggle");
                 app.diagnostics().record(LocalDiagnostics.Kind.TURN_COMPLETE, 0, "stopped-stress-" + i);
             }
 
@@ -125,7 +125,7 @@ public final class DiagnosticsStressE2eTest {
             scenario.moveToState(Lifecycle.State.CREATED);
             assertTrue("Background must release the mic source", app.awaitCaptureReleased());
             scenario.moveToState(Lifecycle.State.RESUMED);
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             assertEquals("Background cancel must not reopen capture automatically",
                     openedBefore + 1, app.captureOpened());
 

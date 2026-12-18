@@ -6,41 +6,19 @@ import android.graphics.Color
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.selection.TextSelectionColors
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -54,10 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
-import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
-import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import java.io.File
 import java.util.function.Consumer
 
@@ -294,11 +270,11 @@ class ChatPanel @JvmOverloads constructor(
 
     private fun tag(name: String) = "${context.packageName}:id/$name"
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun ChatPanelContent() {
         PocketTheme {
             var input by remember { mutableStateOf("") }
+            var traceExpanded by remember { mutableStateOf(false) }
             val draft = pendingDraft
             LaunchedEffect(draft) {
                 if (draft != null) {
@@ -309,7 +285,6 @@ class ChatPanel @JvmOverloads constructor(
             val focus = LocalFocusManager.current
             val keyboard = LocalSoftwareKeyboardController.current
             val atlas = MaterialTheme.atlasColors
-            val type = MaterialTheme.atlasTypography
             val space = MaterialTheme.atlasSpacing
             val idleMode = if (searchModeEnabled) {
                 stringResource(R.string.mode_composer_web_search)
@@ -393,140 +368,50 @@ class ChatPanel @JvmOverloads constructor(
                 val hasClearableContent = snapshot.turns.isNotEmpty() || input.isNotEmpty() ||
                     pendingImages.isNotEmpty() || audioAttachment != null || documentAttachments.isNotEmpty()
                 val showCompact = controls.compact && snapshot.turns.isNotEmpty()
+                LaunchedEffect(snapshot.traceLines.isEmpty()) {
+                    if (snapshot.traceLines.isEmpty()) traceExpanded = false
+                }
+                // 12dp here + the 16dp root inset = the 28dp screen margin.
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-                        .border(width = 1.dp, color = atlas.border, shape = MaterialTheme.shapes.large)
-                        .padding(horizontal = space.composer, vertical = space.space2),
+                        .padding(horizontal = space.space3, vertical = space.space2),
                 ) {
-                    ChatLiveStatus(idleMode, liveStatus, context.packageName, snapshot.traceLines)
-                    Spacer(Modifier.height(space.space1))
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        textStyle = type.body,
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.chat_write_message),
-                                style = type.body,
-                                color = atlas.inkDisabled,
-                            )
-                        },
-                        minLines = 1,
-                        maxLines = 5,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = atlas.ink,
-                            unfocusedTextColor = atlas.ink,
-                            disabledTextColor = atlas.inkDisabled,
-                            focusedBorderColor = atlas.accent,
-                            unfocusedBorderColor = atlas.borderStrong,
-                            cursorColor = atlas.accent,
-                            focusedContainerColor = atlas.surface,
-                            unfocusedContainerColor = atlas.surface,
-                            focusedPlaceholderColor = atlas.inkDisabled,
-                            unfocusedPlaceholderColor = atlas.inkDisabled,
-                            selectionColors = TextSelectionColors(
-                                handleColor = atlas.accent,
-                                backgroundColor = atlas.accent.copy(alpha = 0.35f),
-                            ),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(tag("chat_input")),
+                    ChatLiveStatus(
+                        idleMode, liveStatus, context.packageName,
+                        snapshot.traceLines, traceExpanded,
                     )
-                    Spacer(Modifier.height(space.space1))
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space.space2),
-                        ) {
-                            if (showCompact) {
-                                TextButton(
-                                    onClick = { compact.run() },
-                                    enabled = true,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag(tag("chat_compact")),
-                                    contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
-                                    colors = StillwaterControls.textButtonColors(),
-                                ) {
-                                    Text(stringResource(R.string.compact_short), style = type.bodySmall)
-                                }
-                            }
-                            if (hasClearableContent) {
-                                TextButton(
-                                    onClick = { clear.run() },
-                                    enabled = controls.clear,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag(tag("chat_clear")),
-                                    contentPadding = PaddingValues(horizontal = space.space3, vertical = 6.dp),
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = atlas.accent,
-                                        disabledContentColor = atlas.inkDisabled,
-                                    ),
-                                ) {
-                                    Text(stringResource(R.string.clear_conversation), style = type.bodySmall)
-                                }
-                            }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(space.space2),
-                        ) {
-                            if (controls.stop) {
-                                OutlinedButton(
-                                    onClick = { stop.run() },
-                                    enabled = true,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 44.dp)
-                                        .testTag(tag("chat_stop")),
-                                    shape = MaterialTheme.shapes.medium,
-                                    border = BorderStroke(1.dp, atlas.danger),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = atlas.danger,
-                                        disabledContentColor = atlas.inkMuted,
-                                    ),
-                                ) { Text(stringResource(R.string.stop)) }
-                            }
-                            Button(
-                                onClick = {
-                                    val text = input
-                                    input = ""
-                                    focus.clearFocus()
-                                    keyboard?.hide()
-                                    send.accept(text)
-                                },
-                                enabled = controls.send,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .heightIn(min = 44.dp)
-                                    .testTag(tag("chat_send")),
-                                shape = MaterialTheme.shapes.medium,
-                                colors = StillwaterControls.buttonColors(),
-                            ) {
-                                if (modelLoadingState && !controls.send) {
-                                    CircularProgressIndicator(
-                                        Modifier.size(14.dp),
-                                        color = atlas.accent,
-                                        trackColor = atlas.border,
-                                        strokeWidth = 1.8.dp,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(stringResource(R.string.loading_short))
-                                } else {
-                                    Text(stringResource(R.string.send))
-                                }
-                            }
-                        }
-                    }
+                    Spacer(Modifier.height(space.space2))
+                    ChatComposer(
+                        state = ChatComposerState(
+                            input = input,
+                            hostCanSend = controls.send,
+                            hasPendingAttachment = pendingImages.isNotEmpty() ||
+                                documentAttachments.isNotEmpty() || audioAttachment != null,
+                            modelLoading = modelLoadingState,
+                            showStop = controls.stop,
+                            showCompact = showCompact,
+                            showClear = hasClearableContent,
+                            clearEnabled = controls.clear,
+                            traceAvailable = snapshot.traceLines.isNotEmpty(),
+                            traceExpanded = traceExpanded,
+                        ),
+                        actions = ChatComposerActions(
+                            onInputChange = { input = it },
+                            onSend = {
+                                val text = input
+                                input = ""
+                                focus.clearFocus()
+                                keyboard?.hide()
+                                send.accept(text)
+                            },
+                            onStop = { stop.run() },
+                            onCompact = { compact.run() },
+                            onClear = { clear.run() },
+                            onToggleTrace = { traceExpanded = !traceExpanded },
+                        ),
+                        tag = ::tag,
+                    )
                 }
             }
         }

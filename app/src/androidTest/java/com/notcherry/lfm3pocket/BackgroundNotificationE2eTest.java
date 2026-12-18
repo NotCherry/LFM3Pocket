@@ -56,7 +56,7 @@ public final class BackgroundNotificationE2eTest {
 
     @Test public void loadedModelAndActiveReplyDriveTheOngoingNotification() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            UiObject2 send = device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), UI_WAIT);
+            UiObject2 send = device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), UI_WAIT);
             assertNotNull("Chat send control never became enabled; " + runtimeState(), send);
             Notification idle = awaitNotice("Model loaded");
             assertTrue("Expected idle notification text to mention Model loaded: " + describe(idle),
@@ -105,8 +105,8 @@ public final class BackgroundNotificationE2eTest {
             stop = device.wait(Until.findObject(By.res(pkg, "chat_stop").enabled(true)), UI_WAIT);
             assertNotNull("Stop control missing before stop click", stop);
             stop.click();
-            assertNotNull("Chat send not re-enabled after stop; " + runtimeState(),
-                    device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), UI_WAIT));
+            assertNotNull("Chat controls not re-enabled after stop; " + runtimeState(),
+                    device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), UI_WAIT));
             awaitNotice("Model loaded");
         }
     }

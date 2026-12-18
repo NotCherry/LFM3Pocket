@@ -24,7 +24,7 @@ public final class ModelManagerE2eTest {
         UiDevice device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         String pkg=context.getPackageName();
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
             openSettings(device,pkg);
             assertNotNull(SettingsScrollHelper.scrollToText(scenario,device,"Model: My local Omni model",true,WAIT));
             click(scenario,device,"Unload model");
@@ -33,7 +33,7 @@ public final class ModelManagerE2eTest {
             openSettings(device,pkg);
             click(scenario,device,"Load model");
             backToChat(device,pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
             app.scriptedEngine().failNextLoad();
             openSettings(device,pkg);
             click(scenario,device,"Reload model");
@@ -41,7 +41,7 @@ public final class ModelManagerE2eTest {
             click(scenario,device,"Retry load");
             assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_status").textContains("Text model ready")),WAIT));
             backToChat(device,pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
         }
     }
     private void openSettings(UiDevice device,String pkg) {

@@ -76,7 +76,7 @@ public final class ChatNewChatE2eTest {
                     assertNotNull("Home open_chat control missing before retry " + attempt + "; " + debugState(conversationId), reopen);
                     reopen.click();
                 }
-                awaitEnabled("chat_send");
+                awaitEnabled("chat_attach_toggle");
                 long resumeDeadline = SystemClock.uptimeMillis() + RESUME_TIMEOUT;
                 while (SystemClock.uptimeMillis() < resumeDeadline && !resumed) {
                     device.waitForIdle(400);
@@ -100,7 +100,7 @@ public final class ChatNewChatE2eTest {
 
             device.pressBack();
             click("open_chat");
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             UiObject2 stillEmpty = device.wait(Until.findObject(
                     By.res(pkg, "chat_transcript").textContains("No conversation yet")), TIMEOUT);
             assertNotNull("Open chat after new chat stays on the fresh empty session; " + debugState(conversationId), stillEmpty);
@@ -110,7 +110,7 @@ public final class ChatNewChatE2eTest {
     @Test public void homeNewChatWithLoadedModelDoesNotReload() {
         int loadsBefore = app.scriptedEngine().loadInvocationCount();
         try (ActivityScenario<MainActivity> first = ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
         }
         int loadsAfterWarm = app.scriptedEngine().loadInvocationCount();
         assertTrue("Initial chat launch must load the model once", loadsAfterWarm > loadsBefore);
@@ -118,7 +118,7 @@ public final class ChatNewChatE2eTest {
         try (ActivityScenario<ComposeHostActivity> home =
                      ActivityScenario.launch(ComposeHostActivity.class)) {
             click("home_new_chat");
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertEquals("Home New chat must not reload an in-memory model",
                     loadsAfterWarm, app.scriptedEngine().loadInvocationCount());
         }
@@ -128,7 +128,7 @@ public final class ChatNewChatE2eTest {
         try (ActivityScenario<ComposeHostActivity> home =
                      ActivityScenario.launch(ComposeHostActivity.class)) {
             click("home_new_chat");
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             UiObject2 empty = device.wait(Until.findObject(
                     By.res(pkg, "chat_transcript").textContains("No conversation yet")), TIMEOUT);
             assertNotNull(empty);
@@ -200,7 +200,7 @@ public final class ChatNewChatE2eTest {
     }
 
     private void beginHeldGeneration() throws Exception {
-        awaitEnabled("chat_send");
+        awaitEnabled("chat_attach_toggle");
         UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), TIMEOUT);
         assertNotNull(input);
         input.setText("Dialog generation turn");

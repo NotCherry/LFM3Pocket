@@ -91,7 +91,7 @@ public final class OfflineTrafficE2eTest {
 
         try (ActivityScenario<MainActivity> scenario =
                      ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             long uidTxBefore = TrafficStats.getUidTxBytes(Process.myUid());
             assertTrue("UID network accounting must be available for offline assertion",
                     uidTxBefore >= 0);
@@ -102,7 +102,7 @@ public final class OfflineTrafficE2eTest {
             awaitEnabled("chat_send").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_stop").click();
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertEquals("Offline core chat must not transmit data for this app UID",
                     uidTxBefore, TrafficStats.getUidTxBytes(Process.myUid()));
         }

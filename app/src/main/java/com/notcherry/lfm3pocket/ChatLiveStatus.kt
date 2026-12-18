@@ -2,16 +2,11 @@ package com.notcherry.lfm3pocket
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -119,42 +114,30 @@ internal fun localizedChatStatus(status: String): String {
     return out
 }
 
+/**
+ * One quiet status line above the composer pill. The Trace toggle itself
+ * lives in the composer overflow (batch 2); this only renders the panel
+ * when [traceExpanded] is on.
+ */
 @Composable
 internal fun ChatLiveStatus(
     mode: String,
     status: String,
     packageName: String,
     traceLines: List<String> = emptyList(),
+    traceExpanded: Boolean = false,
 ) {
     fun tag(name: String) = "$packageName:id/$name"
 
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
-    var traceExpanded by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            mode,
-            style = MaterialTheme.typography.labelMedium,
-            color = atlas.inkMuted,
-            modifier = Modifier.testTag(tag("chat_live_mode")),
-        )
-        if (traceLines.isNotEmpty()) {
-            Text(
-                text = stringResource(R.string.chat_status_trace) + if (traceExpanded) " ▴" else " ▾",
-                style = MaterialTheme.typography.labelSmall,
-                color = atlas.accent,
-                modifier = Modifier
-                    .clickable { traceExpanded = !traceExpanded }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .testTag(tag("chat_live_trace_toggle")),
-            )
-        }
-    }
+    Text(
+        mode,
+        style = MaterialTheme.typography.labelMedium,
+        color = atlas.inkMuted,
+        modifier = Modifier.testTag(tag("chat_live_mode")),
+    )
     if (status.isNotBlank()) {
         val announcedStatus = localizedChatStatus(status)
         val active = status.startsWith("Searching") || status.startsWith("Generating")

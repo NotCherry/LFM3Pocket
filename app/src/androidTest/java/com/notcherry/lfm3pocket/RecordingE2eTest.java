@@ -24,7 +24,7 @@ public final class RecordingE2eTest {
     @After public void cleanup(){app.capturePermission(false);}
     private void click(){UiObject2 v=device.wait(Until.findObject(By.res(pkg,"voice_record").enabled(true)),12000);assertNotNull(v);v.click();}
     private void status(String text){assertNotNull(text,device.wait(Until.findObject(By.res(pkg,"chat_status").textContains(text)),12000));}
-    private void ready(){assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),12000));}
+    private void ready(){assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),12000));}
     @Test public void explicitCaptureStopsAndAttachesWav()throws Exception{
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             ready();assertEquals(0,app.captureOpened());click();status("Recording voice input");assertTrue(app.awaitCaptured());

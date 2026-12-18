@@ -42,7 +42,7 @@ public final class ImageAttachmentE2eTest {
         String packageName = context.getPackageName();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             assertNotNull("Chat should be ready before opening the image picker", device.wait(
-                    Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
+                    Until.findObject(By.res(packageName, "chat_attach_toggle").enabled(true)), WAIT));
 
             chooseImage(device, packageName, "valid-photo.jpg");
             UiObject2 preview = device.wait(Until.findObject(By.res(packageName, "image_preview")), WAIT);
@@ -117,7 +117,7 @@ public final class ImageAttachmentE2eTest {
         String packageName = context.getPackageName();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             assertNotNull("Chat should be ready before opening the document picker", device.wait(
-                    Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
+                    Until.findObject(By.res(packageName, "chat_attach_toggle").enabled(true)), WAIT));
 
             chooseDocument(device, packageName, "sample-graphics.pdf");
             confirmPdfTextOnlyMode(device, context);
@@ -140,8 +140,8 @@ public final class ImageAttachmentE2eTest {
             assertNotNull(prompt);
             assertTrue("Prompt must include extracted PDF text: " + prompt, prompt.contains("SUNRISE-42"));
             assertTrue("Prompt must include attached text file: " + prompt, prompt.contains("SOLAR-77"));
-            assertNotNull("Send must recover after response completes", device.wait(
-                    Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
+            assertNotNull("Chat controls must recover after response completes", device.wait(
+                    Until.findObject(By.res(packageName, "chat_attach_toggle").enabled(true)), WAIT));
         }
     }
 

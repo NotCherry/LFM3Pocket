@@ -277,6 +277,7 @@ com.whatsapp</string>
     <string name="mode_web_search_short">Websuche · lokales Modell</string>
     <string name="mode_composer_web_search">Modus · Websuche + lokales Modell</string>
     <string name="chat_more_options">Weitere Optionen</string>
+    <string name="chat_conversation_options">Gesprächsoptionen</string>
     <string name="web_search_menu">Websuche</string>
     <string name="chat_write_message">Nachricht schreiben…</string>
     <string name="clear_conversation">Löschen</string>

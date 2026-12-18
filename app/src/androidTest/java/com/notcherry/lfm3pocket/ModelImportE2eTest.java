@@ -23,7 +23,7 @@ public final class ModelImportE2eTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             choose(scenario, device, pkg, "valid.gguf");
             backToChat(device, pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), WAIT));
             String selected = context.getSharedPreferences("MainActivity", 0).getString("model", "");
             assertEquals(1024 * 1024, new File(selected).length());
             choose(scenario, device, pkg, "damaged.gguf");
@@ -33,7 +33,7 @@ public final class ModelImportE2eTest {
             File[] partials = new File(context.getFilesDir(), "models").listFiles((d,n) -> n.endsWith(".partial"));
             assertNotNull(partials); assertEquals(0, partials.length);
             backToChat(device, pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), WAIT));
         }
     }
     @Test public void metadataRejectsWrongRoleAndMismatchedPairBeforeAcceptingProperPair() throws Exception {
@@ -49,7 +49,7 @@ public final class ModelImportE2eTest {
             assertEquals("",context.getSharedPreferences("MainActivity",0).getString("model",""));
             choose(scenario,device,pkg,"valid.gguf");
             backToChat(device, pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
             choose(scenario,device,pkg,"wrong-family.gguf","import_projector",R.id.import_projector);
             assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_status").textContains("Cannot verify matching")),WAIT));
             assertEquals("",context.getSharedPreferences("MainActivity",0).getString("mmproj",""));
@@ -97,7 +97,7 @@ public final class ModelImportE2eTest {
                     new File(projPath).exists());
 
             backToChat(device, pkg);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), WAIT));
         } finally {
             app.externalModels().releaseAll();
             context.getSharedPreferences("external_models", 0).edit().clear().commit();
