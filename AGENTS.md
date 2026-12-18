@@ -46,6 +46,17 @@ Violating any of these will break CI or cause production/release-only regression
 - **Never weaken or delete a failing test to get green** — diagnose whether the failure is a real production regression or an intentional UX contract change, and preserve full behavioral assertions.
 - **Wait for full CI + Merge Queue green** (all 3 parallel E2E shards covering all 45 `androidTest` classes + ARM64 build + R8 minified DEX bytecode check + Android Lint + static invariant audit) before merging.
 
+## UI design standards (binding)
+
+Before any UI change read `docs/design-standards.md` (taste and hard rules,
+decided 2026-12-18) and `docs/DESIGN.md` (tokens). Non-negotiables: zero
+emoji, class through removal, typography and spacing over borders and
+chips, 28dp margin on an 8pt grid, one gold action per screen, app
+language on every surface, human sentences instead of raw parameters.
+A UI PR states how it satisfies the checklist in
+`docs/design-standards.md`; breaking a rule on purpose requires naming
+the rule and the reason in the PR description.
+
 ## Kotlin-first (ADR 0070)
 
 New code is Kotlin; a new Java file needs justification in the PR
