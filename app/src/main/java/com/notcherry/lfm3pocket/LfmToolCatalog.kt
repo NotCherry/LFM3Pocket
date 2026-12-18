@@ -527,6 +527,15 @@ object LfmToolCatalog {
         LfmToolIntentGate.isCasualGreetingOrAck(userText)
 
     @JvmStatic
+    fun isVaultPersonalQuestion(userText: String?, caps: Capabilities?): Boolean {
+        val c = caps ?: Capabilities.offlineDefaults()
+        if (!c.workspaceReady || userText == null) return false
+        return LfmToolIntentGate.isVaultPersonalQuestion(
+            userText.trim { it <= ' ' }.lowercase(Locale.ROOT),
+        )
+    }
+
+    @JvmStatic
     fun shouldEngageToolMode(
         userText: String?,
         useSearch: Boolean,

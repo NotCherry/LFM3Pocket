@@ -906,6 +906,51 @@ public final class ChatSession {
                     Set<String> seenAutoToolCalls=new HashSet<>();
                     AgentLoopAnomalyDetector loopGuard=new AgentLoopAnomalyDetector();
                     boolean forceFinalSynthesis=false;
+                    // Deterministic vault pre-search (#538): personal/project facts live in
+                    // the granted vault, but the small model does not reliably call
+                    // fs_search itself (device test: hallucinated instead). Retrieve
+                    // before generation; citation gate then verifies the answer.
+                    if(!docContext && LfmToolCatalog.isVaultPersonalQuestion(intentText,caps)) {
+                        String query=vaultSearchQuery(intentText);
+                        ToolRegistry.Parsed pre=ModelToolBridge.parseFromAssistant(host.registry(),
+                                "<tool_call>\n<function=fs_search>\n<parameter=query>"+query
+                                        +"</parameter>\n</function>\n</tool_call>");
+                        if(pre!=null && pre.isValid() && host.canAutoExecute(pre.request)) {
+                            String callId=UUID.randomUUID().toString();
+                            long t0=System.currentTimeMillis();
+                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                                    callId,"fs_search","Search workspace",query,
+                                    McpClient.toCompactJson(pre.request.arguments),
+                                    "RUNNING","",true,false,false,0L));
+                            AndroidActionExecutor.ActionResult res=host.executeReadOnly(pre.request);
+                            String rawMsg=res==null?"Tool returned no output."
+                                    :(res.message==null?res.status:res.message);
+                            boolean isUntrusted=rawMsg.startsWith("UNTRUSTED_");
+                            if(isUntrusted) turnTainted=true;
+                            String cleanMsg=isUntrusted
+                                    ? ToolCoordinator.stripUntrustedPrefix(rawMsg) : rawMsg;
+                            vaultRetrieval=true;
+                            groundedFragments.addAll(GroundedRetrieval.INSTANCE
+                                    .fragmentsFromToolResult("fs_search",cleanMsg));
+                            boolean toolOk=res!=null && res.succeeded;
+                            upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
+                                    callId,"fs_search","Search workspace",query,
+                                    McpClient.toCompactJson(pre.request.arguments),
+                                    res==null || res.status==null ? (toolOk?"OK":"FAILED") : res.status,
+                                    cleanMsg,false,false,toolOk,
+                                    Math.max(0L,System.currentTimeMillis()-t0)));
+                            seenAutoToolCalls.add(canonicalToolCallKey(pre.request));
+                            appendToolTurn(toolTrace,
+                                    "<tool_call>\n<function=fs_search>\n<parameter=query>"+query
+                                            +"</parameter>\n</function>\n</tool_call>",
+                                    escapePromptContent(isUntrusted
+                                            ? UntrustedContentGuard.INSTANCE.sanitizeForPrompt(cleanMsg)
+                                            : cleanMsg)
+                                            +"\nAnswer ONLY from the search results above. Quote the exact "
+                                            +"verbatim fragment with [cite: <path>#<heading>] \"verbatim quote\" "
+                                            +"on its own line. If the results do not contain the answer, say so; never guess.");
+                        }
+                    }
                     for(int step=0;step<MAX_TOOL_STEPS && current(turn) && !turn.cancelled;step++) {
                         if(step>0) resetPartial(turn);
                         engine.resetStop();
@@ -1376,6 +1421,21 @@ public final class ChatSession {
         if(!current(turn)) return;
         partial.setLength(0);
         pending.setLength(0);
+    }
+    /** Content words of a vault question as an fs_search query (stopwords dropped). */
+    private static String vaultSearchQuery(String text) {
+        java.util.Set<String> stop=new java.util.HashSet<>(java.util.Arrays.asList(
+                "jaki","jaka","jakie","jak","jest","są","sa","kiedy","gdzie","what","when","where",
+                "the","and","for","with","mój","moja","moje","moim","mojej","my","your",
+                "czy","nie","tak","please","proszę","prosze"));
+        StringBuilder out=new StringBuilder();
+        int kept=0;
+        for(String word:text.toLowerCase(java.util.Locale.ROOT).split("[^\\p{L}\\p{N}]")) {
+            if(word.length()<3 || stop.contains(word) || kept>=5) continue;
+            if(out.length()>0) out.append(' ');
+            out.append(word); kept++;
+        }
+        return out.length()==0 ? text.trim() : out.toString();
     }
     private static void appendToolTurn(StringBuilder trace, String assistantCall, String toolResult) {
         ChatSessionTrace.appendToolTurn(trace,assistantCall,toolResult);
