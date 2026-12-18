@@ -27,8 +27,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
@@ -105,7 +107,11 @@ fun TextBottomNavigation(
         modifier
             .fillMaxWidth()
             .background(atlas.surface)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            // The bar sits outside each screen's semantics scope, so it
+            // must opt in itself or its tab selectors never reach
+            // UiAutomator as resource ids (deep E2E, batch 3).
+            .semantics { testTagsAsResourceId = true },
     ) {
         HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
         Row(Modifier.fillMaxWidth()) {
@@ -152,7 +158,10 @@ private fun NavTabItem(
         )
         Text(
             text = stringResource(tab.labelRes()),
-            style = type.bodySmall,
+            // Tighter than bodySmall: five tabs share the width, and at
+            // fontScale 2.0 the DE label needs three short lines, not
+            // a taller bar eating the chat viewport.
+            style = type.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 14.sp),
             color = if (active) atlas.ink else atlas.inkMuted,
             textAlign = TextAlign.Center,
             maxLines = 3,
