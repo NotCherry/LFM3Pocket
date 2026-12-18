@@ -75,8 +75,11 @@ public final class ChatUiE2eTest {
         try (ActivityScenario<MainActivity> scenario =
                      ActivityScenario.launch(MainActivity.class)) {
             // Real Activity launch, async fake model load, and UI readiness.
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertTrue(app.scriptedEngine().loadedPath().endsWith("ui-e2e-dummy.gguf"));
+            // Batch 2: Send stays quiet until the composer has text.
+            assertFalse("Send must be disabled with an empty composer",
+                    device.findObject(By.res(packageName, "chat_send")).isEnabled());
             UiObject2 mode=device.wait(Until.findObject(By.res(packageName,"chat_live_mode")),UI_TIMEOUT_MS);
             assertNotNull("Selected mode should remain visible beside the composer",mode);
             assertTrue(mode.getText().contains("Local / offline"));
@@ -111,7 +114,7 @@ public final class ChatUiE2eTest {
             awaitEnabled("chat_stop").click();
 
             // stop() releases the model; UI must recover before the next turn.
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_live_status")
                     .textContains("Response stopped")),UI_TIMEOUT_MS));
             awaitTranscript("FAKE_STREAM_BEGIN");
@@ -131,7 +134,7 @@ public final class ChatUiE2eTest {
             assertTrue(app.scriptedEngine().lastPrompt().contains("Retry prompt"));
             assertEquals("Cancelled partial response must appear exactly once", 1,
                     transcript.getText().split("FAKE_STREAM_BEGIN", -1).length - 1);
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertNull("Stop should hide once generation finishes",
                     device.findObject(By.res(packageName, "chat_stop")));
         }
@@ -139,18 +142,18 @@ public final class ChatUiE2eTest {
 
     @Test public void inferenceFailureIsVisibleAndRestoresSendControl() throws Exception {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             app.scriptedEngine().failNextGeneration();
             UiObject2 input=device.findObject(By.res(packageName,"chat_input"));
             assertNotNull(input);input.setText("Fail visibly");awaitEnabled("chat_send").click();
-            UiObject2 recovered=device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),UI_TIMEOUT_MS);
-            assertNotNull("Send must recover after failed inference",recovered);
+            UiObject2 recovered=device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),UI_TIMEOUT_MS);
+            assertNotNull("Chat controls must recover after failed inference",recovered);
             assertEquals(1,app.scriptedEngine().callCount());
             UiObject2 failure=device.wait(Until.findObject(By.res(packageName,"chat_live_status")
                     .textContains("Response failed")),UI_TIMEOUT_MS);
             assertNotNull("Generation failure should be shown in the chat",failure);
             assertTrue(failure.getText().contains("offline"));
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
         }
     }
     @Test public void textChatDoesNotRequestCameraPermissionAndSurvivesPermissionDenial()
@@ -169,7 +172,7 @@ public final class ChatUiE2eTest {
 
         try (ActivityScenario<MainActivity> scenario =
                      ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             awaitEnabled("voice_record").click();
 
             // Android API 30's permission controller uses "Don't allow"; accept
@@ -188,7 +191,7 @@ public final class ChatUiE2eTest {
             awaitEnabled("chat_send").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_stop").click();
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertEquals("Text chat must not request camera access for flashlight use",
                     PackageManager.PERMISSION_DENIED,
                     app.checkSelfPermission(Manifest.permission.CAMERA));
@@ -212,13 +215,13 @@ public final class ChatUiE2eTest {
                             .textContains("Camera access is needed")), UI_TIMEOUT_MS));
             assertEquals(PackageManager.PERMISSION_DENIED,
                     app.checkSelfPermission(Manifest.permission.CAMERA));
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
         }
     }
 
     @Test public void recreateDuringGenerationKeepsTheRunningTurn() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             device.findObject(By.res(packageName, "chat_input")).setText("Old activity turn");
             awaitEnabled("chat_send").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
@@ -226,19 +229,19 @@ public final class ChatUiE2eTest {
             UiObject2 transcript = awaitTranscript("Old activity turn");
             assertTrue(transcript.getText().contains("FAKE_STREAM_BEGIN"));
             awaitEnabled("chat_stop").click();
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             assertEquals(1, app.scriptedEngine().callCount());
         }
     }
 
     @Test public void clearingAnActiveTurnDoesNotResurrectStaleTokens() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             device.findObject(By.res(packageName, "chat_input")).setText("Discard this turn");
             awaitEnabled("chat_send").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             device.findObject(By.text("Clear")).click();
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             UiObject2 transcript = awaitTranscript("No conversation yet.");
             assertFalse(transcript.getText().contains("FAKE_STREAM_BEGIN"));
             assertFalse(transcript.getText().contains("Discard this turn"));
@@ -247,7 +250,7 @@ public final class ChatUiE2eTest {
 
     @Test public void scriptedThinkTagsDoNotAppearInFlatTranscript() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
             app.scriptedEngine().setAssistantTokenOverride(
                     "<think>hidden plan</think>Visible clean answer");
             app.scriptedEngine().holdFirstToken();
@@ -266,7 +269,7 @@ public final class ChatUiE2eTest {
             assertFalse(flat.contains("<think>"));
             assertFalse(flat.contains("</think>"));
             assertFalse(flat.contains("hidden plan"));
-            awaitEnabled("chat_send");
+            awaitEnabled("chat_attach_toggle");
         }
     }
 

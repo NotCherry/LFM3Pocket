@@ -97,8 +97,8 @@ public class TsttSttSmokeTest {
         };
 
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            UiObject2 send = device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), UI_TIMEOUT_MS);
-            assertNotNull("Expected enabled chat_send", send);
+            UiObject2 send = device.wait(Until.findObject(By.res(pkg, "chat_attach_toggle").enabled(true)), UI_TIMEOUT_MS);
+            assertNotNull("Expected enabled chat_attach_toggle (chat ready)", send);
             UiObject2 record = device.wait(Until.findObject(By.res(pkg, "voice_record").enabled(true)), UI_TIMEOUT_MS);
             assertNotNull("Expected enabled voice_record", record);
             record.click();

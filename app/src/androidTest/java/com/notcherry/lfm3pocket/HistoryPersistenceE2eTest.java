@@ -40,7 +40,7 @@ public final class HistoryPersistenceE2eTest {
                 .putString("history_title","History restart test").commit());
 
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            UiObject2 send=device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT);
+            UiObject2 send=device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),TIMEOUT);
             assertNotNull("Chat should become ready with the injected model",send);
             UiObject2 input=device.findObject(By.res(packageName,"chat_input"));
             input.setText("Cancelled question");
@@ -51,7 +51,7 @@ public final class HistoryPersistenceE2eTest {
             device.findObject(By.res(packageName,"chat_stop").enabled(true)).click();
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_live_status")
                     .textContains("Response stopped")),TIMEOUT));
-            assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT));
+            assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),TIMEOUT));
 
             input=device.findObject(By.res(packageName,"chat_input"));
             input.setText("Completed question");

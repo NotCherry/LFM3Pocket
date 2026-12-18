@@ -99,7 +99,7 @@ public final class OfflinePrivacyE2eTest {
 
     @Test public void searchDefaultsOffAndRejectsCleartextEndpoint() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             openSettings();
             UiObject2 enabled = scrollTo(scenario, "search_enabled", R.id.search_enabled);
             assertFalse("Web search checkbox must default off", enabled.isChecked());
@@ -122,7 +122,7 @@ public final class OfflinePrivacyE2eTest {
     @Test public void airplaneModeSpeechPlaybackDoesNotTransmitNetworkBytes() throws Exception {
         enableAirplane();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             long txBefore = TrafficStats.getUidTxBytes(Process.myUid());
             UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_TIMEOUT_MS);
             assertNotNull(input);
@@ -137,7 +137,7 @@ public final class OfflinePrivacyE2eTest {
             engine.completeFirstTurn();
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_live_status")
                     .textContains("Response complete")), UI_TIMEOUT_MS));
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
 
             app.resetPlayback();
             waitEnabled("voice_speak").click();
@@ -155,7 +155,7 @@ public final class OfflinePrivacyE2eTest {
     @Test public void airplaneModeImageTurnDoesNotTransmitNetworkBytes() throws Exception {
         enableAirplane();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             long txBefore = TrafficStats.getUidTxBytes(Process.myUid());
             chooseImage("valid-photo.jpg");
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "image_preview")), UI_TIMEOUT_MS));
@@ -169,7 +169,7 @@ public final class OfflinePrivacyE2eTest {
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_transcript")
                     .textContains("FAKE_STREAM_BEGIN")), UI_TIMEOUT_MS));
             waitEnabled("chat_stop").click();
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             assertTrue("Image path must reach the local fake adapter",
                     engine.lastMediaPath() != null || !engine.mediaByCall().isEmpty());
             assertNoUidTxGrowth(txBefore);

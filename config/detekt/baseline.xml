@@ -41,8 +41,8 @@
     <ID>CyclomaticComplexMethod:AttachmentViewer.kt$AttachmentViewer$@JvmStatic fun mimeTypeFor(kind: String?, nameOrPath: String?): String</ID>
     <ID>CyclomaticComplexMethod:BuiltinToolsExecutor.kt$BuiltinToolsExecutor$@Suppress("TooGenericExceptionCaught") private fun webSearch(arguments: Map&lt;String, String&gt;?): AndroidActionExecutor.ActionResult</ID>
     <ID>CyclomaticComplexMethod:CactusWhistleSttProvider.kt$CactusWhistleSttProvider.Companion$@JvmStatic @Throws(IOException::class) fun readWav16kMonoFloat(wavFile: File): FloatArray</ID>
-    <ID>CyclomaticComplexMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), )</ID>
-    <ID>CyclomaticComplexMethod:ChatPanel.kt$ChatPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ChatPanelContent()</ID>
+    <ID>CyclomaticComplexMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), traceExpanded: Boolean = false, )</ID>
+    <ID>CyclomaticComplexMethod:ChatPanel.kt$ChatPanel$@Composable private fun ChatPanelContent()</ID>
     <ID>CyclomaticComplexMethod:ChatToolTimeline.kt$@Composable private fun ToolCallStepRow( call: ChatSnapshot.ToolCall, packageName: String, resultTag: String?, )</ID>
     <ID>CyclomaticComplexMethod:ChatTurnList.kt$@OptIn(ExperimentalLayoutApi::class) @Composable fun ChatTurn( turn: ChatSnapshot.Turn, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, toolResultTag: String? = null, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:ComposeHostScreens.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenDictation: () -&gt; Unit, onOpenHistory: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
@@ -126,8 +126,8 @@
     <ID>LongMethod:AndroidSystemSpeechSynthesizer.kt$AndroidSystemSpeechSynthesizer$fun speak(locale: Locale?, text: String?, callback: Callback?)</ID>
     <ID>LongMethod:AppearanceSettingsSection.kt$AppearanceSettingsSection$fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int)</ID>
     <ID>LongMethod:CameraCaptureActivity.kt$CameraCaptureActivity$private fun buildUi()</ID>
-    <ID>LongMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), )</ID>
-    <ID>LongMethod:ChatPanel.kt$ChatPanel$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ChatPanelContent()</ID>
+    <ID>LongMethod:ChatLiveStatus.kt$@Composable internal fun ChatLiveStatus( mode: String, status: String, packageName: String, traceLines: List&lt;String&gt; = emptyList(), traceExpanded: Boolean = false, )</ID>
+    <ID>LongMethod:ChatPanel.kt$ChatPanel$@Composable private fun ChatPanelContent()</ID>
     <ID>LongMethod:ChatToolTimeline.kt$@Composable fun ReasoningRail( reasoning: String, modifier: Modifier = Modifier, streaming: Boolean = false, )</ID>
     <ID>LongMethod:ChatTurnList.kt$@Composable private fun EmptyConversation( packageName: String, modelReady: Boolean, modelLoading: Boolean, selectedModelName: String, onOpenSettings: () -&gt; Unit, onSuggest: (String) -&gt; Unit, )</ID>
     <ID>LongMethod:ChatToolTimeline.kt$@Composable private fun ToolCallStepRow( call: ChatSnapshot.ToolCall, packageName: String, resultTag: String?, )</ID>

@@ -86,7 +86,7 @@ public final class MultimodalConversationE2eTest {
 
     @Test public void cameraStillPlusVoiceQuestionKeepsImageForFollowUpAndCleansAudio() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
 
             SettingsScrollHelper.openAttachTray(device, pkg, UI_TIMEOUT_MS);
             waitEnabled("chat_camera").click();
@@ -153,7 +153,7 @@ public final class MultimodalConversationE2eTest {
             waitEnabled("chat_stop").click();
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_live_status")
                     .textContains("Response stopped")), UI_TIMEOUT_MS));
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
 
             long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
             while (wav.exists() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(25);

@@ -124,4 +124,45 @@ class CriticalScreensSnapshotTest {
             }
         }
     }
+
+    @Test
+    fun chatComposerPill() {
+        // Batch 2: one pill, Send quiet when empty, gold with text,
+        // Compact/Clear/Trace behind the overflow dots.
+        val actions = ChatComposerActions(onInputChange = {}, onSend = {})
+        val tag: (String) -> String = { "dev.notcherry.hanami:id/$it" }
+        snap("composer_empty_en", "en", 1.0f) {
+            ChatComposer(
+                state = ChatComposerState(input = "", hostCanSend = true),
+                actions = actions,
+                tag = tag,
+            )
+        }
+        snap("composer_text_pl", "pl", 1.0f) {
+            ChatComposer(
+                state = ChatComposerState(
+                    input = "Jaki jest kod projektu w moich notatkach?",
+                    hostCanSend = true,
+                    showCompact = true,
+                    showClear = true,
+                    traceAvailable = true,
+                ),
+                actions = actions,
+                tag = tag,
+            )
+        }
+        snap("composer_empty_de_font2", "de", 2.0f) {
+            ChatComposer(
+                state = ChatComposerState(
+                    input = "",
+                    hostCanSend = true,
+                    showCompact = true,
+                    showClear = true,
+                    traceAvailable = true,
+                ),
+                actions = actions,
+                tag = tag,
+            )
+        }
+    }
 }

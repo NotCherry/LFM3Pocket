@@ -24,7 +24,7 @@ public final class InferenceSettingsE2eTest {
         UiDevice device=UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         String pkg=context.getPackageName();
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
             if(phase.equals("verify")) {
                 verifyLimits(scenario,device,pkg,app);
                 restoreDefaults(scenario,device,pkg);
@@ -37,7 +37,7 @@ public final class InferenceSettingsE2eTest {
                     scenario,device,"Context 2048 • Threads 2 • Max 128 • Prompt lookup off",true,WAIT));
             if(phase.equals("prepare")) return;
             scenario.recreate();
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),WAIT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_attach_toggle").enabled(true)),WAIT));
             verifyLimits(scenario,device,pkg,app);
             restoreDefaults(scenario,device,pkg);
         }

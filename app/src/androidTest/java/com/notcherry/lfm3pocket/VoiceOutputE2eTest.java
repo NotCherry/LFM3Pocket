@@ -68,7 +68,7 @@ public final class VoiceOutputE2eTest {
 
     @Test public void pushToTalkSpeakReplyStopAndFollowUp() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             waitEnabled("voice_record").click();
             statusContains("Recording voice input");
             assertTrue(app.awaitCaptured());
@@ -97,7 +97,7 @@ public final class VoiceOutputE2eTest {
             engine.completeFirstTurn();
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_live_status")
                     .textContains("Response complete")), UI_TIMEOUT_MS));
-            waitEnabled("chat_send");
+            waitEnabled("chat_attach_toggle");
             long deadline = android.os.SystemClock.elapsedRealtime() + 5000;
             while (wav.exists() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(25);
             assertFalse(wav.exists());
