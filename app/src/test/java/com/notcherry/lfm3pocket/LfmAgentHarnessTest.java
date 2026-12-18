@@ -723,7 +723,12 @@ public final class LfmAgentHarnessTest {
         List<String> searched = new ArrayList<>();
         java.io.File photo = java.io.File.createTempFile("photo_hi", ".jpg");
         photo.deleteOnExit();
-        java.nio.file.Files.write(photo.toPath(), new byte[] { 1, 2, 3, 4 });
+        // Real 1x1 JPEG: Paparazzi puts a working BitmapFactory on the unit-test
+        // classpath, so fake image bytes now fail media validation for real.
+        java.nio.file.Files.write(photo.toPath(), Base64.getDecoder().decode(
+                "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////"
+                + "2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf"
+                + "/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q=="));
 
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
                 (ep, q) -> { searched.add(q); return Collections.emptyList(); },
