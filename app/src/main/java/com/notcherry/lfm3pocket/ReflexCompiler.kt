@@ -13,6 +13,7 @@ import java.security.MessageDigest
  * A prefix that does not match the pattern is an exception: the reflex stays
  * silent and the big model handles it.
  */
+@Suppress("TooManyFunctions")
 object ReflexCompiler {
     const val MIN_SUPPORT = 3
     const val MIN_PATTERN_LENGTH = 2
@@ -29,26 +30,8 @@ object ReflexCompiler {
      */
     fun compile(events: List<ReflexEvent>, nowMs: Long = 0L): ReflexPolicy? {
         val sessions = successfulSessions(events)
-        val pattern = minePattern(sessions) ?: return null
-        val occurrences = occurrencesOf(sessions, pattern)
-        if (occurrences.size < MIN_SUPPORT) return null
-        val splitAt = maxOf(1, (occurrences.size * 2) / 3)
-        val train = occurrences.take(splitAt)
-        val heldOut = occurrences.drop(splitAt).ifEmpty { occurrences.takeLast(1) }
-        val steps = compileSteps(train, pattern)
-        val (correct, total) = validate(steps, heldOut)
-        val policy = ReflexPolicy(
-            id = policyId(pattern),
-            steps = steps,
-            support = occurrences.size,
-            heldOutTotal = total,
-            heldOutCorrect = correct,
-            rejectionRate = rejectionRate(events, pattern),
-            sizeBytes = 0,
-            createdAtMs = nowMs,
-        )
-        val sized = policy.copy(sizeBytes = serializedSize(policy))
-        return sized.takeIf { it.sizeBytes <= MAX_POLICY_BYTES }
+        val pattern = minePattern(sessions)
+        return pattern?.let { compilePattern(events, sessions, it, nowMs) }
     }
 
     /** All compilable candidates, strongest first, deduplicated by pattern. */
