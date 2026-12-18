@@ -281,6 +281,12 @@ private fun StillwaterHome(
 
     DisposableEffect(lifecycleOwner, context) {
         refreshModel()
+        // #534: the startup preload finishes with no Ui viewer attached
+        // (MainActivity is not created yet), so nothing repainted Home and
+        // the strip stayed on "loading" until ON_RESUME. Follow runtime
+        // model-state changes for as long as Home is composed.
+        val modelStateListener = Runnable { refreshModel() }
+        runtime?.addModelStateListener(modelStateListener)
         if (runtime != null && librarySnapshot.models.isEmpty()) {
             runtime.worker().execute {
                 val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
@@ -294,7 +300,10 @@ private fun StillwaterHome(
             if (event == Lifecycle.Event.ON_RESUME) refreshModel()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            runtime?.removeModelStateListener(modelStateListener)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
     val hasModel = modelName.isNotBlank()
     Box(
