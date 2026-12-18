@@ -240,7 +240,12 @@ public final class ChatUiE2eTest {
             device.findObject(By.res(packageName, "chat_input")).setText("Discard this turn");
             awaitEnabled("chat_send").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
-            device.findObject(By.text("Clear")).click();
+            awaitEnabled("chat_conversation_options").click();
+            UiObject2 clearItem = device.wait(
+                    Until.findObject(By.res(packageName, "chat_clear").enabled(true)),
+                    UI_TIMEOUT_MS);
+            assertNotNull("Clear must be in the conversation overflow", clearItem);
+            clearItem.click();
             awaitEnabled("chat_attach_toggle");
             UiObject2 transcript = awaitTranscript("No conversation yet.");
             assertFalse(transcript.getText().contains("FAKE_STREAM_BEGIN"));

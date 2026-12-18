@@ -44,7 +44,7 @@ public final class HistoryPersistenceE2eTest {
             assertNotNull("Chat should become ready with the injected model",send);
             UiObject2 input=device.findObject(By.res(packageName,"chat_input"));
             input.setText("Cancelled question");
-            device.findObject(By.res(packageName,"chat_send").enabled(true)).click();
+            device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT).click();
             UiObject2 partial=device.wait(Until.findObject(By.res(packageName,"chat_transcript")
                     .textContains("FAKE_STREAM_BEGIN")),TIMEOUT);
             assertNotNull(partial);
@@ -55,7 +55,7 @@ public final class HistoryPersistenceE2eTest {
 
             input=device.findObject(By.res(packageName,"chat_input"));
             input.setText("Completed question");
-            device.findObject(By.res(packageName,"chat_send").enabled(true)).click();
+            device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT).click();
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_transcript")
                     .textContains("FAKE_RETRY_COMPLETE")),TIMEOUT));
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_live_status")
