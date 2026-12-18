@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
@@ -246,6 +247,9 @@ private fun ConversationOverflow(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             containerColor = atlas.surfaceOverlay,
+            // The popup is its own semantics tree: without this the menu
+            // items lose their resource ids (UiAutomator/TalkBack tags).
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
         ) {
             val itemColors = MenuDefaults.itemColors(
                 textColor = atlas.ink,
