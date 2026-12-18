@@ -92,7 +92,7 @@ internal object LanguageIdGate {
         }
         for ((lang, letters) in DIACRITICS) {
             val hits = lower.count { it in letters }
-            if (hits > 0) scores[lang] = (scores[lang] ?: 0) + minOf(hits, 3)
+            if (hits > 0) scores[lang] = (scores[lang] ?: 0) + minOf(hits, 3) * 2
         }
         return scores
     }
