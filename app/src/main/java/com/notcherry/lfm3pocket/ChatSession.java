@@ -902,6 +902,7 @@ public final class ChatSession {
                     int webSearchCalls=0;
                     int traceAssistantChars=0;
                     Set<String> seenAutoToolCalls=new HashSet<>();
+                    AgentLoopAnomalyDetector loopGuard=new AgentLoopAnomalyDetector();
                     boolean forceFinalSynthesis=false;
                     for(int step=0;step<MAX_TOOL_STEPS && current(turn) && !turn.cancelled;step++) {
                         if(step>0) resetPartial(turn);
@@ -928,8 +929,13 @@ public final class ChatSession {
                             if(ModelToolBridge.containsToolMarkup(rawStep) && errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
                                 traceAssistantChars+=traceStep.length();
-                                appendToolTurn(toolTrace,traceStep,
-                                        "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.");
+                                AgentLoopAnomalyDetector.Verdict malformedVerdict=
+                                        loopGuard.record("malformed_tool_call",false);
+                                appendToolTurn(toolTrace,traceStep,malformedVerdict!=null
+                                        ? "Loop guard: "+malformedVerdict.getDetail()
+                                                +". Stop calling tools and answer the user directly in plain text."
+                                        : "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.");
+                                if(malformedVerdict!=null) forceFinalSynthesis=true;
                                 continue;
                             }
                             break;
@@ -938,8 +944,14 @@ public final class ChatSession {
                             if(errorRetries<1 && step+1<MAX_TOOL_STEPS) {
                                 errorRetries++;
                                 traceAssistantChars+=traceStep.length();
-                                appendToolTurn(toolTrace,traceStep,
-                                        "Error: "+escapePromptContent(parsed.message)+". Fix the arguments and call the tool again.");
+                                AgentLoopAnomalyDetector.Verdict invalidVerdict=
+                                        loopGuard.record("invalid_tool_call",false);
+                                appendToolTurn(toolTrace,traceStep,invalidVerdict!=null
+                                        ? "Loop guard: "+invalidVerdict.getDetail()
+                                                +". Stop calling tools and answer the user directly in plain text."
+                                        : "Error: "+escapePromptContent(parsed.message)
+                                                +". Fix the arguments and call the tool again.");
+                                if(invalidVerdict!=null) forceFinalSynthesis=true;
                                 continue;
                             }
                             break;
@@ -973,8 +985,15 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,"search_tools",title,summary,argsJson,
                                     "SEARCH_TOOLS_OK",displayResult,false,false,true,elapsed));
+                            AgentLoopAnomalyDetector.Verdict searchVerdict=
+                                    loopGuard.record("search_tools",true);
                             traceAssistantChars+=traceStep.length();
-                            appendToolTurn(toolTrace,traceStep,foundTools.formattedToolResponse);
+                            appendToolTurn(toolTrace,traceStep,searchVerdict!=null
+                                    ? foundTools.formattedToolResponse+"\nLoop guard: "
+                                            +searchVerdict.getDetail()
+                                            +". Stop calling tools and answer the user directly in plain text."
+                                    : foundTools.formattedToolResponse);
+                            if(searchVerdict!=null) forceFinalSynthesis=true;
                             continue;
                         }
                         // Prevent silent exfiltration: never auto-execute outbound network tools when tainted by private documents.
@@ -1061,8 +1080,13 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,wire,title,summary,argsJson,
                                     toolStatus,uiResult,false,false,toolOk,elapsed));
+                            AgentLoopAnomalyDetector.Verdict toolVerdict=loopGuard.record(wire,toolOk);
                             traceAssistantChars+=traceStep.length();
-                            appendToolTurn(toolTrace,traceStep,toolOutput);
+                            appendToolTurn(toolTrace,traceStep,toolVerdict!=null
+                                    ? toolOutput+"\nLoop guard: "+toolVerdict.getDetail()
+                                            +". Stop calling tools and answer the user directly in plain text."
+                                    : toolOutput);
+                            if(toolVerdict!=null) forceFinalSynthesis=true;
                             continue;
                         }
                         // Confirmable / side-effect tool (or tainted outbound call): hand off to ToolCoordinator + approval UI.
