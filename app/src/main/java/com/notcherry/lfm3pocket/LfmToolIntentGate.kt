@@ -189,7 +189,8 @@ internal object LfmToolIntentGate {
             q.contains("kod dost") || q.contains("access code") ||
             containsAnyWord(q, "hasło", "haslo", "password") ||
             (containsAnyWord(q, "mój", "moja", "moje", "moim", "mojej", "my") &&
-                (q.contains("?") || containsAnyWord(q, "jaki", "jaka", "jakie", "what", "when", "where", "kiedy", "gdzie")))
+                (q.contains("?") ||
+                    containsAnyWord(q, "jaki", "jaka", "jakie", "what", "when", "where", "kiedy", "gdzie")))
 
     private fun isGenericExtraKeyword(kw: String): Boolean =
         kw == "tool" || kw == "tools" || kw == "external" ||
