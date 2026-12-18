@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,41 +47,153 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 
+@Suppress("LongParameterList") // Host callbacks + one-shot tab request; bundling hides the wiring.
 @Composable
 internal fun PocketNavigation(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenRecipe: (StarterRecipe) -> Unit,
+    requestedDestination: String?,
+    onDestinationConsumed: () -> Unit,
 ) {
     val controller = rememberNavController()
-    NavHost(navController = controller, startDestination = "home") {
-        composable("home") {
-            StillwaterHome(
-                onOpenChat = onOpenChat,
-                onNewChat = onNewChat,
-                onOpenDictation = { controller.navigate("dictation") },
-                onOpenHistory = onOpenHistory,
-                onOpenSettings = onOpenSettings,
-                onAbout = { controller.navigate("about") },
-            )
+    val context = LocalContext.current
+
+    fun goToRoute(route: String) {
+        controller.navigate(route) {
+            popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
         }
-        composable("dictation") {
-            com.notcherry.lfm3pocket.dictation.DictationScreen(
-                onBackToHome = { controller.popBackStack() },
-            )
+    }
+
+    // A tab tap in another activity arrives as an intent extra; the
+    // host forwards it here once, then clears it so a recreate does
+    // not yank the user back to that tab.
+    LaunchedEffect(requestedDestination) {
+        val destination = requestedDestination ?: return@LaunchedEffect
+        if (controller.currentDestination?.route != destination) goToRoute(destination)
+        onDestinationConsumed()
+    }
+
+    val backStackEntry by controller.currentBackStackEntryAsState()
+    val activeTab = when (backStackEntry?.destination?.route) {
+        NavRoutes.TASKS -> NavTab.TASKS
+        NavRoutes.DICTATION -> NavTab.VOICE
+        else -> NavTab.CHAT
+    }
+    Column(Modifier.fillMaxSize()) {
+        NavHost(
+            navController = controller,
+            startDestination = NavRoutes.HOME,
+            modifier = Modifier.weight(1f),
+        ) {
+            composable(NavRoutes.HOME) {
+                StillwaterHome(
+                    onOpenChat = onOpenChat,
+                    onNewChat = onNewChat,
+                    onOpenSettings = onOpenSettings,
+                    onAbout = { controller.navigate(NavRoutes.ABOUT) },
+                )
+            }
+            composable(NavRoutes.TASKS) {
+                StillwaterTasks(onRecipe = onOpenRecipe)
+            }
+            composable(NavRoutes.DICTATION) {
+                com.notcherry.lfm3pocket.dictation.DictationScreen(
+                    onBackToHome = { goToRoute(NavRoutes.HOME) },
+                )
+            }
+            composable(NavRoutes.ABOUT) {
+                StillwaterAbout(onBack = { controller.popBackStack() })
+            }
         }
-        composable("about") {
-            StillwaterAbout(onBack = { controller.popBackStack() })
+        TextBottomNavigation(
+            active = activeTab,
+            packageName = context.packageName,
+            onSelect = { tab ->
+                when (tab) {
+                    NavTab.CHAT -> goToRoute(NavRoutes.HOME)
+                    NavTab.TASKS -> goToRoute(NavRoutes.TASKS)
+                    NavTab.HISTORY -> onOpenHistory()
+                    NavTab.VOICE -> goToRoute(NavRoutes.DICTATION)
+                    NavTab.SETTINGS -> onOpenSettings()
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Tasks tab: every starter job as a numbered typographic list, no
+ * composer, no icons. Tapping a job opens chat through the recipe
+ * intent; MainActivity runs it when idle or runs the concrete repair
+ * (Settings / vault picker) when a requirement is missing. The
+ * availability-aware row states land with the Home desk in batch 3b.
+ */
+@Composable
+private fun StillwaterTasks(onRecipe: (StarterRecipe) -> Unit) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(atlas.surface)
+            .systemBarsPadding()
+            .semantics { testTagsAsResourceId = true }
+            .padding(horizontal = 28.dp, vertical = space.space5)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Text(stringResource(R.string.nav_tasks), style = type.label, color = atlas.inkMuted)
+        Spacer(Modifier.height(space.space4))
+        Text(stringResource(R.string.tasks_heading), style = type.headline, color = atlas.ink)
+        Spacer(Modifier.height(space.space2))
+        Text(stringResource(R.string.tasks_subtitle), style = type.body, color = atlas.inkSoft)
+        Spacer(Modifier.height(space.space6))
+        StarterRecipes.all.forEachIndexed { index, recipe ->
+            HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable { onRecipe(recipe) }
+                    .padding(vertical = space.space4)
+                    .testTag("${context.packageName}:id/recipe_${recipe.id}"),
+            ) {
+                Text(
+                    text = (index + 1).toString().padStart(2, '0'),
+                    style = type.label,
+                    color = atlas.inkMuted,
+                    modifier = Modifier.width(32.dp).padding(top = space.space1),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(recipe.titleRes), style = type.body, color = atlas.ink)
+                    Text(
+                        stringResource(recipe.subtitleRes),
+                        style = type.bodySmall,
+                        color = atlas.inkMuted,
+                        modifier = Modifier.padding(top = space.space1),
+                    )
+                }
+                Spacer(Modifier.width(space.space3))
+                Text("›", style = type.body, color = atlas.inkMuted)
+            }
         }
+        HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
     }
 }
 
@@ -202,13 +313,10 @@ private fun StillwaterAbout(onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StillwaterHome(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
-    onOpenDictation: () -> Unit,
-    onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -463,57 +571,18 @@ private fun StillwaterHome(
                     Text(stringResource(R.string.new_chat), style = type.body)
                 }
                 Spacer(Modifier.height(space.space2))
-                OutlinedButton(
-                    onClick = onOpenDictation,
+                // History / Voice / Settings live in the bottom
+                // navigation now; About stays a quiet text link.
+                TextButton(
+                    onClick = onAbout,
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .heightIn(min = 48.dp)
-                        .testTag("${context.packageName}:id/home_dictation"),
-                    shape = MaterialTheme.shapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, atlas.borderStrong),
-                    colors = StillwaterControls.outlinedColors(),
+                        .testTag("${context.packageName}:id/home_about"),
+                    contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
+                    colors = StillwaterControls.textButtonColors(),
                 ) {
-                    Text(stringResource(R.string.dictation_title), style = type.body)
-                }
-                Spacer(Modifier.height(space.space3))
-                HorizontalDivider(color = atlas.border, thickness = 1.dp)
-                Spacer(Modifier.height(space.space1))
-                // FlowRow so Polish "O trybie offline" wraps cleanly at 2.0x font scale.
-                FlowRow(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    TextButton(
-                        onClick = onOpenHistory,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("${context.packageName}:id/history_open"),
-                        contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                        colors = StillwaterControls.textButtonColors(),
-                    ) {
-                        Text(stringResource(R.string.history), style = type.bodySmall, color = atlas.inkSoft)
-                    }
-                    TextButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("${context.packageName}:id/home_settings"),
-                        contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                        colors = StillwaterControls.textButtonColors(),
-                    ) {
-                        Text(stringResource(R.string.settings_title), style = type.bodySmall, color = atlas.inkSoft)
-                    }
-                    TextButton(
-                        onClick = onAbout,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("${context.packageName}:id/home_about"),
-                        contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                        colors = StillwaterControls.textButtonColors(),
-                    ) {
-                        Text(stringResource(R.string.about_offline_mode), style = type.bodySmall, color = atlas.inkSoft)
-                    }
+                    Text(stringResource(R.string.about_offline_mode), style = type.bodySmall, color = atlas.inkSoft)
                 }
             }
         }

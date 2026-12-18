@@ -39,6 +39,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     public static final String EXTRA_ASSISTANT_VOICE_SESSION = "assistant_voice_session";
     public static final String EXTRA_SHARED_IMAGE = "shared_image_uri";
     public static final String EXTRA_SHARED_DOCUMENTS = "shared_document_uris";
+    /** Bottom-navigation Chat tab: land on chat even if Settings was open. */
+    public static final String EXTRA_NAV_OPEN_CHAT = "nav_open_chat";
+    /** Starter job tapped on Home/Tasks; runs through the same recipe path as the empty-chat cards. */
+    public static final String EXTRA_RECIPE_ID = "recipe_id";
     static final int PICK_MODEL = 42;
     static final int PICK_MMPROJ = 43;
     static final int PICK_PHOTO = 44;
@@ -455,6 +459,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         adoptConversation(intent);
         if (pendingSwitchId != null) confirmSwitchConversation();
         if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) setSettingsOpen(true);
+        if (intent != null && intent.getBooleanExtra(EXTRA_NAV_OPEN_CHAT, false)) {
+            intent.removeExtra(EXTRA_NAV_OPEN_CHAT);
+            setSettingsOpen(false);
+        }
+        recipeActions.handleIntent(intent);
         consumeAssistantVoiceSessionIntent(intent);
         handlePendingNewChatRequests(intent);
         applyDraft(intent);

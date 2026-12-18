@@ -1,0 +1,178 @@
+package com.notcherry.lfm3pocket
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.notcherry.lfm3pocket.ui.theme.atlasColors
+import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
+import com.notcherry.lfm3pocket.ui.theme.atlasTypography
+
+/**
+ * Constant bottom navigation (docs/design-standards.md): text only,
+ * Chat / Tasks / History / Voice / Settings, gold hairline over the
+ * active tab. No icons, no tiles — typography carries it. The same bar
+ * is mounted by every top-level host so the five destinations never
+ * move (batch 3a: Compose home/tasks/voice; chat/settings/history
+ * follow in 3b).
+ */
+enum class NavTab {
+    CHAT,
+    TASKS,
+    HISTORY,
+    VOICE,
+    SETTINGS,
+}
+
+/** Routes inside [ComposeHostActivity] that a tab can request. */
+object NavRoutes {
+    const val EXTRA_DESTINATION = "nav_destination"
+    const val HOME = "home"
+    const val TASKS = "tasks"
+    const val DICTATION = "dictation"
+    const val ABOUT = "about"
+}
+
+/**
+ * Cross-activity tab intents. Chat/settings and the Compose host are
+ * reused with CLEAR_TOP so switching tabs never stacks copies of a
+ * destination; History is pushed so Back returns to where you were.
+ */
+object BottomNavIntents {
+    fun chat(context: Context): Intent =
+        Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_NAV_OPEN_CHAT, true)
+
+    fun settings(context: Context): Intent =
+        Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
+
+    fun history(context: Context): Intent = Intent(context, HistoryActivity::class.java)
+
+    fun tasks(context: Context): Intent = composeHost(context, NavRoutes.TASKS)
+
+    fun voice(context: Context): Intent = composeHost(context, NavRoutes.DICTATION)
+
+    fun recipe(context: Context, recipeId: String): Intent =
+        Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(MainActivity.EXTRA_RECIPE_ID, recipeId)
+
+    private fun composeHost(context: Context, destination: String): Intent =
+        Intent(context, ComposeHostActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(NavRoutes.EXTRA_DESTINATION, destination)
+}
+
+@Composable
+fun TextBottomNavigation(
+    active: NavTab,
+    packageName: String,
+    onSelect: (NavTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atlas = MaterialTheme.atlasColors
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(atlas.surface)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth()) {
+            NavTab.entries.forEach { tab ->
+                NavTabItem(
+                    tab = tab,
+                    active = tab == active,
+                    packageName = packageName,
+                    onSelect = { onSelect(tab) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTabItem(
+    tab: NavTab,
+    active: Boolean,
+    packageName: String,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Column(
+        modifier
+            .heightIn(min = 56.dp)
+            .semantics { selected = active }
+            .clickable(role = Role.Tab) { onSelect() }
+            .padding(horizontal = space.space1, vertical = space.space2)
+            .testTag("$packageName:id/${tab.testTagSuffix()}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Gold means one thing here: this is where you are. The slot is
+        // always reserved so labels never jump when the tab changes.
+        Box(
+            Modifier
+                .width(22.dp)
+                .height(2.dp)
+                .background(if (active) atlas.accent else atlas.surface),
+        )
+        Text(
+            text = stringResource(tab.labelRes()),
+            style = type.bodySmall,
+            color = if (active) atlas.ink else atlas.inkMuted,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            modifier = Modifier.padding(top = space.space2),
+        )
+    }
+}
+
+private fun NavTab.labelRes(): Int =
+    when (this) {
+        NavTab.CHAT -> R.string.nav_chat
+        NavTab.TASKS -> R.string.nav_tasks
+        NavTab.HISTORY -> R.string.history
+        NavTab.VOICE -> R.string.nav_voice
+        NavTab.SETTINGS -> R.string.settings_title
+    }
+
+// History / Voice / Settings keep the selectors the E2E journeys
+// already use from Home; Chat and Tasks are new destinations.
+private fun NavTab.testTagSuffix(): String =
+    when (this) {
+        NavTab.CHAT -> "nav_chat"
+        NavTab.TASKS -> "nav_tasks"
+        NavTab.HISTORY -> "history_open"
+        NavTab.VOICE -> "home_dictation"
+        NavTab.SETTINGS -> "home_settings"
+    }
+
