@@ -303,6 +303,11 @@ com.whatsapp</string>
     <string name="unloading_model">Unloading…</string>
     <string name="unload_model_loading">Unload (loading…)</string>
     <string name="loading_short">Loading…</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_voice">Voice</string>
+    <string name="tasks_heading">What shall we do?</string>
+    <string name="tasks_subtitle">One tap. Finished work, without writing a prompt.</string>
     <string name="recipe_heading">Starter jobs</string>
     <string name="recipe_contract_title">Review a contract</string>
     <string name="recipe_contract_subtitle">Obligations and deadlines, on-device</string>

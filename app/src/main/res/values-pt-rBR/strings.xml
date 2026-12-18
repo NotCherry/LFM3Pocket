@@ -301,6 +301,11 @@ com.whatsapp</string>
     <string name="unloading_model">Descarregando…</string>
     <string name="unload_model_loading">Descarregar (carregando…)</string>
     <string name="loading_short">Carregando…</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_tasks">Tarefas</string>
+    <string name="nav_voice">Voz</string>
+    <string name="tasks_heading">O que vamos fazer?</string>
+    <string name="tasks_subtitle">Um toque. Trabalho pronto, sem escrever um prompt.</string>
     <string name="recipe_heading">Tarefas para começar</string>
     <string name="recipe_contract_title">Revisar um contrato</string>
     <string name="recipe_contract_subtitle">Obrigações e prazos, no aparelho</string>

@@ -8,6 +8,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
@@ -19,6 +22,9 @@ class ComposeHostActivity : ComponentActivity() {
     private var attachedInterfaceScale = InterfaceSize.DEFAULT
     private var attachedLanguageTag: String? = null
     private var preloadSettingsStore: InferenceSettingsStore? = null
+
+    /** Tab requested by another activity (bottom navigation), consumed once. */
+    private var requestedDestination by mutableStateOf<String?>(null)
 
     override fun attachBaseContext(newBase: Context) {
         attachedInterfaceScale = InterfaceSize.read(newBase)
@@ -41,6 +47,7 @@ class ComposeHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (routeExternalAsk(intent)) return
+        requestedDestination = intent?.getStringExtra(NavRoutes.EXTRA_DESTINATION)
         val runtime = (application as? Lfm3PocketApplication)?.modelRuntime()
         if (runtime != null) {
             val store = InferenceSettingsStore(this)
@@ -84,11 +91,13 @@ class ComposeHostActivity : ComponentActivity() {
                             startActivity(Intent(this@ComposeHostActivity, HistoryActivity::class.java))
                         },
                         onOpenSettings = {
-                            startActivity(
-                                Intent(this@ComposeHostActivity, MainActivity::class.java)
-                                    .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true),
-                            )
+                            startActivity(BottomNavIntents.settings(this@ComposeHostActivity))
                         },
+                        onOpenRecipe = { recipe ->
+                            startActivity(BottomNavIntents.recipe(this@ComposeHostActivity, recipe.id))
+                        },
+                        requestedDestination = requestedDestination,
+                        onDestinationConsumed = { requestedDestination = null },
                     )
                 }
             }
@@ -98,7 +107,8 @@ class ComposeHostActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        routeExternalAsk(intent)
+        if (routeExternalAsk(intent)) return
+        requestedDestination = intent.getStringExtra(NavRoutes.EXTRA_DESTINATION)
     }
 
     /**

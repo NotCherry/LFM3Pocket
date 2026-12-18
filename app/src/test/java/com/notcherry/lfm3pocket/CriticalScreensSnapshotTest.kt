@@ -165,4 +165,32 @@ class CriticalScreensSnapshotTest {
             )
         }
     }
+
+    @Test
+    fun textBottomNavigation() {
+        // Batch 3a: text-only tabs, gold hairline on the active one.
+        // DE at fontScale 2.0 is the clipping risk (Einstellungen).
+        snap("bottom_nav_en", "en", 1.0f) {
+            TextBottomNavigation(
+                active = NavTab.CHAT,
+                packageName = "dev.notcherry.hanami",
+                onSelect = {},
+            )
+        }
+        snap("bottom_nav_pl_tasks", "pl", 1.0f) {
+            TextBottomNavigation(
+                active = NavTab.TASKS,
+                packageName = "dev.notcherry.hanami",
+                onSelect = {},
+            )
+        }
+        snap("bottom_nav_de_font2", "de", 2.0f) {
+            TextBottomNavigation(
+                active = NavTab.SETTINGS,
+                packageName = "dev.notcherry.hanami",
+                onSelect = {},
+            )
+        }
+    }
+
 }

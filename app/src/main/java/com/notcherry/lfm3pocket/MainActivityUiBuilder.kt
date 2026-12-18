@@ -21,6 +21,7 @@ import java.util.function.Supplier
 internal class MainActivityUiBuilder(
     private val host: MainActivity,
 ) {
+
     @Suppress("LongMethod") // Verbatim view construction from MainActivity.
     fun buildUi() {
         val surface = StillwaterUi.SURFACE
@@ -111,6 +112,7 @@ internal class MainActivityUiBuilder(
             host.setSettingsOpen(true)
         }
         host.applyDraft(host.intent)
+        host.recipeActions.handleIntent(host.intent)
         observeRecommendedModelDownload()
     }
 
@@ -491,6 +493,7 @@ internal class MainActivityUiBuilder(
                 modelState.activeModelKey,
             )
         }
+        host.recipeActions.flushPending()
     }
 
     fun syncInlineSettingsFields() {

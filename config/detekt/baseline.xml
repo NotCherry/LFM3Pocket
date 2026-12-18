@@ -45,7 +45,7 @@
     <ID>CyclomaticComplexMethod:ChatPanel.kt$ChatPanel$@Composable private fun ChatPanelContent()</ID>
     <ID>CyclomaticComplexMethod:ChatToolTimeline.kt$@Composable private fun ToolCallStepRow( call: ChatSnapshot.ToolCall, packageName: String, resultTag: String?, )</ID>
     <ID>CyclomaticComplexMethod:ChatTurnList.kt$@OptIn(ExperimentalLayoutApi::class) @Composable fun ChatTurn( turn: ChatSnapshot.Turn, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, toolResultTag: String? = null, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
-    <ID>CyclomaticComplexMethod:ComposeHostScreens.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenDictation: () -&gt; Unit, onOpenHistory: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:ComposeHostScreens.kt$@Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:ComposeHostActivity.kt$ComposeHostActivity$private fun routeExternalAsk(intent: Intent?): Boolean</ID>
     <ID>CyclomaticComplexMethod:CrashLog.kt$CrashLog$@JvmStatic @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch. fun captureExitInfo(context: Context?)</ID>
     <ID>CyclomaticComplexMethod:CrashLog.kt$CrashLog$private fun reasonLabel(reason: Int): String</ID>
@@ -133,7 +133,7 @@
     <ID>LongMethod:ChatToolTimeline.kt$@Composable private fun ToolCallStepRow( call: ChatSnapshot.ToolCall, packageName: String, resultTag: String?, )</ID>
     <ID>LongMethod:ChatTurnList.kt$@OptIn(ExperimentalLayoutApi::class) @Composable fun ChatTurn( turn: ChatSnapshot.Turn, packageName: String, modifier: Modifier = Modifier, userMessageTag: String? = null, assistantMessageTag: String? = null, toolResultTag: String? = null, onRetryInterrupted: (String) -&gt; Unit = {}, onOpenAttachment: (ChatSnapshot.AttachmentRef) -&gt; Unit = {}, )</ID>
     <ID>LongMethod:ComposeHostScreens.kt$@Composable private fun StillwaterAbout(onBack: () -&gt; Unit)</ID>
-    <ID>LongMethod:ComposeHostScreens.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenDictation: () -&gt; Unit, onOpenHistory: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
+    <ID>LongMethod:ComposeHostScreens.kt$@Composable private fun StillwaterHome( onOpenChat: () -&gt; Unit, onNewChat: () -&gt; Unit, onOpenSettings: () -&gt; Unit, onAbout: () -&gt; Unit, )</ID>
     <ID>LongMethod:DeveloperModeSettingsSection.kt$DeveloperModeSettingsSection$fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int)</ID>
     <ID>LongMethod:DiagnosticsReportBuilder.kt$DiagnosticsReportBuilder$@JvmStatic fun buildMarkdown( info: DeviceInfo?, processingLines: List&lt;@JvmSuppressWildcards String?&gt;?, localDiagnosticsNdjson: String?, crashLog: String?, ): String</ID>
     <ID>LongMethod:DictationAudioImporter.kt$DictationAudioImporter$fun importAudioUri( context: Context, uri: Uri, outputWavFile: File, fallbackTitle: String, cancelled: AtomicBoolean = AtomicBoolean(false), maxSamples: Long = MAX_IMPORT_SAMPLES, ): ImportResult</ID>
