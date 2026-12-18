@@ -48,6 +48,8 @@ bash .github/scripts/collect-arm64-omni-evidence.sh --self-test
 echo "==> 3/6 Acceptance matrix, Room schemas, UI tokens & C++ native host tests"
 python3 .github/scripts/check-acceptance-matrix.py
 python3 .github/scripts/check-ui-tokens.py
+python3 .github/scripts/check-manifest-egress.py --self-test
+python3 .github/scripts/check-manifest-egress.py
 python3 .github/scripts/assert-room-schemas.py
 if command -v g++ >/dev/null 2>&1; then
   (
