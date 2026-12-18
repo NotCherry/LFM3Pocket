@@ -42,6 +42,15 @@ class AgentLoopAnomalyDetectorTest {
     }
 
     @Test
+    fun sameToolDifferentArgumentsIsProgress() {
+        val detector = AgentLoopAnomalyDetector()
+        assertNull(detector.record("fs_read", true, "fs_read:a.md"))
+        assertNull(detector.record("fs_read", true, "fs_read:b.md"))
+        assertNull(detector.record("fs_read", true, "fs_read:c.md"))
+        assertNull(detector.record("fs_read", true, "fs_read:d.md"))
+    }
+
+    @Test
     fun threeConsecutiveErrorsFireAndSuccessResets() {
         val detector = AgentLoopAnomalyDetector()
         assertNull(detector.record("fs_read", false))

@@ -1080,7 +1080,7 @@ public final class ChatSession {
                             upsertTurnToolCall(turn,new ChatSnapshot.ToolCall(
                                     callId,wire,title,summary,argsJson,
                                     toolStatus,uiResult,false,false,toolOk,elapsed));
-                            AgentLoopAnomalyDetector.Verdict toolVerdict=loopGuard.record(wire,toolOk);
+                            AgentLoopAnomalyDetector.Verdict toolVerdict=loopGuard.record(wire,toolOk,canonicalToolCallKey(req));
                             traceAssistantChars+=traceStep.length();
                             appendToolTurn(toolTrace,traceStep,toolVerdict!=null
                                     ? toolOutput+"\nLoop guard: "+toolVerdict.getDetail()

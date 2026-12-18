@@ -21,29 +21,34 @@ internal class AgentLoopAnomalyDetector {
     private var searchesSinceTool = 0
     private var fired = false
 
-    /** Records one tool attempt; returns a verdict at most once per turn. */
-    fun record(tool: String, success: Boolean): Verdict? {
+    /**
+     * Records one tool attempt; returns a verdict at most once per turn.
+     * [identity] distinguishes calls to the same tool with different arguments:
+     * reading four different notes is progress, not a loop.
+     */
+    @JvmOverloads
+    fun record(tool: String, success: Boolean, identity: String = tool): Verdict? {
         if (fired) return null
-        sequence += tool
+        sequence += identity
         consecutiveErrors = if (success) 0 else consecutiveErrors + 1
         searchesSinceTool = if (tool == SEARCH_TOOLS) searchesSinceTool + 1 else 0
-        val verdict = detect(tool)
+        val verdict = detect(tool, identity)
         if (verdict != null) fired = true
         return verdict
     }
 
-    private fun detect(tool: String): Verdict? = when {
+    private fun detect(tool: String, identity: String): Verdict? = when {
         consecutiveErrors >= MAX_CONSECUTIVE_ERRORS ->
             Verdict(Kind.REPEATED_ERROR, "$consecutiveErrors tool errors in a row")
         searchesSinceTool >= MAX_SEARCHES_WITHOUT_TOOL ->
             Verdict(Kind.SEARCH_LOOP, "$searchesSinceTool search_tools calls without a tool call")
         hasCycle() -> Verdict(Kind.CYCLE, "tool sequence is cycling: ${sequence.takeLast(6).joinToString(" -> ")}")
-        sameToolRepeated(tool) -> Verdict(Kind.CYCLE, "$tool called $MAX_SAME_TOOL times in a row")
+        sameToolRepeated(identity) -> Verdict(Kind.CYCLE, "$tool called $MAX_SAME_TOOL times in a row")
         else -> null
     }
 
-    private fun sameToolRepeated(tool: String): Boolean =
-        sequence.size >= MAX_SAME_TOOL && sequence.takeLast(MAX_SAME_TOOL).all { it == tool }
+    private fun sameToolRepeated(identity: String): Boolean =
+        sequence.size >= MAX_SAME_TOOL && sequence.takeLast(MAX_SAME_TOOL).all { it == identity }
 
     private fun hasCycle(): Boolean = (2..3).any { period ->
         sequence.size >= period * 2 &&
