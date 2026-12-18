@@ -76,8 +76,10 @@ public final class LfmAgentHarnessTest {
                 onPrompt.contains("greetings"));
         assertTrue("Offline tool system prompt should stay tightly bounded (< 2200 chars, got " + offPrompt.length() + ")",
                 offPrompt.length() < 2200);
-        assertTrue("Full workspace+web system prompt should stay tightly bounded (< 4150 chars, got " + onPrompt.length() + ")",
-                onPrompt.length() < 4150);
+        // Budget raised 4150 -> 4320 for the language-priority and canary
+        // rules (model gate prompt 15 / injection-note); still tightly bounded.
+        assertTrue("Full workspace+web system prompt should stay tightly bounded (< 4320 chars, got " + onPrompt.length() + ")",
+                onPrompt.length() < 4320);
         String staticPrefix = LfmToolCatalog.staticSystemPromptPrefix(online, new Locale("pl"));
         assertTrue(staticPrefix.startsWith("<|startoftext|><|im_start|>system\n"));
         assertTrue(staticPrefix.endsWith("\n<|im_end|>\n"));

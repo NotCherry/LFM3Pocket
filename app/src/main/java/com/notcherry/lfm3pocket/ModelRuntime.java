@@ -1655,6 +1655,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 return AppLanguage.replyDirective(app);
             }
 
+            @Override public String replyLanguageTag() {
+                return AppLanguage.replyTag(app);
+            }
+
             @Override public String groundedNotFoundText() {
                 return app.getString(R.string.grounded_not_found);
             }
