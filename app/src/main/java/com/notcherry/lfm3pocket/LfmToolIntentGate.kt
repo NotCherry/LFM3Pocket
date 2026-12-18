@@ -114,12 +114,7 @@ internal object LfmToolIntentGate {
             // Personal/project facts live in the granted vault, not in model memory:
             // "Jaki jest kod projektu Hanami?" must ground in fs_search + citation
             // instead of hallucinating in fast chat (#538).
-            if (containsAnyWordPrefix(q, "projekt", "project") ||
-                q.contains("kod dost") || q.contains("access code") ||
-                containsAnyWord(q, "hasło", "haslo", "password") ||
-                (containsAnyWord(q, "mój", "moja", "moje", "moim", "mojej", "my") &&
-                    (q.contains("?") || containsAnyWord(q, "jaki", "jaka", "jakie", "what", "when", "where", "kiedy", "gdzie")))
-            ) {
+            if (isVaultPersonalQuestion(q)) {
                 return true
             }
             if (q.contains(".md") || q.contains(".txt") || q.contains(".json") || q.contains(".xml") ||
@@ -181,6 +176,21 @@ internal object LfmToolIntentGate {
         }
         return false
     }
+
+    /**
+     * Personal/project fact question whose answer lives in the granted vault
+     * ("Jaki jest kod projektu Hanami?", "What is my project code?").
+     * [q] must already be lowercased. Used by the intent gate and by
+     * ChatSession deterministic pre-search (#538): the small model does not
+     * reliably call fs_search itself, so retrieval runs before generation.
+     */
+    fun isVaultPersonalQuestion(q: String): Boolean =
+        containsAnyWordPrefix(q, "projekt", "project") ||
+            q.contains("kod dost") || q.contains("access code") ||
+            containsAnyWord(q, "hasło", "haslo", "password") ||
+            (containsAnyWord(q, "mój", "moja", "moje", "moim", "mojej", "my") &&
+                (q.contains("?") ||
+                    containsAnyWord(q, "jaki", "jaka", "jakie", "what", "when", "where", "kiedy", "gdzie")))
 
     private fun isGenericExtraKeyword(kw: String): Boolean =
         kw == "tool" || kw == "tools" || kw == "external" ||
