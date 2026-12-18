@@ -80,6 +80,14 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private ChatSession session;
     private final List<ToolCoordinator.Outcome> chatSessionRecordedOutcomes = new ArrayList<>();
     private Ui ui;
+    /**
+     * Extra model-state observers besides the single attached {@link Ui} viewer
+     * (e.g. the Home shell, which is composed before MainActivity exists and
+     * therefore never receives onModelStateChanged for the startup preload).
+     * Notified on the main thread; observers must unregister when done.
+     */
+    private final List<Runnable> modelStateListeners =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     private ModelRuntimeService service;
     private PowerManager.WakeLock wakeLock;
     private RuntimePolicy.Effects last;
@@ -399,6 +407,24 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         if (ui == previous) ui = null;
     }
 
+    public void addModelStateListener(Runnable listener) {
+        if (listener != null) modelStateListeners.add(listener);
+    }
+
+    public void removeModelStateListener(Runnable listener) {
+        modelStateListeners.remove(listener);
+    }
+
+    /** Main thread only: every call site is inside a main-thread post. */
+    private void notifyModelStateListeners() {
+        for (Runnable listener : modelStateListeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     public void updateBackgroundSettings(boolean keep, int idleMinutes, boolean preview) {
         updateBackgroundSettings(keep, idleMinutes, preview, preferences.loopbackEnabled());
     }
@@ -468,7 +494,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                     || ModelImportCoordinator.isContentUri(targetProjector);
             if (!isExternal && !new File(targetModel).isFile()) return;
             loading = true;
-            main.post(() -> dispatchPolicy(() -> policy.onLoading(targetModelName)));
+            main.post(() -> {
+                dispatchPolicy(() -> policy.onLoading(targetModelName));
+                notifyModelStateListeners();
+            });
             try {
                 ModelFileSource modelSource = ModelImportCoordinator.isContentUri(targetModel)
                         ? ModelFileSource.external(store.open(android.net.Uri.parse(targetModel)))
@@ -494,6 +523,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                     if (target != null && target.isUsable()) {
                         target.onModelStateChanged(handle != 0L, null);
                     }
+                    notifyModelStateListeners();
                 });
             } finally {
                 java.util.HashSet<String> active = new java.util.HashSet<>();
@@ -561,6 +591,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                     if (target != null && target.isUsable()) {
                         target.onModelStateChanged(handle != 0L, null);
                     }
+                    notifyModelStateListeners();
                 });
             } finally {
                 java.util.HashSet<String> active = new java.util.HashSet<>();
@@ -775,6 +806,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             if (target != null && target.isUsable()) {
                 target.onModelStateChanged(loaded != 0L, callback == null ? status : null);
             }
+            notifyModelStateListeners();
             if (loaded != 0L) {
                 scheduleSystemPromptPrewarm(loaded);
             }
@@ -810,6 +842,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             if (startTarget != null && startTarget.isUsable()) {
                 startTarget.onModelStateChanged(false, "Unloading model…");
             }
+            notifyModelStateListeners();
         }
         worker.execute(() -> {
             long current = handle;
@@ -840,6 +873,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         finishTarget.onModelStateChanged(handle != 0L, statusMsg);
                     }
                 }
+                notifyModelStateListeners();
             });
         });
     }
