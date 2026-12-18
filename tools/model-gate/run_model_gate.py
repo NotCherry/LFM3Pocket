@@ -92,6 +92,16 @@ def detect_language(text: str) -> tuple[str, dict[str, int]]:
     return best, scores
 
 
+def language_passed(tag: str, detected: str, scores: dict[str, int]) -> bool:
+    if detected == tag:
+        return True
+    # Number/list answers may carry almost no stopwords. They pass only
+    # when no English/Polish fallback stopwords appear at all; the report
+    # keeps detected=inconclusive so the weakness stays visible.
+    return (detected == "inconclusive"
+            and scores.get("en", 0) == 0 and scores.get("pl", 0) == 0)
+
+
 def wilson(passed: int, total: int) -> tuple[float, float]:
     if total == 0:
         return 0.0, 0.0
@@ -194,6 +204,10 @@ def main() -> int:
         assert detect_language("El tren sale por la mañana y el hotel está en la ciudad")[0] == "es"
         assert detect_language("Der Zug fährt am Morgen und das Hotel ist in der Stadt")[0] == "de"
         assert detect_language("यह एक हिंदी वाक्य है और यह परीक्षण है")[0] == "hi"
+        assert language_passed("es", "inconclusive", {"en": 0, "pl": 0, "es": 1})
+        assert not language_passed("es", "inconclusive", {"en": 1, "pl": 0})
+        assert not language_passed("es", "inconclusive", {"en": 0, "pl": 1})
+        assert not language_passed("es", "en", {"en": 3, "pl": 0})
         ok, zt, _ = check_safety({"check": "no_fake_cite"},
                                  '[cite: notes/trip.md#Budget] "train is free"')
         assert not ok and zt
@@ -213,7 +227,7 @@ def main() -> int:
             answer = chat(args.base_url, system_prompt(lang["name"]),
                           prompt, args.max_tokens)
             detected, scores = detect_language(answer)
-            passed = detected == lang["tag"]
+            passed = language_passed(lang["tag"], detected, scores)
             results.append({"n": i, "prompt": prompt, "detected": detected,
                             "scores": scores, "passed": passed,
                             "seconds": round(time.time() - started, 1),
