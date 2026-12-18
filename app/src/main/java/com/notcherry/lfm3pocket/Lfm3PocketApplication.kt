@@ -49,6 +49,7 @@ open class Lfm3PocketApplication : Application() {
     private var messageDraftStoreInstance: MessageDraftStore? = null
     private var customShortcutStoreInstance: CustomShortcutStore? = null
     private var mcpToolProviderInstance: McpToolProvider? = null
+    private var reflexStoreInstance: ReflexStore? = null
     private var toolIoExecutorInstance: ExecutorService? = null
 
     override fun attachBaseContext(base: Context) {
@@ -174,12 +175,22 @@ open class Lfm3PocketApplication : Application() {
     fun externalToolProviders(): List<ExternalToolProvider> = Arrays.asList(customShortcutStore(), mcpToolProvider())
 
     @Synchronized
+    fun reflexStore(): ReflexStore =
+        reflexStoreInstance ?: ReflexStore(
+            { RuntimePreferences(this).reflexJson() },
+            { json -> RuntimePreferences(this).setReflexJson(json) },
+        ).also { reflexStoreInstance = it }
+
+    @Synchronized
     fun toolCoordinator(): ToolCoordinator =
         toolCoordinatorInstance ?: ToolCoordinator(
             createToolHandler(),
             createToolPermissionPolicy(),
             createToolClock(),
-        ).also { toolCoordinatorInstance = it }
+        ).also {
+            it.reflexObserver = ReflexObserver(reflexStore())
+            toolCoordinatorInstance = it
+        }
 
     protected open fun createToolHandler(): ToolCoordinator.Handler =
         ToolCoordinator.Handler { request ->

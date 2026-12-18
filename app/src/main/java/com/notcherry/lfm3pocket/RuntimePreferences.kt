@@ -247,6 +247,13 @@ class RuntimePreferences(context: Context?) {
         prefs.edit().putString("mcp_servers_json", json ?: "[]").apply()
     }
 
+    /** Serialized Reflex Compiler traces + policies (on-device only). */
+    fun reflexJson(): String = prefs.getString("reflex_compiler_json", "") ?: ""
+
+    fun setReflexJson(json: String?) {
+        prefs.edit().putString("reflex_compiler_json", json ?: "").apply()
+    }
+
     /** Per-install secret required by the opt-in localhost prompt API. Never logged. */
     @Synchronized
     fun loopbackToken(): String {
