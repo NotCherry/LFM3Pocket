@@ -17,8 +17,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -26,6 +30,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.notcherry.lfm3pocket.ui.theme.PocketTheme
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
@@ -34,9 +39,9 @@ import com.notcherry.lfm3pocket.ui.theme.atlasTypography
  * Constant bottom navigation (docs/design-standards.md): text only,
  * Chat / Tasks / History / Voice / Settings, gold hairline over the
  * active tab. No icons, no tiles — typography carries it. The same bar
- * is mounted by every top-level host so the five destinations never
- * move (batch 3a: Compose home/tasks/voice; chat/settings/history
- * follow in 3b).
+ * is mounted by every top-level host — Compose home/tasks/voice,
+ * chat and settings in [MainActivity], [HistoryActivity] — so the
+ * five destinations never move.
  */
 enum class NavTab {
     CHAT,
@@ -176,3 +181,25 @@ private fun NavTab.testTagSuffix(): String =
         NavTab.SETTINGS -> "home_settings"
     }
 
+/** View host for [MainActivity], which is still a Views shell. */
+internal class BottomNavigationView(
+    context: Context,
+    private val onSelect: (NavTab) -> Unit,
+) : AbstractComposeView(context) {
+    private var activeTab by mutableStateOf(NavTab.CHAT)
+
+    fun setActive(tab: NavTab) {
+        activeTab = tab
+    }
+
+    @Composable
+    override fun Content() {
+        PocketTheme {
+            TextBottomNavigation(
+                active = activeTab,
+                packageName = context.packageName,
+                onSelect = onSelect,
+            )
+        }
+    }
+}

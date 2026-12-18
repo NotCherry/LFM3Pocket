@@ -57,7 +57,22 @@ import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 
-@Suppress("LongParameterList") // Host callbacks + one-shot tab request; bundling hides the wiring.
+/** Repair tap from a starter row: Settings, or the vault picker in chat. */
+private fun runRepair(
+    repair: RecipeRepair,
+    onOpenSettings: () -> Unit,
+    onOpenRecipe: (StarterRecipe) -> Unit,
+) {
+    when (repair) {
+        RecipeRepair.OPEN_SETTINGS -> onOpenSettings()
+        // The vault picker lives in MainActivity; the recipe intent
+        // lands there and its pending flush runs the repair.
+        RecipeRepair.CHOOSE_VAULT ->
+            onOpenRecipe(StarterRecipes.byId("ask_vault") ?: StarterRecipes.all.first())
+    }
+}
+
+@Suppress("LongParameterList", "CyclomaticComplexMethod") // Host callbacks + tab routing table.
 @Composable
 internal fun PocketNavigation(
     onOpenChat: () -> Unit,
@@ -109,7 +124,10 @@ internal fun PocketNavigation(
                 )
             }
             composable(NavRoutes.TASKS) {
-                StillwaterTasks(onRecipe = onOpenRecipe)
+                StillwaterTasks(
+                    onRecipe = onOpenRecipe,
+                    onRepair = { repair -> runRepair(repair, onOpenSettings, onOpenRecipe) },
+                )
             }
             composable(NavRoutes.DICTATION) {
                 com.notcherry.lfm3pocket.dictation.DictationScreen(
@@ -138,17 +156,52 @@ internal fun PocketNavigation(
 
 /**
  * Tasks tab: every starter job as a numbered typographic list, no
- * composer, no icons. Tapping a job opens chat through the recipe
- * intent; MainActivity runs it when idle or runs the concrete repair
- * (Settings / vault picker) when a requirement is missing. The
- * availability-aware row states land with the Home desk in batch 3b.
+ * composer, no icons. Availability is read from the same stores Home
+ * uses; a saved (not yet loaded) model counts as ready because
+ * MainActivity loads it before the pending recipe flushes. A missing
+ * requirement is stated in the row and tapping it runs the repair.
  */
 @Composable
-private fun StillwaterTasks(onRecipe: (StarterRecipe) -> Unit) {
+private fun StillwaterTasks(
+    onRecipe: (StarterRecipe) -> Unit,
+    onRepair: (RecipeRepair) -> Unit,
+) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val app = context.applicationContext as? Lfm3PocketApplication
+    val runtime = app?.modelRuntime()
+    var environment by remember { mutableStateOf(RecipeEnvironment(false, false, false)) }
+
+    fun refreshEnvironment() {
+        val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
+        val snap = ModelLibraryStore(prefs).snapshot()
+        val loaded = runtime != null && runtime.handle() != 0L && !runtime.isUnloading
+        val saved = snap.defaultModel()
+        environment = RecipeEnvironment(
+            modelReady = loaded || saved != null,
+            visionReady = (loaded && !runtime?.loadedProjectorKey().isNullOrEmpty()) ||
+                (saved != null && snap.resolveEffectiveProjector(saved) != null),
+            vaultReady = RuntimePreferences(context).workspaceTreeUri().isNotBlank(),
+        )
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        refreshEnvironment()
+        val modelStateListener = Runnable { refreshEnvironment() }
+        runtime?.addModelStateListener(modelStateListener)
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshEnvironment()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            runtime?.removeModelStateListener(modelStateListener)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -164,36 +217,13 @@ private fun StillwaterTasks(onRecipe: (StarterRecipe) -> Unit) {
         Spacer(Modifier.height(space.space2))
         Text(stringResource(R.string.tasks_subtitle), style = type.body, color = atlas.inkSoft)
         Spacer(Modifier.height(space.space6))
-        StarterRecipes.all.forEachIndexed { index, recipe ->
-            HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable { onRecipe(recipe) }
-                    .padding(vertical = space.space4)
-                    .testTag("${context.packageName}:id/recipe_${recipe.id}"),
-            ) {
-                Text(
-                    text = (index + 1).toString().padStart(2, '0'),
-                    style = type.label,
-                    color = atlas.inkMuted,
-                    modifier = Modifier.width(32.dp).padding(top = space.space1),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(recipe.titleRes), style = type.body, color = atlas.ink)
-                    Text(
-                        stringResource(recipe.subtitleRes),
-                        style = type.bodySmall,
-                        color = atlas.inkMuted,
-                        modifier = Modifier.padding(top = space.space1),
-                    )
-                }
-                Spacer(Modifier.width(space.space3))
-                Text("›", style = type.body, color = atlas.inkMuted)
-            }
-        }
-        HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+        StarterTaskList(
+            recipes = StarterRecipes.all,
+            environment = environment,
+            packageName = context.packageName,
+            onRecipe = onRecipe,
+            onRepair = onRepair,
+        )
     }
 }
 
