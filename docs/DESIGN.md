@@ -1,5 +1,12 @@
 # Hanami — Atlas design system
 
+Binding taste and hard UI rules live in
+[`design-standards.md`](design-standards.md) (2026-12-18: zero emoji,
+class through removal, typography as the interface, 28dp margin, one
+gold action per screen). Where this document and that standard disagree
+on spacing or decoration, the standard wins and this document gets fixed
+in the same PR.
+
 Authoritative visual and interaction guide for the **Atlas** UI epic (tracker [#135](https://github.com/NotCherry/LFM3Pocket/issues/135) / U00). Implementers of `PocketTheme` (#120 / U03) and screen issues (#126–#131) must follow this document.
 
 The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, a single candle accent, serif display type, open text blocks, and a left **Reasoning** rail (collapsed by default, with a one-line preview). It does **not** replace Stage 1 AT-01..AT-09 gates; UI acceptance is tracked as UT-01..UT-08 in [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md).
