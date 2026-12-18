@@ -18,7 +18,8 @@ object GroundedRetrieval {
             "from the fragment\". The quoted fragment is required; a citation " +
             "without it is invalid. Copy the path and heading from the fragment " +
             "label and never invent them. If the fragments do not answer the " +
-            "question, say you did not find it in the vault/PDF instead of guessing."
+            "question, say exactly: \"I did not find it in your vault/PDF.\" " +
+            "instead of guessing."
 
     /** Appended when retrieval found no relevant fragment at all. */
     const val NOT_FOUND_INSTRUCTION =
