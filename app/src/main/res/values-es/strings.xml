@@ -831,4 +831,12 @@ com.whatsapp</string>
         <item quantity="one">~%1$d s restante</item>
         <item quantity="other">~%1$d s restantes</item>
     </plurals>
+    <string name="settings_reflex_heading">Reflejos</string>
+    <string name="settings_reflex_body">Hanami detecta tareas repetidas y las compila en pequeñas políticas en el dispositivo. El modo sombra solo observa. Instalar es tu decisión, cada acción sigue pidiendo aprobación y revertir siempre está disponible.</string>
+    <string name="settings_reflex_empty">Aún no se encontró una tarea repetida. Usa Hanami con normalidad; un candidato aparecerá aquí con su evidencia.</string>
+    <string name="settings_reflex_evidence">%1$s · precisión held-out %2$d%% · riesgo %3$d%% · visto %4$d veces · %5$d KB</string>
+    <string name="settings_reflex_shadow">Sombra</string>
+    <string name="settings_reflex_install">Instalar</string>
+    <string name="settings_reflex_rollback">Revertir</string>
+    <string name="settings_reflex_clear">Olvidar rastros</string>
 </resources>
