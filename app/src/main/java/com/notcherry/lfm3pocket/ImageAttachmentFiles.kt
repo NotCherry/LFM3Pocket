@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import java.io.File
 
 /** Validates selected image files and creates bounded previews without decoding full-resolution photos. */
+@Suppress("TooManyFunctions")
 object ImageAttachmentFiles {
     private const val MAX_PREVIEW_DIMENSION = 640
     const val MAX_IMAGE_BYTES = 32L * 1024L * 1024L
@@ -12,14 +13,19 @@ object ImageAttachmentFiles {
     private const val MAX_IMAGE_PIXELS = 40_000_000L
 
     @JvmStatic
+    @Suppress("ReturnCount")
     fun validationError(file: File?): String? {
         val fileError = validateFileSize(file)
-        return if (fileError != null || file == null) {
-            fileError ?: "Selected file is not a readable image."
-        } else {
-            val bounds = decodeBounds(file)
-            validateBounds(bounds) ?: validatePreviewDecode(file)
+        if (fileError != null || file == null) {
+            return fileError ?: "Selected file is not a readable image."
         }
+        // Header dimensions are deterministic across device/JVM/layoutlib;
+        // BitmapFactory decode is only a probe (it returns null under
+        // layoutlib for valid JPEGs, which used to fail the media gate).
+        val header = ImageHeader.dimensions(file)
+        if (header != null) return validateDimensions(header.width, header.height)
+        val bounds = decodeBounds(file)
+        return validateBounds(bounds) ?: validatePreviewDecode(file)
     }
 
     @JvmStatic
@@ -50,7 +56,11 @@ object ImageAttachmentFiles {
         } catch (_: Throwable) {
             null
         }
+        val header = ImageHeader.dimensions(file)
         return when {
+            header != null -> validateDimensions(header.width, header.height)
+                ?: probeDecodeBitmap(file, computeSampleSize(header.width, header.height))
+                    ?.takeIf { bounds != null && bounds.outWidth > 0 }
             bounds == null -> "Could not read this image safely on this phone."
             bounds.outWidth <= 0 || bounds.outHeight <= 0 -> "Selected file is not a readable image."
             else -> probeDecodeBitmap(file, computeSampleSize(bounds.outWidth, bounds.outHeight))
@@ -65,11 +75,14 @@ object ImageAttachmentFiles {
         }
 
     private fun validateBounds(bounds: BitmapFactory.Options): String? =
+        validateDimensions(bounds.outWidth, bounds.outHeight)
+
+    private fun validateDimensions(width: Int, height: Int): String? =
         when {
-            bounds.outWidth <= 0 || bounds.outHeight <= 0 -> "Selected file is not a readable image."
-            bounds.outWidth.toLong() * bounds.outHeight > MAX_IMAGE_PIXELS ->
+            width <= 0 || height <= 0 -> "Selected file is not a readable image."
+            width.toLong() * height > MAX_IMAGE_PIXELS ->
                 "Image dimensions exceed the supported 40 megapixel limit."
-            bounds.outWidth > MAX_IMAGE_DIMENSION || bounds.outHeight > MAX_IMAGE_DIMENSION ->
+            width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION ->
                 "Image dimensions exceed the supported 8192 pixel limit."
             else -> null
         }
