@@ -21,6 +21,7 @@ import java.util.function.Supplier
 internal class MainActivityUiBuilder(
     private val host: MainActivity,
 ) {
+    private var bottomNavigation: BottomNavigationView? = null
 
     @Suppress("LongMethod") // Verbatim view construction from MainActivity.
     fun buildUi() {
@@ -41,6 +42,8 @@ internal class MainActivityUiBuilder(
             host.dp(8),
             Consumer { imeVisible ->
                 if (host.chatShellSection != null) host.chatShellSection.setImeVisible(imeVisible)
+                // The keyboard owns the bottom edge while it is up.
+                bottomNavigation?.visibility = if (imeVisible) View.GONE else View.VISIBLE
             },
         )
 
@@ -97,6 +100,11 @@ internal class MainActivityUiBuilder(
         host.documentButton = host.chatShellSection.documentButton()
         host.recordButton = host.chatShellSection.recordButton()
         host.speakButton = host.chatShellSection.speakButton()
+
+        // Constant text bottom navigation, below chat and settings alike.
+        val navigation = BottomNavigationView(host) { tab -> onNavTabSelected(tab) }
+        bottomNavigation = navigation
+        root.addView(navigation, LinearLayout.LayoutParams(-1, -2))
 
         host.setContentView(root)
 
@@ -409,7 +417,18 @@ internal class MainActivityUiBuilder(
             host.settingsHost.visibility = if (open) View.VISIBLE else View.GONE
         }
         if (host.chatShellSection != null) host.chatShellSection.hideChatUiWhenSettingsOpen(open)
+        bottomNavigation?.setActive(if (open) NavTab.SETTINGS else NavTab.CHAT)
         if (open) syncInlineSettingsFields()
+    }
+
+    private fun onNavTabSelected(tab: NavTab) {
+        when (tab) {
+            NavTab.CHAT -> setSettingsOpen(false)
+            NavTab.SETTINGS -> setSettingsOpen(true)
+            NavTab.TASKS -> host.startActivity(BottomNavIntents.tasks(host))
+            NavTab.HISTORY -> host.startActivity(BottomNavIntents.history(host))
+            NavTab.VOICE -> host.startActivity(BottomNavIntents.voice(host))
+        }
     }
 
     @Suppress("LongMethod", "CyclomaticComplexMethod") // Verbatim control painting from MainActivity.

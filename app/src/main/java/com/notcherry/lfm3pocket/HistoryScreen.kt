@@ -77,6 +77,7 @@ internal fun HistoryScreen(
     onBack: () -> Unit,
     onNewChat: () -> Unit,
     onScrollToMessageConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
     val atlas = MaterialTheme.atlasColors
@@ -85,7 +86,7 @@ internal fun HistoryScreen(
     var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     Column(
-        Modifier
+        modifier
             .fillMaxSize()
             .background(atlas.surface)
             .systemBarsPadding()

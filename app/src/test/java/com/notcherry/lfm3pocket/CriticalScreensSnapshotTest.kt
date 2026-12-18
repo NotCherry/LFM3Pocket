@@ -193,4 +193,35 @@ class CriticalScreensSnapshotTest {
         }
     }
 
+    @Test
+    fun starterTaskList() {
+        // Batch 3b: numbered typographic rows; the unavailable row
+        // states the missing requirement and the repair in the row.
+        snap("task_list_en", "en", 1.0f) {
+            StarterTaskList(
+                recipes = StarterRecipes.all.take(3),
+                environment = RecipeEnvironment(
+                    modelReady = true,
+                    visionReady = true,
+                    vaultReady = false,
+                ),
+                packageName = "dev.notcherry.hanami",
+                onRecipe = {},
+                onRepair = {},
+            )
+        }
+        snap("task_list_de_font2", "de", 2.0f) {
+            StarterTaskList(
+                recipes = StarterRecipes.all.take(3),
+                environment = RecipeEnvironment(
+                    modelReady = false,
+                    visionReady = false,
+                    vaultReady = false,
+                ),
+                packageName = "dev.notcherry.hanami",
+                onRecipe = {},
+                onRepair = {},
+            )
+        }
+    }
 }

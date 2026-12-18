@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -101,6 +102,7 @@ class HistoryActivity : ComponentActivity() {
         setContent {
             PocketTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize()) {
                     HistoryScreen(
                         packageName = packageName,
                         conversations = conversations,
@@ -127,11 +129,28 @@ class HistoryActivity : ComponentActivity() {
                         },
                         onNewChat = ::startNewChat,
                         onScrollToMessageConsumed = { scrollToMessageId = null },
+                        modifier = Modifier.weight(1f),
                     )
+                    TextBottomNavigation(
+                        active = NavTab.HISTORY,
+                        packageName = packageName,
+                        onSelect = ::onNavTabSelected,
+                    )
+                    }
                 }
             }
         }
         refreshConversations()
+    }
+
+    private fun onNavTabSelected(tab: NavTab) {
+        when (tab) {
+            NavTab.CHAT -> startActivity(BottomNavIntents.chat(this))
+            NavTab.TASKS -> startActivity(BottomNavIntents.tasks(this))
+            NavTab.HISTORY -> Unit
+            NavTab.VOICE -> startActivity(BottomNavIntents.voice(this))
+            NavTab.SETTINGS -> startActivity(BottomNavIntents.settings(this))
+        }
     }
 
     private fun refreshConversations(cleanupError: String? = null) {
