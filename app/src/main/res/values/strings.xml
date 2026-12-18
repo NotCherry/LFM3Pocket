@@ -851,4 +851,12 @@ com.whatsapp</string>
         <item quantity="one">~%1$d s left</item>
         <item quantity="other">~%1$d s left</item>
     </plurals>
+    <string name="settings_reflex_heading">Reflexes</string>
+    <string name="settings_reflex_body">Hanami notices repeated tasks and compiles them into tiny on-device policies. Shadow mode only observes. Installing is your decision, every action still asks for approval, and rollback is always available.</string>
+    <string name="settings_reflex_empty">No repeated task found yet. Use Hanami normally; a candidate appears here with its evidence.</string>
+    <string name="settings_reflex_evidence">%1$s · held-out accuracy %2$d%% · risk %3$d%% · seen %4$d times · %5$d KB</string>
+    <string name="settings_reflex_shadow">Shadow</string>
+    <string name="settings_reflex_install">Install</string>
+    <string name="settings_reflex_rollback">Roll back</string>
+    <string name="settings_reflex_clear">Forget traces</string>
 </resources>

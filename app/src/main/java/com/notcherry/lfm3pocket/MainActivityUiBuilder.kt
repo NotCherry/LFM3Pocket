@@ -358,6 +358,7 @@ internal class MainActivityUiBuilder(
                 ),
             )
         host.crashLogSettingsSection.mount(advancedGroup, ink, inkMuted)
+        ReflexSettingsSection(host, app.reflexStore()).mount(advancedGroup, ink, inkMuted)
 
         val configurationScroll = ScrollView(host)
         configurationScroll.id = R.id.model_configuration_scroll
