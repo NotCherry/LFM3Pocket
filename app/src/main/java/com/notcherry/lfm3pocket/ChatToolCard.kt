@@ -90,24 +90,6 @@ internal fun ChatToolCard(
                 color = atlas.ink,
                 modifier = Modifier.testTag(tag("tool_details")),
             )
-            if (card.risk.isNotBlank()) {
-                Text(
-                    card.risk,
-                    style = type.mono,
-                    color = riskColor(card.risk, atlas),
-                    modifier = Modifier
-                        .padding(top = space.space1)
-                        .testTag(tag("tool_risk")),
-                )
-            }
-            Text(
-                card.status,
-                style = type.bodySmall,
-                color = atlas.inkMuted,
-                modifier = Modifier
-                    .padding(top = space.space1)
-                    .testTag(tag("tool_status")),
-            )
             if (card.result.isNotBlank()) {
                 Text(
                     card.result,
@@ -119,6 +101,24 @@ internal fun ChatToolCard(
                 )
             }
         }
+        if (card.risk.isNotBlank()) {
+            Text(
+                card.risk,
+                style = type.mono,
+                color = riskColor(card.risk, atlas),
+                modifier = Modifier
+                    .padding(top = space.space2)
+                    .testTag(tag("tool_risk")),
+            )
+        }
+        Text(
+            card.status,
+            style = type.bodySmall,
+            color = atlas.inkMuted,
+            modifier = Modifier
+                .padding(top = space.space1)
+                .testTag(tag("tool_status")),
+        )
         if (card.pending) {
             Row(
                 Modifier.padding(top = space.space3),
@@ -127,6 +127,7 @@ internal fun ChatToolCard(
                 OutlinedButton(
                     onClick = { card.reject?.run() },
                     modifier = Modifier
+                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 42.dp)
                         .testTag(tag("tool_reject")),
@@ -140,6 +141,7 @@ internal fun ChatToolCard(
                 Button(
                     onClick = { card.approve?.run() },
                     modifier = Modifier
+                        .weight(1f)
                         .minimumInteractiveComponentSize()
                         .heightIn(min = 42.dp)
                         .testTag(tag("tool_approve")),
