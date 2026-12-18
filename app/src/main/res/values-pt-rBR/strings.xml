@@ -259,12 +259,8 @@ com.whatsapp</string>
     <string name="search_test_failed">Falha no teste de busca: %1$s</string>
 
     <!-- Home & About -->
-    <string name="home_on_device">NO APARELHO</string>
-    <string name="home_tagline">Modelos Liquid AI LFM3, privados neste celular.</string>
+    <string name="home_tagline">Um assistente privado neste celular. Nada sai do aparelho.</string>
     <string name="home_no_model_title">Nenhum modelo carregado</string>
-    <string name="home_no_model_hint">Importe ou abra um arquivo LFM3 GGUF em Configurações para começar a conversar offline.</string>
-    <string name="home_setup_model">Configurar</string>
-    <string name="home_model_ready_suffix">No aparelho · inferência local</string>
     <string name="back_to_home">Voltar ao início</string>
     <string name="about_version_format">Versão %1$s · IA no aparelho</string>
     <string name="about_lead">O Hanami roda modelos Liquid AI LFM3 direto neste celular. LFM3 é a família de modelos; Hanami é a interface.</string>
@@ -306,6 +302,11 @@ com.whatsapp</string>
     <string name="nav_voice">Voz</string>
     <string name="tasks_heading">O que vamos fazer?</string>
     <string name="tasks_subtitle">Um toque. Trabalho pronto, sem escrever um prompt.</string>
+    <string name="home_eyebrow">NO APARELHO · OFFLINE</string>
+    <string name="home_continue_conversation">Continuar a conversa</string>
+    <string name="home_status_ready_vision_voice">Pronto — visão e voz</string>
+    <string name="home_status_ready">Pronto neste celular</string>
+    <string name="home_status_saved">Neste celular, pronto para carregar</string>
     <string name="recipe_heading">Tarefas para começar</string>
     <string name="recipe_contract_title">Revisar um contrato</string>
     <string name="recipe_contract_subtitle">Obrigações e prazos, no aparelho</string>
@@ -581,7 +582,6 @@ com.whatsapp</string>
     <string name="remove_projector_body_copy_unknown">Excluir a cópia privada do app de ‘%1$s’? Modelos pareados com ele mudam para só texto.</string>
     <string name="remove_projector_body_link">Remover o link de armazenamento de ‘%1$s’? O arquivo original no armazenamento do aparelho não será excluído, e modelos pareados mudam para só texto.</string>
     <string name="removed_from_library">%1$s removido da biblioteca.</string>
-    <string name="home_model_saved_count">%1$d salvos</string>
     <!-- Dictation & Multi-Speaker Studio -->
     <string name="dictation_title">Ditado</string>
     <string name="dictation_back">Voltar</string>

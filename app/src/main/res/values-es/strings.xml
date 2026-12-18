@@ -256,12 +256,8 @@ com.whatsapp</string>
     </plurals>
     <string name="search_test_empty">Conectado (%1$d ms), pero la búsqueda devolvió 0 resultados.</string>
     <string name="search_test_failed">La prueba de búsqueda falló: %1$s</string>
-    <string name="home_on_device">EN EL DISPOSITIVO</string>
-    <string name="home_tagline">Modelos Liquid AI LFM3, privados en este teléfono.</string>
+    <string name="home_tagline">Un asistente privado en este teléfono. Nada sale del dispositivo.</string>
     <string name="home_no_model_title">Ningún modelo cargado</string>
-    <string name="home_no_model_hint">Importa o abre un archivo GGUF de LFM3 en Ajustes para chatear sin conexión.</string>
-    <string name="home_setup_model">Configurar</string>
-    <string name="home_model_ready_suffix">En el dispositivo · inferencia local</string>
     <string name="back_to_home">Volver al inicio</string>
     <string name="about_version_format">Versión %1$s · IA en el dispositivo</string>
     <string name="about_lead">Hanami ejecuta modelos Liquid AI LFM3 directamente en este teléfono. LFM3 es la familia de modelos; Hanami es la interfaz.</string>
@@ -301,6 +297,11 @@ com.whatsapp</string>
     <string name="nav_voice">Voz</string>
     <string name="tasks_heading">¿Qué hacemos?</string>
     <string name="tasks_subtitle">Un toque. Trabajo terminado, sin escribir un prompt.</string>
+    <string name="home_eyebrow">EN EL DISPOSITIVO · SIN CONEXIÓN</string>
+    <string name="home_continue_conversation">Continuar la conversación</string>
+    <string name="home_status_ready_vision_voice">Listo: visión y voz</string>
+    <string name="home_status_ready">Listo en este teléfono</string>
+    <string name="home_status_saved">En este teléfono, listo para cargar</string>
     <string name="recipe_heading">Tareas para empezar</string>
     <string name="recipe_contract_title">Revisar un contrato</string>
     <string name="recipe_contract_subtitle">Obligaciones y plazos, en el dispositivo</string>
@@ -564,7 +565,6 @@ com.whatsapp</string>
     <string name="remove_projector_body_copy_unknown">¿Borrar la copia privada de la app de ‘%1$s’? Los modelos emparejados con él pasarán a solo texto.</string>
     <string name="remove_projector_body_link">¿Quitar el enlace de almacenamiento de ‘%1$s’? El archivo original en el almacenamiento de tu dispositivo no se borrará, y los modelos emparejados pasarán a solo texto.</string>
     <string name="removed_from_library">%1$s eliminado de la biblioteca.</string>
-    <string name="home_model_saved_count">%1$d guardados</string>
     <string name="dictation_title">Dictado</string>
     <string name="dictation_back">Atrás</string>
     <string name="dictation_live_title">Dictado en vivo</string>

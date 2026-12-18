@@ -261,12 +261,8 @@ com.whatsapp</string>
     <string name="search_test_failed">Search test failed: %1$s</string>
 
     <!-- Home & About -->
-    <string name="home_on_device">ON DEVICE</string>
-    <string name="home_tagline">Liquid AI LFM3 models, private on this phone.</string>
+    <string name="home_tagline">A private assistant on this phone. Nothing leaves the device.</string>
     <string name="home_no_model_title">No model loaded</string>
-    <string name="home_no_model_hint">Import or open an LFM3 GGUF file in Settings to start chatting offline.</string>
-    <string name="home_setup_model">Set up</string>
-    <string name="home_model_ready_suffix">On device · local inference</string>
     <string name="back_to_home">Back to home</string>
     <string name="about_version_format">Version %1$s · On-device AI</string>
     <string name="about_lead">Hanami runs Liquid AI LFM3 models directly on this phone. LFM3 is the model family; Hanami is the interface.</string>
@@ -308,6 +304,11 @@ com.whatsapp</string>
     <string name="nav_voice">Voice</string>
     <string name="tasks_heading">What shall we do?</string>
     <string name="tasks_subtitle">One tap. Finished work, without writing a prompt.</string>
+    <string name="home_eyebrow">ON DEVICE · OFFLINE</string>
+    <string name="home_continue_conversation">Continue conversation</string>
+    <string name="home_status_ready_vision_voice">Ready — vision and voice</string>
+    <string name="home_status_ready">Ready on this phone</string>
+    <string name="home_status_saved">On this phone, ready to load</string>
     <string name="recipe_heading">Starter jobs</string>
     <string name="recipe_contract_title">Review a contract</string>
     <string name="recipe_contract_subtitle">Obligations and deadlines, on-device</string>
@@ -583,7 +584,6 @@ com.whatsapp</string>
     <string name="remove_projector_body_copy_unknown">Delete the private app copy of ‘%1$s’? Models paired with it will switch to text only.</string>
     <string name="remove_projector_body_link">Remove the storage link for ‘%1$s’? The original file on your device storage will not be deleted, and paired models will switch to text only.</string>
     <string name="removed_from_library">Removed %1$s from library.</string>
-    <string name="home_model_saved_count">%1$d saved</string>
     <!-- Dictation & Multi-Speaker Studio -->
     <string name="dictation_title">Dictation</string>
     <string name="dictation_back">Back</string>

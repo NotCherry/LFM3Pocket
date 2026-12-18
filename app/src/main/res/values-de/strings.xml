@@ -259,12 +259,8 @@ com.whatsapp</string>
     <string name="search_test_failed">Suchtest fehlgeschlagen: %1$s</string>
 
     <!-- Home & About -->
-    <string name="home_on_device">AUF DEM GERÄT</string>
-    <string name="home_tagline">Liquid-AI-LFM3-Modelle, privat auf diesem Handy.</string>
+    <string name="home_tagline">Ein privater Assistent auf diesem Handy. Nichts verlässt das Gerät.</string>
     <string name="home_no_model_title">Kein Modell geladen</string>
-    <string name="home_no_model_hint">LFM3-GGUF-Datei in den Einstellungen importieren oder öffnen, um offline zu chatten.</string>
-    <string name="home_setup_model">Einrichten</string>
-    <string name="home_model_ready_suffix">Auf dem Gerät · lokale Inferenz</string>
     <string name="back_to_home">Zurück zur Startseite</string>
     <string name="about_version_format">Version %1$s · KI auf dem Gerät</string>
     <string name="about_lead">Hanami führt Liquid-AI-LFM3-Modelle direkt auf diesem Handy aus. LFM3 ist die Modellfamilie; Hanami ist die Oberfläche.</string>
@@ -306,6 +302,11 @@ com.whatsapp</string>
     <string name="nav_voice">Stimme</string>
     <string name="tasks_heading">Was machen wir?</string>
     <string name="tasks_subtitle">Ein Tippen. Fertige Arbeit, ohne einen Prompt zu schreiben.</string>
+    <string name="home_eyebrow">AUF DEM GERÄT · OFFLINE</string>
+    <string name="home_continue_conversation">Gespräch fortsetzen</string>
+    <string name="home_status_ready_vision_voice">Bereit — Sehen und Stimme</string>
+    <string name="home_status_ready">Bereit auf diesem Handy</string>
+    <string name="home_status_saved">Auf diesem Handy, bereit zum Laden</string>
     <string name="recipe_heading">Starter-Jobs</string>
     <string name="recipe_contract_title">Vertrag prüfen</string>
     <string name="recipe_contract_subtitle">Pflichten und Fristen, auf dem Gerät</string>
@@ -581,7 +582,6 @@ com.whatsapp</string>
     <string name="remove_projector_body_copy_unknown">Private App-Kopie von ‚%1$s‘ löschen? Damit gepaarte Modelle wechseln zu nur Text.</string>
     <string name="remove_projector_body_link">Speicherlink für ‚%1$s‘ entfernen? Die Originaldatei im Gerätespeicher wird nicht gelöscht, und gepaarte Modelle wechseln zu nur Text.</string>
     <string name="removed_from_library">%1$s aus Bibliothek entfernt.</string>
-    <string name="home_model_saved_count">%1$d gespeichert</string>
     <!-- Dictation & Multi-Speaker Studio -->
     <string name="dictation_title">Diktat</string>
     <string name="dictation_back">Zurück</string>
