@@ -849,4 +849,12 @@ com.whatsapp</string>
         <item quantity="one">~%1$d Sek. übrig</item>
         <item quantity="other">~%1$d Sek. übrig</item>
     </plurals>
+    <string name="settings_reflex_heading">Reflexe</string>
+    <string name="settings_reflex_body">Hanami erkennt wiederholte Aufgaben und kompiliert sie in kleine Richtlinien auf dem Gerät. Der Schattenmodus beobachtet nur. Installieren ist deine Entscheidung, jede Aktion fragt weiterhin um Zustimmung, und Zurücksetzen ist immer möglich.</string>
+    <string name="settings_reflex_empty">Noch keine wiederholte Aufgabe gefunden. Nutze Hanami normal; ein Kandidat erscheint hier mit seinen Belegen.</string>
+    <string name="settings_reflex_evidence">%1$s · Held-out-Genauigkeit %2$d%% · Risiko %3$d%% · %4$d-mal gesehen · %5$d KB</string>
+    <string name="settings_reflex_shadow">Schatten</string>
+    <string name="settings_reflex_install">Installieren</string>
+    <string name="settings_reflex_rollback">Zurücksetzen</string>
+    <string name="settings_reflex_clear">Spuren vergessen</string>
 </resources>
