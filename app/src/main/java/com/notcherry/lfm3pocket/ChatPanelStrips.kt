@@ -63,7 +63,7 @@ internal fun ChatPanelStrips(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
                 .padding(horizontal = space.space3, vertical = space.space2)
@@ -101,7 +101,7 @@ internal fun ChatPanelStrips(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
                 .padding(horizontal = space.space3, vertical = space.space2)
@@ -139,7 +139,7 @@ internal fun ChatPanelStrips(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                 .padding(horizontal = space.space3, vertical = space.space2)
@@ -191,10 +191,10 @@ internal fun ChatPanelStrips(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("active_documents_strip")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -235,7 +235,7 @@ internal fun ChatPanelStrips(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1),
+                .padding(vertical = space.space1),
             verticalArrangement = Arrangement.spacedBy(space.space1),
         ) {
             pendingImages.forEachIndexed { index, image ->
@@ -319,10 +319,10 @@ internal fun ChatPanelStrips(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("active_images_strip")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -359,10 +359,10 @@ internal fun ChatPanelStrips(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = space.space2, vertical = space.space1)
+                .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("audio_attachment")),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

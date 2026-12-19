@@ -211,7 +211,7 @@ private fun StillwaterTasks(
             .background(atlas.surface)
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = 28.dp, vertical = space.space5)
+            .padding(horizontal = space.screen, vertical = space.space5)
             .verticalScroll(rememberScrollState()),
     ) {
         Text(stringResource(R.string.nav_tasks), style = type.label, color = atlas.inkMuted)
@@ -291,7 +291,7 @@ internal fun AboutContent(
             .background(atlas.surface)
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = 28.dp, vertical = space.space4),
+            .padding(horizontal = space.screen, vertical = space.space4),
     ) {
         TextButton(
             onClick = onBack,
@@ -519,7 +519,7 @@ private fun StillwaterHome(
             .background(atlas.surface)
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = 28.dp, vertical = space.space5)
+            .padding(horizontal = space.screen, vertical = space.space5)
             .verticalScroll(rememberScrollState()),
     ) {
         Text(

@@ -99,6 +99,7 @@ internal object StillwaterUi {
         applySystemAndImeInsets(activity, root, baseLeftPx, baseTopPx, baseRightPx, baseBottomPx, null)
     }
 
+    @Suppress("LongParameterList") // Base padding + IME callback + inset ownership.
     @JvmStatic
     @JvmName("applySystemAndImeInsets")
     internal fun applySystemAndImeInsets(
@@ -109,6 +110,7 @@ internal object StillwaterUi {
         baseRightPx: Int,
         baseBottomPx: Int,
         onImeVisibilityChanged: Consumer<Boolean>?,
+        bottomInsetOwnedByChild: Boolean = false,
     ) {
         val window = activity.window
         if (window != null) {
@@ -128,11 +130,20 @@ internal object StillwaterUi {
             val insets = windowInsets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime(),
             )
+            // When the bottom navigation bar owns the navigation-bar
+            // inset (it pads itself, like every Compose host), the root
+            // only takes the IME inset so the bar sits at identical
+            // bounds on chat/settings and on Home/Tasks/History.
+            val bottomInset = if (bottomInsetOwnedByChild) {
+                windowInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            } else {
+                insets.bottom
+            }
             view.setPadding(
                 baseLeftPx + insets.left,
                 baseTopPx + insets.top,
                 baseRightPx + insets.right,
-                baseBottomPx + insets.bottom,
+                baseBottomPx + bottomInset,
             )
             onImeVisibilityChanged?.accept(windowInsets.isVisible(WindowInsetsCompat.Type.ime()))
             WindowInsetsCompat.CONSUMED
