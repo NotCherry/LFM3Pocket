@@ -9,7 +9,9 @@ import java.util.regex.Pattern;
  *
  * <p>{@code versionCode = major * 1_000_000 + minor * 1_000 + patch}. Each
  * component is 0..999, so the code stays below {@link Integer#MAX_VALUE} and
- * rises for any normal semver bump. Untagged builds use {@code v0.1.0}
+ * rises for any normal semver bump. Builds past a release tag report
+ * {@code <release>-dev.<commits>} (see {@code gradle/hanami-version.gradle});
+ * only a checkout with no reachable release tag uses {@code v0.1.0}
  * (versionName {@code 0.1.0}, versionCode {@code 1000}).
  */
 public final class ReleaseVersion {
@@ -40,7 +42,7 @@ public final class ReleaseVersion {
         return new ReleaseVersion(major + "." + minor + "." + patch, code);
     }
 
-    /** Version used when HEAD is not an exact {@code vMAJOR.MINOR.PATCH} tag. */
+    /** Version used when no {@code vMAJOR.MINOR.PATCH} tag is reachable. */
     public static ReleaseVersion untagged() {
         return parseTag("v0.1.0");
     }
