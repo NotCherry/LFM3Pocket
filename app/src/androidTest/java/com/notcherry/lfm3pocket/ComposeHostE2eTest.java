@@ -74,6 +74,51 @@ public final class ComposeHostE2eTest {
         }
     }
 
+    /**
+     * Skeleton batch 1b (POCO audit 2026-12-19): the Tasks tab must be a
+     * real screen. Tapping it from Home and from Chat changes the
+     * screen to the numbered recipe list with no composer. Launched
+     * without ActivityScenario: the cross-activity CLEAR_TOP to Tasks
+     * destroys the tracked activity instance and scenario.close()
+     * then fails with a null state, hiding the real assertions.
+     */
+    @Test public void tasksTabOpensFromHomeAndFromChat() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.Intent launch = new android.content.Intent(context, ComposeHostActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        context.startActivity(launch);
+        assertNotNull("Compose home must load",
+                device.wait(Until.findObject(By.text("Hanami")), TIMEOUT_MS));
+        tapTab("nav_tasks");
+        assertNotNull("Tasks tab from Home must open the Tasks screen",
+                device.wait(Until.findObject(By.text("What shall we do?")), TIMEOUT_MS));
+        assertNotNull("Tasks screen must list numbered recipes",
+                device.findObject(By.text("01")));
+        assertTrue("Tasks screen must not carry a composer",
+                device.findObject(By.res(packageName, "chat_input")) == null);
+
+        tapTab("nav_chat");
+        UiObject2 open = device.wait(
+                Until.findObject(By.text("Open chat")), TIMEOUT_MS);
+        assertNotNull("Chat tab must return Home with Open chat", open);
+        open.click();
+        assertNotNull("Chat must become usable",
+                device.wait(Until.findObject(
+                        By.res(packageName, "chat_attach_toggle").enabled(true)), TIMEOUT_MS));
+        tapTab("nav_tasks");
+        assertNotNull("Tasks tab from Chat must open the Tasks screen",
+                device.wait(Until.findObject(By.text("What shall we do?")), TIMEOUT_MS));
+    }
+
+    private void tapTab(String resourceId) {
+        UiObject2 tab = device.wait(
+                Until.findObject(By.res(packageName, resourceId)), TIMEOUT_MS);
+        assertNotNull("Bottom navigation must expose " + resourceId, tab);
+        android.graphics.Point center = tab.getVisibleCenter();
+        device.click(center.x, center.y);
+    }
+
     @Test public void composeAboutRouteCanReturnHome() {
         try (ActivityScenario<ComposeHostActivity> scenario =
                      ActivityScenario.launch(ComposeHostActivity.class)) {

@@ -41,14 +41,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
@@ -81,28 +78,29 @@ internal fun PocketNavigation(
     requestedDestination: String?,
     onDestinationConsumed: () -> Unit,
 ) {
-    val controller = rememberNavController()
     val context = LocalContext.current
-
-    fun goToRoute(route: String) {
-        controller.navigate(route) {
-            popUpTo(controller.graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
-    }
+    // One skeleton, one route state. The tab host is a plain state
+    // machine, not a NavController back stack: the previous
+    // popUpTo(start) { saveState = true } + restoreState routing made
+    // the Tasks tab depend on saved back-stack state, and on the POCO
+    // audit (2026-12-19) tapping Tasks from Home and from Chat did not
+    // change the screen. A route variable cannot get stuck that way:
+    // every tab tap sets the route, every route renders exactly one
+    // screen, and Back from any tab returns Home.
+    var route by rememberSaveable { mutableStateOf(NavRoutes.HOME) }
 
     // A tab tap in another activity arrives as an intent extra; the
     // host forwards it here once, then clears it so a recreate does
     // not yank the user back to that tab.
     LaunchedEffect(requestedDestination) {
         val destination = requestedDestination ?: return@LaunchedEffect
-        if (controller.currentDestination?.route != destination) goToRoute(destination)
+        route = destination
         onDestinationConsumed()
     }
 
-    val backStackEntry by controller.currentBackStackEntryAsState()
-    val activeTab = when (backStackEntry?.destination?.route) {
+    BackHandler(enabled = route != NavRoutes.HOME) { route = NavRoutes.HOME }
+
+    val activeTab = when (route) {
         NavRoutes.TASKS -> NavTab.TASKS
         NavRoutes.DICTATION -> NavTab.VOICE
         else -> NavTab.CHAT
@@ -110,35 +108,29 @@ internal fun PocketNavigation(
     val onRepair: (RecipeRepair) -> Unit =
         { repair -> runRepair(repair, onOpenSettings, onOpenRecipe) }
     Column(Modifier.fillMaxSize()) {
-        NavHost(
-            navController = controller,
-            startDestination = NavRoutes.HOME,
-            modifier = Modifier.weight(1f),
-        ) {
-            composable(NavRoutes.HOME) {
-                StillwaterHome(
-                    onOpenChat = onOpenChat,
-                    onNewChat = onNewChat,
-                    onOpenSettings = onOpenSettings,
-                    onOpenReflexes = onOpenReflexes,
-                    onRecipe = onOpenRecipe,
-                    onRepair = onRepair,
-                    onAbout = { controller.navigate(NavRoutes.ABOUT) },
-                )
-            }
-            composable(NavRoutes.TASKS) {
-                StillwaterTasks(onRecipe = onOpenRecipe, onRepair = onRepair)
-            }
-            composable(NavRoutes.DICTATION) {
-                com.notcherry.lfm3pocket.dictation.DictationScreen(
-                    onBackToHome = { goToRoute(NavRoutes.HOME) },
-                )
-            }
-            composable(NavRoutes.ABOUT) {
-                StillwaterAbout(
-                    onBack = { controller.popBackStack() },
-                    onStartTask = { goToRoute(NavRoutes.TASKS) },
-                )
+        Box(Modifier.weight(1f)) {
+            when (route) {
+                NavRoutes.TASKS ->
+                    StillwaterTasks(onRecipe = onOpenRecipe, onRepair = onRepair)
+                NavRoutes.DICTATION ->
+                    com.notcherry.lfm3pocket.dictation.DictationScreen(
+                        onBackToHome = { route = NavRoutes.HOME },
+                    )
+                NavRoutes.ABOUT ->
+                    StillwaterAbout(
+                        onBack = { route = NavRoutes.HOME },
+                        onStartTask = { route = NavRoutes.TASKS },
+                    )
+                else ->
+                    StillwaterHome(
+                        onOpenChat = onOpenChat,
+                        onNewChat = onNewChat,
+                        onOpenSettings = onOpenSettings,
+                        onOpenReflexes = onOpenReflexes,
+                        onRecipe = onOpenRecipe,
+                        onRepair = onRepair,
+                        onAbout = { route = NavRoutes.ABOUT },
+                    )
             }
         }
         TextBottomNavigation(
@@ -146,10 +138,10 @@ internal fun PocketNavigation(
             packageName = context.packageName,
             onSelect = { tab ->
                 when (tab) {
-                    NavTab.CHAT -> goToRoute(NavRoutes.HOME)
-                    NavTab.TASKS -> goToRoute(NavRoutes.TASKS)
+                    NavTab.CHAT -> route = NavRoutes.HOME
+                    NavTab.TASKS -> route = NavRoutes.TASKS
                     NavTab.HISTORY -> onOpenHistory()
-                    NavTab.VOICE -> goToRoute(NavRoutes.DICTATION)
+                    NavTab.VOICE -> route = NavRoutes.DICTATION
                     NavTab.SETTINGS -> onOpenSettings()
                 }
             },
