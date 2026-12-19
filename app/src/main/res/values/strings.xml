@@ -672,6 +672,12 @@ com.whatsapp</string>
     <string name="dictation_discard_recording">Discard</string>
     <string name="dictation_keep_in_background">Background</string>
     <string name="dictation_asr_button">Models</string>
+    <string name="dictation_no_pack_title">Transcription needs a voice pack</string>
+    <string name="dictation_no_pack_body">You can record now — audio is saved on this device and transcribed after the pack downloads.</string>
+    <string name="dictation_disabled_saving">Wait — the previous recording is still saving.</string>
+    <string name="dictation_disabled_importing">Importing audio — new dictation waits until it finishes.</string>
+    <string name="dictation_status_transcribed">Transcribed</string>
+    <string name="dictation_status_recorded">Recorded, not transcribed yet</string>
     <string name="dictation_recommended_heading">Recommended for %1$s</string>
     <string name="dictation_recommended_reason_parakeet">Offline transcription in %1$s, with punctuation.</string>
     <string name="dictation_recommended_reason_tstt">Offline transcription in %1$s, in a much smaller download.</string>

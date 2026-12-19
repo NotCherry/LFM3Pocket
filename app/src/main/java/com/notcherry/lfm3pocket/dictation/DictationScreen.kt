@@ -224,7 +224,7 @@ fun DictationScreen(
                     Text(
                         stringResource(R.string.dictation_asr_button),
                         style = type.bodySmall,
-                        color = atlas.accent,
+                        color = atlas.inkSoft,
                     )
                 }
             } else if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
@@ -262,7 +262,7 @@ fun DictationScreen(
             Text(
                 text = msg,
                 style = type.bodySmall,
-                color = atlas.accent,
+                color = atlas.inkSoft,
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(atlas.surfaceRaised)
@@ -277,6 +277,7 @@ fun DictationScreen(
                 mainHandler = mainHandler,
                 onModeChange = { mode = it },
                 onOpenDetail = { openDetail() },
+                onShowModels = { showAsrSheet = true },
             )
             DictationViewMode.LIVE -> DictationLiveMode(
                 state = state,
