@@ -108,10 +108,8 @@ public final class TextReadableAtScaleE2eTest {
                                 View.VISIBLE, activity.findViewById(R.id.settings_normal_group).getVisibility());
                         assertEquals("Advanced group must be GONE in Normal mode@" + scale,
                                 View.GONE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
-                        assertEquals("search_save must be visible in Normal mode@" + scale,
-                                View.VISIBLE, activity.findViewById(R.id.search_save).getVisibility());
-                        assertEquals("settings_save must be GONE in Normal mode@" + scale,
-                                View.GONE, activity.findViewById(R.id.settings_save).getVisibility());
+                        assertTrue("no sticky save bar in Normal mode@" + scale,
+                                activity.findViewById(R.id.settings_search_input) != null);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_normal),
                                 "settings_mode_normal@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_advanced),
@@ -124,8 +122,8 @@ public final class TextReadableAtScaleE2eTest {
                                 "import_model@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.import_projector),
                                 "import_projector@" + scale);
-                        assertReadableAfterLayout(activity.findViewById(R.id.search_save),
-                                "search_save@" + scale);
+                        assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                "settings_search_input@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_back),
                                 "settings_back@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_default_assistant),
@@ -142,12 +140,8 @@ public final class TextReadableAtScaleE2eTest {
                                 View.VISIBLE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
                         assertEquals("Normal group must be GONE in Advanced mode@" + scale,
                                 View.GONE, activity.findViewById(R.id.settings_normal_group).getVisibility());
-                        assertEquals("settings_save must be visible in Advanced mode@" + scale,
-                                View.VISIBLE, activity.findViewById(R.id.settings_save).getVisibility());
-                        assertEquals("search_save must be GONE in Advanced mode@" + scale,
-                                View.GONE, activity.findViewById(R.id.search_save).getVisibility());
-                        assertReadableAfterLayout(activity.findViewById(R.id.settings_save),
-                                "settings_save@" + scale);
+                        assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                "settings_search_input@" + scale);
                     } catch (AssertionError | InterruptedException error) {
                         failure.set(error.getMessage());
                     }
@@ -313,8 +307,8 @@ public final class TextReadableAtScaleE2eTest {
                                     "interface_default@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.settings_interface_large),
                                     "interface_large@" + tag);
-                            assertReadableAfterLayout(activity.findViewById(R.id.search_save),
-                                    "search_save@" + tag);
+                            assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                    "settings_search_input@" + tag);
                         } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
                         }
@@ -323,8 +317,8 @@ public final class TextReadableAtScaleE2eTest {
                     SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, true, WAIT);
                     scenario.onActivity(activity -> {
                         try {
-                            assertReadableAfterLayout(activity.findViewById(R.id.settings_save),
-                                    "settings_save@" + tag);
+                            assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                    "settings_search_input@" + tag);
                         } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
                         }

@@ -63,6 +63,7 @@
     <string name="importing_document">Leyendo documento…</string>
     <string name="back_to_chat">Volver al chat</string>
     <string name="settings_title">Ajustes</string>
+    <string name="settings_saved_confirmation">Guardado</string>
     <string name="settings_search_hint">Buscar en ajustes</string>
     <string name="settings_search_no_results">Ningún ajuste coincide. Prueba otra palabra.</string>
     <string name="settings_value_ready">Listo</string>
@@ -71,7 +72,6 @@
     <string name="settings_value_off">Desactivado</string>
     <string name="settings_value_context">%1$d tokens de contexto</string>
     <string name="save">Guardar</string>
-    <string name="save_search">Guardar búsqueda</string>
     <string name="mode_local">Modo · Local / sin conexión</string>
     <string name="starting">Iniciando…</string>
     <string name="inference_heading">INFERENCIA</string>

@@ -10,7 +10,11 @@
 
 package com.notcherry.lfm3pocket
 
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -55,6 +59,8 @@ class SearchSettingsSection(
     private var testStatus: TextView? = null
     private var bindingFields: Boolean = false
     private var testing: Boolean = false
+    private val saveHandler = Handler(Looper.getMainLooper())
+    private val pendingSave = Runnable { saveInline() }
 
     fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int) {
         val initial = currentConfig()
@@ -139,6 +145,20 @@ class SearchSettingsSection(
         checkParams.topMargin = host.dp(10)
         card.addView(enabledBox, checkParams)
 
+        // Batch 5: endpoint/key edits save instantly (debounced), with the
+        // confirmation in this card. No sticky "Save search" bar.
+        val instantSaveWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (bindingFields) return
+                saveHandler.removeCallbacks(pendingSave)
+                saveHandler.postDelayed(pendingSave, INSTANT_SAVE_DELAY_MS)
+            }
+        }
+        endpointField.addTextChangedListener(instantSaveWatcher)
+        apiKeyField.addTextChangedListener(instantSaveWatcher)
+
         val testBtn = host.button(host.getString(R.string.search_test_button))
         testButton = testBtn
         testBtn.setId(R.id.search_test)
@@ -157,13 +177,6 @@ class SearchSettingsSection(
         paintWebSearchControl(deps.activityBusy.getAsBoolean())
     }
 
-    fun createSaveButton(): Button {
-        val saveSearch = host.button(host.getString(R.string.save_search))
-        saveSearch.setId(R.id.search_save)
-        StillwaterUi.outlined(saveSearch)
-        saveSearch.setOnClickListener { saveInline() }
-        return saveSearch
-    }
 
     fun syncFields() {
         if (searchEndpointField == null) return
@@ -205,8 +218,18 @@ class SearchSettingsSection(
         val rawEndpoint = readEndpoint()
         val rawApiKey = readApiKey()
         if (selectedProvider == SearchProvider.SEARXNG && !SearchEndpointPolicy.accepts(rawEndpoint)) {
-            syncEnabledCheckbox(currentConfig().enabled)
-            deps.chatStatus.accept(SearchEndpointPolicy.SEARXNG_ENDPOINT_ERROR)
+            val requested = searchEnabledBox?.isChecked == true
+            if (requested) {
+                syncEnabledCheckbox(false)
+                testStatus?.text = SearchEndpointPolicy.SEARXNG_ENDPOINT_ERROR
+                testStatus?.setTextColor(StillwaterUi.DANGER)
+            }
+            // Persist the draft disabled so instant save never loses typing;
+            // enabling still requires a valid HTTPS endpoint (checkbox path).
+            draftApiKeys[selectedProvider] = rawApiKey
+            deps.persist.accept(SearchConfig(selectedProvider, rawEndpoint, rawApiKey, false))
+            deps.setChatIdleMode.accept(false)
+            deps.updateControls.run()
             return
         }
         val normalizedEndpoint = if (selectedProvider == SearchProvider.SEARXNG) {
@@ -215,7 +238,9 @@ class SearchSettingsSection(
             rawEndpoint
         }
         if (selectedProvider == SearchProvider.SEARXNG && normalizedEndpoint != rawEndpoint) {
+            bindingFields = true
             searchEndpointField?.setText(normalizedEndpoint)
+            bindingFields = false
         }
         val requested = searchEnabledBox?.isChecked == true
         val validationError: String? =
@@ -223,7 +248,10 @@ class SearchSettingsSection(
         val enabled = requested && validationError == null
         if (requested && !enabled) {
             syncEnabledCheckbox(false)
-            validationError?.let { deps.chatStatus.accept(it) }
+            validationError?.let {
+                testStatus?.text = it
+                testStatus?.setTextColor(StillwaterUi.DANGER)
+            }
         }
         draftApiKeys[selectedProvider] = rawApiKey
         val next = SearchConfig(selectedProvider, normalizedEndpoint, rawApiKey, enabled)
@@ -231,9 +259,9 @@ class SearchSettingsSection(
         deps.setChatIdleMode.accept(enabled)
         deps.updateControls.run()
         if (!requested || enabled) {
-            deps.chatStatus.accept(
-                host.getString(R.string.search_saved, selectedProvider.displayName),
-            )
+            testStatus?.text =
+                host.getString(R.string.search_saved, selectedProvider.displayName)
+            testStatus?.setTextColor(StillwaterUi.OK)
         }
     }
 
@@ -455,5 +483,9 @@ class SearchSettingsSection(
 
     private fun readApiKey(): String {
         return searchApiKeyField?.text?.toString()?.trim { it <= ' ' } ?: ""
+    }
+
+    private companion object {
+        const val INSTANT_SAVE_DELAY_MS = 700L
     }
 }

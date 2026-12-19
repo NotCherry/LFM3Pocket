@@ -30,9 +30,11 @@ public final class InferenceSettingsE2eTest {
                 restoreDefaults(scenario,device,pkg);
                 return;
             }
-            openSettings(device,pkg);fields(scenario,device,pkg,"300","2","128");saveInference(device,pkg);
-            assertNotNull(device.wait(Until.findObject(By.textContains("Context must be")),WAIT));
-            fields(scenario,device,pkg,"2048","2","128");saveInference(device,pkg);
+            openSettings(device,pkg);fields(scenario,device,pkg,"300","2","128");
+            // Instant save: invalid values stay unsaved, reason inline.
+            assertNotNull(SettingsScrollHelper.scrollToText(
+                    scenario,device,"Context must be",true,WAIT));
+            fields(scenario,device,pkg,"2048","2","128");
             assertNotNull(SettingsScrollHelper.scrollToText(
                     scenario,device,"Context 2048 • Threads 2 • Max 128 • Prompt lookup off",true,WAIT));
             if(phase.equals("prepare")) return;
@@ -52,17 +54,12 @@ public final class InferenceSettingsE2eTest {
         assertEquals(128,app.scriptedEngine().configuredSettings().maxTokens);
     }
     private void restoreDefaults(ActivityScenario<MainActivity> scenario,UiDevice device,String pkg) throws Exception {
-        openSettings(device,pkg);fields(scenario,device,pkg,"4096","4","512");saveInference(device,pkg);
+        openSettings(device,pkg);fields(scenario,device,pkg,"4096","4","512");
         assertNotNull(SettingsScrollHelper.scrollToText(
                 scenario,device,"Context 4096 • Threads 4 • Max 512 • Prompt lookup off",true,WAIT));
     }
     private void openSettings(UiDevice device,String pkg) {
         SettingsScrollHelper.openSettings(device,pkg,WAIT);
-    }
-    private void saveInference(UiDevice device,String pkg) throws Exception {
-        // Sticky Save sits outside model_configuration_scroll.
-        UiObject2 save=device.wait(Until.findObject(By.res(pkg,"settings_save").enabled(true)),WAIT);
-        assertNotNull("settings_save",save);save.click();
     }
     private void fields(ActivityScenario<MainActivity> scenario,UiDevice device,String pkg,String context,String threads,String tokens) throws Exception {
         setField(scenario,device,pkg,"settings_context",R.id.settings_context,context);

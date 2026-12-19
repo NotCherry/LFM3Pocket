@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +70,15 @@ fun SettingsScreen(
     onInterfaceScaleChange: (Float) -> Unit = {},
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
+    // Instant save: edits persist through the callbacks, no Save button.
+    var firstInference by remember { mutableStateOf(true) }
+    LaunchedEffect(contextTokens, threads, maxTokens) {
+        if (firstInference) firstInference = false else onSaveInference()
+    }
+    var firstSearch by remember { mutableStateOf(true) }
+    LaunchedEffect(searchEndpoint, searchEnabled) {
+        if (firstSearch) firstSearch = false else onSaveSearch()
+    }
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
@@ -238,36 +249,18 @@ fun SettingsScreen(
                 )
             }
         }
-        // Sticky Save row — Stage 1 Automator must find settings_save / search_save on-screen.
-        Column(
-            Modifier.fillMaxWidth().padding(top = space.space2),
-            verticalArrangement = Arrangement.spacedBy(space.space2),
-        ) {
-            Button(
-                onClick = onSaveInference,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp)
-                    .testTag(tag("settings_save")),
-                shape = MaterialTheme.shapes.medium,
-                colors = StillwaterControls.buttonColors(),
-            ) {
-                Text(stringResource(R.string.save))
-            }
-            Button(
-                onClick = onSaveSearch,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 40.dp)
-                    .testTag(tag("search_save")),
-                shape = MaterialTheme.shapes.medium,
-                colors = StillwaterControls.buttonColors(),
-            ) {
-                Text(stringResource(R.string.save_search))
-            }
-        }
+        // Batch 5: instant save with confirmation, no sticky save bar.
+        // Edits call the save callbacks directly (see StepperField wiring
+        // through onContextChange etc. in the host); this line is the receipt.
+        Text(
+            stringResource(R.string.settings_saved_confirmation),
+            style = type.bodySmall,
+            color = atlas.ok,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = space.space2)
+                .testTag(tag("settings_saved_confirmation")),
+        )
     }
 }
 
