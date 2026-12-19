@@ -122,7 +122,8 @@ object RequestLedger {
      * as the prompt token estimate) including header and omission counter.
      */
     @JvmStatic
-    fun renderedEntries(entries: List<Entry>): List<Entry> {
+    @JvmOverloads
+    fun renderedEntries(entries: List<Entry>, maxTokens: Int = MAX_RENDER_TOKENS): List<Entry> {
         val open = entries.filter { it.status == STATUS_OPEN }
         val candidates = open.filter { it.pinned } +
             open.filter { !it.pinned }.sortedByDescending { it.seq } +
@@ -132,7 +133,11 @@ object RequestLedger {
         for (candidate in candidates) {
             val cost = line(candidate).length + 1
             val countCapped = selected.size >= MAX_RENDER_ENTRIES && !candidate.pinned
-            if (!countCapped && (chars + cost + 3) / 4 <= MAX_RENDER_TOKENS) {
+            // Pinned constraints are never evicted (#573): the render floor is
+            // pinned entries plus the omission counter, even over the cap.
+            if (candidate.pinned ||
+                (!countCapped && (chars + cost + 3) / 4 <= maxTokens)
+            ) {
                 selected.add(candidate)
                 chars += cost
             }
@@ -148,8 +153,9 @@ object RequestLedger {
      * nothing for the very first turn so that prompt stays byte-identical.
      */
     @JvmStatic
-    fun render(entries: List<Entry>): String {
-        val shown = renderedEntries(entries)
+    @JvmOverloads
+    fun render(entries: List<Entry>, maxTokens: Int = MAX_RENDER_TOKENS): String {
+        val shown = renderedEntries(entries, maxTokens)
         if (shown.isEmpty()) return ""
         val omitted = entries.count { it.status != STATUS_SUPERSEDED } - shown.size
         val body = StringBuilder(HEADER)

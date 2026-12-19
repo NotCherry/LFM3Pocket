@@ -1650,6 +1650,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         session.setToolHost(createChatToolHost());
         session.setTelemetry(app.processingTelemetry(), () -> DeviceResourceMonitor.sample(app).compactBadge());
         session.setReasoningSupplier(() -> activeSettings.reasoningLevel);
+        session.setInferenceSettingsSupplier(() -> activeSettings);
     }
 
     private LfmToolCatalog.Capabilities buildCapabilities(boolean useSearch, String searchEndpoint) {
