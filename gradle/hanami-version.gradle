@@ -2,7 +2,12 @@
 // The parser lives in ReleaseVersion.java so unit tests and this script agree.
 // -Phanami.versionName and -Phanami.versionCode override the tag.
 // HANAMI_RELEASE_TAG, or a GitHub Actions tag ref, must parse or the build fails.
-// An unrelated exact tag such as "latest" falls back to v0.1.0.
+// A build past the latest release tag (local, deviceCheck) reports that
+// release plus its distance: 0.42.0-dev.15, versionCode of the release —
+// About must never claim 0.1.0 on a build that descends from a release
+// (UI audit panel 9). Only a checkout with no reachable release tag at
+// all falls back to v0.1.0. Nightly/release workflows pass explicit
+// overrides, so their versionCodes are unaffected.
 
 def overrideName = findProperty('hanami.versionName')?.toString()?.trim()
 def overrideCode = findProperty('hanami.versionCode')?.toString()?.trim()
@@ -47,30 +52,41 @@ if (overrideName || overrideCode) {
     def githubRefName = (System.getenv('GITHUB_REF_NAME') ?: '').trim()
     if (!explicit && githubRef.startsWith('refs/tags/')) explicit = githubRefName
 
-    def described = ''
-    if (!explicit) {
+    def gitOut = { List<String> args ->
         def stdout = new ByteArrayOutputStream()
         def result = exec {
-            commandLine 'git', 'describe', '--tags', '--exact-match', 'HEAD'
+            commandLine(['git'] + args)
             workingDir rootDir
             standardOutput = stdout
             errorOutput = new ByteArrayOutputStream()
             ignoreExitValue = true
         }
-        if (result.exitValue == 0) described = stdout.toString().trim()
+        return result.exitValue == 0 ? stdout.toString().trim() : ''
     }
 
-    def chosen = explicit ?: (described ?: 'v0.1.0')
-    def parsed = runParser(chosen)
-    if (parsed == null) {
-        if (explicit) {
+    if (explicit) {
+        def parsed = runParser(explicit)
+        if (parsed == null) {
             throw new GradleException("Could not derive a version from tag '${explicit}'. Expected vMAJOR.MINOR.PATCH.")
         }
-        parsed = runParser('v0.1.0')
+        ext.hanamiVersionName = parsed.name
+        ext.hanamiVersionCode = parsed.code
+    } else {
+        // Nearest reachable release tag, exact or not.
+        def nearest = gitOut(['describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', 'HEAD'])
+        def parsed = nearest ? runParser(nearest) : null
+        if (parsed == null) {
+            parsed = runParser('v0.1.0')
+            if (parsed == null) {
+                throw new GradleException('Could not derive the untagged Hanami version from v0.1.0')
+            }
+            ext.hanamiVersionName = parsed.name
+            ext.hanamiVersionCode = parsed.code
+        } else {
+            def distanceText = gitOut(['rev-list', '--count', "${nearest}..HEAD"])
+            def distance = distanceText.isInteger() ? distanceText.toInteger() : 0
+            ext.hanamiVersionName = distance > 0 ? "${parsed.name}-dev.${distance}" : parsed.name
+            ext.hanamiVersionCode = parsed.code
+        }
     }
-    if (parsed == null) {
-        throw new GradleException('Could not derive the untagged Hanami version from v0.1.0')
-    }
-    ext.hanamiVersionName = parsed.name
-    ext.hanamiVersionCode = parsed.code
 }
