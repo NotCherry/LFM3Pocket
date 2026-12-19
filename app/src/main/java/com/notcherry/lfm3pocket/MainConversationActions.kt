@@ -96,7 +96,7 @@ internal class MainConversationActions(
             } else {
                 host.getString(R.string.new_chat_ready)
             }
-        host.setChatStatus(freshStatus)
+        if (host.chatShellSection != null) host.chatShellSection.clearChatStatusForTurn()
         if (host.chatPanel != null) {
             host.chatPanel.renderSnapshot(ChatSnapshot(emptyList(), freshStatus, false))
             host.chatPanel.render(FlatTranscriptFormatter.EMPTY_TRANSCRIPT, freshStatus)

@@ -197,8 +197,17 @@ class ToolConfirmationActivity : Activity() {
             status.setTextColor(StillwaterUi.MUTED)
         } else {
             val result = outcome.result
-            val msg = if (result == null) "" else ToolCoordinator.stripUntrustedPrefix(result.message)
-            status.text = getString(R.string.tool_action_result_format, outcome.status, msg)
+            val resultRes = ToolOutcomePresenter.resultResFor(outcome.status)
+            val msg = when {
+                resultRes != null -> getString(resultRes)
+                result == null -> ""
+                else -> ToolCoordinator.stripUntrustedPrefix(result.message)
+            }
+            status.text = getString(
+                R.string.tool_action_result_format,
+                getString(ToolOutcomePresenter.labelResFor(outcome.status, result)),
+                msg,
+            )
             val ok = result != null && result.succeeded
             status.setTextColor(if (ok) StillwaterUi.OK else StillwaterUi.DANGER)
         }

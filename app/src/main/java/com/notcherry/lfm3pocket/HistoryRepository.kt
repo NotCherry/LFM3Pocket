@@ -52,11 +52,20 @@ class HistoryRepository(private val database: HistoryDatabase) {
         val mediaRef: String? = null,
         val reasoning: String? = null,
         val toolExecutions: List<ToolExecution> = emptyList(),
+        // A turn whose only output is a tool proposal awaiting Approve/Reject
+        // has intentionally blank visible text (the consent card is the
+        // result; a transcript line would go stale after the decision).
+        // Such a turn must still complete in history, with the tool outcome
+        // appended on resolution, instead of staying GENERATING forever.
+        val hasToolCalls: Boolean = false,
     ) {
         init {
             require(id.isNotBlank() && conversationId.isNotBlank() && title.isNotBlank())
             require(completedAt >= 0)
-            require(status != Status.COMPLETED || assistantText.isNotBlank() || !reasoning.isNullOrBlank())
+            require(
+                status != Status.COMPLETED || assistantText.isNotBlank() ||
+                    !reasoning.isNullOrBlank() || hasToolCalls,
+            )
             require(status != Status.GENERATING)
             require(speechTranscriptStatus == null || speechTranscriptStatus in setOf("AVAILABLE", "UNAVAILABLE"))
             require(speechTranscriptStatus != "AVAILABLE" || !speechTranscript.isNullOrBlank())

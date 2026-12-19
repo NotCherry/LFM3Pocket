@@ -918,6 +918,7 @@ com.whatsapp</string>
     <string name="tool_status_needs_approval">Czeka na Twoją zgodę</string>
     <string name="tool_status_needs_approval_expiring">Czeka na Twoją zgodę · wygasa za 60 sekund</string>
     <string name="tool_status_declined">Odrzucono</string>
+    <string name="tool_result_not_executed">Akcja nie została wykonana</string>
     <string name="tool_status_expired">Zgoda wygasła</string>
     <string name="tool_status_permission_denied">Brak uprawnienia</string>
     <string name="tool_status_blocked">Prośba zablokowana</string>

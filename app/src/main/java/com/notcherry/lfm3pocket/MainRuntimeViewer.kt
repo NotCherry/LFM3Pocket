@@ -16,7 +16,7 @@ internal class MainRuntimeViewer(
         if (host.destroyed || host.chatPanel == null || host.chatShellSection == null) return
         host.generating = running
         host.chatPanel.render(transcript, message)
-        host.chatShellSection.applyChatStatusDuringTurn(message, running)
+        host.chatShellSection.clearChatStatusForTurn()
         host.updateControls()
     }
 

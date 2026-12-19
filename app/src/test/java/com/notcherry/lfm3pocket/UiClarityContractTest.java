@@ -155,6 +155,21 @@ public final class UiClarityContractTest {
         }
     }
 
+    @Test
+    public void chatStatusRendersOnceAndNeverLeaksAboveSettings() throws Exception {
+        Path root = repoRoot();
+        String viewer = read(root.resolve(
+                "app/src/main/java/com/notcherry/lfm3pocket/MainRuntimeViewer.kt"));
+        assertFalse("Chat wire status must not mirror into the shell line",
+                viewer.contains("applyChatStatusDuringTurn"));
+        assertTrue(viewer.contains("clearChatStatusForTurn"));
+        String chatShell = read(root.resolve(
+                "app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt"));
+        String hide = chatShell.substring(chatShell.indexOf("fun hideChatUiWhenSettingsOpen"));
+        assertTrue("Settings toggle must clear the shell status line",
+                hide.substring(0, hide.indexOf("\n    }")).contains("clearChatStatusForTurn()"));
+    }
+
     private static String read(Path path) throws IOException {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(
