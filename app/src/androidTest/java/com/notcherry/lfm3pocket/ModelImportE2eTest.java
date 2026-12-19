@@ -72,6 +72,7 @@ public final class ModelImportE2eTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             choose(scenario, device, pkg, "restricted-valid.gguf", "open_model_uri", R.id.open_model_uri);
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status").textContains("Text model ready")), WAIT));
+            SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_model_uri").enabled(true)), WAIT));
             assertTrue("Expected FD >= 0 for SAF model", app.scriptedEngine().loadedModelFd() >= 0);
             assertFalse("Expected /proc/self/fd path reopen to be denied on restricted SAF fixture",

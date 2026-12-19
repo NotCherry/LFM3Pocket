@@ -121,7 +121,13 @@ class HistoryRepository(private val database: HistoryDatabase) {
             val dao = database.history()
             val existing = dao.messageForTurn(turnId) ?: return@Callable false
             if (existing.turnStatus != Status.GENERATING.storedValue) return@Callable false
-            dao.updateTurnText(turnId, assistantText, reasoning?.takeIf { it.isNotBlank() })
+            // A checkpoint taken mid-tool-call must not store raw protocol
+            // markup: after process death it would resurface verbatim.
+            dao.updateTurnText(
+                turnId,
+                ModelToolBridge.stripToolCallMarkup(assistantText),
+                reasoning?.takeIf { it.isNotBlank() },
+            )
             dao.touchConversation(existing.conversationId, at)
             true
         })
@@ -132,6 +138,7 @@ class HistoryRepository(private val database: HistoryDatabase) {
      */
     fun completeTurn(turn: Turn): Boolean = database.runInTransaction(Callable {
         val dao = database.history()
+        val storedAssistantText = ModelToolBridge.stripToolCallMarkup(turn.assistantText)
         val storedReasoning = turn.reasoning?.takeIf { it.isNotBlank() }
         val allExecutions = LinkedHashMap<String, ToolExecution>()
         turn.toolExecution?.let { allExecutions.putIfAbsent(it.requestId, it) }
@@ -145,7 +152,7 @@ class HistoryRepository(private val database: HistoryDatabase) {
                 return@Callable false
             }
             ensureConversation(dao, turn.conversationId, turn.title, turn.completedAt)
-            dao.updateTurn(turn.id, turn.assistantText, storedReasoning, turn.status.storedValue)
+            dao.updateTurn(turn.id, storedAssistantText, storedReasoning, turn.status.storedValue)
             val user = dao.messageAt(existing.conversationId, existing.sequence - 1L)
             if (user != null && user.role == "user") {
                 dao.updateSpeech(user.id, turn.speechTranscript, turn.speechTranscriptStatus)
@@ -174,7 +181,7 @@ class HistoryRepository(private val database: HistoryDatabase) {
             turn.speechTranscriptStatus, turn.mediaRef,
         ))
         dao.insertMessage(HistoryMessage(
-            assistantId, turn.conversationId, firstSequence + 1L, "assistant", turn.assistantText,
+            assistantId, turn.conversationId, firstSequence + 1L, "assistant", storedAssistantText,
             null, turn.completedAt, turn.id, turn.status.storedValue, null, null, storedReasoning,
         ))
         for (execution in allExecutions.values) {
