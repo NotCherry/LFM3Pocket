@@ -444,7 +444,7 @@ public final class TextReadableAtScaleE2eTest {
 
     private void assertIconTouchTarget(UiObject2 icon, String label) {
         assertNotNull(label, icon);
-        float density = context.getResources().getDisplayMetrics().density;
+        float density = originalConfig.densityDpi / 160f;
         assertTrue(label + " width " + icon.getVisibleBounds().width(),
                 icon.getVisibleBounds().width() >= 48 * density - 2);
         assertTrue(label + " height " + icon.getVisibleBounds().height(),
