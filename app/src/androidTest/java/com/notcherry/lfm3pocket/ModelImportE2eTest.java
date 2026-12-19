@@ -94,6 +94,7 @@ public final class ModelImportE2eTest {
                         + (status == null ? null : status.getText()) + "]"
                         + " loadedProjector=" + app.scriptedEngine().loadedProjectorPath());
             }
+            SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_projector_uri);
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_projector_uri").enabled(true)), WAIT));
             String projPath = app.scriptedEngine().loadedProjectorPath();
             assertNotNull(projPath);

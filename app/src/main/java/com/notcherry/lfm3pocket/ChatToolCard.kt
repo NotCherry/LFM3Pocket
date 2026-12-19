@@ -49,6 +49,11 @@ internal fun ChatToolCard(
     Column(
         Modifier
             .fillMaxWidth()
+            // Small screens (320x640 CI emulator): cap + scroll the whole
+            // card so status and Approve stay reachable instead of being
+            // clipped below the composer.
+            .heightIn(max = 400.dp)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = space.space4)
             .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
             .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
