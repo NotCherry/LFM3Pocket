@@ -216,31 +216,37 @@ public final class TextReadableAtScaleE2eTest {
                                     View.GONE, activity.findViewById(R.id.chat_attach_tray).getVisibility());
                             assertEquals("Speak reply must stay hidden on empty chat@" + tag,
                                     View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
-                            View toggle = activity.findViewById(R.id.chat_attach_toggle);
+                            // Attach/voice are icon buttons in the composer pill
+                            // (Compose testTags, not Views): TalkBack label plus
+                            // a 48dp touch target replace text readability.
+                            UiObject2 toggle = device.findObject(By.res(pkg, "chat_attach_toggle"));
+                            assertNotNull("attach_toggle@" + tag, toggle);
                             assertEquals(activity.getString(R.string.attach_media_cd),
                                     String.valueOf(toggle.getContentDescription()));
-                        } catch (AssertionError error) {
+                            assertIconTouchTarget(toggle, "attach_toggle@" + tag);
+                            assertIconTouchTarget(
+                                    device.findObject(By.res(pkg, "voice_record")), "record@" + tag);
+                        } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                    // Wait for layout off the main thread so density/font recreates can complete their measure pass.
-                    assertReadable(scenario, R.id.chat_attach_toggle, "attach_toggle@" + tag);
-                    assertReadable(scenario, R.id.voice_record, "record@" + tag);
 
                     SettingsScrollHelper.openAttachTray(device, pkg, WAIT);
                     scenario.onActivity(activity -> {
                         try {
-                            View toggle = activity.findViewById(R.id.chat_attach_toggle);
+                            UiObject2 toggle = device.findObject(By.res(pkg, "chat_attach_toggle"));
+                            assertNotNull("attach_toggle expanded@" + tag, toggle);
                             assertEquals("Expanded toggle must update TalkBack contentDescription@" + tag,
                                     activity.getString(R.string.attach_media_hide_cd),
-                                    String.valueOf(toggle.getContentDescription()));
+                                    toggle.getContentDescription());
                             assertEquals("Speak reply must remain hidden on empty chat even when tray expands@" + tag,
                                     View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_photo), "photo@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_camera), "camera@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_document), "document@" + tag);
-                            assertReadableAfterLayout(activity.findViewById(R.id.voice_record), "record@" + tag);
+                            assertIconTouchTarget(
+                                    device.findObject(By.res(pkg, "voice_record")), "record@" + tag);
 
                             // Opening the keyboard must auto-collapse the attachment tray.
                             activity.setImeVisibleForTest(true);
@@ -436,53 +442,13 @@ public final class TextReadableAtScaleE2eTest {
         assertTrue("Polish open-model label should be longer than English", pl.length() > en.length());
     }
 
-    private static void assertReadable(ActivityScenario<MainActivity> scenario, int viewId, String label)
-            throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 5000L;
-        AtomicReference<String> error = new AtomicReference<>();
-        while (true) {
-            error.set(null);
-            scenario.onActivity(activity -> {
-                View view = activity.findViewById(viewId);
-                if (!(view instanceof TextView)) {
-                    error.set(label + " missing or not a TextView");
-                    return;
-                }
-                TextView text = (TextView) view;
-                CharSequence value = text.getText();
-                if ((value == null || value.toString().trim().isEmpty()) && text.getHint() != null) {
-                    value = text.getHint();
-                }
-                if (value == null || value.toString().trim().isEmpty()) {
-                    error.set(label + " blank");
-                    return;
-                }
-                if (text.getWidth() <= 0 || text.getHeight() <= 0 || text.getLayout() == null) {
-                    error.set(label + " never laid out");
-                    return;
-                }
-                if (!StillwaterReadable.textFullyVisible(text)) {
-                    StringBuilder chain = new StringBuilder();
-                    android.view.ViewParent p = text.getParent();
-                    for (int depth = 0; depth < 6 && p instanceof View; depth++, p = p.getParent()) {
-                        View pv = (View) p;
-                        chain.append(" <- ").append(pv.getClass().getSimpleName())
-                                .append("[h=").append(pv.getHeight())
-                                .append(",minH=").append(pv.getMinimumHeight())
-                                .append(",vis=").append(pv.getVisibility()).append("]");
-                    }
-                    error.set(label + " text clipped or ellipsized: \"" + value
-                            + "\" h=" + text.getHeight() + " layoutH=" + text.getLayout().getHeight()
-                            + " minH=" + text.getMinimumHeight() + " pad=" + text.getPaddingTop() + "/" + text.getPaddingBottom()
-                            + chain);
-                }
-            });
-            if (error.get() == null) return;
-            if (System.currentTimeMillis() >= deadline) {
-                assertTrue(error.get(), false);
-            }
-            Thread.sleep(100L);
-        }
+    private void assertIconTouchTarget(UiObject2 icon, String label) {
+        assertNotNull(label, icon);
+        float density = context.getResources().getDisplayMetrics().density;
+        assertTrue(label + " width " + icon.getVisibleBounds().width(),
+                icon.getVisibleBounds().width() >= 48 * density - 2);
+        assertTrue(label + " height " + icon.getVisibleBounds().height(),
+                icon.getVisibleBounds().height() >= 48 * density - 2);
     }
 
     private static void assertReadableAfterLayout(View view, String label) throws InterruptedException {

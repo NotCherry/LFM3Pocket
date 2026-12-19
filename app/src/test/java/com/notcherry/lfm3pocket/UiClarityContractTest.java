@@ -46,8 +46,8 @@ public final class UiClarityContractTest {
         Path root = repoRoot();
         // Empty-state model cards live in EmptyConversationCards.kt since starter jobs.
         String chatTurnList = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/EmptyConversationCards.kt"));
-        assertTrue("Empty chat must show auto-loading card", chatTurnList.contains("chat_empty_loading_model"));
-        assertTrue("Auto-loading card must show informative loading button", chatTurnList.contains("chat_empty_loading_button"));
+        assertTrue("Empty chat must show auto-loading state", chatTurnList.contains("chat_empty_loading_model"));
+        assertFalse("Dead disabled loading button must stay removed", chatTurnList.contains("chat_empty_loading_button"));
         assertTrue("Auto-loading card must use dedicated title string", chatTurnList.contains("R.string.chat_empty_loading_model_title"));
 
         // Composer pill (incl. Send) lives in ChatComposer.kt since batch 2.
@@ -129,17 +129,20 @@ public final class UiClarityContractTest {
             assertTrue("Missing stable ID in ids.xml: " + id, ids.contains("name=\"" + id + "\""));
         }
 
-        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt"));
-        assertTrue("Attach toggle must sync TalkBack stateDescription",
-                chatShell.contains("ViewCompat.setStateDescription"));
-        assertTrue("Attach toggle must update TalkBack hide contentDescription",
-                chatShell.contains("R.string.attach_media_hide_cd"));
+        // Attach/voice are thin icons in the composer pill, not a dock below it.
+        String chatComposer = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatComposer.kt"));
+        assertTrue("Attach icon must expose TalkBack stateDescription",
+                chatComposer.contains("stateDescription = stateLabel"));
+        assertTrue("Attach icon must update TalkBack hide contentDescription",
+                chatComposer.contains("R.string.attach_media_hide_cd"));
+        assertTrue("Attach icon keeps its stable id in the pill",
+                chatComposer.contains("tag(\"chat_attach_toggle\")"));
+        assertTrue("Voice icon keeps its stable id in the pill",
+                chatComposer.contains("tag(\"voice_record\")"));
 
         String enStrings = read(root.resolve("app/src/main/res/values/strings.xml"));
         String plStrings = read(root.resolve("app/src/main/res/values-pl/strings.xml"));
         String[] requiredKeys = {
-                "attach_media",
-                "attach_media_hide",
                 "attach_media_cd",
                 "attach_media_hide_cd",
                 "attach_media_state_expanded",
@@ -186,6 +189,23 @@ public final class UiClarityContractTest {
         String hide = chatShell.substring(chatShell.indexOf("fun hideChatUiWhenSettingsOpen"));
         assertTrue("Settings toggle must clear the shell status line",
                 hide.substring(0, hide.indexOf("\n    }")).contains("clearChatStatusForTurn()"));
+    }
+
+    @Test
+    public void chatAndHistoryKeepOneGoldAction() throws Exception {
+        Path root = repoRoot();
+        String chatShell = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt"));
+        assertFalse("New chat must not be gold; Send is the one gold action",
+                chatShell.contains("accentOutlined"));
+        assertTrue("Fresh conversation title must not duplicate New chat",
+                chatShell.contains("R.string.new_conversation_title"));
+        String history = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/HistoryScreen.kt"));
+        assertTrue("History keeps its gold New chat", history.contains("history_new_chat"));
+        assertFalse("History Start/back must not be gold text",
+                history.contains("colors = StillwaterControls.textButtonColors()"));
+        String emptyCards = read(root.resolve("app/src/main/java/com/notcherry/lfm3pocket/EmptyConversationCards.kt"));
+        assertFalse("Empty loading state is not a gold-bordered card",
+                emptyCards.contains("atlas.accent"));
     }
 
     private static String read(Path path) throws IOException {

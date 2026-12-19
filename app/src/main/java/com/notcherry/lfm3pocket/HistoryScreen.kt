@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -146,7 +147,11 @@ internal fun HistoryScreen(
                     .minimumInteractiveComponentSize()
                     .testTag(tag("history_back")),
                 contentPadding = PaddingValues(horizontal = 0.dp, vertical = space.space1),
-                colors = StillwaterControls.textButtonColors(),
+                // Quiet ink: New chat is the one gold action on this screen.
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = atlas.inkSoft,
+                    disabledContentColor = atlas.inkDisabled,
+                ),
             ) {
                 Text(
                     if (selected == null) stringResource(R.string.history_home) else stringResource(R.string.history_back),
@@ -235,7 +240,7 @@ internal fun HistoryScreen(
                         Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(color = atlas.accent)
+                        CircularProgressIndicator(color = atlas.inkMuted)
                     }
                     searchResults.isEmpty() -> Text(
                         stringResource(R.string.history_search_empty),
@@ -286,7 +291,7 @@ internal fun HistoryScreen(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(color = atlas.accent)
+                    CircularProgressIndicator(color = atlas.inkMuted)
                 }
                 error != null -> Text(
                     error,

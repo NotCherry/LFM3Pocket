@@ -6,12 +6,14 @@ import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
 import android.os.SystemClock;
-import android.widget.Button;
 import android.widget.TextView;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
 
 import org.junit.After;
 import org.junit.Before;
@@ -90,11 +92,17 @@ public final class VoiceUiStateE2eTest {
             });
             waitFor("listening UI visible", () -> {
                 final String[] values = { "", "", "" };
+                // Mic is a thin icon in the composer pill (Compose testTag):
+                // its TalkBack label carries the listening state, no text.
+                UiDevice device = UiDevice.getInstance(
+                        InstrumentationRegistry.getInstrumentation());
+                UiObject2 record = device.findObject(By.res(context.getPackageName(), "voice_record"));
+                if (record != null) {
+                    values[0] = String.valueOf(record.getContentDescription());
+                    values[1] = values[0];
+                }
                 scenario.onActivity(activity -> {
-                    Button record = activity.findViewById(R.id.voice_record);
                     TextView status = activity.findViewById(R.id.chat_status);
-                    values[0] = String.valueOf(record.getText());
-                    values[1] = String.valueOf(record.getContentDescription());
                     values[2] = String.valueOf(status.getText());
                 });
                 return values[0].contains("Listening") && values[1].contains("Listening")
@@ -178,7 +186,7 @@ public final class VoiceUiStateE2eTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
                 first.set(activity);
-                oldTextBefore.set(((Button) activity.findViewById(R.id.voice_record)).getText());
+                oldTextBefore.set(((TextView) activity.findViewById(R.id.chat_status)).getText());
             });
             scenario.recreate();
             InstrumentationRegistry.getInstrumentation().waitForIdleSync();
@@ -200,8 +208,8 @@ public final class VoiceUiStateE2eTest {
                     @Override public void onVoiceStatus(String status) {
                         staleDeliveries.incrementAndGet();
                         if (!old.isDestroyed()) {
-                            Button record = old.findViewById(R.id.voice_record);
-                            if (record != null) record.setText("STALE_VOICE_UPDATE");
+                            TextView status = old.findViewById(R.id.chat_status);
+                            if (status != null) status.setText("STALE_VOICE_UPDATE");
                         }
                     }
                     @Override public boolean isUsable() { return false; }
@@ -216,8 +224,8 @@ public final class VoiceUiStateE2eTest {
             scenario.onActivity(recreated -> {
                 MainActivity old = first.get();
                 assertNotNull(old);
-                Button oldRecord = old.findViewById(R.id.voice_record);
-                CharSequence oldText = oldRecord == null ? "" : oldRecord.getText();
+                TextView oldStatus = old.findViewById(R.id.chat_status);
+                CharSequence oldText = oldStatus == null ? "" : oldStatus.getText();
                 assertTrue("detached/replaced activity received stale update: " + oldText,
                         old.isDestroyed() || !"STALE_VOICE_UPDATE".contentEquals(oldText));
                 // Reattach a live UI so the recreated activity remains usable.

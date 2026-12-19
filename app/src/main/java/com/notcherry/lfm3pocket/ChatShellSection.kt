@@ -2,7 +2,6 @@ package com.notcherry.lfm3pocket
 
 import android.app.AlertDialog
 import android.content.Intent
-import android.os.Bundle
 import android.text.TextUtils
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -11,9 +10,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
-import androidx.core.view.AccessibilityDelegateCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import java.util.Locale
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
@@ -105,20 +101,19 @@ internal class ChatShellSection(
     private var mediaHostView: View? = null
     private var attachTrayView: View? = null
     private var chatPanelView: ChatPanel? = null
-    private var attachToggleButton: Button? = null
     private var photoButtonView: Button? = null
     private var cameraButtonView: Button? = null
     private var documentButtonView: Button? = null
-    private var recordButtonView: Button? = null
     private var speakButtonView: Button? = null
     private var attachTrayExpanded = false
+    private var attachEnabled = true
+    private var voiceToggle: Runnable = Runnable {}
     private var lastHasSpokenTarget = false
 
     fun mountChrome(
         root: LinearLayout,
         ink: Int,
         inkMuted: Int,
-        accent: Int,
     ) {
         val minTouch = InterfaceSize.minTouchPx(ui.settingsActivity())
 
@@ -129,14 +124,16 @@ internal class ChatShellSection(
 
         val titles = LinearLayout(ui.settingsActivity())
         titles.orientation = LinearLayout.VERTICAL
-        val brand = ui.label(deps.historyTitle.get(), 20, ink)
+        val brand = ui.label(displayTitle(deps.historyTitle.get()), 20, ink)
         brandTitle = brand
         brand.typeface = StillwaterUi.serif(ui.settingsActivity())
-        StillwaterReadable.prepareWrappingLabel(brand)
+        brand.maxLines = 1
+        brand.ellipsize = TextUtils.TruncateAt.END
         titles.addView(brand)
 
         // Subtle search indicator only when web search is active (avoids duplicating composer mode line).
-        val pill = ui.label(ui.getString(R.string.mode_web_search_short), 12, accent)
+        // Quiet ink, not gold: Send is the one gold action on this screen.
+        val pill = ui.label(ui.getString(R.string.mode_web_search_short), 12, inkMuted)
         modePill = pill
         pill.typeface = StillwaterUi.sansMedium(ui.settingsActivity())
         StillwaterReadable.prepareWrappingLabel(pill)
@@ -149,7 +146,7 @@ internal class ChatShellSection(
 
         val newChat = ui.button(ui.getString(R.string.new_chat))
         newChat.id = R.id.chat_new_chat
-        StillwaterUi.accentOutlined(newChat)
+        StillwaterUi.quiet(newChat)
         StillwaterReadable.setTextSizeSp(newChat, 13.5f)
         newChat.setPadding(ui.dp(12), ui.dp(6), ui.dp(12), ui.dp(6))
         newChat.setOnClickListener { deps.requestNewChat.run() }
@@ -168,7 +165,7 @@ internal class ChatShellSection(
         StillwaterReadable.setTextSizeSp(overflow, 20f)
         overflow.gravity = Gravity.CENTER
         overflow.setPadding(0, 0, 0, 0)
-        StillwaterUi.outlined(overflow)
+        StillwaterUi.quiet(overflow)
         overflow.setOnClickListener { view ->
             val menuContext = ContextThemeWrapper(ui.settingsActivity(), R.style.Theme_Stillwater)
             val menu = PopupMenu(menuContext, view)
@@ -285,6 +282,8 @@ internal class ChatShellSection(
                 panel.clearActiveImages,
                 panel.onRecipe,
                 panel.onRecipeRepair,
+                Runnable { setAttachTrayExpanded(!attachTrayExpanded) },
+                Runnable { voiceToggle.run() },
             )
         chatPanelView = chatPanel
         chatRoot.addView(chatPanel, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -340,83 +339,17 @@ internal class ChatShellSection(
         attachTrayView = attachTray
         mediaHost.addView(attachTray, LinearLayout.LayoutParams(-1, -2))
 
-        // Quiet single-row utility strip: Attach (+) + Voice input (+ contextual Speak reply).
-        val attachToggle =
-            mediaButton(
-                ui.getString(R.string.attach_media),
-                R.drawable.ic_still_attach,
-                true,
-            )
-        attachToggleButton = attachToggle
-        attachToggle.id = R.id.chat_attach_toggle
-        syncAttachToggleAccessibility(false)
-        attachToggle.setOnClickListener { setAttachTrayExpanded(!attachTrayExpanded) }
-        ViewCompat.setAccessibilityDelegate(
-            attachToggle,
-            object : AccessibilityDelegateCompat() {
-                override fun onInitializeAccessibilityNodeInfo(
-                    host: View,
-                    info: AccessibilityNodeInfoCompat,
-                ) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.addAction(
-                        if (attachTrayExpanded) {
-                            AccessibilityNodeInfoCompat.ACTION_COLLAPSE
-                        } else {
-                            AccessibilityNodeInfoCompat.ACTION_EXPAND
-                        },
-                    )
-                }
-
-                override fun performAccessibilityAction(
-                    host: View,
-                    action: Int,
-                    args: Bundle?,
-                ): Boolean {
-                    if (action == AccessibilityNodeInfoCompat.ACTION_EXPAND &&
-                        !attachTrayExpanded
-                    ) {
-                        setAttachTrayExpanded(true)
-                        return true
-                    }
-                    if (action == AccessibilityNodeInfoCompat.ACTION_COLLAPSE &&
-                        attachTrayExpanded
-                    ) {
-                        setAttachTrayExpanded(false)
-                        return true
-                    }
-                    return super.performAccessibilityAction(host, action, args)
-                }
-            },
-        )
-        val record = mediaButton(ui.getString(R.string.voice_input), R.drawable.ic_still_mic, true)
-        recordButtonView = record
-        record.id = R.id.voice_record
+        // Attach and voice are thin icons in the composer pill; the only
+        // control left below it is the contextual Speak reply, hidden
+        // until an assistant reply exists.
         val speak = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak, true)
         speakButtonView = speak
         speak.id = R.id.voice_speak
         speak.visibility = View.GONE
-        if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
-            StillwaterReadable.addScrollableButtonRail(
-                mediaHost,
-                ui.settingsActivity(),
-                48,
-                false,
-                attachToggle,
-                record,
-                speak,
-            )
-        } else {
-            StillwaterReadable.addFlexibleButtonRow(
-                mediaHost,
-                ui.settingsActivity(),
-                48,
-                floatArrayOf(0.85f, 1f, 1f),
-                attachToggle,
-                record,
-                speak,
-            )
-        }
+        val speakRow = LinearLayout(ui.settingsActivity())
+        speakRow.orientation = LinearLayout.HORIZONTAL
+        speakRow.addView(speak, LinearLayout.LayoutParams(-2, -2))
+        mediaHost.addView(speakRow, LinearLayout.LayoutParams(-1, -2))
         mediaHostView = mediaHost
         chatRoot.addView(mediaHost)
         chatShellView = chatRoot
@@ -426,35 +359,12 @@ internal class ChatShellSection(
     fun setAttachTrayExpanded(expanded: Boolean) {
         attachTrayExpanded = expanded
         attachTrayView?.visibility = if (expanded) View.VISIBLE else View.GONE
-        val toggle = attachToggleButton
-        if (toggle != null) {
-            toggle.text =
-                ui.getString(
-                    if (expanded) R.string.attach_media_hide else R.string.attach_media,
-                )
-            StillwaterUi.quietPill(toggle, expanded)
-            StillwaterReadable.setTextSizeSp(toggle, 13.5f)
-            StillwaterUi.tintStatefulIcon(toggle)
-            syncAttachToggleAccessibility(expanded)
-        }
+        chatPanelView?.setAttachState(expanded, attachEnabled)
     }
 
-    private fun syncAttachToggleAccessibility(expanded: Boolean) {
-        val toggle = attachToggleButton ?: return
-        toggle.contentDescription =
-            ui.getString(
-                if (expanded) R.string.attach_media_hide_cd else R.string.attach_media_cd,
-            )
-        ViewCompat.setStateDescription(
-            toggle,
-            ui.getString(
-                if (expanded) {
-                    R.string.attach_media_state_expanded
-                } else {
-                    R.string.attach_media_state_collapsed
-                },
-            ),
-        )
+    /** Voice icon in the composer pill delegates to the host coordinator. */
+    fun bindVoiceToggle(handler: Runnable) {
+        voiceToggle = handler
     }
 
     fun collapseAttachTray() {
@@ -468,7 +378,8 @@ internal class ChatShellSection(
         hasSpokenTarget: Boolean,
     ) {
         lastHasSpokenTarget = hasSpokenTarget
-        attachToggleButton?.isEnabled = !busy
+        attachEnabled = !busy
+        chatPanelView?.setAttachState(attachTrayExpanded, attachEnabled)
         applySpeakButtonVisibility()
     }
 
@@ -535,8 +446,21 @@ internal class ChatShellSection(
     }
 
     fun setBrandTitle(title: CharSequence?) {
-        brandTitle?.text = title
+        brandTitle?.text = displayTitle(title?.toString())
     }
+
+    /**
+     * One-line title without duplication: a fresh conversation shows the
+     * brand, not "New conversation" next to a "New chat" action.
+     */
+    private fun displayTitle(title: String?): String =
+        if (title.isNullOrBlank() ||
+            title == ui.getString(R.string.new_conversation_title)
+        ) {
+            "Hanami"
+        } else {
+            title
+        }
 
     fun hideChatUiWhenSettingsOpen(settingsOpen: Boolean) {
         topBarView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
@@ -565,8 +489,6 @@ internal class ChatShellSection(
     fun cameraButton(): Button? = cameraButtonView
 
     fun documentButton(): Button? = documentButtonView
-
-    fun recordButton(): Button? = recordButtonView
 
     fun speakButton(): Button? = speakButtonView
 

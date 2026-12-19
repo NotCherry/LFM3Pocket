@@ -65,7 +65,7 @@ internal fun ChatPanelStrips(
                 .fillMaxWidth()
                 .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
+                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                 .padding(horizontal = space.space3, vertical = space.space2)
                 .testTag(tag("chat_model_loading_banner")),
         ) {
@@ -75,14 +75,14 @@ internal fun ChatPanelStrips(
             ) {
                 CircularProgressIndicator(
                     Modifier.size(14.dp),
-                    color = atlas.accent,
+                    color = atlas.inkMuted,
                     trackColor = atlas.border,
                     strokeWidth = 1.8.dp,
                 )
                 Text(
                     stringResource(R.string.chat_empty_loading_model_title),
                     style = type.label,
-                    color = atlas.accent,
+                    color = atlas.inkSoft,
                 )
             }
             if (selectedModelName.isNotBlank()) {
@@ -103,7 +103,7 @@ internal fun ChatPanelStrips(
                 .fillMaxWidth()
                 .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                .border(1.dp, atlas.accent, MaterialTheme.shapes.medium)
+                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
                 .padding(horizontal = space.space3, vertical = space.space2)
                 .testTag(tag("document_importing")),
         ) {
@@ -113,14 +113,14 @@ internal fun ChatPanelStrips(
             ) {
                 CircularProgressIndicator(
                     Modifier.size(14.dp),
-                    color = atlas.accent,
+                    color = atlas.inkMuted,
                     trackColor = atlas.border,
                     strokeWidth = 1.8.dp,
                 )
                 Text(
                     stringResource(R.string.documents_extracting_heading),
                     style = type.label,
-                    color = atlas.accent,
+                    color = atlas.inkSoft,
                 )
             }
             importingDocumentLabels.forEach { label ->
@@ -211,7 +211,7 @@ internal fun ChatPanelStrips(
                 Text(
                     stringResource(R.string.documents_active_context_heading) + " ",
                     style = type.label,
-                    color = atlas.accent,
+                    color = atlas.inkSoft,
                 )
                 Text(
                     snapshot.activeDocumentNames.joinToString(", ") +
@@ -336,7 +336,7 @@ internal fun ChatPanelStrips(
                 Text(
                     stringResource(R.string.photo_active_context_heading) + " ",
                     style = type.label,
-                    color = atlas.accent,
+                    color = atlas.inkSoft,
                 )
                 Text(
                     snapshot.activeImages.joinToString(", ") { it.label } + " ↗",

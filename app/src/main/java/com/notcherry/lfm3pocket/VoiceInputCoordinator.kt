@@ -50,6 +50,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
     private val voiceSttCancelled = AtomicBoolean()
 
     @Volatile
+    private var lastAnnouncedListening: String? = null
     private var transcribingVoiceInput: Boolean = false
 
     /** Next STT transcript goes to the voice-capture card, not the chat. */
@@ -87,16 +88,14 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
 
     // @JvmName keeps the exact JVM name: internal members are otherwise
     // name-mangled, which would break the Java MainActivity callers.
-    @JvmName("bindRecordButton")
-    internal fun bindRecordButton(recordButton: Button) {
-        recordButton.setOnClickListener {
-            val runtime = deps.runtime
-            if (runtime != null && runtime.voice().isListening()) {
-                runtime.voice().pttReleased()
-                return@setOnClickListener
-            }
-            toggleRecording()
+    /** Mic icon in the composer pill (ChatShellSection.bindVoiceToggle). */
+    internal fun onRecordClicked() {
+        val runtime = deps.runtime
+        if (runtime != null && runtime.voice().isListening()) {
+            runtime.voice().pttReleased()
+            return
         }
+        toggleRecording()
     }
 
     @JvmName("recordingActive")
@@ -144,58 +143,62 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
     }
 
     @JvmName("paintVoiceControls")
-    internal fun paintVoiceControls(recordButton: Button, speakButton: Button, voiceUiStatus: String?) {
+    internal fun paintVoiceControls(speakButton: Button, voiceUiStatus: String?, chatPanel: ChatPanel?) {
         val busy = deps.isBusy.asBoolean
         val speaking = deps.isSpeaking.asBoolean
-        val capture = recordingController.state()
+        paintRecordIcon(busy, voiceUiStatus, chatPanel)
+        val playbackBusy = playbackActive() || speaking
+        speakButton.text = when {
+            deps.playbackController.state() == PlaybackController.State.STOPPING ->
+                deps.activity.getString(R.string.stopping_speech)
+            playbackBusy -> deps.activity.getString(R.string.stop_speech)
+            else -> deps.activity.getString(R.string.speak_reply)
+        }
         val runtime = deps.runtime
-        val voiceListening = runtime != null && runtime.voice().isEnabled() &&
-            runtime.voice().isListening()
-        recordButton.text = if (capture == RecordingController.State.STOPPING) {
-            deps.activity.getString(R.string.finishing)
-        } else if (voiceListening) {
-            deps.activity.getString(R.string.voice_listening)
-        } else if (recordingActive()) {
-            deps.activity.getString(R.string.stop_recording)
-        } else {
-            deps.activity.getString(R.string.voice_input)
-        }
-        if (voiceListening) {
-            var description = if (voiceUiStatus != null && voiceUiStatus.isNotEmpty()) {
-                voiceUiStatus
-            } else {
-                deps.activity.getString(R.string.voice_listening)
-            }
-            if (!description.lowercase(Locale.ROOT).contains("listen")) {
-                description = deps.activity.getString(R.string.voice_listening)
-            }
-            recordButton.contentDescription = description
-            if (description != recordButton.getTag(R.id.voice_record)) {
-                recordButton.setTag(R.id.voice_record, description)
-                recordButton.announceForAccessibility(description)
-            }
-        } else {
-            recordButton.contentDescription = null
-            recordButton.setTag(R.id.voice_record, null)
-        }
-        recordButton.isEnabled = capture != RecordingController.State.STOPPING &&
-            (!busy || recordingActive() || voiceListening)
-        val playback = deps.playbackController.state()
-        speakButton.text = if (playback == PlaybackController.State.STOPPING) {
-            deps.activity.getString(R.string.stopping_speech)
-        } else if (playbackActive() || speaking) {
-            deps.activity.getString(R.string.stop_speech)
-        } else {
-            deps.activity.getString(R.string.speak_reply)
-        }
-        val handle = if (runtime == null) 0L else runtime.handle()
-        val modelReady = handle != 0L && (runtime == null || !runtime.isUnloading())
+        val modelReady = runtime != null && runtime.handle() != 0L && !runtime.isUnloading()
         // Java String.isBlank() uses Character.isWhitespace; Kotlin isBlank() also
         // treats other Unicode whitespace as blank, so keep the Java semantics.
         val canSpeakReply = !deps.lastAssistantReply.get().all { Character.isWhitespace(it) } &&
             ((modelReady && deps.isSettingsLoaded.asBoolean) || canSpeakWithoutOmniModel())
-        speakButton.isEnabled = (!busy || playbackActive() || speaking) &&
-            (playbackActive() || speaking || canSpeakReply)
+        speakButton.isEnabled = (!busy || playbackBusy) && (playbackBusy || canSpeakReply)
+    }
+
+    /** Mic icon in the composer pill: label, enabled, active, listening announce. */
+    private fun paintRecordIcon(busy: Boolean, voiceUiStatus: String?, chatPanel: ChatPanel?) {
+        val capture = recordingController.state()
+        val runtime = deps.runtime
+        val voiceListening = runtime != null && runtime.voice().isEnabled() &&
+            runtime.voice().isListening()
+        val recordLabel = when {
+            capture == RecordingController.State.STOPPING ->
+                deps.activity.getString(R.string.finishing)
+            voiceListening -> deps.activity.getString(R.string.voice_listening)
+            recordingActive() -> deps.activity.getString(R.string.stop_recording)
+            else -> deps.activity.getString(R.string.voice_input)
+        }
+        announceListening(voiceListening, voiceUiStatus, chatPanel)
+        chatPanel?.setVoiceState(
+            label = recordLabel,
+            enabled = capture != RecordingController.State.STOPPING &&
+                (!busy || recordingActive() || voiceListening),
+            active = recordingActive() || voiceListening,
+        )
+    }
+
+    private fun announceListening(listening: Boolean, voiceUiStatus: String?, chatPanel: ChatPanel?) {
+        if (!listening) {
+            lastAnnouncedListening = null
+            return
+        }
+        var description = voiceUiStatus?.takeIf { it.isNotEmpty() }
+            ?: deps.activity.getString(R.string.voice_listening)
+        if (!description.lowercase(Locale.ROOT).contains("listen")) {
+            description = deps.activity.getString(R.string.voice_listening)
+        }
+        if (description != lastAnnouncedListening) {
+            lastAnnouncedListening = description
+            chatPanel?.announceForAccessibility(description)
+        }
     }
 
     @JvmName("toggleRecording")

@@ -500,8 +500,6 @@ com.whatsapp</string>
     <string name="tool_call_output">Salida</string>
     <string name="tool_call_running">Ejecutando…</string>
     <string name="tool_call_pending">Esperando aprobación</string>
-    <string name="attach_media">Adjuntar</string>
-    <string name="attach_media_hide">Ocultar</string>
     <string name="attach_media_cd">Mostrar opciones de foto, cámara y documento</string>
     <string name="attach_media_hide_cd">Ocultar opciones de foto, cámara y documento</string>
     <string name="attach_media_state_expanded">Expandido</string>

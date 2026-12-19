@@ -326,20 +326,19 @@ private fun AssistantAnswerColumn(
         if (turn.interrupted && !turn.turnId.isNullOrBlank()) {
             Spacer(Modifier.height(space.space2))
             val retryLabel = stringResource(R.string.chat_interrupted_retry)
+            // Quiet text action under the answer; gold stays with Send.
             Box(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-                    .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.medium)
                     .clickable { onRetryInterrupted(turn.turnId!!) }
-                    .padding(horizontal = space.space3, vertical = space.space2)
+                    .padding(vertical = space.space2)
                     .testTag("$packageName:id/chat_retry_interrupted")
                     .semantics { contentDescription = retryLabel },
             ) {
                 Text(
                     text = retryLabel,
                     style = type.label,
-                    color = atlas.accent,
+                    color = atlas.inkSoft,
                 )
             }
         }
@@ -361,18 +360,23 @@ private fun EmptyConversation(
     val space = MaterialTheme.atlasSpacing
     Column(Modifier.padding(vertical = space.space4)) {
         EmptyModelStateCard(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings)
-        Text(
-            text = stringResource(R.string.chat_empty_title),
-            style = type.headline,
-            color = atlas.ink,
-        )
-        Spacer(Modifier.height(space.space2))
-        Text(
-            text = stringResource(R.string.chat_empty_subtitle),
-            style = type.body,
-            color = atlas.inkSoft,
-        )
-        Spacer(Modifier.height(space.space5))
+        if (modelReady) {
+            // With no model the setup state above already says what happens
+            // next; repeating "No conversation yet" under it is card-in-card
+            // duplication, so the headline only speaks for a ready chat.
+            Text(
+                text = stringResource(R.string.chat_empty_title),
+                style = type.headline,
+                color = atlas.ink,
+            )
+            Spacer(Modifier.height(space.space2))
+            Text(
+                text = stringResource(R.string.chat_empty_subtitle),
+                style = type.body,
+                color = atlas.inkSoft,
+            )
+            Spacer(Modifier.height(space.space5))
+        }
         Text(
             text = stringResource(R.string.recipe_heading),
             style = type.label,

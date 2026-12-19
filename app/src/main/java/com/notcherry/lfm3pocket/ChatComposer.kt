@@ -34,13 +34,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -49,12 +52,12 @@ import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 
 /**
- * Chat composer as one pill (docs/design-standards.md, batch 2): the field,
- * the conversation overflow (Compact / Clear / Trace) and Send live in a
- * single rounded surface. Send is the one gold action and stays quiet until
- * there is something to send — text, or a pending attachment the session
- * already accepts on its own. Attach and voice stay in the media dock below
- * until their own batch; nothing here duplicates them.
+ * Chat composer as one pill (docs/design-standards.md): attach, the field,
+ * voice, the conversation overflow (Compact / Clear / Trace) and Send live
+ * in a single rounded surface — no button dock under the pill. Attach and
+ * voice are thin line icons; Send is the one gold action and stays quiet
+ * until there is something to send — text, or a pending attachment the
+ * session already accepts on its own.
  */
 internal data class ChatComposerState(
     val input: String,
@@ -67,6 +70,12 @@ internal data class ChatComposerState(
     val clearEnabled: Boolean = true,
     val traceAvailable: Boolean = false,
     val traceExpanded: Boolean = false,
+    val attachEnabled: Boolean = true,
+    val attachExpanded: Boolean = false,
+    val voiceEnabled: Boolean = true,
+    val voiceActive: Boolean = false,
+    /** Host-localized voice label (record / stop / listening); null = idle. */
+    val voiceLabel: String? = null,
 )
 
 internal data class ChatComposerActions(
@@ -76,6 +85,8 @@ internal data class ChatComposerActions(
     val onCompact: () -> Unit = {},
     val onClear: () -> Unit = {},
     val onToggleTrace: () -> Unit = {},
+    val onAttach: () -> Unit = {},
+    val onVoice: () -> Unit = {},
 )
 
 /** Send earns the gold only when the host is ready and there is a payload. */
@@ -101,10 +112,12 @@ internal fun ChatComposer(
             .testTag(tag("chat_composer")),
         verticalAlignment = Alignment.Bottom,
     ) {
+        AttachButton(state, actions, tag)
         if (state.showCompact || state.showClear || state.traceAvailable) {
             ConversationOverflow(state, actions, tag)
         }
         ComposerField(state, actions, tag, Modifier.weight(1f))
+        VoiceButton(state, actions, tag)
         if (state.showStop) {
             Button(
                 onClick = actions.onStop,
@@ -221,6 +234,107 @@ private fun SendArrow(color: Color) {
             Offset(size.width / 2, size.height * 0.18f), stroke, StrokeCap.Round)
         drawLine(color, Offset(size.width * 0.78f, size.height * 0.46f),
             Offset(size.width / 2, size.height * 0.18f), stroke, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun AttachButton(
+    state: ChatComposerState,
+    actions: ChatComposerActions,
+    tag: (String) -> String,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val label = stringResource(
+        if (state.attachExpanded) R.string.attach_media_hide_cd else R.string.attach_media_cd,
+    )
+    val stateLabel = stringResource(
+        if (state.attachExpanded) {
+            R.string.attach_media_state_expanded
+        } else {
+            R.string.attach_media_state_collapsed
+        },
+    )
+    IconButton(
+        onClick = actions.onAttach,
+        enabled = state.attachEnabled,
+        modifier = Modifier
+            .size(48.dp)
+            .semantics {
+                contentDescription = label
+                stateDescription = stateLabel
+            }
+            .testTag(tag("chat_attach_toggle")),
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val stroke = 1.8.dp.toPx()
+            val color = when {
+                !state.attachEnabled -> atlas.inkDisabled
+                state.attachExpanded -> atlas.ink
+                else -> atlas.inkMuted
+            }
+            drawLine(
+                color, Offset(size.width / 2, size.height * 0.18f),
+                Offset(size.width / 2, size.height * 0.82f), stroke, StrokeCap.Round,
+            )
+            drawLine(
+                color, Offset(size.width * 0.18f, size.height / 2),
+                Offset(size.width * 0.82f, size.height / 2), stroke, StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceButton(
+    state: ChatComposerState,
+    actions: ChatComposerActions,
+    tag: (String) -> String,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val label = state.voiceLabel ?: stringResource(R.string.voice_input)
+    IconButton(
+        onClick = actions.onVoice,
+        enabled = state.voiceEnabled,
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { contentDescription = label }
+            .testTag(tag("voice_record")),
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val stroke = 1.7.dp.toPx()
+            val color = when {
+                !state.voiceEnabled -> atlas.inkDisabled
+                state.voiceActive -> atlas.danger
+                else -> atlas.inkMuted
+            }
+            // Thin line mic: capsule, cradle arc, stem and foot.
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(size.width * 0.36f, size.height * 0.08f),
+                size = Size(size.width * 0.28f, size.height * 0.44f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                    size.width * 0.14f, size.width * 0.14f,
+                ),
+                style = Stroke(width = stroke),
+            )
+            drawArc(
+                color = color,
+                startAngle = 15f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.22f, size.height * 0.30f),
+                size = Size(size.width * 0.56f, size.height * 0.44f),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawLine(
+                color, Offset(size.width / 2, size.height * 0.74f),
+                Offset(size.width / 2, size.height * 0.88f), stroke, StrokeCap.Round,
+            )
+            drawLine(
+                color, Offset(size.width * 0.34f, size.height * 0.88f),
+                Offset(size.width * 0.66f, size.height * 0.88f), stroke, StrokeCap.Round,
+            )
+        }
     }
 }
 
