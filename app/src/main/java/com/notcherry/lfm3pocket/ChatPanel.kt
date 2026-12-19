@@ -58,6 +58,8 @@ class ChatPanel @JvmOverloads constructor(
     private val clearActiveImages: Runnable = Runnable { },
     private val onRecipe: Consumer<StarterRecipe> = Consumer { },
     private val onRecipeRepair: Consumer<RecipeRepair> = Consumer { },
+    private val onAttachToggle: Runnable = Runnable { },
+    private val onVoiceToggle: Runnable = Runnable { },
 ) : LinearLayout(context) {
     class ImageItem(
         val path: String,
@@ -101,6 +103,11 @@ class ChatPanel @JvmOverloads constructor(
     private var importingDocumentLabels by mutableStateOf<List<String>>(emptyList())
     private var controls by mutableStateOf(Controls())
     private var pendingDraft by mutableStateOf<String?>(null)
+    private var attachEnabledState by mutableStateOf(true)
+    private var attachExpandedState by mutableStateOf(false)
+    private var voiceEnabledState by mutableStateOf(true)
+    private var voiceActiveState by mutableStateOf(false)
+    private var voiceLabelState by mutableStateOf<String?>(null)
     private var recipeEnvState by mutableStateOf(RecipeEnvironment(false, false, false))
 
     private val transcriptHost = TextView(context).apply {
@@ -111,7 +118,7 @@ class ChatPanel @JvmOverloads constructor(
         setBackgroundColor(Color.TRANSPARENT)
         textSize = 14f
         text = FlatTranscriptFormatter.EMPTY_TRANSCRIPT
-        contentDescription = FlatTranscriptFormatter.EMPTY_TRANSCRIPT
+        contentDescription = context.getString(R.string.chat_empty_title)
     }
 
     private val composeView = object : AbstractComposeView(context) {
@@ -131,7 +138,26 @@ class ChatPanel @JvmOverloads constructor(
 
     private fun publishFlatTranscript(text: String) {
         transcriptHost.text = text
-        transcriptHost.contentDescription = text
+        // The flat text is the automator wire format (docs/UI_E2E_CONTRACT.md);
+        // TalkBack hears the app language, never the English empty marker.
+        transcriptHost.contentDescription = if (text == FlatTranscriptFormatter.EMPTY_TRANSCRIPT) {
+            context.getString(R.string.chat_empty_title)
+        } else {
+            text
+        }
+    }
+
+    /** Attach icon state in the composer pill, painted by the shell. */
+    fun setAttachState(expanded: Boolean, enabled: Boolean) {
+        attachExpandedState = expanded
+        attachEnabledState = enabled
+    }
+
+    /** Voice icon state in the composer pill, painted by the voice coordinator. */
+    fun setVoiceState(label: String?, enabled: Boolean, active: Boolean) {
+        voiceLabelState = label
+        voiceEnabledState = enabled
+        voiceActiveState = active
     }
 
     fun render(text: String, status: String) {
@@ -396,6 +422,11 @@ class ChatPanel @JvmOverloads constructor(
                             clearEnabled = controls.clear,
                             traceAvailable = snapshot.traceLines.isNotEmpty(),
                             traceExpanded = traceExpanded,
+                            attachEnabled = attachEnabledState,
+                            attachExpanded = attachExpandedState,
+                            voiceEnabled = voiceEnabledState,
+                            voiceActive = voiceActiveState,
+                            voiceLabel = voiceLabelState,
                         ),
                         actions = ChatComposerActions(
                             onInputChange = { input = it },
@@ -410,6 +441,8 @@ class ChatPanel @JvmOverloads constructor(
                             onCompact = { compact.run() },
                             onClear = { clear.run() },
                             onToggleTrace = { traceExpanded = !traceExpanded },
+                            onAttach = { onAttachToggle.run() },
+                            onVoice = { onVoiceToggle.run() },
                         ),
                         tag = ::tag,
                     )

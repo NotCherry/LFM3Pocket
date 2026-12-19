@@ -516,8 +516,6 @@ com.whatsapp</string>
     <string name="tool_call_output">Saída</string>
     <string name="tool_call_running">Executando…</string>
     <string name="tool_call_pending">Aguardando aprovação</string>
-    <string name="attach_media">Anexar</string>
-    <string name="attach_media_hide">Ocultar</string>
     <string name="attach_media_cd">Mostrar opções de foto, câmera e documento</string>
     <string name="attach_media_hide_cd">Ocultar opções de foto, câmera e documento</string>
     <string name="attach_media_state_expanded">Expandido</string>

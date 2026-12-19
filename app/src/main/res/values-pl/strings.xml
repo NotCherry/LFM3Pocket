@@ -529,8 +529,6 @@ com.whatsapp</string>
     <string name="tool_call_output">Wynik</string>
     <string name="tool_call_running">Wykonywanie…</string>
     <string name="tool_call_pending">Oczekuje na zatwierdzenie</string>
-    <string name="attach_media">Załącz</string>
-    <string name="attach_media_hide">Ukryj</string>
     <string name="attach_media_cd">Pokaż opcje zdjęcia, aparatu i dokumentu</string>
     <string name="attach_media_hide_cd">Ukryj opcje zdjęcia, aparatu i dokumentu</string>
     <string name="attach_media_state_expanded">Rozwinięte</string>
