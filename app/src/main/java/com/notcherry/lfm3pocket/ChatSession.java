@@ -408,7 +408,7 @@ public final class ChatSession {
         long seq=ledger.stream().mapToLong(RequestLedger.Entry::getSeq).max().orElse(0L)+1L;
         ledger.add(RequestLedger.entry(seq,q));
         PromptAssembler.Result result=assemblePrompt(history,Collections.emptyList(),
-                Collections.emptyList(),mediaCount,null,null,"",currentReasoningLevel(),
+                Collections.emptyList(),mediaCount,null,null,Collections.emptyList(),currentReasoningLevel(),
                 inferenceSettings().maxTokens,ledger,false);
         return result instanceof PromptAssembler.Result.Ok
                 ? ((PromptAssembler.Result.Ok)result).getReport().getTotal()
@@ -1011,11 +1011,15 @@ public final class ChatSession {
                         activeTools.put(spec.name,spec);
                     }
                     boolean turnTainted=docContext;
-                    StringBuilder toolTrace=new StringBuilder();
+                    List<PromptAssembler.TraceStep> toolTrace=new ArrayList<>();
                     int errorRetries=0;
                     int webSearchCalls=0;
                     int traceAssistantChars=0;
                     Set<String> seenAutoToolCalls=new HashSet<>();
+                    // Masked steps may be re-fetched once (#573): the stub tells
+                    // the model to call again, so the duplicate guard must let
+                    // exactly one identical re-call through per masked step.
+                    Set<String> refetchedMaskedCalls=new HashSet<>();
                     AgentLoopAnomalyDetector loopGuard=new AgentLoopAnomalyDetector();
                     boolean forceFinalSynthesis=false;
                     // Deterministic vault pre-search (#538): personal/project facts live in
@@ -1052,7 +1056,7 @@ public final class ChatSession {
                                     cleanMsg,false,false,toolOk,
                                     Math.max(0L,System.currentTimeMillis()-t0)));
                             seenAutoToolCalls.add(canonicalToolCallKey(pre.request));
-                            appendToolTurn(toolTrace,
+                            appendTraceStep(toolTrace,"fs_search",toolOk,query,
                                     "<tool_call>\n<function=fs_search>\n<parameter=query>"+query
                                             +"</parameter>\n</function>\n</tool_call>",
                                     escapePromptContent(isUntrusted
@@ -1060,7 +1064,8 @@ public final class ChatSession {
                                             : cleanMsg)
                                             +"\nAnswer ONLY from the search results above. Quote the exact "
                                             +"verbatim fragment with [cite: <path>#<heading>] \"verbatim quote\" "
-                                            +"on its own line. If the results do not contain the answer, say so; never guess.");
+                                            +"on its own line. If the results do not contain the answer, say so; never guess.",
+                                    callId,canonicalToolCallKey(pre.request));
                         }
                     }
                     for(int step=0;step<MAX_TOOL_STEPS && current(turn) && !turn.cancelled;step++) {
@@ -1069,7 +1074,7 @@ public final class ChatSession {
                         if(turn.cancelled) engine.stop();
                         String[] stepMedia=step==0?mediaPaths:new String[0];
                         String stepPrompt=promptWithTools(replyHistory,sources,turn.documents,stepMedia.length,
-                                caps,locale,toolTrace.toString(),turn.reasoningLevel,maxTokens);
+                                caps,locale,toolTrace,turn.reasoningLevel,maxTokens);
                         boolean finalSynthesisStep=forceFinalSynthesis || (step==MAX_TOOL_STEPS-1);
                         String grammar=finalSynthesisStep ? null : LfmToolGrammar.build(activeTools.values());
                         String trigger=finalSynthesisStep ? null : LfmToolGrammar.LAZY_TRIGGER_PATTERN;
@@ -1090,10 +1095,10 @@ public final class ChatSession {
                                 traceAssistantChars+=traceStep.length();
                                 AgentLoopAnomalyDetector.Verdict malformedVerdict=
                                         loopGuard.record("malformed_tool_call",false);
-                                appendToolTurn(toolTrace,traceStep,malformedVerdict!=null
+                                appendTraceStep(toolTrace,"tool_call",false,"",traceStep,malformedVerdict!=null
                                         ? "Loop guard: "+malformedVerdict.getDetail()
                                                 +". Stop calling tools and answer the user directly in plain text."
-                                        : "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.");
+                                        : "Error: malformed tool call. Use <tool_call><function=NAME><parameter=KEY>VALUE</parameter></function></tool_call>.","","");
                                 if(malformedVerdict!=null) forceFinalSynthesis=true;
                                 continue;
                             }
@@ -1105,11 +1110,11 @@ public final class ChatSession {
                                 traceAssistantChars+=traceStep.length();
                                 AgentLoopAnomalyDetector.Verdict invalidVerdict=
                                         loopGuard.record("invalid_tool_call",false);
-                                appendToolTurn(toolTrace,traceStep,invalidVerdict!=null
+                                appendTraceStep(toolTrace,"tool_call",false,"",traceStep,invalidVerdict!=null
                                         ? "Loop guard: "+invalidVerdict.getDetail()
                                                 +". Stop calling tools and answer the user directly in plain text."
                                         : "Error: "+escapePromptContent(parsed.message)
-                                                +". Fix the arguments and call the tool again.");
+                                                +". Fix the arguments and call the tool again.","","");
                                 if(invalidVerdict!=null) forceFinalSynthesis=true;
                                 continue;
                             }
@@ -1119,10 +1124,12 @@ public final class ChatSession {
                         // Deferred tool discovery: always safe, runs locally, expands active grammar.
                         if(req instanceof ToolRegistry.SearchToolsRequest) {
                             if(step+1>=MAX_TOOL_STEPS) break;
-                            if(!seenAutoToolCalls.add(canonicalToolCallKey(req))) {
+                            String searchKey=canonicalToolCallKey(req);
+                            if(!seenAutoToolCalls.add(searchKey)
+                                    && !claimMaskedRefetch(searchKey,toolTrace,refetchedMaskedCalls)) {
                                 traceAssistantChars+=traceStep.length();
-                                appendToolTurn(toolTrace,traceStep,
-                                        "Duplicate tool call skipped. Answer the user directly in plain text without calling more tools.");
+                                appendTraceStep(toolTrace,"search_tools",false,"",traceStep,
+                                        "Duplicate tool call skipped. Answer the user directly in plain text without calling more tools.","","");
                                 forceFinalSynthesis=true;
                                 continue;
                             }
@@ -1147,11 +1154,12 @@ public final class ChatSession {
                             AgentLoopAnomalyDetector.Verdict searchVerdict=
                                     loopGuard.record("search_tools",true);
                             traceAssistantChars+=traceStep.length();
-                            appendToolTurn(toolTrace,traceStep,searchVerdict!=null
+                            appendTraceStep(toolTrace,"search_tools",true,st.query,traceStep,searchVerdict!=null
                                     ? foundTools.formattedToolResponse+"\nLoop guard: "
                                             +searchVerdict.getDetail()
                                             +". Stop calling tools and answer the user directly in plain text."
-                                    : foundTools.formattedToolResponse);
+                                    : foundTools.formattedToolResponse,
+                                    callId,canonicalToolCallKey(req));
                             if(searchVerdict!=null) forceFinalSynthesis=true;
                             continue;
                         }
@@ -1160,12 +1168,15 @@ public final class ChatSession {
                         boolean blockOutboundAutoExec=docContext
                                 && (isWebSearch || req.tool==ToolRegistry.Tool.WEATHER);
                         if(!blockOutboundAutoExec && host.canAutoExecute(req) && step+1<MAX_TOOL_STEPS) {
-                            boolean duplicateCall=!seenAutoToolCalls.add(canonicalToolCallKey(req));
+                            String callKey=canonicalToolCallKey(req);
+                            boolean duplicateCall=!seenAutoToolCalls.add(callKey)
+                                    && !claimMaskedRefetch(callKey,toolTrace,refetchedMaskedCalls);
                             boolean webCapExceeded=isWebSearch && webSearchCalls>=MAX_WEB_SEARCH_CALLS_PER_TURN;
                             if(duplicateCall || webCapExceeded) {
                                 traceAssistantChars+=traceStep.length();
-                                appendToolTurn(toolTrace,traceStep,
-                                        "Tool call skipped: do not repeat searches or call more tools. Answer the user directly in plain text now.");
+                                appendTraceStep(toolTrace,ToolCoordinator.wireName(req),false,
+                                        ToolCoordinator.compactSummary(req),traceStep,
+                                        "Tool call skipped: do not repeat searches or call more tools. Answer the user directly in plain text now.","","");
                                 forceFinalSynthesis=true;
                                 continue;
                             }
@@ -1243,10 +1254,10 @@ public final class ChatSession {
                                     toolStatus,uiResult,false,false,toolOk,elapsed));
                             AgentLoopAnomalyDetector.Verdict toolVerdict=loopGuard.record(wire,toolOk,canonicalToolCallKey(req));
                             traceAssistantChars+=traceStep.length();
-                            appendToolTurn(toolTrace,traceStep,toolVerdict!=null
+                            appendTraceStep(toolTrace,wire,toolOk,summary,traceStep,toolVerdict!=null
                                     ? toolOutput+"\nLoop guard: "+toolVerdict.getDetail()
                                             +". Stop calling tools and answer the user directly in plain text."
-                                    : toolOutput);
+                                    : toolOutput,callId,callKey);
                             if(toolVerdict!=null) forceFinalSynthesis=true;
                             continue;
                         }
@@ -1611,8 +1622,34 @@ public final class ChatSession {
         }
         return out.length()==0 ? text.trim() : out.toString();
     }
-    private static void appendToolTurn(StringBuilder trace, String assistantCall, String toolResult) {
-        ChatSessionTrace.appendToolTurn(trace,assistantCall,toolResult);
+    /** Records one executed tool step for budgeted/masked rendering (#573). */
+    private static void appendTraceStep(List<PromptAssembler.TraceStep> trace, String toolName,
+                                        boolean ok, String callSummary, String assistantCall,
+                                        String toolResult, String requestId, String canonicalKey) {
+        trace.add(new PromptAssembler.TraceStep(toolName,ok,
+                callSummary==null?"":callSummary,assistantCall==null?"":assistantCall,
+                toolResult==null?"":toolResult,requestId==null?"":requestId,
+                canonicalKey==null?"":canonicalKey));
+    }
+    /**
+     * True once per masked step: an identical re-call of a step whose full
+     * result was masked out of the prompt is a re-fetch, not a duplicate.
+     */
+    private static boolean claimMaskedRefetch(String canonicalKey,
+                                              List<PromptAssembler.TraceStep> trace,
+                                              Set<String> refetched) {
+        if(canonicalKey==null || canonicalKey.isEmpty() || refetched.contains(canonicalKey)) {
+            return false;
+        }
+        for(int i=0;i<trace.size()-1;i++) {
+            PromptAssembler.TraceStep step=trace.get(i);
+            if(canonicalKey.equals(step.getCanonicalKey())
+                    && LfmToolCatalog.isMaskableTool(step.getToolName())) {
+                refetched.add(canonicalKey);
+                return true;
+            }
+        }
+        return false;
     }
     private static String rawStepForKvTrace(String rawGenerated, String cleanedStep,
                                             ReasoningLevel reasoningLevel, int existingTraceAssistantChars) {
@@ -2019,18 +2056,18 @@ public final class ChatSession {
 
     String prompt(List<Message> history,List<WebSearch.Source> sources,List<Attachment> documents,
                   int mediaCount,ReasoningLevel reasoningLevel,int reservedOutput) {
-        return promptWithTools(history,sources,documents,mediaCount,null,null,"",
+        return promptWithTools(history,sources,documents,mediaCount,null,null,Collections.emptyList(),
                 reasoningLevel,reservedOutput);
     }
 
     String promptWithTools(List<Message> history,List<WebSearch.Source> sources,List<Attachment> documents,
-                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,String toolTrace) {
+                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,List<PromptAssembler.TraceStep> toolTrace) {
         return promptWithTools(history,sources,documents,mediaCount,capabilities,locale,toolTrace,
                 currentReasoningLevel(),inferenceSettings().maxTokens);
     }
 
     String promptWithTools(List<Message> history,List<WebSearch.Source> sources,List<Attachment> documents,
-                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,String toolTrace,
+                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,List<PromptAssembler.TraceStep> toolTrace,
                            ReasoningLevel reasoningLevel) {
         return promptWithTools(history,sources,documents,mediaCount,capabilities,locale,toolTrace,
                 reasoningLevel,inferenceSettings().maxTokens);
@@ -2042,7 +2079,7 @@ public final class ChatSession {
      * letting the native layer silently evict the prompt head.
      */
     String promptWithTools(List<Message> history,List<WebSearch.Source> sources,List<Attachment> documents,
-                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,String toolTrace,
+                           int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,List<PromptAssembler.TraceStep> toolTrace,
                            ReasoningLevel reasoningLevel,int reservedOutput) {
         List<RequestLedger.Entry> ledger;
         synchronized(this) { ledger=new ArrayList<>(ledgerEntries); }
@@ -2056,7 +2093,7 @@ public final class ChatSession {
 
     private PromptAssembler.Result assemblePrompt(
             List<Message> history,List<WebSearch.Source> sources,List<Attachment> documents,
-            int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,String toolTrace,
+            int mediaCount,LfmToolCatalog.Capabilities capabilities,Locale locale,List<PromptAssembler.TraceStep> toolTrace,
             ReasoningLevel reasoningLevel,int reservedOutput,
             List<RequestLedger.Entry> ledger,boolean commitWindow) {
         ToolHost host=toolHost;
@@ -2108,7 +2145,7 @@ public final class ChatSession {
         PromptAssembler.Result result=PromptAssembler.assemble(new PromptAssembler.Inputs(
                 system,rollingSummary,sourceItems,documentItems,documentsHeader,
                 historyItems,summarizedMessageCount,previousStart,
-                toolTrace==null?"":toolTrace,ledger,mediaCount,level.promptPrefix(),
+                toolTrace==null?Collections.emptyList():toolTrace,ledger,mediaCount,level.promptPrefix(),
                 new PromptAssembler.Budget(inferenceSettings().contextTokens,
                         Math.max(0,reservedOutput))));
         PromptAssembler.Report report=result instanceof PromptAssembler.Result.Ok
