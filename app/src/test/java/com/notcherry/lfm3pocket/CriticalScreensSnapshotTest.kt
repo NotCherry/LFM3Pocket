@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.accessibility.AccessibilityRenderExtension
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.notcherry.lfm3pocket.dictation.DictationAsrStatus
+import com.notcherry.lfm3pocket.dictation.RecommendedPackSection
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
 import org.junit.Rule
 import org.junit.Test
@@ -282,6 +284,42 @@ class CriticalScreensSnapshotTest {
                     onScrollToMessageConsumed = {},
                 )
             }
+        }
+    }
+
+    @Test
+    fun dictationRecommendedPack() {
+        // Batch 5: one recommended pack for the user's language with
+        // progress in place; the catalog stays under "All models".
+        snap("dictation_recommended_pl", "pl", 1.0f) {
+            RecommendedPackSection(
+                asrStatus = DictationAsrStatus(),
+                languageTag = "pl",
+                onDownload = {},
+                onCancel = {},
+                onSelect = {},
+            )
+        }
+        snap("dictation_recommended_en", "en", 1.0f) {
+            RecommendedPackSection(
+                asrStatus = DictationAsrStatus(),
+                languageTag = "en",
+                onDownload = {},
+                onCancel = {},
+                onSelect = {},
+            )
+        }
+        snap("dictation_recommended_de_font2", "de", 2.0f) {
+            RecommendedPackSection(
+                asrStatus = DictationAsrStatus(
+                    parakeetV3Downloading = true,
+                    downloadProgressText = "412 MB / 671 MB",
+                ),
+                languageTag = "de",
+                onDownload = {},
+                onCancel = {},
+                onSelect = {},
+            )
         }
     }
 }

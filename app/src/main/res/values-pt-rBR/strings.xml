@@ -669,7 +669,14 @@ com.whatsapp</string>
     <string name="dictation_leave_recording_body">Parar e salvar sua gravação, continuar gravando em segundo plano ou descartá-la?</string>
     <string name="dictation_discard_recording">Descartar</string>
     <string name="dictation_keep_in_background">Segundo plano</string>
-    <string name="dictation_asr_button">ASR</string>
+    <string name="dictation_asr_button">Modelos</string>
+    <string name="dictation_recommended_heading">Recomendado para %1$s</string>
+    <string name="dictation_recommended_reason_parakeet">Transcrição offline em %1$s, com pontuação.</string>
+    <string name="dictation_recommended_reason_tstt">Transcrição offline em %1$s, em um download bem menor.</string>
+    <string name="dictation_all_models">Todos os modelos</string>
+    <string name="dictation_all_models_hint">Legendas ao vivo, separação de falantes e pacotes só em inglês.</string>
+    <string name="dictation_get_recommended">Baixar o pacote recomendado</string>
+    <string name="dictation_downloading">Baixando…</string>
     <string name="dictation_transcribe_button">Transcrever</string>
     <string name="dictation_retranscribe_button">Retranscrever</string>
     <string name="dictation_transcribe_setup_button">Baixar modelo ASR</string>
@@ -677,8 +684,8 @@ com.whatsapp</string>
     <string name="dictation_transcribe_cancel_button">Cancelar</string>
     <string name="dictation_transcribe_cancelled">Transcrição cancelada.</string>
     <string name="dictation_transcribe_no_speech">Nenhum texto de fala detectado; sessão existente mantida.</string>
-    <string name="dictation_sheet_asr_title">Modelos ASR offline</string>
-    <string name="dictation_sheet_asr_hint">Baixe um modelo fixo offline de fala para texto para transcrever gravações localmente neste aparelho.</string>
+    <string name="dictation_sheet_asr_title">Modelos de voz</string>
+    <string name="dictation_sheet_asr_hint">Um pacote para o seu idioma. Tudo funciona neste dispositivo.</string>
     <string name="dictation_asr_ready_tstt">Pronto: tstt (%1$s)</string>
     <string name="dictation_asr_ready_whistle">Pronto: Cactus Whistle</string>
     <string name="dictation_asr_not_installed">Nenhum modelo ASR offline instalado ainda</string>

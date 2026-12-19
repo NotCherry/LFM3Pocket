@@ -684,7 +684,14 @@ com.whatsapp</string>
     <string name="dictation_leave_recording_body">Zatrzymać i zapisać nagranie, nagrywać dalej w tle, czy je odrzucić?</string>
     <string name="dictation_discard_recording">Odrzuć</string>
     <string name="dictation_keep_in_background">W tle</string>
-    <string name="dictation_asr_button">ASR</string>
+    <string name="dictation_asr_button">Modele</string>
+    <string name="dictation_recommended_heading">Zalecany dla języka: %1$s</string>
+    <string name="dictation_recommended_reason_parakeet">Transkrypcja offline: %1$s, z interpunkcją.</string>
+    <string name="dictation_recommended_reason_tstt">Transkrypcja offline: %1$s, w znacznie mniejszym pakiecie.</string>
+    <string name="dictation_all_models">Wszystkie modele</string>
+    <string name="dictation_all_models_hint">Napisy na żywo, rozdzielanie mówców i pakiety tylko po angielsku.</string>
+    <string name="dictation_get_recommended">Pobierz zalecany pakiet</string>
+    <string name="dictation_downloading">Pobieranie…</string>
     <string name="dictation_transcribe_button">Transkrybuj</string>
     <string name="dictation_retranscribe_button">Transkrybuj ponownie</string>
     <string name="dictation_transcribe_setup_button">Pobierz model ASR</string>
@@ -692,8 +699,8 @@ com.whatsapp</string>
     <string name="dictation_transcribe_cancel_button">Anuluj</string>
     <string name="dictation_transcribe_cancelled">Anulowano transkrypcję.</string>
     <string name="dictation_transcribe_no_speech">Nie wykryto tekstu mowy; zachowano dotychczasową sesję.</string>
-    <string name="dictation_sheet_asr_title">Modele ASR offline</string>
-    <string name="dictation_sheet_asr_hint">Pobierz przypięty model rozpoznawania mowy offline, aby transkrybować nagrania lokalnie na urządzeniu.</string>
+    <string name="dictation_sheet_asr_title">Modele głosu</string>
+    <string name="dictation_sheet_asr_hint">Jeden pakiet dla Twojego języka. Wszystko działa na tym urządzeniu.</string>
     <string name="dictation_asr_ready_tstt">Gotowy: tstt (%1$s)</string>
     <string name="dictation_asr_ready_whistle">Gotowy: Cactus Whistle</string>
     <string name="dictation_asr_not_installed">Brak pobranego modelu ASR offline</string>

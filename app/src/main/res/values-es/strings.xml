@@ -651,7 +651,14 @@ com.whatsapp</string>
     <string name="dictation_leave_recording_body">¿Detener y guardar tu grabación, seguir grabando en segundo plano o descartarla?</string>
     <string name="dictation_discard_recording">Descartar</string>
     <string name="dictation_keep_in_background">Segundo plano</string>
-    <string name="dictation_asr_button">ASR</string>
+    <string name="dictation_asr_button">Modelos</string>
+    <string name="dictation_recommended_heading">Recomendado para %1$s</string>
+    <string name="dictation_recommended_reason_parakeet">Transcripción sin conexión en %1$s, con puntuación.</string>
+    <string name="dictation_recommended_reason_tstt">Transcripción sin conexión en %1$s, en una descarga mucho menor.</string>
+    <string name="dictation_all_models">Todos los modelos</string>
+    <string name="dictation_all_models_hint">Subtítulos en vivo, separación de hablantes y paquetes solo en inglés.</string>
+    <string name="dictation_get_recommended">Descargar el paquete recomendado</string>
+    <string name="dictation_downloading">Descargando…</string>
     <string name="dictation_transcribe_button">Transcribir</string>
     <string name="dictation_retranscribe_button">Volver a transcribir</string>
     <string name="dictation_transcribe_setup_button">Descargar modelo ASR</string>
@@ -659,8 +666,8 @@ com.whatsapp</string>
     <string name="dictation_transcribe_cancel_button">Cancelar</string>
     <string name="dictation_transcribe_cancelled">Transcripción cancelada.</string>
     <string name="dictation_transcribe_no_speech">No se detectó texto de voz; se mantuvo la sesión existente.</string>
-    <string name="dictation_sheet_asr_title">Modelos ASR sin conexión</string>
-    <string name="dictation_sheet_asr_hint">Descarga un modelo fijo de voz a texto sin conexión para transcribir grabaciones localmente en este dispositivo.</string>
+    <string name="dictation_sheet_asr_title">Modelos de voz</string>
+    <string name="dictation_sheet_asr_hint">Un paquete para tu idioma. Todo funciona en este dispositivo.</string>
     <string name="dictation_asr_ready_tstt">Listo: tstt (%1$s)</string>
     <string name="dictation_asr_ready_whistle">Listo: Cactus Whistle</string>
     <string name="dictation_asr_not_installed">Aún no hay modelo ASR sin conexión instalado</string>

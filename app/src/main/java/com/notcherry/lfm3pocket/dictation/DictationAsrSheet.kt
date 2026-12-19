@@ -1,8 +1,7 @@
 package com.notcherry.lfm3pocket.dictation
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,8 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -29,8 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.notcherry.lfm3pocket.AppLanguage
 import com.notcherry.lfm3pocket.ModelDownloadKind
 import com.notcherry.lfm3pocket.ModelDownloadManager
 import com.notcherry.lfm3pocket.R
@@ -74,6 +76,10 @@ internal fun DictationAsrSheet(
     var showRemoveDiarizationConfirm by remember { mutableStateOf(false) }
     var showRemoveLiveAsrConfirm by remember { mutableStateOf(false) }
     var showRemoveLiveDiarConfirm by remember { mutableStateOf(false) }
+    var showAllModels by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val languageTag = AppLanguage.effectiveLocale(context).toLanguageTag()
+    val recommended = DictationRecommendedPack.forLanguage(languageTag)
 
     val startedMsg = stringResource(R.string.dictation_asr_download_started)
     val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
@@ -102,7 +108,7 @@ internal fun DictationAsrSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = space.space4, vertical = space.space2),
+                .padding(horizontal = 28.dp, vertical = space.space2),
         ) {
             Text(
                 text = stringResource(R.string.dictation_sheet_asr_title),
@@ -132,25 +138,70 @@ internal fun DictationAsrSheet(
                 style = typeRoles.bodySmall,
                 color = if (asrStatus.hasReadyBackend) atlas.ok else atlas.warn,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (asrStatus.diarizationReady) {
-                    stringResource(R.string.dictation_diarization_ready_badge)
-                } else {
-                    stringResource(R.string.dictation_diarization_not_installed)
+            Spacer(Modifier.height(space.space3))
+
+            RecommendedPackSection(
+                asrStatus = asrStatus,
+                languageTag = languageTag,
+                onDownload = {
+                    if (recommended == RecommendedDictationPack.PARAKEET_V3) {
+                        handleStart(onDownloadParakeetV3(false)) { onDownloadParakeetV3(true) }
+                    } else {
+                        handleStart(
+                            onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
+                        ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
+                    }
                 },
-                style = typeRoles.bodySmall,
-                color = if (asrStatus.diarizationReady) atlas.ok else atlas.inkMuted,
+                onCancel = {
+                    if (recommended == RecommendedDictationPack.PARAKEET_V3) {
+                        onCancelParakeetV3()
+                    } else {
+                        onCancelDownload(ModelDownloadKind.TSTT)
+                    }
+                },
+                onSelect = {
+                    onSelectEngine(
+                        if (recommended == RecommendedDictationPack.PARAKEET_V3) {
+                            DictationAsrChoice.PARAKEET_V3
+                        } else {
+                            DictationAsrChoice.TSTT
+                        },
+                    )
+                },
             )
-            if (!asrStatus.downloadProgressText.isNullOrBlank()) {
-                Spacer(Modifier.height(space.space1))
+            Spacer(Modifier.height(space.space3))
+            HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+
+            // The full catalog is one tap away, not the first decision.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showAllModels = !showAllModels }
+                    .heightIn(min = 48.dp)
+                    .testTag("dictation_all_models")
+                    .padding(vertical = space.space2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.dictation_all_models),
+                        style = typeRoles.body,
+                        color = atlas.ink,
+                    )
+                    Text(
+                        text = stringResource(R.string.dictation_all_models_hint),
+                        style = typeRoles.bodySmall,
+                        color = atlas.inkMuted,
+                    )
+                }
                 Text(
-                    text = asrStatus.downloadProgressText,
-                    style = typeRoles.mono,
-                    color = atlas.accent,
+                    text = if (showAllModels) "\u2013" else "\u203a",
+                    style = typeRoles.title,
+                    color = atlas.inkMuted,
                 )
             }
-            Spacer(Modifier.height(space.space3))
+
+            if (showAllModels) {
 
             AsrModelCard(
                 title = stringResource(R.string.dictation_live_asr_title),
@@ -200,7 +251,7 @@ internal fun DictationAsrSheet(
                 onRemove = if (asrStatus.diarizationReady) ({ showRemoveDiarizationConfirm = true }) else null,
             )
             Spacer(Modifier.height(space.space2))
-            AsrModelCard(
+            if (recommended != RecommendedDictationPack.PARAKEET_V3) AsrModelCard(
                 title = stringResource(R.string.dictation_asr_parakeet_v3_title),
                 description = stringResource(R.string.dictation_asr_parakeet_v3_desc),
                 isReady = asrStatus.parakeetV3Ready,
@@ -232,7 +283,7 @@ internal fun DictationAsrSheet(
                 onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
             )
             Spacer(Modifier.height(space.space2))
-            AsrModelCard(
+            if (recommended != RecommendedDictationPack.TSTT_ACCURATE) AsrModelCard(
                 title = stringResource(R.string.dictation_asr_tstt_accurate_title),
                 description = stringResource(R.string.dictation_asr_tstt_accurate_desc),
                 isReady = asrStatus.tsttAccurateReady,
@@ -269,6 +320,7 @@ internal fun DictationAsrSheet(
                 color = atlas.inkMuted,
             )
             Spacer(Modifier.height(space.space5))
+            }
         }
     }
 
@@ -426,9 +478,7 @@ private fun AsrModelCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(atlas.surface, MaterialTheme.shapes.medium)
-            .border(1.dp, if (isActive) atlas.accent else atlas.border, MaterialTheme.shapes.medium)
-            .padding(space.space3),
+            .padding(vertical = space.space2),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -463,7 +513,7 @@ private fun AsrModelCard(
             if (isDownloading) {
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.danger),
                     colors = StillwaterControls.outlinedColors(),
@@ -471,11 +521,12 @@ private fun AsrModelCard(
                     Text(stringResource(R.string.dictation_asr_cancel_download), style = typeRoles.bodySmall)
                 }
             } else if (!isReady) {
-                Button(
+                OutlinedButton(
                     onClick = onDownload,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.small,
-                    colors = StillwaterControls.buttonColors(),
+                    border = BorderStroke(1.dp, atlas.borderStrong),
+                    colors = StillwaterControls.outlinedColors(),
                 ) {
                     Text(stringResource(R.string.dictation_asr_download), style = typeRoles.bodySmall)
                 }
@@ -483,7 +534,7 @@ private fun AsrModelCard(
             if (isReady && !isActive) {
                 OutlinedButton(
                     onClick = onSelect,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.borderStrong),
                     colors = StillwaterControls.outlinedColors(),
@@ -494,7 +545,7 @@ private fun AsrModelCard(
             if (isReady && !isDownloading && onRemove != null) {
                 OutlinedButton(
                     onClick = onRemove,
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.border),
                     colors = StillwaterControls.outlinedColors(),
@@ -509,3 +560,4 @@ private fun AsrModelCard(
         }
     }
 }
+

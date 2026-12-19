@@ -671,7 +671,14 @@ com.whatsapp</string>
     <string name="dictation_leave_recording_body">Stop and save your recording, keep recording in the background, or discard it?</string>
     <string name="dictation_discard_recording">Discard</string>
     <string name="dictation_keep_in_background">Background</string>
-    <string name="dictation_asr_button">ASR</string>
+    <string name="dictation_asr_button">Models</string>
+    <string name="dictation_recommended_heading">Recommended for %1$s</string>
+    <string name="dictation_recommended_reason_parakeet">Offline transcription in %1$s, with punctuation.</string>
+    <string name="dictation_recommended_reason_tstt">Offline transcription in %1$s, in a much smaller download.</string>
+    <string name="dictation_all_models">All models</string>
+    <string name="dictation_all_models_hint">Live captions, speaker separation and English-only packs.</string>
+    <string name="dictation_get_recommended">Download recommended pack</string>
+    <string name="dictation_downloading">Downloading…</string>
     <string name="dictation_transcribe_button">Transcribe</string>
     <string name="dictation_retranscribe_button">Re-transcribe</string>
     <string name="dictation_transcribe_setup_button">Download ASR model</string>
@@ -679,8 +686,8 @@ com.whatsapp</string>
     <string name="dictation_transcribe_cancel_button">Cancel</string>
     <string name="dictation_transcribe_cancelled">Transcription cancelled.</string>
     <string name="dictation_transcribe_no_speech">No speech text detected; existing session kept.</string>
-    <string name="dictation_sheet_asr_title">Offline ASR models</string>
-    <string name="dictation_sheet_asr_hint">Download a pinned offline speech-to-text model to transcribe recordings locally on this device.</string>
+    <string name="dictation_sheet_asr_title">Voice models</string>
+    <string name="dictation_sheet_asr_hint">One pack for your language. Everything runs on this device.</string>
     <string name="dictation_asr_ready_tstt">Ready: tstt (%1$s)</string>
     <string name="dictation_asr_ready_whistle">Ready: Cactus Whistle</string>
     <string name="dictation_asr_not_installed">No offline ASR model installed yet</string>
