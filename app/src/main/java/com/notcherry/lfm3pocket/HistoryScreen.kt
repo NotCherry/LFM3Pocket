@@ -147,32 +147,12 @@ internal fun HistoryScreen(
         Spacer(Modifier.height(space.space3))
 
         if (selected == null) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.history),
-                    style = type.headline,
-                    color = atlas.ink,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(tag("history_list_title")),
-                )
-                if (!loading && conversations.isNotEmpty()) {
-                    TextButton(
-                        onClick = { confirmDeleteAll = true },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag(tag("history_delete_all")),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = StillwaterControls.dangerTextColors(),
-                    ) {
-                        Text(stringResource(R.string.history_delete_all), style = type.bodySmall)
-                    }
-                }
-            }
+            Text(
+                stringResource(R.string.history),
+                style = type.headline,
+                color = atlas.ink,
+                modifier = Modifier.testTag(tag("history_list_title")),
+            )
             Spacer(Modifier.height(space.space2))
             OutlinedTextField(
                 value = searchQuery,
@@ -235,7 +215,8 @@ internal fun HistoryScreen(
                                         .testTag(tag("history_search_result")),
                                 ) {
                                     Text(
-                                        hit.conversationTitle,
+                                        cleanHistoryPreviewText("user", hit.conversationTitle)
+                                            .ifBlank { hit.conversationTitle },
                                         style = type.title,
                                         color = atlas.ink,
                                         modifier = Modifier.testTag(tag("history_search_result_title")),
@@ -294,60 +275,36 @@ internal fun HistoryScreen(
                     )
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    items(conversations, key = { it.id }) { row ->
-                        Column(Modifier.fillMaxWidth()) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = space.space3),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .clickable { onOpen(row.id) }
-                                        .padding(end = space.space2)
-                                        .testTag(tag("history_item")),
-                                ) {
-                                    Text(
-                                        row.title,
-                                        style = type.title,
-                                        color = atlas.ink,
-                                    )
-                                    Text(
-                                        row.preview.ifBlank { stringResource(R.string.history_no_preview) },
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = type.bodySmall,
-                                        color = atlas.inkSoft,
-                                        modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .testTag(tag("history_item_preview")),
-                                    )
-                                    Text(
-                                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                                            .format(Date(row.updatedAt)),
-                                        style = type.mono.copy(fontSize = type.bodySmall.fontSize),
-                                        color = atlas.inkMuted,
-                                        modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .testTag(tag("history_item_timestamp")),
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { deleteTarget = row.id to row.title },
+                    val now = System.currentTimeMillis()
+                    val grouped = conversations.groupBy { historyGroup(it.updatedAt, now) }
+                    HistoryGroup.entries.forEach { group ->
+                        val rows = grouped[group].orEmpty()
+                        if (rows.isNotEmpty()) {
+                            item(key = "group_$group") {
+                                Text(
+                                    text = stringResource(
+                                        when (group) {
+                                            HistoryGroup.TODAY -> R.string.history_group_today
+                                            HistoryGroup.YESTERDAY -> R.string.history_group_yesterday
+                                            HistoryGroup.EARLIER -> R.string.history_group_earlier
+                                        },
+                                    ),
+                                    style = type.label,
+                                    color = atlas.inkMuted,
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .testTag(tag("history_delete_${row.id}")),
-                                    shape = MaterialTheme.shapes.medium,
-                                    contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                                    colors = StillwaterControls.dangerTextColors(),
-                                ) {
-                                    Text(stringResource(R.string.history_delete), style = type.bodySmall)
-                                }
+                                        .padding(top = space.space4, bottom = space.space1)
+                                        .testTag(tag("history_group_${group.name.lowercase()}")),
+                                )
                             }
-                            HorizontalDivider(color = atlas.border, thickness = 1.dp)
+                            items(rows, key = { it.id }) { row ->
+                                HistoryRow(
+                                    row = row,
+                                    group = group,
+                                    packageName = packageName,
+                                    onOpen = onOpen,
+                                    onDelete = { deleteTarget = row.id to row.title },
+                                )
+                            }
                         }
                     }
                 }
@@ -361,6 +318,19 @@ internal fun HistoryScreen(
                     .padding(top = space.space2, bottom = space.space1)
                     .testTag(tag("history_retention_notice")),
             )
+            if (!loading && conversations.isNotEmpty()) {
+                TextButton(
+                    onClick = { confirmDeleteAll = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag(tag("history_delete_all")),
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = space.space1),
+                    colors = StillwaterControls.dangerTextColors(),
+                ) {
+                    Text(stringResource(R.string.history_delete_all), style = type.bodySmall)
+                }
+            }
         } else {
             Text(
                 selected.conversation.title,
@@ -539,3 +509,79 @@ internal fun HistoryScreen(
         },
     )
 }
+
+/**
+ * One conversation row: title, clean preview, quiet stamp. The day
+ * group header carries the date for Today/Yesterday, so the stamp is
+ * time-only there and a date only under Earlier.
+ */
+@Composable
+internal fun HistoryRow(
+    row: HistoryPreview,
+    group: HistoryGroup,
+    packageName: String,
+    onOpen: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tag = { name: String -> "$packageName:id/$name" }
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = space.space3),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable { onOpen(row.id) }
+                    .padding(end = space.space2)
+                    .testTag(tag("history_item")),
+            ) {
+                Text(
+                    row.title,
+                    style = type.title,
+                    color = atlas.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    row.preview.ifBlank { stringResource(R.string.history_no_preview) },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = type.bodySmall,
+                    color = atlas.inkSoft,
+                    modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_preview")),
+                )
+                Text(
+                    historyStamp(row, group),
+                    style = type.bodySmall,
+                    color = atlas.inkMuted,
+                    modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_timestamp")),
+                )
+            }
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag(tag("history_delete_${row.id}")),
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
+                colors = StillwaterControls.dangerTextColors(),
+            ) {
+                Text(stringResource(R.string.history_delete), style = type.bodySmall)
+            }
+        }
+        HorizontalDivider(color = atlas.border, thickness = 1.dp)
+    }
+}
+
+/** Time inside a day group; the date only where the group cannot say it. */
+private fun historyStamp(row: HistoryPreview, group: HistoryGroup): String =
+    if (group == HistoryGroup.EARLIER) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(row.updatedAt))
+    } else {
+        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(row.updatedAt))
+    }

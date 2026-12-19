@@ -40,19 +40,69 @@ internal data class HistoryTranscript(
 
 private val MARKDOWN_NOISE = Regex("""(`{1,3}|#{1,6}\s*|\*{1,2}|_{1,2})""")
 private val WHITESPACE_RUN = Regex("""\s+""")
+// Inline remnants of a citation the line stripper could not take whole
+// (truncated quote, cite mid-sentence): the label is model syntax and
+// never reaches the surface (docs/design-standards.md rule 7).
+private val CITE_LABEL = Regex("""\[cite:[^\]]*]""")
+private val MARKDOWN_LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
 
 
+/**
+ * One clean line for the History list: no model syntax (`[cite: …]`
+ * lines or labels), no markdown scaffolding, no thinking block. A
+ * cite-only answer previews as its quote, not as syntax.
+ */
 internal fun cleanHistoryPreviewText(role: String, raw: String): String {
     val body = if (role == "assistant") {
         ThinkingSanitizer.clean(raw).answer
     } else {
         raw
     }
-    return body
+    val withoutCiteLines = GroundedCitations.stripCitationLines(body)
+    val source = withoutCiteLines.ifBlank {
+        body.replace(CITE_LABEL, " ")
+    }
+    return source
+        .replace(CITE_LABEL, " ")
+        .replace(MARKDOWN_LINK, "$1")
         .replace(MARKDOWN_NOISE, "")
         .replace(WHITESPACE_RUN, " ")
         .trim()
+        .trim('"', '\u201c', '\u201d')
+        .trim()
         .take(140)
+}
+
+/** Day buckets for the History list, newest first. */
+internal enum class HistoryGroup { TODAY, YESTERDAY, EARLIER }
+
+/**
+ * Bucket by local calendar day, not by 24h distance: a conversation
+ * from 23:59 yesterday is Yesterday at 00:01 today. Future timestamps
+ * (clock skew) count as Today rather than vanishing into Earlier.
+ */
+internal fun historyGroup(
+    updatedAt: Long,
+    now: Long,
+    zone: java.util.TimeZone = java.util.TimeZone.getDefault(),
+): HistoryGroup {
+    fun startOfDay(at: Long): java.util.Calendar {
+        val cal = java.util.Calendar.getInstance(zone)
+        cal.timeInMillis = at
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal
+    }
+    val today = startOfDay(now)
+    val yesterday = startOfDay(now).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    val day = startOfDay(updatedAt).timeInMillis
+    return when {
+        day >= today.timeInMillis -> HistoryGroup.TODAY
+        day >= yesterday.timeInMillis -> HistoryGroup.YESTERDAY
+        else -> HistoryGroup.EARLIER
+    }
 }
 
 class HistoryActivity : ComponentActivity() {
@@ -160,7 +210,9 @@ class HistoryActivity : ComponentActivity() {
                 val rows = dao.conversations().map { conversation ->
                     val last = dao.messages(conversation.id).lastOrNull()
                     val snippet = if (last != null) cleanHistoryPreviewText(last.role, last.text) else ""
-                    HistoryPreview(conversation.id, conversation.title, snippet, conversation.updatedAt)
+                    val title = cleanHistoryPreviewText("user", conversation.title)
+                        .ifBlank { conversation.title }
+                    HistoryPreview(conversation.id, title, snippet, conversation.updatedAt)
                 }
                 main.post { conversations = rows; loading = false; error = cleanupError }
             } catch (failure: Exception) {
@@ -262,7 +314,7 @@ class HistoryActivity : ComponentActivity() {
                 if (selected?.conversation?.id == id) selected = null
                 refreshConversations(
                     if (mediaClean) null
-                    else "Conversation deleted, but some temporary media could not be removed.",
+                    else getString(R.string.history_delete_media_error),
                 )
                 refreshSearchIfActive()
             }
@@ -279,7 +331,7 @@ class HistoryActivity : ComponentActivity() {
                 selected = null
                 refreshConversations(
                     if (mediaClean) null
-                    else "History deleted, but some temporary media could not be removed.",
+                    else getString(R.string.history_delete_all_media_error),
                 )
                 refreshSearchIfActive()
             }
@@ -304,7 +356,10 @@ class HistoryActivity : ComponentActivity() {
 }
 
 
-internal fun historySearchSnippetAnnotated(snippet: String, base: SpanStyle, highlight: SpanStyle) = buildAnnotatedString {
+internal fun historySearchSnippetAnnotated(rawSnippet: String, base: SpanStyle, highlight: SpanStyle) = buildAnnotatedString {
+    // Same rule as the list preview: [cite: …] labels are model syntax.
+    // Highlight markers are private-use chars and survive the strip.
+    val snippet = rawSnippet.replace(CITE_LABEL, " ")
     val start = HistoryFtsQuery.SNIPPET_HIGHLIGHT_START
     val end = HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
     var i = 0

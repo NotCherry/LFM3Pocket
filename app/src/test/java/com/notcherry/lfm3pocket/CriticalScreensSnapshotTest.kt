@@ -227,4 +227,61 @@ class CriticalScreensSnapshotTest {
             )
         }
     }
+
+    @Test
+    fun historyGroupedCleanPreview() {
+        // Batch 4: grouped Today/Yesterday/Earlier, clean previews,
+        // delete-all at the bottom. Timestamps are relative so the
+        // groups are stable whenever the golden is recorded.
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val conversations = listOf(
+            HistoryPreview(
+                id = "today",
+                title = "Train to Gdańsk",
+                preview = "The train costs 189 zł and leaves at 06:12.",
+                updatedAt = now,
+            ),
+            HistoryPreview(
+                id = "yesterday",
+                title = "Contract review",
+                preview = "The notice period is three months.",
+                updatedAt = now - day,
+            ),
+            HistoryPreview(
+                id = "earlier",
+                title = "Meeting notes",
+                preview = "Decisions and action items for the team.",
+                updatedAt = now - 9 * day,
+            ),
+        )
+        for ((name, locale, font) in listOf(
+            Triple("history_en", "en", 1.0f),
+            Triple("history_pl", "pl", 1.0f),
+            Triple("history_de_font2", "de", 2.0f),
+        )) {
+            snap(name, locale, font) {
+                HistoryScreen(
+                    packageName = "dev.notcherry.hanami",
+                    conversations = conversations,
+                    selected = null,
+                    loading = false,
+                    error = null,
+                    searchQuery = "",
+                    searchResults = emptyList(),
+                    searchLoading = false,
+                    scrollToMessageId = null,
+                    onSearchQueryChange = {},
+                    onOpen = {},
+                    onOpenSearchHit = {},
+                    onContinueChat = {},
+                    onDeleteConversation = {},
+                    onDeleteAll = {},
+                    onBack = {},
+                    onNewChat = {},
+                    onScrollToMessageConsumed = {},
+                )
+            }
+        }
+    }
 }

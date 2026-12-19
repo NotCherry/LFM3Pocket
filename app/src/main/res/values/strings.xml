@@ -398,6 +398,11 @@ com.whatsapp</string>
     <string name="history_open_error">Could not open this conversation</string>
     <string name="history_search_hint">Search saved messages</string>
     <string name="history_search_empty">No messages match your search.</string>
+    <string name="history_group_today">Today</string>
+    <string name="history_group_yesterday">Yesterday</string>
+    <string name="history_group_earlier">Earlier</string>
+    <string name="history_delete_media_error">Conversation deleted, but some temporary media could not be removed.</string>
+    <string name="history_delete_all_media_error">History deleted, but some temporary media could not be removed.</string>
 
     <!-- Camera & Tool Confirmation -->
     <string name="camera_capture_cd">Capture</string>
