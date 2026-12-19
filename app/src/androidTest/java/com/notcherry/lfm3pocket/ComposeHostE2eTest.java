@@ -60,9 +60,8 @@ public final class ComposeHostE2eTest {
             assertNotNull("Existing Java chat must become usable", ready);
             assertTrue("Expected existing Java Activity to use injected fake model",
                     app.scriptedEngine().loadedPath().endsWith("compose-host-e2e.gguf"));
-            UiObject2 input = device.findObject(By.res(packageName, "chat_input"));
-            assertNotNull(input);
-            input.setText("Compose navigation test");
+            SettingsScrollHelper.typeIntoChat(
+                    device, packageName, "Compose navigation test", TIMEOUT_MS);
             // Send is quiet until text exists (batch 2); now it must enable.
             device.wait(Until.findObject(
                     By.res(packageName, "chat_send").enabled(true)), TIMEOUT_MS).click();

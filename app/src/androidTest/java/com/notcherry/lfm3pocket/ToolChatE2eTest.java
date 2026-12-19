@@ -56,6 +56,21 @@ public final class ToolChatE2eTest {
         assertNotNull("Expected tool status containing: "+text,found);
     }
 
+    // On the shorter CI emulator the taller timer/alarm card can put Approve
+    // at the very bottom edge and a tap misses. Click the visible center and
+    // re-click bounded only while the card is still pending.
+    private void clickApprove() {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            UiObject2 approve = find("tool_approve");
+            android.graphics.Point center = approve.getVisibleCenter();
+            device.click(center.x, center.y);
+            UiObject2 resolved = device.wait(Until.findObject(
+                    By.res(pkg, "tool_status").textContains("Executing")), 3000);
+            if (resolved != null) return;
+            if (device.findObject(By.res(pkg, "tool_approve")) == null) return;
+        }
+    }
+
     @Test public void approvedProposalShowsArgumentsAndOnlyReportsSuccessAfterHandlerReturns() {
         ToolRegistry.Parsed parsed=new ToolRegistry().parse(
                 "{\"tool\":\"set_volume\",\"arguments\":{\"stream\":\"music\",\"percent\":40}}");
@@ -70,7 +85,7 @@ public final class ToolChatE2eTest {
             assertTrue(find("tool_details").getText().contains("percent: 40"));
             assertTrue(find("tool_risk").getText().contains("safe action"));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Test handler executed"));
             assertEquals(1,app.toolCalls());
@@ -102,7 +117,7 @@ public final class ToolChatE2eTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action failed");
             assertTrue(find("tool_result").getText().contains("Test handler failed"));
             assertEquals(1,app.toolCalls());
@@ -147,7 +162,7 @@ public final class ToolChatE2eTest {
             assertTrue(device.wait(Until.findObject(By.textContains("Tea break")), 5000) != null);
             awaitStatus("expires in 60 seconds");
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Timer request sent"));
             assertTrue(find("tool_result").getText().contains("verify it started"));
@@ -177,7 +192,7 @@ public final class ToolChatE2eTest {
             assertTrue(device.wait(Until.findObject(By.textContains("Standup")), 5000) != null);
             assertTrue(find("tool_risk").getText().contains("confirmation"));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Alarm request sent"));
             assertTrue(find("tool_result").getText().contains("08:15"));
@@ -212,7 +227,7 @@ public final class ToolChatE2eTest {
             assertTrue(find("tool_details").getText().contains("Open app"));
             assertTrue(find("tool_details").getText().contains("com.example.notes"));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Test handler executed"));
             assertEquals(1,app.toolCalls());
@@ -252,7 +267,7 @@ public final class ToolChatE2eTest {
             assertTrue(find("tool_details").getText().contains("Open settings"));
             assertTrue(find("tool_details").getText().contains("page: \"wifi\""));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Test handler executed"));
             assertEquals(1,app.toolCalls());
@@ -275,7 +290,7 @@ public final class ToolChatE2eTest {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
             assertTrue(find("tool_details").getText().contains("Copy text"));
             assertTrue(find("tool_details").getText().contains(exact));
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertEquals(1,app.toolCalls());
             assertEquals(exact,((ToolRegistry.TextRequest)app.lastToolRequest()).text);
@@ -296,7 +311,7 @@ public final class ToolChatE2eTest {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
             assertTrue(find("tool_details").getText().contains("Share text"));
             assertTrue(find("tool_details").getText().contains(exact));
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertEquals(1,app.toolCalls());
             assertEquals(exact,((ToolRegistry.TextRequest)app.lastToolRequest()).text);
@@ -318,7 +333,7 @@ public final class ToolChatE2eTest {
             assertTrue(find("tool_details").getText().contains("on: true"));
             assertTrue(find("tool_risk").getText().contains("safe action"));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Test handler executed"));
             assertEquals("Approval should invoke the installed fake handler exactly once",1,app.toolCalls());
@@ -347,7 +362,7 @@ public final class ToolChatE2eTest {
             assertTrue(find("tool_details").getText().contains("percent: 35"));
             assertTrue(find("tool_risk").getText().contains("safe action"));
             awaitStatus("Needs your approval");
-            find("tool_approve").click();
+            clickApprove();
             awaitStatus("Action complete");
             assertTrue(find("tool_result").getText().contains("Test handler executed"));
             assertEquals(1,app.toolCalls());

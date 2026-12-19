@@ -86,7 +86,8 @@ public final class ModelImportE2eTest {
             assertEquals(1024L * 1024L, savedModel.sizeBytes);
 
             choose(scenario, device, pkg, "restricted-projector.gguf", "open_projector_uri", R.id.open_projector_uri);
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status").textContains("Model and projector loaded")), WAIT));
+            // Projector staging + reload is the slowest import path on CI.
+            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status").textContains("Model and projector loaded")), 30000));
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "open_projector_uri").enabled(true)), WAIT));
             String projPath = app.scriptedEngine().loadedProjectorPath();
             assertNotNull(projPath);

@@ -55,6 +55,28 @@ final class SettingsScrollHelper {
                 device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), timeoutMs));
     }
 
+    /**
+     * Types into the Compose composer and returns the enabled Send control.
+     * UiAutomator setText on the unfocused BasicTextField occasionally drops
+     * the edit (Send stays quiet until text exists), so focus first and
+     * re-set bounded until Send actually enables.
+     */
+    static UiObject2 typeIntoChat(UiDevice device, String pkg, String text, long timeoutMs) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), timeoutMs);
+            assertNotNull("Expected chat_input control", input);
+            input.click();
+            input.setText(text);
+            UiObject2 send = device.wait(
+                    Until.findObject(By.res(pkg, "chat_send").enabled(true)), 4000);
+            if (send != null) return send;
+        }
+        UiObject2 send = device.wait(
+                Until.findObject(By.res(pkg, "chat_send").enabled(true)), timeoutMs);
+        assertNotNull("Expected enabled control: chat_send", send);
+        return send;
+    }
+
     /** Expands the collapsible chat attachment tray (Photo, Camera, Document) if currently collapsed. */
     static void openAttachTray(UiDevice device, String pkg, long timeoutMs) {
         if (device.findObject(By.res(pkg, "chat_photo")) != null) return;

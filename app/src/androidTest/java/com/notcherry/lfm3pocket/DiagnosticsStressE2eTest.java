@@ -102,10 +102,8 @@ public final class DiagnosticsStressE2eTest {
                 TestLfm3PocketApplication.ScriptedInferenceEngine engine = app.scriptedEngine();
                 engine.resetForTest();
                 engine.holdFirstToken();
-                UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_TIMEOUT_MS);
-                assertNotNull(input);
-                input.setText("Stress turn " + i);
-                waitEnabled("chat_send").click();
+                SettingsScrollHelper.typeIntoChat(
+                        device, pkg, "Stress turn " + i, UI_TIMEOUT_MS).click();
                 assertTrue(engine.awaitGenerationStarted());
                 engine.releaseFirstToken();
                 assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_transcript")

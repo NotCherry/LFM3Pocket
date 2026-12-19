@@ -82,12 +82,11 @@ public final class VoiceOutputE2eTest {
             File wav = new File(wavPath[0]);
             assertTrue(wav.isFile());
 
-            UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_TIMEOUT_MS);
-            assertNotNull(input);
-            input.setText("What did I say?");
             TestLfm3PocketApplication.ScriptedInferenceEngine engine = app.scriptedEngine();
             engine.holdFirstToken();
-            waitEnabled("chat_send").click();
+            UiObject2 send = SettingsScrollHelper.typeIntoChat(
+                    device, pkg, "What did I say?", UI_TIMEOUT_MS);
+            send.click();
             assertTrue(engine.awaitGenerationStarted());
             assertEquals(1, engine.asrCallCount());
             assertTrue(engine.lastAsrPrompt().contains("Perform ASR."));
@@ -118,10 +117,8 @@ public final class VoiceOutputE2eTest {
             while (app.playbackReleased() < 1 && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(25);
             assertEquals(1, app.playbackReleased());
 
-            input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_TIMEOUT_MS);
-            assertNotNull(input);
-            input.setText("Say that again briefly.");
-            waitEnabled("chat_send").click();
+            SettingsScrollHelper.typeIntoChat(
+                    device, pkg, "Say that again briefly.", UI_TIMEOUT_MS).click();
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_transcript")
                     .textContains("FAKE_RETRY_COMPLETE")), UI_TIMEOUT_MS));
             assertTrue(engine.lastPrompt().contains("Say that again briefly."));

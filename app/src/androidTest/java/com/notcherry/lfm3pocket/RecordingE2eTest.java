@@ -41,10 +41,9 @@ public final class RecordingE2eTest {
             String[] path={null};scenario.onActivity(activity->path[0]=activity.pendingMediaPathForTest());
             assertNotNull("Stopped microphone capture should remain pending for the turn",path[0]);
             File wav=new File(path[0]);assertTrue(wav.isFile());
-            UiObject2 input=device.wait(Until.findObject(By.res(pkg,"chat_input")),12000);assertNotNull(input);
-            input.setText("Transcribe this recording and tell me what was said.");
             app.scriptedEngine().holdFirstToken();
-            UiObject2 send=device.wait(Until.findObject(By.res(pkg,"chat_send").enabled(true)),12000);assertNotNull(send);send.click();
+            SettingsScrollHelper.typeIntoChat(device,pkg,
+                    "Transcribe this recording and tell me what was said.",12000).click();
             assertTrue("The fake local inference adapter should receive the turn",app.scriptedEngine().awaitGenerationStarted());
             assertEquals("Voice turns must make a separate local ASR call",1,app.scriptedEngine().asrCallCount());
             assertTrue(app.scriptedEngine().lastAsrPrompt().contains("Perform ASR."));
