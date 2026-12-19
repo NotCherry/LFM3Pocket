@@ -19,7 +19,7 @@ class PromptAssemblerTest {
         ),
         summarizedCount: Int = 0,
         previousWindowStart: Int = 0,
-        toolTrace: String = "",
+        toolTrace: List<PromptAssembler.TraceStep> = emptyList(),
         ledger: List<RequestLedger.Entry> = emptyList(),
         mediaCount: Int = 0,
         nCtx: Int = 4096,
@@ -54,13 +54,17 @@ class PromptAssemblerTest {
             )
         }
 
-    private fun traceOf(steps: Int, chars: Int = 800): String = buildString {
-        for (i in 1..steps) {
-            append("<|im_start|>assistant\n<tool_call>step-$i</tool_call><|im_end|>\n")
-            append("<|im_start|>tool\n<tool_response>\nresult-$i ")
-            append("y".repeat(chars))
-            append("\n</tool_response><|im_end|>\n")
-        }
+    private fun traceOf(
+        steps: Int,
+        chars: Int = 800,
+        tool: String = "fs_search",
+    ): List<PromptAssembler.TraceStep> = (1..steps).map { i ->
+        PromptAssembler.TraceStep(
+            tool, true, "query-$i",
+            "<tool_call>step-$i</tool_call>",
+            "result-$i " + "y".repeat(chars),
+            "ref-$i", "key-$i",
+        )
     }
 
     @Test
@@ -232,7 +236,7 @@ class PromptAssemblerTest {
         }
         assertEquals(
             listOf(
-                "omit-trace", "drop-sources", "shrink-documents",
+                "mask-trace", "drop-sources", "shrink-documents",
                 "shrink-history", "truncate-summary", "shrink-ledger",
             ),
             report.ladder,
@@ -271,19 +275,18 @@ class PromptAssemblerTest {
     }
 
     @Test
-    fun longToolTraceOmitsOldestStepsAndKeepsLatest() {
+    fun longToolTraceMasksOlderStepsAndKeepsLatestVerbatim() {
         val result = ok(
             PromptAssembler.assemble(inputs(toolTrace = traceOf(6, 1500))),
         )
         assertTrue(result.report.toolTrace <= PromptAssembler.TRACE_CAP_TOKENS + 32)
-        assertTrue(result.report.omittedTraceSteps > 0)
+        assertEquals(5, result.report.maskedSteps)
         assertTrue(result.prompt.contains("result-6"))
-        assertFalse(result.prompt.contains("result-1 "))
-        assertTrue(
-            result.prompt.contains(
-                "[${result.report.omittedTraceSteps} earlier tool steps omitted",
-            ),
-        )
+        assertFalse(result.prompt.contains("result-5 " + "y".repeat(200)))
+        assertTrue(result.prompt.contains("result-6 " + "y".repeat(200)))
+        assertTrue(result.prompt.contains("[tool fs_search (query-1) ok: result-1"))
+        assertTrue(result.prompt.contains("call fs_search again if you need the full result]"))
+        assertTrue(result.report.logLine().contains("masked_steps=5"))
     }
 
     @Test
@@ -429,7 +432,8 @@ class PromptAssemblerTest {
         val log = result.report.logLine()
         assertTrue(log.contains("prompt_sections"))
         assertTrue(log.contains("omitted_msgs="))
-        assertTrue(log.contains("masked_steps=0"))
+        assertTrue(log.contains("masked_steps="))
+        assertEquals(3, result.report.maskedSteps + result.report.omittedTraceSteps)
         assertFalse(log.contains("message-30"))
     }
 

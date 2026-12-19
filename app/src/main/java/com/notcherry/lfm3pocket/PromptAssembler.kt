@@ -13,6 +13,22 @@ package com.notcherry.lfm3pocket
  * visibly instead of letting the native layer evict the prompt head.
  * Nothing is dropped silently: markers in the prompt, counts in [Report].
  *
+ * Observation masking (#573): under trace/total budget pressure the
+ * latest tool step renders verbatim and earlier steps of maskable
+ * (re-fetchable, read-only) tools render as a
+ * deterministic stub naming the tool, ok/fail, a one-line summary and the
+ * re-fetch reference, telling the model to call again if it needs the full
+ * result. Render-time only — full results stay in `tool_outcomes` and the
+ * transcript. Non-maskable tools (side-effect, confirmable, unknown or
+ * non-re-fetchable) are never masked in v1; classification lives with the
+ * tool catalog ([LfmToolCatalog.isMaskableTool], default do-not-mask).
+ * Masking is pressure-driven (ladder step 1), not always-on: masking a
+ * step rewrites the trace suffix and would break the raw-step KV prefix
+ * extension the tool loop relies on, so short traces render verbatim
+ * exactly as before. Once active it stays active within a turn (the
+ * verbatim trace only grows), and a masked step renders byte-identically
+ * in later prompts of the same turn.
+ *
  * Normal prompts that fit every budget render byte-identical to the
  * pre-assembler layout. The history window is budget-driven (it may grow
  * past the old fixed 8 messages) and its start is monotonic within a
@@ -50,6 +66,18 @@ internal object PromptAssembler {
     data class DocumentItem(val name: String, val content: String)
     data class HistoryItem(val role: String, val body: String, val contextPrefix: String?)
 
+    /** One executed tool step inside a turn, as masking sees it. */
+    @Suppress("LongParameterList")
+    data class TraceStep(
+        val toolName: String,
+        val ok: Boolean,
+        val callSummary: String,
+        val assistantCall: String,
+        val toolResult: String,
+        val requestId: String,
+        val canonicalKey: String,
+    )
+
     @Suppress("LongParameterList") // One value object for the whole prompt.
     data class Inputs(
         val system: String,
@@ -60,7 +88,7 @@ internal object PromptAssembler {
         val history: List<HistoryItem>,
         val summarizedCount: Int,
         val previousWindowStart: Int,
-        val toolTrace: String,
+        val traceSteps: List<TraceStep>,
         val ledgerEntries: List<RequestLedger.Entry>,
         val mediaCount: Int,
         val assistantPrefix: String,
@@ -118,8 +146,12 @@ internal object PromptAssembler {
         val floorStart: Int = maxOf(inputs.summarizedCount, inputs.previousWindowStart)
             .coerceIn(0, inputs.history.size)
         var historyStart: Int = floorStart
-        val traceBlocks: List<String> = splitTrace(inputs.toolTrace)
-        var traceFromBlock: Int = 0
+        /** Oldest steps dropped entirely (masked stubs only; non-maskable
+         *  and latest steps are exempt). Ladder/cap pressure valve. */
+        var traceFromStep: Int = 0
+        /** Masking activates when the verbatim trace exceeds its budget,
+         *  or via ladder step 1 on total overflow. */
+        var maskingActive: Boolean = false
         var ledgerCap: Int = LEDGER_CAP_TOKENS
         val ladder = mutableListOf<String>()
     }
@@ -156,6 +188,8 @@ internal object PromptAssembler {
 
     /** Hard per-section caps, applied before the total-budget ladder. */
     private fun applySectionCaps(state: State) {
+        state.maskingActive =
+            estimateTokens(renderTrace(state)) > TRACE_CAP_TOKENS
         val inputs = state.inputs
         while (state.sourcesKept > 1 &&
             estimateTokens(renderSources(state)) > SOURCES_CAP_TOKENS
@@ -171,28 +205,26 @@ internal object PromptAssembler {
                 state.sourceSnippetChars = chars
             }
         }
-        while (state.traceBlocks.size - state.traceFromBlock > 1 &&
-            estimateTokens(renderTrace(state)) > TRACE_CAP_TOKENS
+        while (state.traceFromStep < state.inputs.traceSteps.size &&
+            estimateTokens(renderTrace(state)) > TRACE_CAP_TOKENS &&
+            isDroppableStub(state, state.traceFromStep)
         ) {
-            state.traceFromBlock++
+            state.traceFromStep++
         }
     }
 
     /**
-     * Degradation ladder (#573), exact order. Observation masking replaces
-     * the trace-omission step in the follow-up PR; the ladder structure and
-     * step order stay.
+     * Degradation ladder (#573), exact order. Step 1 is observation
+     * masking: earlier maskable steps already render as stubs, so under
+     * pressure the oldest stubs are dropped entirely (counted), keeping
+     * the latest step verbatim and non-maskable steps intact.
      */
     @Suppress("CyclomaticComplexMethod") // Ladder steps are one ordered contract.
     private fun runLadder(state: State, initial: Rendered): Rendered {
         var rendered = initial
         val usable = state.inputs.budget.usable
         fun over(): Boolean = rendered.report.total > usable
-        if (over() && state.traceBlocks.size - state.traceFromBlock > 1) {
-            state.traceFromBlock = state.traceBlocks.size - 1
-            state.ladder.add("omit-trace")
-            rendered = render(state)
-        }
+        if (over()) rendered = ladderMaskTrace(state, rendered, usable)
         if (over() && state.sourcesKept > 0) {
             state.sourcesKept = 0
             state.ladder.add("drop-sources")
@@ -237,6 +269,28 @@ internal object PromptAssembler {
         return rendered
     }
 
+
+    /** Ladder step 1: activate masking, then drop oldest stubs if needed. */
+    private fun ladderMaskTrace(state: State, initial: Rendered, usable: Int): Rendered {
+        if (state.inputs.traceSteps.size <= 1) return initial
+        var rendered = initial
+        val wasActive = state.maskingActive
+        state.maskingActive = true
+        rendered = render(state)
+        while (rendered.report.total > usable &&
+            state.traceFromStep < state.inputs.traceSteps.size &&
+            isDroppableStub(state, state.traceFromStep)
+        ) {
+            state.traceFromStep++
+            rendered = render(state)
+        }
+        if (!wasActive || state.traceFromStep > 0) {
+            state.ladder.add("mask-trace")
+            rendered = render(state)
+        }
+        return rendered
+    }
+
     private class Rendered(val prompt: String, val report: Report)
 
     private fun render(state: State): Rendered {
@@ -274,8 +328,8 @@ internal object PromptAssembler {
             reservedOutput = inputs.budget.reservedOutput,
             omittedMessages = maxOf(0, state.historyStart - inputs.summarizedCount),
             omittedSources = inputs.sources.size - state.sourcesKept,
-            omittedTraceSteps = state.traceFromBlock,
-            maskedSteps = 0,
+            omittedTraceSteps = droppedStubCount(state),
+            maskedSteps = maskedStepCount(state),
             windowStart = state.historyStart,
             ladder = state.ladder.toList(),
             promptHash = prompt.hashCode().toString(16),
@@ -384,38 +438,74 @@ internal object PromptAssembler {
         return out.toString()
     }
 
+    /** A step renders masked under pressure when it is not the latest
+     *  and its tool is maskable. */
+    private fun isMasked(state: State, index: Int): Boolean =
+        state.maskingActive && index < state.inputs.traceSteps.size - 1 &&
+            LfmToolCatalog.isMaskableTool(state.inputs.traceSteps[index].toolName)
+
+    private fun isDroppableStub(state: State, index: Int): Boolean =
+        index >= state.traceFromStep && isMasked(state, index)
+
+    private fun droppedStubCount(state: State): Int =
+        (0 until state.traceFromStep).count { isMasked(state, it) }
+
+    private fun maskedStepCount(state: State): Int =
+        state.inputs.traceSteps.indices.count {
+            it >= state.traceFromStep && isMasked(state, it)
+        }
+
     private fun renderTrace(state: State): String {
-        if (state.traceBlocks.isEmpty()) return ""
+        val steps = state.inputs.traceSteps
+        if (steps.isEmpty()) return ""
         val out = StringBuilder()
-        if (state.traceFromBlock > 0) {
-            out.append("<|im_start|>user\n[").append(state.traceFromBlock)
+        val dropped = droppedStubCount(state)
+        if (dropped > 0) {
+            out.append("<|im_start|>user\n[").append(dropped)
                 .append(
                     " earlier tool steps omitted from this prompt; full tool results " +
                         "are kept in the app.]\n<|im_end|>\n",
                 )
         }
-        for (i in state.traceFromBlock until state.traceBlocks.size) {
-            out.append(state.traceBlocks[i])
+        for (i in steps.indices) {
+            if (i < state.traceFromStep && isMasked(state, i)) continue
+            if (isMasked(state, i)) {
+                out.append(maskStub(steps[i]))
+            } else {
+                ChatSessionTrace.appendToolTurn(
+                    out, steps[i].assistantCall, steps[i].toolResult,
+                )
+            }
         }
         return out.toString()
     }
 
-    /** Splits the trace into appendToolTurn blocks at assistant headers. */
-    private fun splitTrace(trace: String): List<String> {
-        if (trace.isEmpty()) return emptyList()
-        val marker = "<|im_start|>assistant\n"
-        val blocks = mutableListOf<String>()
-        var start = 0
-        while (start < trace.length) {
-            val next = trace.indexOf(marker, start + marker.length)
-            if (next < 0) {
-                blocks.add(trace.substring(start))
-                break
-            }
-            blocks.add(trace.substring(start, next))
-            start = next
+    /**
+     * Deterministic one-line stub for a masked step: tool, call summary,
+     * ok/fail, first result line, re-fetch reference. All interpolated
+     * text is escaped like other untrusted prompt content.
+     */
+    @JvmStatic
+    fun maskStub(step: TraceStep): String {
+        val firstLine = step.toolResult.lineSequence()
+            .firstOrNull { it.isNotBlank() }?.trim()?.take(120) ?: "no output"
+        val summary = if (step.callSummary.isBlank()) {
+            ""
+        } else {
+            " (" + ChatSessionText.escapePromptContent(step.callSummary.take(80)) + ")"
         }
-        return blocks
+        val ref = if (step.requestId.isBlank()) {
+            ""
+        } else {
+            "; ref " + ChatSessionText.escapePromptContent(step.requestId)
+        }
+        val name = ChatSessionText.escapePromptContent(step.toolName)
+        val status = if (step.ok) " ok: " else " failed: "
+        return "<|im_start|>tool\n<tool_response>\n[tool " + name + summary + status +
+            ChatSessionText.escapePromptContent(firstLine) +
+            " — full result omitted to save context" + ref +
+            "; call " + name + " again if you need the full result]" +
+            "\n</tool_response><|im_end|>\n"
     }
 
     private const val SUMMARY_HEADER =

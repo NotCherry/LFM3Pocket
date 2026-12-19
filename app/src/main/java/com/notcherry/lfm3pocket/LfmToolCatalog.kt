@@ -315,6 +315,23 @@ object LfmToolCatalog {
         return ExtraPartition(promoted, deferred)
     }
 
+    /**
+     * Observation-masking classification (#573): only re-fetchable,
+     * read-only tools may have earlier results masked to a stub in the
+     * prompt; the model can call them again for the full result.
+     * Default is do-not-mask: side-effect and confirmable tools, unknown
+     * or external/MCP tools, and non-re-fetchable observations (photo or
+     * sensor descriptions) always render verbatim in v1.
+     */
+    private val MASKABLE_TOOLS: Set<String> = setOf(
+        "web_search", "fs_search", "fs_read", "fs_list", "search_tools",
+        "weather", "current_time", "list_events", "list_notifications",
+        "lookup_contact", "show_alarms", "calculator", "unit_convert",
+    )
+
+    @JvmStatic
+    fun isMaskableTool(name: String?): Boolean = name != null && name in MASKABLE_TOOLS
+
     /** Returns always-loaded core tools enabled for the given capabilities. */
     @JvmStatic
     fun coreTools(caps: Capabilities?): List<ToolSpec> {
