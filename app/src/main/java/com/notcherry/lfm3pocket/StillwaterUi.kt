@@ -146,7 +146,11 @@ internal object StillwaterUi {
                 baseBottomPx + bottomInset,
             )
             onImeVisibilityChanged?.accept(windowInsets.isVisible(WindowInsetsCompat.Type.ime()))
-            WindowInsetsCompat.CONSUMED
+            // When a child owns the bottom inset, insets must keep
+            // flowing to it: the Compose bottom navigation inside the
+            // Views shell reads navigationBarsPadding from them, and
+            // consuming here left it at zero under the system bar.
+            if (bottomInsetOwnedByChild) windowInsets else WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(root)
     }

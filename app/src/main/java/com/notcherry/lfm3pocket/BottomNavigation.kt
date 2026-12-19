@@ -3,7 +3,7 @@ package com.notcherry.lfm3pocket
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -150,8 +149,7 @@ private fun NavTabItem(
     Column(
         modifier
             .heightIn(min = 56.dp)
-            .semantics { selected = active }
-            .clickable(role = Role.Tab) { onSelect() }
+            .selectable(selected = active, role = Role.Tab) { onSelect() }
             .padding(horizontal = space.space1, vertical = space.space2)
             .testTag("$packageName:id/${tab.testTagSuffix()}"),
         horizontalAlignment = Alignment.CenterHorizontally,
