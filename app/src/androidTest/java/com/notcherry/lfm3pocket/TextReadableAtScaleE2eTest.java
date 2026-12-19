@@ -439,8 +439,19 @@ public final class TextReadableAtScaleE2eTest {
                     return;
                 }
                 if (!StillwaterReadable.textFullyVisible(text)) {
+                    StringBuilder chain = new StringBuilder();
+                    android.view.ViewParent p = text.getParent();
+                    for (int depth = 0; depth < 6 && p instanceof View; depth++, p = p.getParent()) {
+                        View pv = (View) p;
+                        chain.append(" <- ").append(pv.getClass().getSimpleName())
+                                .append("[h=").append(pv.getHeight())
+                                .append(",minH=").append(pv.getMinimumHeight())
+                                .append(",vis=").append(pv.getVisibility()).append("]");
+                    }
                     error.set(label + " text clipped or ellipsized: \"" + value
-                            + "\" h=" + text.getHeight() + " layoutH=" + text.getLayout().getHeight());
+                            + "\" h=" + text.getHeight() + " layoutH=" + text.getLayout().getHeight()
+                            + " minH=" + text.getMinimumHeight() + " pad=" + text.getPaddingTop() + "/" + text.getPaddingBottom()
+                            + chain);
                 }
             });
             if (error.get() == null) return;
