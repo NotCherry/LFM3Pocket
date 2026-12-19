@@ -1700,6 +1700,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 return AppLanguage.guardTag(app);
             }
 
+            @Override public String ledgerRepairHeader() {
+                return AppLanguage.localizedContext(app).getString(R.string.ledger_also_requested_earlier);
+            }
             @Override public String groundedNotFoundText() {
                 return AppLanguage.localizedContext(app).getString(R.string.grounded_not_found);
             }

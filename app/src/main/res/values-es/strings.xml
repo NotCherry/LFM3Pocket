@@ -351,6 +351,7 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Abrir Ajustes</string>
     <string name="recipe_repair_choose_vault">Elegir carpeta del vault</string>
     <string name="grounded_not_found">No lo encontré en tu vault/PDF, así que no voy a adivinar. Prueba con otras palabras o indícame la nota/página.</string>
+    <string name="ledger_also_requested_earlier">Antes también se pidió:</string>
     <string name="citation_source">Fuente: %1$s</string>
     <string name="pdf_coverage_read">PDF adjunto. Texto leído de %1$d de %2$d páginas.</string>
     <plurals name="pdf_coverage_skipped">

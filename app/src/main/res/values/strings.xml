@@ -358,6 +358,7 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Open Settings</string>
     <string name="recipe_repair_choose_vault">Choose vault folder</string>
     <string name="grounded_not_found">I didn\'t find that in your vault/PDF, so I won\'t guess. Try different words, or point me at the note/page.</string>
+    <string name="ledger_also_requested_earlier">Also requested earlier:</string>
     <string name="citation_source">Source: %1$s</string>
     <string name="pdf_coverage_read">PDF attached. Read text from %1$d of %2$d pages.</string>
     <plurals name="pdf_coverage_skipped">
