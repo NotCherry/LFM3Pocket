@@ -28,6 +28,10 @@ class ReflexStore(
     @Synchronized
     fun policies(): List<ReflexPolicy> = load().policies
 
+    /** Progress toward the first candidate, from the stored traces. */
+    @Synchronized
+    fun progress(): ReflexProgress = ReflexCompiler.progress(load().events)
+
     @Synchronized
     fun record(event: ReflexEvent) {
         val sanitized = sanitize(event) ?: return

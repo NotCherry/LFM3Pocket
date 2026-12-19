@@ -288,6 +288,26 @@ class CriticalScreensSnapshotTest {
     }
 
     @Test
+    fun reflexCandidateHomeCard() {
+        // Batch 6: a candidate surfaces on Home as one quiet decision
+        // card; DE at font 2.0 is the unclipped worst case.
+        for ((name, locale, font) in listOf(
+            Triple("reflex_candidate_en", "en", 1.0f),
+            Triple("reflex_candidate_pl", "pl", 1.0f),
+            Triple("reflex_candidate_de_font2", "de", 2.0f),
+        )) {
+            snap(name, locale, font) {
+                ReflexCandidateCard(
+                    support = 4,
+                    accuracyPercent = 100,
+                    packageName = "dev.notcherry.hanami",
+                    onReview = {},
+                )
+            }
+        }
+    }
+
+    @Test
     fun dictationRecommendedPack() {
         // Batch 5: one recommended pack for the user's language with
         // progress in place; the catalog stays under "All models".

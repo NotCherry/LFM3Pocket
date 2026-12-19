@@ -68,6 +68,10 @@ object NavRoutes {
  * destination; History is pushed so Back returns to where you were.
  */
 object BottomNavIntents {
+    /** Settings section a Home card asks to land on (see [reflexes]). */
+    const val EXTRA_SETTINGS_SECTION = "settings_section"
+    const val SECTION_REFLEXES = "reflexes"
+
     fun chat(context: Context): Intent =
         Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -77,6 +81,10 @@ object BottomNavIntents {
         Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
+
+    /** Settings, scrolled to Reflexes — the Home candidate card's target. */
+    fun reflexes(context: Context): Intent =
+        settings(context).putExtra(EXTRA_SETTINGS_SECTION, SECTION_REFLEXES)
 
     fun history(context: Context): Intent = Intent(context, HistoryActivity::class.java)
 

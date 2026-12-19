@@ -75,33 +75,41 @@ class ComposeHostActivity : ComponentActivity() {
         setContent {
             PocketTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    PocketNavigation(
-                        onOpenChat = {
-                            // Resume the live session. A fresh id would wipe a reply that is
-                            // still generating after the user stepped back to Home.
-                            startActivity(Intent(this@ComposeHostActivity, MainActivity::class.java))
-                        },
-                        onNewChat = {
-                            startActivity(
-                                Intent(this@ComposeHostActivity, MainActivity::class.java)
-                                    .putExtra(MainActivity.EXTRA_REQUEST_NEW_CHAT, true),
-                            )
-                        },
-                        onOpenHistory = {
-                            startActivity(Intent(this@ComposeHostActivity, HistoryActivity::class.java))
-                        },
-                        onOpenSettings = {
-                            startActivity(BottomNavIntents.settings(this@ComposeHostActivity))
-                        },
-                        onOpenRecipe = { recipe ->
-                            startActivity(BottomNavIntents.recipe(this@ComposeHostActivity, recipe.id))
-                        },
-                        requestedDestination = requestedDestination,
-                        onDestinationConsumed = { requestedDestination = null },
-                    )
+                    HomeNavigation()
                 }
             }
         }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun HomeNavigation() {
+        PocketNavigation(
+            onOpenChat = {
+                // Resume the live session. A fresh id would wipe a reply that is
+                // still generating after the user stepped back to Home.
+                startActivity(Intent(this@ComposeHostActivity, MainActivity::class.java))
+            },
+            onNewChat = {
+                startActivity(
+                    Intent(this@ComposeHostActivity, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_REQUEST_NEW_CHAT, true),
+                )
+            },
+            onOpenHistory = {
+                startActivity(Intent(this@ComposeHostActivity, HistoryActivity::class.java))
+            },
+            onOpenSettings = {
+                startActivity(BottomNavIntents.settings(this@ComposeHostActivity))
+            },
+            onOpenReflexes = {
+                startActivity(BottomNavIntents.reflexes(this@ComposeHostActivity))
+            },
+            onOpenRecipe = { recipe ->
+                startActivity(BottomNavIntents.recipe(this@ComposeHostActivity, recipe.id))
+            },
+            requestedDestination = requestedDestination,
+            onDestinationConsumed = { requestedDestination = null },
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

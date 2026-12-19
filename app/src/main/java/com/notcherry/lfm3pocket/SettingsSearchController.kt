@@ -78,6 +78,12 @@ internal class SettingsSearchController(
         refreshValues()
     }
 
+    /** Scrolls to one section by its heading, switching group if needed. */
+    fun showSection(heading: String) {
+        val card = cards.firstOrNull { normalize(it.heading) == normalize(heading) } ?: return
+        scrollToCard(card)
+    }
+
     fun refreshValues() {
         for ((view, supplier) in valueViews) {
             view.text = runCatching { supplier() }.getOrDefault("")

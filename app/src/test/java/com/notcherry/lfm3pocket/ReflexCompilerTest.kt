@@ -74,6 +74,24 @@ class ReflexCompilerTest {
     }
 
     @Test
+    fun progressCountsRepeatsTowardFirstCandidate() {
+        // Batch 6 empty state: 0/3 with no traces, then one repeat at a
+        // time, full at MIN_SUPPORT; rejected steps never teach progress.
+        assertEquals(0, ReflexCompiler.progress(emptyList()).repeated)
+        assertEquals(1, ReflexCompiler.progress(repeatedTraces(1)).repeated)
+        assertEquals(2, ReflexCompiler.progress(repeatedTraces(2)).repeated)
+        val ready = ReflexCompiler.progress(repeatedTraces(ReflexCompiler.MIN_SUPPORT))
+        assertEquals(ReflexCompiler.MIN_SUPPORT, ready.repeated)
+        assertEquals(ReflexCompiler.MIN_SUPPORT, ready.required)
+        assertTrue(ready.candidateReady)
+        val rejected = (0 until 4).flatMap { i ->
+            trace("r$i", "topic$i", "Note $i", i * 100L, ReflexDecision.REJECTED)
+        }
+        assertEquals(0, ReflexCompiler.progress(rejected).repeated)
+        assertTrue(!ReflexCompiler.progress(repeatedTraces(2)).candidateReady)
+    }
+
+    @Test
     fun shadowPredictsNextStepAndFlagsExceptions() {
         val policy = ReflexCompiler.compile(repeatedTraces(9))!!
         val prefix = listOf(

@@ -883,13 +883,18 @@ com.whatsapp</string>
         <item quantity="other">~%1$d s left</item>
     </plurals>
     <string name="settings_reflex_heading">Reflexes</string>
-    <string name="settings_reflex_body">Hanami notices repeated tasks and compiles them into tiny on-device policies. Shadow mode only observes. Installing is your decision, every action still asks for approval, and rollback is always available.</string>
-    <string name="settings_reflex_empty">No repeated task found yet. Use Hanami normally; a candidate appears here with its evidence.</string>
+    <string name="settings_reflex_body">Hanami notices repeated tasks and compiles them into tiny on-device policies. Shadow mode only observes.</string>
+    <string name="settings_reflex_empty">Use Hanami normally. When the same task repeats, its candidate appears here with the evidence.</string>
     <string name="settings_reflex_evidence">%1$s · held-out accuracy %2$d%% · risk %3$d%% · seen %4$d times · %5$d KB</string>
     <string name="settings_reflex_shadow">Shadow</string>
     <string name="settings_reflex_install">Install</string>
     <string name="settings_reflex_rollback">Roll back</string>
     <string name="settings_reflex_clear">Forget traces</string>
+    <string name="settings_reflex_progress">%1$d of %2$d repeats toward the first candidate</string>
+    <string name="settings_reflex_consent">Nothing installs itself. A candidate waits for your decision, and every action still asks first.</string>
+    <string name="home_reflex_candidate_title">A repeated task is ready to review</string>
+    <string name="home_reflex_candidate_body">Seen %1$d times · held-out accuracy %2$d%%. Nothing runs until you decide.</string>
+    <string name="home_reflex_candidate_action">Review the candidate</string>
     <string name="tool_risk_safe">Risk: safe action</string>
     <string name="tool_risk_confirm">Risk: confirmation required</string>
     <string name="tool_risk_unavailable">Risk unavailable</string>
