@@ -230,7 +230,31 @@ internal class ChatShellSection(
         root: LinearLayout,
         surface: Int,
     ) {
-        val chatRoot = LinearLayout(ui.settingsActivity())
+        // Measure EXACTLY at the offered height so LinearLayout weight
+        // distribution runs: ChatPanel (weight 1) takes the remainder after
+        // the media host. Under AT_MOST, LinearLayout measures the weighted
+        // ChatPanel at intrinsic height first and starves the media rail
+        // (attach_toggle clipped, voice_record collapsed to 1px when the
+        // tray opened at fontScale 2.0 on 320x640; deep E2E, #560).
+        val chatRoot =
+            object : LinearLayout(ui.settingsActivity()) {
+                override fun onMeasure(
+                    widthMeasureSpec: Int,
+                    heightMeasureSpec: Int,
+                ) {
+                    val heightSize = MeasureSpec.getSize(heightMeasureSpec)
+                    if (heightSize > 0 &&
+                        MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
+                    ) {
+                        super.onMeasure(
+                            widthMeasureSpec,
+                            MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY),
+                        )
+                    } else {
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }
+            }
         chatRoot.orientation = LinearLayout.VERTICAL
         val panel = deps.chatPanel
         val chatPanel =
