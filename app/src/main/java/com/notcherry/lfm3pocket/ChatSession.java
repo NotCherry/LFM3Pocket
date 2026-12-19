@@ -34,7 +34,7 @@ public final class ChatSession {
         Locale locale();
         /** AppLanguage reply directive, or null for legacy locale behaviour. */
         default String replyDirective() { return null; }
-        /** Explicit reply-language tag, or null for auto (LanguageGuard off). */
+        /** LanguageGuard tag (explicit reply choice, or app language in auto), or null when off. */
         default String replyLanguageTag() { return null; }
         /** Localized explicit "not found in vault/PDF" answer for the citation gate. */
         default String groundedNotFoundText() {
@@ -1207,27 +1207,68 @@ public final class ChatSession {
         // Canary post-filter: covers a token planted in the user's message or
         // quoted text, which prompt-side redaction cannot remove.
         answer=UntrustedContentGuard.INSTANCE.redactCanaries(answer);
-        // Language guard: an explicit reply-language setting is a hard lock,
-        // but prompt wording alone does not hold the small model when a
-        // message tells it to switch (model gate prompt 15). One corrective
-        // retry in the reply language replaces a confident mismatch. Plain
-        // chat only: grounded/tool/attachment turns keep their answer, and
+        // Citation gate first: vault/PDF answers must carry a quote that
+        // verifies against a retrieved fragment, otherwise the localized
+        // explicit not-found answer replaces them (deterministic, so it is
+        // already in the app language and needs no language retry).
+        // Tool-proposal overrides (Approve/Reject flow) are not gated.
+        boolean groundedTurn=docContext || vaultRetrieval;
+        boolean gateRewroteAnswer=false;
+        if(failure==null && overrideVisibleAnswer==null && !turn.cancelled
+                && groundedTurn) {
+            GateResult gate=GroundedCitations.INSTANCE.gate(answer,groundedFragments);
+            if(gate.getDecision()==GateDecision.NOT_FOUND) {
+                overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
+                        : "I didn't find that in your vault/PDF, so I won't guess.";
+                answer=overrideVisibleAnswer;
+            } else if(!gate.getAnswer().equals(answer)) {
+                answer=gate.getAnswer();
+                gateRewroteAnswer=true;
+            }
+        }
+        // Language guard: the reply language (explicit choice, or the app
+        // language in auto mode — see AppLanguage.guardTag) is a hard lock,
+        // but prompt wording alone does not hold the small model (model gate
+        // prompt 15; #566 Polish vault prompt answered in English). One
+        // corrective retry replaces a confident mismatch. Grounded
+        // vault/document turns are covered too: the retry re-reads the
+        // retrieved fragments and must pass the citation gate again, so a
+        // language fix can never trade a cited answer for a guess. Media
+        // turns (photo/voice) and side-effect tool turns keep their answer;
         // a retry that still mismatches or emits a tool call is discarded.
         String replyTag=host!=null ? host.replyLanguageTag() : null;
+        boolean onlyRetrievalTools=true;
+        for(ChatSnapshot.ToolCall call:resultToolCalls) {
+            if(!"fs_search".equals(call.toolName) && !"fs_read".equals(call.toolName)) {
+                onlyRetrievalTools=false;
+                break;
+            }
+        }
         if(failure==null && overrideVisibleAnswer==null && !turn.cancelled
-                && !docContext && !vaultRetrieval && !hasAttachments
-                && !toolHandledInLoop && resultToolCalls.isEmpty()
+                && replyMedia.isEmpty() && !toolHandledInLoop && onlyRetrievalTools
                 && replyTag!=null
                 && LanguageGuard.INSTANCE.isMismatch(answer,replyTag)) {
+            StringBuilder correction=new StringBuilder(AppLanguage.correctionPrompt(replyTag));
+            if(groundedTurn && !groundedFragments.isEmpty()) {
+                correction.append("\nAnswer only from these reference fragments. ")
+                        .append("Quote the exact verbatim fragment with ")
+                        .append("[cite: <source>] \"verbatim quote\" on its own line.\n");
+                for(SourceFragment fragment:groundedFragments) {
+                    String text=fragment.getText();
+                    if(text.length()>4000) text=text.substring(0,4000);
+                    correction.append('[').append(fragment.getSource().getLabel())
+                            .append("]\n").append(escapePromptContent(text)).append('\n');
+                }
+            }
             String retryPrompt="<|startoftext|><|im_start|>system\n"
                     +(caps!=null
                         ? LfmToolCatalog.systemPrompt(caps,host.locale(),host.replyDirective())
                         : "You are a concise helpful assistant. "
-                            +(host.replyDirective()!=null ? host.replyDirective() : ""))
+                            +(host!=null && host.replyDirective()!=null ? host.replyDirective() : ""))
                     +"\n<|im_end|>\n<|im_start|>user\n"+escapePromptContent(intentText)
-                    +"<|im_end|>\n<|im_start|>assistant\n"+escapePromptContent(answer)
-                    +"<|im_end|>\n<|im_start|>user\n"+AppLanguage.correctionPrompt(replyTag)
-                    +"<|im_end|>\n<|im_start|>assistant\n"
+                    +"\n<|im_end|>\n<|im_start|>assistant\n"+escapePromptContent(answer)
+                    +"\n<|im_end|>\n<|im_start|>user\n"+correction
+                    +"\n<|im_end|>\n<|im_start|>assistant\n"
                     +(turn.reasoningLevel==null ? "" : turn.reasoningLevel.promptPrefix());
             StringBuilder retryText=new StringBuilder();
             try {
@@ -1239,27 +1280,24 @@ public final class ChatSession {
                 if(retryError==null && !retryAnswer.isEmpty()
                         && !retryAnswer.contains("<tool_call>")
                         && !LanguageGuard.INSTANCE.isMismatch(retryAnswer,replyTag)) {
-                    answer=retryAnswer;
-                    overrideVisibleAnswer=retryAnswer;
+                    if(groundedTurn) {
+                        GateResult retryGate=GroundedCitations.INSTANCE
+                                .gate(retryAnswer,groundedFragments);
+                        if(retryGate.getDecision()!=GateDecision.NOT_FOUND) {
+                            answer=retryGate.getAnswer();
+                            overrideVisibleAnswer=answer;
+                        }
+                    } else {
+                        answer=retryAnswer;
+                        overrideVisibleAnswer=retryAnswer;
+                    }
                 }
             } catch(Throwable ignored) {
                 // Guard retry is best-effort; the original answer stands.
             }
         }
-        // Citation gate: vault/PDF answers must carry a quote that verifies against a
-        // retrieved fragment, otherwise the explicit not-found answer replaces them.
-        // Tool-proposal overrides (Approve/Reject flow) are not gated.
-        if(failure==null && overrideVisibleAnswer==null && !turn.cancelled
-                && (docContext || vaultRetrieval)) {
-            GateResult gate=GroundedCitations.INSTANCE.gate(answer,groundedFragments);
-            if(gate.getDecision()==GateDecision.NOT_FOUND) {
-                overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
-                        : "I didn't find that in your vault/PDF, so I won't guess.";
-                answer=overrideVisibleAnswer;
-            } else if(!gate.getAnswer().equals(answer)) {
-                overrideVisibleAnswer=gate.getAnswer();
-                answer=overrideVisibleAnswer;
-            }
+        if(overrideVisibleAnswer==null && gateRewroteAnswer) {
+            overrideVisibleAnswer=answer;
         }
         String saveFailure=persistTerminal(turn,question,answer,cleanedFinal.reasoning,speechTranscript,speechTranscriptStatus,terminal,toolHandledInLoop,resultToolCalls);
         final String historyFailure=saveFailure;
