@@ -205,13 +205,14 @@ public final class TextReadableAtScaleE2eTest {
                             View toggle = activity.findViewById(R.id.chat_attach_toggle);
                             assertEquals(activity.getString(R.string.attach_media_cd),
                                     String.valueOf(toggle.getContentDescription()));
-                            assertReadableAfterLayout(toggle, "attach_toggle@" + tag);
-                            assertReadableAfterLayout(activity.findViewById(R.id.voice_record), "record@" + tag);
-                        } catch (AssertionError | InterruptedException error) {
+                        } catch (AssertionError error) {
                             failure.set(error.getMessage());
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                    // Wait for layout off the main thread so density/font recreates can complete their measure pass.
+                    assertReadable(scenario, R.id.chat_attach_toggle, "attach_toggle@" + tag);
+                    assertReadable(scenario, R.id.voice_record, "record@" + tag);
 
                     SettingsScrollHelper.openAttachTray(device, pkg, WAIT);
                     scenario.onActivity(activity -> {
@@ -410,6 +411,44 @@ public final class TextReadableAtScaleE2eTest {
         assertTrue("unexpected open-model label: " + shown,
                 shown.equals(en) || shown.equals(pl));
         assertTrue("Polish open-model label should be longer than English", pl.length() > en.length());
+    }
+
+    private static void assertReadable(ActivityScenario<MainActivity> scenario, int viewId, String label)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 5000L;
+        AtomicReference<String> error = new AtomicReference<>();
+        while (true) {
+            error.set(null);
+            scenario.onActivity(activity -> {
+                View view = activity.findViewById(viewId);
+                if (!(view instanceof TextView)) {
+                    error.set(label + " missing or not a TextView");
+                    return;
+                }
+                TextView text = (TextView) view;
+                CharSequence value = text.getText();
+                if ((value == null || value.toString().trim().isEmpty()) && text.getHint() != null) {
+                    value = text.getHint();
+                }
+                if (value == null || value.toString().trim().isEmpty()) {
+                    error.set(label + " blank");
+                    return;
+                }
+                if (text.getWidth() <= 0 || text.getHeight() <= 0 || text.getLayout() == null) {
+                    error.set(label + " never laid out");
+                    return;
+                }
+                if (!StillwaterReadable.textFullyVisible(text)) {
+                    error.set(label + " text clipped or ellipsized: \"" + value
+                            + "\" h=" + text.getHeight() + " layoutH=" + text.getLayout().getHeight());
+                }
+            });
+            if (error.get() == null) return;
+            if (System.currentTimeMillis() >= deadline) {
+                assertTrue(error.get(), false);
+            }
+            Thread.sleep(100L);
+        }
     }
 
     private static void assertReadableAfterLayout(View view, String label) throws InterruptedException {
