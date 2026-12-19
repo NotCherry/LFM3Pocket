@@ -5,7 +5,13 @@ import static org.junit.Assert.assertNotNull;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -87,74 +93,43 @@ final class SettingsScrollHelper {
                 device.wait(Until.findObject(By.res(pkg, "chat_photo")), timeoutMs));
     }
 
-    /** Switches Settings between Normal and Advanced modes via the real segmented switcher. */
-    static void selectSettingsMode(
-            ActivityScenario<MainActivity> scenario,
-            UiDevice device,
-            String pkg,
-            boolean advanced,
-            long timeoutMs) {
-        int viewId = advanced ? R.id.settings_mode_advanced : R.id.settings_mode_normal;
-        if (scenario != null) {
-            scenario.onActivity(activity -> {
-                ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
-                View target = activity.findViewById(viewId);
-                if (scroll == null) return;
-                if (target != null) {
-                    Rect rect = new Rect(0, 0, target.getWidth(), target.getHeight());
-                    try {
-                        scroll.offsetDescendantRectToMyCoords(target, rect);
-                        scroll.scrollTo(0, Math.max(0, rect.top - scroll.getPaddingTop()));
-                        return;
-                    } catch (IllegalArgumentException ignored) { }
-                }
-                scroll.scrollTo(0, 0);
-            });
-            device.waitForIdle(250);
+    /**
+     * Settings are screens now: a list of section rows, one section screen
+     * per row. Returns to the list via the section screen's back row;
+     * leaving Settings entirely is the bottom navigation's job.
+     */
+    static void backToSettingsList(UiDevice device, String pkg, long timeoutMs) {
+        UiObject2 back = device.findObject(By.res(pkg, "settings_back").enabled(true));
+        if (back == null) return;
+        try {
+            back.click();
+        } catch (androidx.test.uiautomator.StaleObjectException stale) {
+            UiObject2 retry = device.wait(
+                    Until.findObject(By.res(pkg, "settings_back").enabled(true)), timeoutMs);
+            if (retry != null) retry.click();
         }
-        String id = advanced ? "settings_mode_advanced" : "settings_mode_normal";
-        // Small API 35 AVD (320x640dp): a single tab click can miss while the
-        // ScrollView settles, leaving the target group GONE. Retry bounded
-        // and verify the group actually became visible.
-        for (int attempt = 0; attempt < 4; attempt++) {
-            UiObject2 tab = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), timeoutMs);
-            assertNotNull("Expected settings mode button: " + id, tab);
-            device.waitForIdle(250);
-            try { Thread.sleep(600L); } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            android.graphics.Point center = tab.getVisibleCenter();
-            device.click(center.x, center.y);
-            device.waitForIdle(500);
-            if (scenario == null) return;
-            final boolean[] visible = { false };
-            scenario.onActivity(activity -> {
-                View group = activity.findViewById(
-                        advanced ? R.id.settings_advanced_group : R.id.settings_normal_group);
-                visible[0] = group != null && group.getVisibility() == View.VISIBLE;
-            });
-            if (visible[0]) return;
-        }
+        device.wait(Until.findObject(By.res(pkg, "settings_search_input")), timeoutMs);
+        device.waitForIdle(250);
     }
 
     static void scrollToViewId(ActivityScenario<MainActivity> scenario, UiDevice device, int viewId) {
-        final Boolean[] switchToAdvanced = { null };
-        final String[] pkgHolder = { null };
-        scenario.onActivity(activity -> {
-            pkgHolder[0] = activity.getPackageName();
-            View target = activity.findViewById(viewId);
-            if (target == null) return;
-            View normalGroup = activity.findViewById(R.id.settings_normal_group);
-            View advancedGroup = activity.findViewById(R.id.settings_advanced_group);
-            if (isDescendantOf(target, advancedGroup) && advancedGroup.getVisibility() != View.VISIBLE) {
-                switchToAdvanced[0] = Boolean.TRUE;
-            } else if (isDescendantOf(target, normalGroup) && normalGroup.getVisibility() != View.VISIBLE) {
-                switchToAdvanced[0] = Boolean.FALSE;
+        if (!isViewShown(scenario, viewId)) {
+            String pkg = packageName(scenario);
+            backToSettingsList(device, pkg, 6000L);
+            String heading = sectionHeadingForView(scenario, viewId);
+            if (heading != null) {
+                if (!isRowShown(scenario, heading)) {
+                    // A leftover search query filters the row out of the list.
+                    setSearchQuery(scenario, device, pkg, "");
+                }
+                clickSectionRow(scenario, device, pkg, heading, 6000L);
             }
-        });
-        if (switchToAdvanced[0] != null && pkgHolder[0] != null) {
-            selectSettingsMode(scenario, device, pkgHolder[0], switchToAdvanced[0], 6000L);
         }
+        scrollViewIntoPlace(scenario, viewId);
+        device.waitForIdle(250);
+    }
+
+    private static void scrollViewIntoPlace(ActivityScenario<MainActivity> scenario, int viewId) {
         scenario.onActivity(activity -> {
             ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
             View target = activity.findViewById(viewId);
@@ -165,20 +140,162 @@ final class SettingsScrollHelper {
                 int targetY = Math.max(0, rect.top - Math.max(scroll.getHeight() / 5, 24));
                 scroll.scrollTo(0, targetY);
             } catch (IllegalArgumentException ignored) {
-                // Target is outside the ScrollView (e.g., sticky footer); nothing to scroll.
+                // Target is outside the ScrollView (e.g. sticky footer); nothing to scroll.
             }
         });
-        device.waitForIdle(250);
     }
 
-    private static boolean isDescendantOf(View view, View ancestor) {
-        if (view == null || ancestor == null) return false;
-        android.view.ViewParent parent = view.getParent();
-        while (parent instanceof View) {
-            if (parent == ancestor) return true;
-            parent = parent.getParent();
+    private static String packageName(ActivityScenario<MainActivity> scenario) {
+        final String[] pkgHolder = { null };
+        scenario.onActivity(activity -> pkgHolder[0] = activity.getPackageName());
+        return pkgHolder[0];
+    }
+
+    private static boolean isShownChain(View view) {
+        View current = view;
+        while (current != null) {
+            if (current.getVisibility() != View.VISIBLE) return false;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
         }
-        return false;
+        return true;
+    }
+
+    private static boolean isViewShown(ActivityScenario<MainActivity> scenario, int viewId) {
+        final boolean[] shown = { false };
+        scenario.onActivity(activity -> {
+            View target = activity.findViewById(viewId);
+            shown[0] = target != null && isShownChain(target);
+        });
+        return shown[0];
+    }
+
+    /** Heading of the section card containing the view, or null outside Settings sections. */
+    private static String sectionHeadingForView(
+            ActivityScenario<MainActivity> scenario, int viewId) {
+        final String[] heading = { null };
+        scenario.onActivity(activity -> {
+            View target = activity.findViewById(viewId);
+            View current = target;
+            while (current != null) {
+                if ("settings_card".equals(current.getTag()) && current instanceof ViewGroup) {
+                    View first = ((ViewGroup) current).getChildAt(0);
+                    if (first instanceof TextView) {
+                        heading[0] = ((TextView) first).getText().toString();
+                    }
+                    return;
+                }
+                android.view.ViewParent parent = current.getParent();
+                current = parent instanceof View ? (View) parent : null;
+            }
+        });
+        return heading[0];
+    }
+
+    private static View findRow(View root, String heading) {
+        if (root == null) return null;
+        if (("settings_row:" + heading).equals(root.getTag())) return root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findRow(group.getChildAt(i), heading);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isRowShown(ActivityScenario<MainActivity> scenario, String heading) {
+        final boolean[] shown = { false };
+        scenario.onActivity(activity -> {
+            View row = findRow(activity.getWindow().getDecorView(), heading);
+            shown[0] = row != null && isShownChain(row);
+        });
+        return shown[0];
+    }
+
+    private static List<String> visibleRowHeadings(ActivityScenario<MainActivity> scenario) {
+        final List<String> headings = new ArrayList<>();
+        scenario.onActivity(activity ->
+                collectRowHeadings(activity.getWindow().getDecorView(), headings));
+        return headings;
+    }
+
+    private static void collectRowHeadings(View view, List<String> out) {
+        if (view == null) return;
+        Object tag = view.getTag();
+        if (tag instanceof String && ((String) tag).startsWith("settings_row:")
+                && isShownChain(view)) {
+            out.add(((String) tag).substring("settings_row:".length()));
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectRowHeadings(group.getChildAt(i), out);
+            }
+        }
+    }
+
+    /** Opens one section screen by tapping its real list row. */
+    private static void clickSectionRow(
+            ActivityScenario<MainActivity> scenario,
+            UiDevice device,
+            String pkg,
+            String heading,
+            long timeoutMs) {
+        String description = titleCase(heading);
+        for (int attempt = 0; attempt < 4; attempt++) {
+            scenario.onActivity(activity -> {
+                ScrollView scroll = activity.findViewById(R.id.model_configuration_scroll);
+                View row = findRow(activity.getWindow().getDecorView(), heading);
+                if (scroll == null || row == null) return;
+                Rect rect = new Rect(0, 0, row.getWidth(), row.getHeight());
+                try {
+                    scroll.offsetDescendantRectToMyCoords(row, rect);
+                    scroll.scrollTo(0, Math.max(0, rect.top - scroll.getPaddingTop()));
+                } catch (IllegalArgumentException ignored) {
+                    scroll.scrollTo(0, 0);
+                }
+            });
+            device.waitForIdle(250);
+            UiObject2 row = device.wait(Until.findObject(By.desc(description)), timeoutMs);
+            assertNotNull("Expected settings section row: " + description, row);
+            try { Thread.sleep(300L); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            android.graphics.Point center = row.getVisibleCenter();
+            device.click(center.x, center.y);
+            device.waitForIdle(400);
+            if (device.findObject(By.res(pkg, "settings_back")) != null) return;
+        }
+    }
+
+    private static String titleCase(String heading) {
+        String lower = heading.toLowerCase(java.util.Locale.getDefault());
+        if (lower.isEmpty()) return lower;
+        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+    }
+
+    /** Types into the real Settings search, which filters the section rows. */
+    private static void setSearchQuery(
+            ActivityScenario<MainActivity> scenario, UiDevice device, String pkg, String query) {
+        UiObject2 field = device.wait(
+                Until.findObject(By.res(pkg, "settings_search_input")), 6000L);
+        if (field == null) return;
+        field.click();
+        field.setText(query);
+        device.waitForIdle(300);
+        // Hide the IME deterministically so it cannot cover the row tap;
+        // pressBack in the list would leave the activity instead.
+        scenario.onActivity(activity -> {
+            View input = activity.findViewById(R.id.settings_search_input);
+            if (input == null) return;
+            InputMethodManager ime = (InputMethodManager)
+                    activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (ime != null) ime.hideSoftInputFromWindow(input.getWindowToken(), 0);
+            input.clearFocus();
+        });
+        device.waitForIdle(250);
     }
 
     static UiObject2 scrollToText(
@@ -191,21 +308,24 @@ final class SettingsScrollHelper {
         UiObject2 existing = findInsideScrollViewport(scenario, device, selector);
         if (existing != null) return existing;
 
-        UiObject2 inCurrentMode = scanScrollForSelector(scenario, device, selector);
-        if (inCurrentMode != null) return inCurrentMode;
+        UiObject2 onCurrentScreen = scanScrollForSelector(scenario, device, selector);
+        if (onCurrentScreen != null) return onCurrentScreen;
 
-        // If the text lives in the other Settings mode (Normal vs. Advanced), switch via the real UI tab.
-        final boolean[] currentlyAdvanced = { false };
-        final String[] pkgHolder = { null };
-        scenario.onActivity(activity -> {
-            pkgHolder[0] = activity.getPackageName();
-            View adv = activity.findViewById(R.id.settings_advanced_group);
-            currentlyAdvanced[0] = adv != null && adv.getVisibility() == View.VISIBLE;
-        });
-        if (pkgHolder[0] != null) {
-            selectSettingsMode(scenario, device, pkgHolder[0], !currentlyAdvanced[0], Math.min(timeoutMs, 6000L));
-            UiObject2 inOtherMode = scanScrollForSelector(scenario, device, selector);
-            if (inOtherMode != null) return inOtherMode;
+        // Search filters the list rows to sections containing the text;
+        // open each candidate section screen until the text is on screen.
+        String pkg = packageName(scenario);
+        backToSettingsList(device, pkg, Math.min(timeoutMs, 6000L));
+        setSearchQuery(scenario, device, pkg, text);
+        List<String> headings = visibleRowHeadings(scenario);
+        if (headings.isEmpty()) {
+            setSearchQuery(scenario, device, pkg, "");
+            headings = visibleRowHeadings(scenario);
+        }
+        for (String heading : headings) {
+            clickSectionRow(scenario, device, pkg, heading, Math.min(timeoutMs, 6000L));
+            UiObject2 found = scanScrollForSelector(scenario, device, selector);
+            if (found != null) return found;
+            backToSettingsList(device, pkg, Math.min(timeoutMs, 6000L));
         }
 
         long deadline = SystemClock.uptimeMillis() + Math.max(timeoutMs, 1000L);

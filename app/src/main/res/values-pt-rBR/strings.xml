@@ -61,7 +61,6 @@
         <item quantity="other">%1$d documentos anexados. Adicione uma pergunta e toque em Enviar.</item>
     </plurals>
     <string name="importing_document">Lendo documento…</string>
-    <string name="back_to_chat">Voltar ao chat</string>
     <string name="settings_title">Configurações</string>
     <string name="settings_saved_confirmation">Salvo</string>
     <string name="settings_search_hint">Buscar nas configurações</string>
@@ -522,11 +521,8 @@ com.whatsapp</string>
     <string name="attach_media_hide_cd">Ocultar opções de foto, câmera e documento</string>
     <string name="attach_media_state_expanded">Expandido</string>
     <string name="attach_media_state_collapsed">Recolhido</string>
-    <string name="settings_mode_normal">Normal</string>
-    <string name="settings_mode_advanced">Avançado</string>
-    <string name="settings_mode_normal_hint">Mostrando o essencial do dia a dia. Mude para Avançado para ajuste de inferência, runtime em segundo plano, servidores MCP e diagnósticos.</string>
-    <string name="settings_mode_advanced_hint">Controles avançados para velocidade de inferência, imagens de visão, runtime em segundo plano, ferramentas externas e diagnósticos.</string>
-    <string name="settings_switch_to_advanced">Abrir configurações avançadas</string>
+    <string name="settings_group_normal">Normal</string>
+    <string name="settings_group_advanced">Avançado</string>
 
     <!-- Model & Projector Library Hub & Quick Switcher -->
     <string name="model_status_loaded">Carregado na memória</string>

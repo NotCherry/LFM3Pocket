@@ -61,7 +61,6 @@
         <item quantity="other">%1$d documentos adjuntos. Agrega una pregunta y presiona Enviar.</item>
     </plurals>
     <string name="importing_document">Leyendo documento…</string>
-    <string name="back_to_chat">Volver al chat</string>
     <string name="settings_title">Ajustes</string>
     <string name="settings_saved_confirmation">Guardado</string>
     <string name="settings_search_hint">Buscar en ajustes</string>
@@ -507,11 +506,8 @@ com.whatsapp</string>
     <string name="attach_media_hide_cd">Ocultar opciones de foto, cámara y documento</string>
     <string name="attach_media_state_expanded">Expandido</string>
     <string name="attach_media_state_collapsed">Contraído</string>
-    <string name="settings_mode_normal">Normal</string>
-    <string name="settings_mode_advanced">Avanzado</string>
-    <string name="settings_mode_normal_hint">Mostrando lo esencial del día a día. Cambia a Avanzado para ajuste de inferencia, ejecución en segundo plano, servidores MCP y diagnóstico.</string>
-    <string name="settings_mode_advanced_hint">Controles avanzados para velocidad de inferencia, imágenes de visión, ejecución en segundo plano, herramientas externas y diagnóstico.</string>
-    <string name="settings_switch_to_advanced">Abrir ajustes avanzados</string>
+    <string name="settings_group_normal">Normal</string>
+    <string name="settings_group_advanced">Avanzado</string>
     <string name="model_status_loaded">Cargado en memoria</string>
     <string name="model_status_unloaded">Descargado</string>
     <string name="model_status_failed">La carga falló</string>

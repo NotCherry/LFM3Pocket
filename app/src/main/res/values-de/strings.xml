@@ -61,7 +61,6 @@
         <item quantity="other">%1$d Dokumente angehängt. Frage hinzufügen und auf Senden tippen.</item>
     </plurals>
     <string name="importing_document">Dokument wird gelesen…</string>
-    <string name="back_to_chat">Zurück zum Chat</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_saved_confirmation">Gespeichert</string>
     <string name="settings_search_hint">Einstellungen durchsuchen</string>
@@ -522,11 +521,8 @@ com.whatsapp</string>
     <string name="attach_media_hide_cd">Foto-, Kamera- und Dokumentoptionen ausblenden</string>
     <string name="attach_media_state_expanded">Ausgeklappt</string>
     <string name="attach_media_state_collapsed">Eingeklappt</string>
-    <string name="settings_mode_normal">Normal</string>
-    <string name="settings_mode_advanced">Erweitert</string>
-    <string name="settings_mode_normal_hint">Zeigt Alltagsgrundlagen. Zu Erweitert wechseln für Inferenz-Tuning, Hintergrundlaufzeit, MCP-Server und Diagnose.</string>
-    <string name="settings_mode_advanced_hint">Power-User-Steuerung für Inferenzgeschwindigkeit, Vision-Bilder, Hintergrundlaufzeit, externe Tools und Diagnose.</string>
-    <string name="settings_switch_to_advanced">Erweiterte Einstellungen öffnen</string>
+    <string name="settings_group_normal">Normal</string>
+    <string name="settings_group_advanced">Erweitert</string>
 
     <!-- Model & Projector Library Hub & Quick Switcher -->
     <string name="model_status_loaded">Im Speicher geladen</string>

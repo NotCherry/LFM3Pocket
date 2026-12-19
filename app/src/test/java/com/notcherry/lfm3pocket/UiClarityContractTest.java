@@ -112,16 +112,18 @@ public final class UiClarityContractTest {
     }
 
     @Test
-    public void quietChatDockAndSettingsModesExposeStableIdsAndLocalizedCopy() throws Exception {
+    public void quietChatDockAndSettingsScreensExposeStableIdsAndLocalizedCopy() throws Exception {
         Path root = repoRoot();
         String ids = read(root.resolve("app/src/main/res/values/ids.xml"));
         String[] requiredIds = {
                 "chat_attach_toggle",
                 "chat_attach_tray",
-                "settings_mode_normal",
-                "settings_mode_advanced",
+                "settings_group_normal",
+                "settings_group_advanced",
                 "settings_normal_group",
                 "settings_advanced_group",
+                "settings_back",
+                "settings_search_input",
         };
         for (String id : requiredIds) {
             assertTrue("Missing stable ID in ids.xml: " + id, ids.contains("name=\"" + id + "\""));
@@ -142,17 +144,33 @@ public final class UiClarityContractTest {
                 "attach_media_hide_cd",
                 "attach_media_state_expanded",
                 "attach_media_state_collapsed",
-                "settings_mode_normal",
-                "settings_mode_advanced",
-                "settings_mode_normal_hint",
-                "settings_mode_advanced_hint",
-                "settings_switch_to_advanced",
+                "settings_group_normal",
+                "settings_group_advanced",
         };
         for (String key : requiredKeys) {
             String attr = "name=\"" + key + "\"";
             assertTrue("Missing EN string: " + key, enStrings.contains(attr));
             assertTrue("Missing PL string: " + key, plStrings.contains(attr));
         }
+
+        // Settings are screens now: no gold Normal/Advanced segment, no
+        // back-to-chat duplicating the bottom navigation, no hint walls.
+        for (String removed : new String[] {
+                "back_to_chat",
+                "settings_mode_normal_hint",
+                "settings_mode_advanced_hint",
+                "settings_switch_to_advanced",
+        }) {
+            String attr = "name=\"" + removed + "\"";
+            assertFalse("Removed settings copy must stay removed: " + removed,
+                    enStrings.contains(attr) || plStrings.contains(attr));
+        }
+        String navigation = read(root.resolve(
+                "app/src/main/java/com/notcherry/lfm3pocket/SettingsNavigationController.kt"));
+        assertTrue("Section rows must open section screens",
+                navigation.contains("settings_row:") && navigation.contains("R.id.settings_back"));
+        assertFalse("No segmented mode switcher in Settings",
+                navigation.contains("segmented") || navigation.contains("setAdvancedMode"));
     }
 
     @Test

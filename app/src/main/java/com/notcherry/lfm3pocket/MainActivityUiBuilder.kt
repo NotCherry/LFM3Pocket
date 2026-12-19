@@ -22,7 +22,6 @@ internal class MainActivityUiBuilder(
     private val host: MainActivity,
 ) {
     private var bottomNavigation: BottomNavigationView? = null
-    private var settingsSearch: SettingsSearchController? = null
 
     @Suppress("LongMethod") // Verbatim view construction from MainActivity.
     fun buildUi() {
@@ -155,20 +154,21 @@ internal class MainActivityUiBuilder(
         val settingsRoot = LinearLayout(host)
         settingsRoot.orientation = LinearLayout.VERTICAL
         settingsRoot.setBackgroundColor(surface)
-        host.settingsModeController = SettingsModeController(host)
-        host.settingsModeController.mountHeader(settingsRoot, ink, Runnable { host.setSettingsOpen(false) })
+        host.settingsNavigation = SettingsNavigationController(host)
+        host.settingsNavigation.mountHeader(settingsRoot, ink)
 
         val configuration = LinearLayout(host)
         configuration.orientation = LinearLayout.VERTICAL
-        configuration.setPadding(0, 0, 0, host.dp(8))
-        host.settingsModeController.mountSwitcher(configuration)
-        host.settingsModeController.mountGroups(configuration)
+        // Bottom padding clears the constant navigation bar so the last
+        // list row / section control is never clipped by it.
+        configuration.setPadding(0, 0, 0, host.dp(32))
+        host.settingsNavigation.mountGroups(configuration)
         val normalGroup =
-            requireNotNull(host.settingsModeController.normalContainer()) {
+            requireNotNull(host.settingsNavigation.normalContainer()) {
                 "Settings normal group missing after mountGroups"
             }
         val advancedGroup =
-            requireNotNull(host.settingsModeController.advancedContainer()) {
+            requireNotNull(host.settingsNavigation.advancedContainer()) {
                 "Settings advanced group missing after mountGroups"
             }
 
@@ -256,7 +256,6 @@ internal class MainActivityUiBuilder(
                 Consumer { message -> host.setChatStatus(message) },
             ),
         ).mount(normalGroup, inkMuted)
-        host.settingsModeController.mountNormalFooterCta()
 
         host.imageSettingsSection =
             ImageSettingsSection(
@@ -392,14 +391,12 @@ internal class MainActivityUiBuilder(
         configurationScroll.clipToPadding = false
         configurationScroll.setPadding(0, host.dp(10), 0, host.dp(24))
         configurationScroll.addView(configuration)
-        // Batch 5: search + index rows (title + human value + chevron).
-        // Values refresh on open; file details stay inside Model.
-        val search = SettingsSearchController(
-            host,
-            normalGroup,
-            advancedGroup,
+        // Settings as screens: search + rows (title + human value +
+        // chevron) opening one section screen each. Values refresh on
+        // open; file details stay inside Model.
+        host.settingsNavigation.mountSearchAndIndex(
+            settingsRoot,
             configurationScroll,
-            host.settingsModeController,
             mapOf(
                 host.getString(R.string.model_heading) to {
                     if (host.modelHandle() != 0L) {
@@ -450,11 +447,7 @@ internal class MainActivityUiBuilder(
                 },
             ),
         )
-        settingsSearch = search
-        search.mount(settingsRoot)
         settingsRoot.addView(configurationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        host.settingsModeController.bindScroll(configurationScroll)
         return settingsRoot
     }
 
@@ -464,22 +457,34 @@ internal class MainActivityUiBuilder(
             // Interface-size recreate sets EXTRA_OPEN_SETTINGS; clear it when the user leaves
             // Settings so a later scenario.recreate() returns to chat.
             host.intent.removeExtra(MainActivity.EXTRA_OPEN_SETTINGS)
+            host.intent.removeExtra(MainActivity.EXTRA_SETTINGS_SECTION_HEADING)
         }
         if (host.settingsHost != null) {
             host.settingsHost.visibility = if (open) View.VISIBLE else View.GONE
         }
+        host.settingsNavigation?.onSettingsVisibilityChanged(open)
         if (host.chatShellSection != null) host.chatShellSection.hideChatUiWhenSettingsOpen(open)
         bottomNavigation?.setActive(if (open) NavTab.SETTINGS else NavTab.CHAT)
         if (open) {
             syncInlineSettingsFields()
-            settingsSearch?.refreshValues()
-            // Home Reflex candidate card: land on the section, not the top
-            // of the longest scroll. Consumed once so a recreate stays put.
+            host.settingsNavigation?.refreshValues()
+            // Home Reflex candidate card: land on the Reflexes screen.
+            // Consumed once so a recreate stays put.
             if (host.intent?.getStringExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION) ==
                 BottomNavIntents.SECTION_REFLEXES
             ) {
                 host.intent.removeExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION)
-                settingsSearch?.showSection(host.getString(R.string.settings_reflex_heading))
+                host.settingsNavigation?.showSection(
+                    host.getString(R.string.settings_reflex_heading),
+                )
+            }
+            // Interface-size / language recreate: return to the section
+            // screen the user was on, not the list.
+            val restoreHeading =
+                host.intent?.getStringExtra(MainActivity.EXTRA_SETTINGS_SECTION_HEADING)
+            if (!restoreHeading.isNullOrBlank()) {
+                host.intent.removeExtra(MainActivity.EXTRA_SETTINGS_SECTION_HEADING)
+                host.settingsNavigation?.showSection(restoreHeading)
             }
         }
     }
@@ -596,14 +601,14 @@ internal class MainActivityUiBuilder(
     fun showInferenceSettings() {
         if (host.isBusy() || !host.settingsLoaded) return
         setSettingsOpen(true)
-        if (host.settingsModeController != null) host.settingsModeController.setAdvancedMode(true, false)
+        host.settingsNavigation?.showSection(host.getString(R.string.inference_heading))
         syncInlineSettingsFields()
         if (host.inferenceSettingsSection != null) host.inferenceSettingsSection.focusContextField()
     }
 
     fun showSearchSettings() {
         setSettingsOpen(true)
-        if (host.settingsModeController != null) host.settingsModeController.setAdvancedMode(false, false)
+        host.settingsNavigation?.showSection(host.getString(R.string.search_heading))
         syncInlineSettingsFields()
         if (host.searchSettingsSection != null) host.searchSettingsSection.focusEndpointField()
     }

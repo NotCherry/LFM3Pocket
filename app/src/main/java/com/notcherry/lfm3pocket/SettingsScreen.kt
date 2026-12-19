@@ -64,7 +64,6 @@ fun SettingsScreen(
     onSearchEnabledChange: (Boolean) -> Unit,
     onSaveInference: () -> Unit,
     onSaveSearch: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     interfaceScale: Float = InterfaceSize.DEFAULT,
     onInterfaceScaleChange: (Float) -> Unit = {},
@@ -98,15 +97,6 @@ fun SettingsScreen(
             .semantics { testTagsAsResourceId = true }
             .padding(space.screen),
     ) {
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag(tag("settings_back")),
-            colors = StillwaterControls.textButtonColors(),
-        ) {
-            Text(stringResource(R.string.back_to_chat))
-        }
         Text(
             stringResource(R.string.settings_title),
             style = type.headline,

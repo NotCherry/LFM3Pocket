@@ -123,7 +123,7 @@ public final class ModelImportE2eTest {
         SettingsScrollHelper.openSettings(device, pkg, WAIT);
     }
     private void backToChat(UiDevice device, String pkg) {
-        UiObject2 back = device.wait(Until.findObject(By.res(pkg, "settings_back").enabled(true)), 2000);
+        UiObject2 back = device.wait(Until.findObject(By.res(pkg, "nav_chat").enabled(true)), 2000);
         if (back != null) back.click();
         assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send")), WAIT));
     }
