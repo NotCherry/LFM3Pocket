@@ -6,6 +6,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.Direction;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -37,11 +38,18 @@ public final class HistoryDeletionE2eTest {
         try(ActivityScenario<ComposeHostActivity> home=ActivityScenario.launch(ComposeHostActivity.class)) {
             click(device,pkg,"history_open");
             assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_retention_notice")),TIMEOUT));
-            click(device,pkg,"history_delete_h04-delete-one");
-            click(device,pkg,"history_confirm_delete");
+            // Swipe deletes with undo: first swipe is undone, the row
+            // and its data survive; second swipe commits after the
+            // undo window closes.
+            swipeDelete(device,pkg,"h04-delete-one");
+            UiObject2 undo=device.wait(Until.findObject(By.text("Undo")),TIMEOUT);
+            assertNotNull("Swipe must offer undo",undo);undo.click();
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_row_h04-delete-one")),TIMEOUT));
+            assertNotNull("Undo must keep the conversation",dao.conversation("h04-delete-one"));
+            swipeDelete(device,pkg,"h04-delete-one");
             waitForDeleted(dao,"h04-delete-one");
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_delete_h04-delete-two")),TIMEOUT));
-            assertNull(device.wait(Until.findObject(By.res(pkg,"history_delete_h04-delete-one")),1500));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_row_h04-delete-two")),TIMEOUT));
+            assertNull(device.wait(Until.findObject(By.res(pkg,"history_row_h04-delete-one")),1500));
             assertFalse(photo.exists());assertFalse(camera.exists());assertFalse(voice.exists());
             assertTrue("Cleanup must leave unrelated cache files alone",unrelated.exists());
 
@@ -83,6 +91,12 @@ public final class HistoryDeletionE2eTest {
     }
 
     private static void sleep() { try { Thread.sleep(50); } catch(InterruptedException e) { Thread.currentThread().interrupt(); } }
+
+    private static void swipeDelete(UiDevice device,String pkg,String id) {
+        UiObject2 row=device.wait(Until.findObject(By.res(pkg,"history_row_"+id)),TIMEOUT);
+        assertNotNull("Expected history row "+id,row);
+        row.swipe(Direction.LEFT,0.85f,1200);
+    }
 
     private static void click(UiDevice device,String pkg,String id) {
         UiObject2 target=device.wait(Until.findObject(By.res(pkg,id).enabled(true)),TIMEOUT);

@@ -18,58 +18,21 @@ import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 
-@Suppress("LongMethod", "LongParameterList")
+/**
+ * Delete-all confirmation. Single-conversation deletion is swipe +
+ * undo on the row itself, so it needs no dialog; wiping everything
+ * still asks, at the bottom of the list where the action lives.
+ */
 @Composable
 internal fun HistoryDeleteDialogs(
     packageName: String,
-    deleteTarget: Pair<String, String>?,
     confirmDeleteAll: Boolean,
-    onDismissDelete: () -> Unit,
-    onConfirmDelete: (String) -> Unit,
     onDismissDeleteAll: () -> Unit,
     onConfirmDeleteAll: () -> Unit,
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { onDismissDelete() },
-            modifier = Modifier
-                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .semantics { testTagsAsResourceId = true },
-            shape = MaterialTheme.shapes.medium,
-            containerColor = atlas.surfaceOverlay,
-            titleContentColor = atlas.ink,
-            textContentColor = atlas.inkSoft,
-            title = { Text(stringResource(R.string.history_delete_one_title), style = type.headline, color = atlas.ink) },
-            text = {
-                Text(
-                    stringResource(R.string.history_delete_one_body, target.second),
-                    style = type.body,
-                    color = atlas.inkSoft,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onConfirmDelete(target.first)
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.testTag(tag("history_confirm_delete")),
-                    colors = StillwaterControls.dangerTextColors(),
-                ) { Text(stringResource(R.string.history_delete)) }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { onDismissDelete() },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.testTag(tag("history_cancel_delete")),
-                    colors = StillwaterControls.textButtonColors(),
-                ) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
     if (confirmDeleteAll) {
         AlertDialog(
             onDismissRequest = { onDismissDeleteAll() },
