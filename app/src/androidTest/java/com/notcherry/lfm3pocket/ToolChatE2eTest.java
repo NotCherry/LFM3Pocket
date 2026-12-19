@@ -53,7 +53,15 @@ public final class ToolChatE2eTest {
     private void awaitStatus(String text) {
         UiObject2 found=device.wait(
                 Until.findObject(By.res(pkg,"tool_status").textContains(text)),12000);
-        assertNotNull("Expected tool status containing: "+text,found);
+        if (found == null) {
+            UiObject2 status = device.findObject(By.res(pkg, "tool_status"));
+            UiObject2 approve = device.findObject(By.res(pkg, "tool_approve"));
+            org.junit.Assert.fail("Expected tool status containing: " + text
+                    + " actual=[" + (status == null ? null : status.getText()) + "]"
+                    + " approveBounds=" + (approve == null ? null : approve.getVisibleBounds())
+                    + " display=" + device.getDisplayWidth() + "x" + device.getDisplayHeight()
+                    + " toolCalls=" + app.toolCalls());
+        }
     }
 
     // On the shorter CI emulator the taller timer/alarm card can put Approve
@@ -62,6 +70,12 @@ public final class ToolChatE2eTest {
     private void clickApprove() {
         for (int attempt = 0; attempt < 3; attempt++) {
             UiObject2 approve = find("tool_approve");
+            if (approve.getVisibleBounds().bottom > device.getDisplayHeight() - 200) {
+                int w = device.getDisplayWidth(), h = device.getDisplayHeight();
+                device.swipe(w / 2, h * 3 / 4, w / 2, h / 3, 24);
+                device.waitForIdle(500);
+                approve = find("tool_approve");
+            }
             android.graphics.Point center = approve.getVisibleCenter();
             device.click(center.x, center.y);
             UiObject2 resolved = device.wait(Until.findObject(
