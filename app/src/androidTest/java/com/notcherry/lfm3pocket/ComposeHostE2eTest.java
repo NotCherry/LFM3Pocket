@@ -109,7 +109,6 @@ public final class ComposeHostE2eTest {
         tapTab("nav_tasks");
         assertNotNull("Tasks tab from Chat must open the Tasks screen",
                 device.wait(Until.findObject(By.text("What shall we do?")), TIMEOUT_MS));
-        device.executeShellCommand("am force-stop " + packageName);
     }
 
     private void tapTab(String resourceId) {
