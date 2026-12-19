@@ -280,7 +280,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     public RuntimeNotice currentNotice() { return policyNotice(); }
 
     private String defaultHistoryTitle() {
-        return app.getString(R.string.new_conversation_title);
+        return AppLanguage.localizedContext(app).getString(R.string.new_conversation_title);
     }
 
     public void setConversation(String id, String title) {
@@ -1690,11 +1690,11 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             }
 
             @Override public String replyLanguageTag() {
-                return AppLanguage.replyTag(app);
+                return AppLanguage.guardTag(app);
             }
 
             @Override public String groundedNotFoundText() {
-                return app.getString(R.string.grounded_not_found);
+                return AppLanguage.localizedContext(app).getString(R.string.grounded_not_found);
             }
 
             @Override public ToolRegistry registry() {
