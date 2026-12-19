@@ -1014,6 +1014,13 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             }
             final String summary = summaryState == null ? "" : summaryState.getSummary();
             final int summarizedCount = summaryState == null ? 0 : (int) Math.min(Integer.MAX_VALUE, summaryState.getSummarizedMessageCount());
+            java.util.List<RequestLedger.Entry> ledger = null;
+            try {
+                ledger = history.ledgerEntries(id);
+            } catch (Exception ignored) {
+                // Session derives the ledger from restored user turns instead.
+            }
+            final java.util.List<RequestLedger.Entry> restoredLedger = ledger;
             main.post(() -> {
                 if (session == null || !shouldApplyRestore(
                         id, conversationId, restoreEpoch, conversationEpoch.get(), born, sessionEpoch)) {
@@ -1022,7 +1029,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 if (session.isGenerating()) return;
                 ChatSnapshot existing = session.snapshot();
                 if (existing != null && !existing.turns.isEmpty()) return;
-                session.restore(restored, summary, summarizedCount);
+                session.restore(restored, summary, summarizedCount, restoredLedger);
                 String restoredReply = "";
                 for (int i = restored.size() - 1; i >= 0; i--) {
                     ChatSession.RestoredMessage item = restored.get(i);
@@ -1806,7 +1813,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         }
         history.beginTurn(new HistoryRepository.TurnStart(
                 turn.id, id, historyTitle, turn.userText, turn.startedAt,
-                mediaRef == null || mediaRef.isBlank() ? null : mediaRef));
+                mediaRef == null || mediaRef.isBlank() ? null : mediaRef, turn.ledgerText));
     }
 
     private void saveTurn(ChatSession.CompletedTurn turn) {
@@ -1856,7 +1863,8 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             history.completeTurn(new HistoryRepository.Turn(turn.id, id, historyTitle, turn.userText,
                     turn.assistantText == null ? "" : turn.assistantText, turn.speechTranscript,
                     HistoryRepository.Status.valueOf(turn.status.name()), turn.completedAt, null,
-                    turn.speechTranscriptStatus, mediaRef, turn.reasoning, executions, hasToolCalls));
+                    turn.speechTranscriptStatus, mediaRef, turn.reasoning, executions, hasToolCalls,
+                    turn.ledgerText));
         } catch (RuntimeException error) {
             // The status line only says "history save failed"; keep the cause
             // diagnosable in local diagnostics, then let ChatSession surface it.
