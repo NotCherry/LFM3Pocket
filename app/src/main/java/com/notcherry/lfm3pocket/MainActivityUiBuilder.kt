@@ -444,26 +444,7 @@ internal class MainActivityUiBuilder(
         search.mount(settingsRoot)
         settingsRoot.addView(configurationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val footerDivider = View(host)
-        footerDivider.setBackgroundColor(StillwaterUi.BORDER_SUBTLE)
-        settingsRoot.addView(footerDivider, LinearLayout.LayoutParams(-1, maxOf(1, host.dp(1))))
-        val settingsActions = LinearLayout(host)
-        settingsActions.orientation = LinearLayout.VERTICAL
-        settingsActions.setBackgroundColor(surface)
-        settingsActions.setPadding(0, host.dp(8), 0, host.dp(6))
-        val saveInference = host.button(host.getString(R.string.save))
-        saveInference.id = R.id.settings_save
-        StillwaterUi.primary(saveInference)
-        StillwaterReadable.setTextSizeSp(saveInference, 15f)
-        saveInference.setOnClickListener {
-            if (host.inferenceSettingsSection != null) host.inferenceSettingsSection.saveInline()
-        }
-        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveInference, 50)
-        val saveSearch = host.searchSettingsSection.createSaveButton()
-        StillwaterReadable.setTextSizeSp(saveSearch, 15f)
-        StillwaterReadable.addFlexibleFullWidth(settingsActions, saveSearch, 50)
-        host.settingsModeController.bindScrollAndFooter(configurationScroll, saveInference, saveSearch)
-        settingsRoot.addView(settingsActions, LinearLayout.LayoutParams(-1, -2))
+        host.settingsModeController.bindScroll(configurationScroll)
         return settingsRoot
     }
 

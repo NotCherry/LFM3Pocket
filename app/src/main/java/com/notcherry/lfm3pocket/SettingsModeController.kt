@@ -21,8 +21,6 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
     private var advancedButton: Button? = null
     private var normalContainerView: LinearLayout? = null
     private var advancedContainerView: LinearLayout? = null
-    private var saveInferenceView: View? = null
-    private var saveSearchView: View? = null
     private var scrollHost: ScrollView? = null
     private var switcherTrack: LinearLayout? = null
     private var searchActive: Boolean = false
@@ -182,10 +180,8 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
         StillwaterReadable.addFlexibleFullWidth(container, openAdvanced, 48)
     }
 
-    fun bindScrollAndFooter(scroll: ScrollView, saveInference: View, saveSearch: View) {
+    fun bindScroll(scroll: ScrollView) {
         scrollHost = scroll
-        saveInferenceView = saveInference
-        saveSearchView = saveSearch
         applyState(false)
     }
 
@@ -222,8 +218,6 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
             if (searchActive || !advancedMode) View.VISIBLE else View.GONE
         advancedContainerView?.visibility =
             if (searchActive || advancedMode) View.VISIBLE else View.GONE
-        saveInferenceView?.visibility = if (advancedMode) View.VISIBLE else View.GONE
-        saveSearchView?.visibility = if (advancedMode) View.GONE else View.VISIBLE
         if (resetScroll) {
             scrollHost?.scrollTo(0, 0)
         }

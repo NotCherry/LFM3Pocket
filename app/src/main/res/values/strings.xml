@@ -64,6 +64,7 @@
     <string name="importing_document">Reading document…</string>
     <string name="back_to_chat">Back to chat</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_saved_confirmation">Saved</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_no_results">No settings match. Try another word.</string>
     <string name="settings_value_ready">Ready</string>
@@ -72,7 +73,6 @@
     <string name="settings_value_off">Off</string>
     <string name="settings_value_context">%1$d context tokens</string>
     <string name="save">Save</string>
-    <string name="save_search">Save search</string>
     <string name="mode_local">Mode · Local / offline</string>
     <string name="starting">Starting…</string>
     <string name="inference_heading">INFERENCE</string>

@@ -17,7 +17,10 @@ package com.notcherry.lfm3pocket
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.view.inputmethod.InputMethodManager
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -78,6 +81,9 @@ class InferenceSettingsSection(
     private var reasoningMediumButton: Button? = null
     private var reasoningHighButton: Button? = null
     private var settingsInlineError: TextView? = null
+    private var settingsSavedLabel: TextView? = null
+    private val saveHandler = Handler(Looper.getMainLooper())
+    private val pendingSave = Runnable { saveInline() }
     private var settingsBenchResult: TextView? = null
     private var settingsBuildInfo: TextView? = null
     private var promptLookupToggle: PromptLookupToggle? = null
@@ -106,6 +112,22 @@ class InferenceSettingsSection(
             inferenceCard, host.getString(R.string.response_tokens_label),
             host.getString(R.string.response_tokens_hint), initial.maxTokens, R.id.settings_tokens, 1, 1, 2048,
         )
+        // Batch 5: instant save. Typing and steppers both land in the field
+        // text, so one debounced watcher covers every edit; there is no
+        // sticky Save bar. Invalid values stay unsaved with the reason inline.
+        val instantSaveWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (bindingFields) return
+                settingsSavedLabel?.text = ""
+                saveHandler.removeCallbacks(pendingSave)
+                saveHandler.postDelayed(pendingSave, INSTANT_SAVE_DELAY_MS)
+            }
+        }
+        settingsContextField?.addTextChangedListener(instantSaveWatcher)
+        settingsThreadsField?.addTextChangedListener(instantSaveWatcher)
+        settingsTokensField?.addTextChangedListener(instantSaveWatcher)
         StillwaterUi.settingsDivider(inferenceCard)
 
         val lookupBox = CheckBox(host.settingsActivity())
@@ -220,6 +242,11 @@ class InferenceSettingsSection(
         settingsInlineError = inlineError
         StillwaterReadable.prepareWrappingLabel(inlineError)
         inferenceCard.addView(inlineError)
+        val savedLabel = host.label("", 13, StillwaterUi.OK)
+        settingsSavedLabel = savedLabel
+        savedLabel.id = R.id.settings_saved_confirmation
+        StillwaterReadable.prepareWrappingLabel(savedLabel)
+        inferenceCard.addView(savedLabel)
 
         val benchCard = StillwaterUi.settingsCard(configuration, host.getString(R.string.benchmark_heading))
         StillwaterUi.settingsHelp(benchCard, host.getString(R.string.benchmark_help))
@@ -293,29 +320,21 @@ class InferenceSettingsSection(
             val nextImages = bundledImages.readForBundledSave()
             store.save(next, {
                 if (host.isHostFinishing()) return@save
-                val imm = host.settingsActivity()
-                    .getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                val contextField = settingsContextField
-                if (imm != null && contextField != null) {
-                    imm.hideSoftInputFromWindow(contextField.windowToken, 0)
-                }
                 onSettingsSaved.accept(next)
                 configureEngine.accept(next)
-                // Quiet image persist so it cannot race and overwrite the inference summary
-                // that InferenceSettingsE2eTest matches exactly on chat_status.
                 bundledImages.persistBundledQuiet(nextImages)
                 updateControls.run()
-                chatStatus.accept(next.summary())
+                settingsSavedLabel?.text = host.getString(R.string.settings_saved_confirmation)
             }, { failure ->
                 if (host.isHostFinishing()) return@save
+                settingsSavedLabel?.text = ""
                 settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
             })
         } catch (invalid: NumberFormatException) {
             settingsInlineError?.text = host.getString(R.string.settings_enter_whole_numbers)
         } catch (invalid: IllegalArgumentException) {
-            val message = invalid.message
-            settingsInlineError?.text = message ?: ""
-            chatStatus.accept(message ?: "")
+            settingsSavedLabel?.text = ""
+            settingsInlineError?.text = invalid.message ?: ""
         }
     }
 
@@ -581,6 +600,8 @@ class InferenceSettingsSection(
     }
 
     companion object {
+        private const val INSTANT_SAVE_DELAY_MS = 700L
+
         @JvmStatic
         fun normalizeDisplayGpuBackend(
             persisted: GpuBackend?,

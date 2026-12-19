@@ -65,6 +65,7 @@
     <string name="importing_document">Czytanie dokumentu…</string>
     <string name="back_to_chat">Wróć do czatu</string>
     <string name="settings_title">Ustawienia</string>
+    <string name="settings_saved_confirmation">Zapisano</string>
     <string name="settings_search_hint">Szukaj w ustawieniach</string>
     <string name="settings_search_no_results">Brak pasujących ustawień. Spróbuj innego słowa.</string>
     <string name="settings_value_ready">Gotowy</string>
@@ -73,7 +74,6 @@
     <string name="settings_value_off">Wyłączone</string>
     <string name="settings_value_context">%1$d tokenów kontekstu</string>
     <string name="save">Zapisz</string>
-    <string name="save_search">Zapisz wyszukiwanie</string>
     <string name="mode_local">Tryb · Lokalny / offline</string>
     <string name="starting">Uruchamianie…</string>
     <string name="inference_heading">INFERENCJA</string>

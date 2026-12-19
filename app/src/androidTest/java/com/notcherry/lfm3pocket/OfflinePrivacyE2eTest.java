@@ -107,11 +107,9 @@ public final class OfflinePrivacyE2eTest {
             endpoint.setText("http://searx.example/search");
             enabled = scrollTo(scenario, "search_enabled", R.id.search_enabled);
             if (!enabled.isChecked()) enabled.click();
-            UiObject2 save = device.wait(Until.findObject(By.res(pkg, "search_save").enabled(true)), UI_TIMEOUT_MS);
-            assertNotNull("search_save", save);
-            save.click();
-            assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_status")
-                    .textContains("Use an HTTPS SearXNG search endpoint")), UI_TIMEOUT_MS));
+            // Instant save: no Save button; the reason is inline in the card.
+            assertNotNull(device.wait(Until.findObject(
+                    By.textContains("Use an HTTPS SearXNG search endpoint")), UI_TIMEOUT_MS));
             enabled = scrollTo(scenario, "search_enabled", R.id.search_enabled);
             assertFalse("Cleartext endpoint must leave search disabled", enabled.isChecked());
             assertFalse(context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
