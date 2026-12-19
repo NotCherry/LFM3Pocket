@@ -901,6 +901,7 @@ com.whatsapp</string>
     <string name="tool_status_needs_approval">Needs your approval</string>
     <string name="tool_status_needs_approval_expiring">Needs your approval · expires in 60 seconds</string>
     <string name="tool_status_declined">Declined</string>
+    <string name="tool_result_not_executed">Action was not executed</string>
     <string name="tool_status_expired">Approval expired</string>
     <string name="tool_status_permission_denied">Permission denied</string>
     <string name="tool_status_blocked">Request blocked</string>

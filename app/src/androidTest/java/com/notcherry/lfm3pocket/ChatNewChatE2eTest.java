@@ -133,11 +133,16 @@ public final class ChatNewChatE2eTest {
                     By.res(pkg, "chat_transcript").textContains("No conversation yet")), TIMEOUT);
             assertNotNull(empty);
             assertEquals(0, app.scriptedEngine().callCount());
-            UiObject2 status = device.wait(Until.findObject(By.res(pkg, "chat_status")), TIMEOUT);
-            assertNotNull(status);
-            String statusText = status.getText();
-            assertFalse("Home new chat must not use the system-assistant welcome",
-                    statusText != null && statusText.contains(context.getString(R.string.fresh_chat_from_assist)));
+            // Status renders once, in the live line above the composer; the
+            // shell line above the transcript stays gone (no duplicate).
+            UiObject2 live = device.wait(Until.findObject(
+                    By.res(pkg, "chat_live_status").textContains(
+                            context.getString(R.string.new_chat_ready))), TIMEOUT);
+            assertNotNull("Fresh status must show once in the live line", live);
+            assertFalse("Fresh status must not use the system-assistant welcome",
+                    live.getText().contains(context.getString(R.string.fresh_chat_from_assist)));
+            assertTrue("Shell status line must not duplicate the live status",
+                    device.wait(Until.gone(By.res(pkg, "chat_status")), TIMEOUT));
         }
     }
 

@@ -116,6 +116,11 @@ public final class MainActivityCoordinatorsContractTest {
         assertEquals(R.string.tool_status_no_longer_available,
                 ToolOutcomePresenter.labelResFor(missing.status, missing.result));
 
+        // Declined result sentence is localized, never the English wire copy.
+        assertEquals(Integer.valueOf(R.string.tool_result_not_executed),
+                ToolOutcomePresenter.resultResFor("DECLINED"));
+        assertEquals(null, ToolOutcomePresenter.resultResFor("EXECUTED"));
+
         assertTrue(ToolOutcomePresenter.shouldShowOpenSettings("PERMISSION_DENIED"));
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("PENDING_CONFIRMATION"));
         assertFalse(ToolOutcomePresenter.shouldShowOpenSettings("DECLINED"));

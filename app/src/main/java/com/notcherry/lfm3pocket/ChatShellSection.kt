@@ -439,23 +439,26 @@ internal class ChatShellSection(
         speak.visibility = if (lastHasSpokenTarget) View.VISIBLE else View.GONE
     }
 
+    /**
+     * Non-chat notices only (model load, import, voice, settings feedback),
+     * already localized by their producers. Chat turn status renders exactly
+     * once, localized, in ChatLiveStatus above the composer
+     * (docs/design-standards.md: status once, one line, app language) — it
+     * must never be mirrored here in its English wire form.
+     */
     fun setChatStatus(message: CharSequence?) {
         val statusView = status ?: return
         val cleaned = cleanStatusMessage(message)
         statusView.text = cleaned
         statusView.setTextColor(statusColorFor(cleaned))
+        statusView.visibility = if (cleaned.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** Matches ModelRuntime chat updates: hide status line while a turn status is on the panel. */
-    fun applyChatStatusDuringTurn(
-        message: CharSequence?,
-        turnRunning: Boolean,
-    ) {
+    /** A chat status update supersedes any stale shell notice: one status line total. */
+    fun clearChatStatusForTurn() {
         val statusView = status ?: return
-        val cleaned = cleanStatusMessage(message)
-        statusView.text = cleaned
-        statusView.setTextColor(statusColorFor(cleaned))
-        statusView.visibility = if (turnRunning) View.GONE else View.VISIBLE
+        statusView.text = ""
+        statusView.visibility = View.GONE
     }
 
     private fun cleanStatusMessage(message: CharSequence?): CharSequence {
@@ -501,6 +504,11 @@ internal class ChatShellSection(
         topBarView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
         topDividerView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
         chatShellView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
+        // The shell status line lives outside chatShellView, so it used to leak
+        // chat status ("Conversation restored.") above Settings. Notices are
+        // transient: clear on every toggle; a notice set while Settings is
+        // open still shows until the user leaves Settings.
+        clearChatStatusForTurn()
     }
 
     fun setImeVisible(imeVisible: Boolean) {
