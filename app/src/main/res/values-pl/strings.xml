@@ -275,11 +275,13 @@ com.whatsapp</string>
     <string name="home_no_model_title">Brak załadowanego modelu</string>
     <string name="back_to_home">Wróć na ekran główny</string>
     <string name="about_version_format">Wersja %1$s · AI na urządzeniu</string>
-    <string name="about_lead">Hanami uruchamia modele Liquid AI LFM3 bezpośrednio na tym telefonie. LFM3 to rodzina modeli, a Hanami to aplikacja.</string>
     <string name="about_section_privacy_title">PRYWATNOŚĆ DOMYŚLNIE</string>
-    <string name="about_section_privacy_body">Tekst, zdjęcia, dokumenty i głos są przetwarzane lokalnie przez llama.cpp bez telemetrii. Opcjonalne wyszukiwanie HTTPS SearXNG pozostaje wyłączone, dopóki nie włączysz go w Ustawieniach.</string>
+    <string name="about_section_privacy_body">Twoje słowa, zdjęcia, dokumenty i głos są przetwarzane na tym telefonie, bez telemetrii. Wyszukiwanie w sieci jest wyłączone, dopóki go nie włączysz.</string>
     <string name="about_section_actions_title">CHRONIONE AKCJE ANDROIDA</string>
-    <string name="about_section_actions_body">Proponowane przez model minutniki, alarmy, przypomnienia i wpisy kalendarza nigdy nie wykonują się po cichu — wrażliwe akcje wymagają jednorazowego zatwierdzenia.</string>
+    <string name="about_section_actions_body">Minutniki, alarmy, przypomnienia i zmiany w kalendarzu nigdy nie wykonują się po cichu. Wrażliwe akcje najpierw proszą o Twoją zgodę, za każdym razem.</string>
+    <string name="about_section_reflexes_title">REFLEKSY</string>
+    <string name="about_section_reflexes_body">Hanami uczy się powtarzalnych zadań na urządzeniu i proponuje je z powrotem Tobie. Nic nie instaluje się samo, a każda akcja nadal najpierw pyta.</string>
+    <string name="about_start_task">Zacznij zadanie</string>
 
     <!-- Chat Shell, Composer, Transcript & Empty State -->
     <string name="mode_web_search_short">Sieć · lokalny model</string>
@@ -492,8 +494,6 @@ com.whatsapp</string>
     <string name="settings_diag_paste_uploaded">Wysłano log (%1$s) i otwarto zgłoszenie GitHub.</string>
     <string name="settings_diag_paste_failed">Nie udało się wysłać logu: %1$s</string>
     <string name="settings_diag_github_opened">Otwarto formularz zgłoszenia GitHub w przeglądarce.</string>
-    <string name="about_feedback_title">POMYSŁY I ZGŁOSZENIA</string>
-    <string name="about_feedback_body">Masz pomysł na funkcję, raport kompatybilności urządzenia albo błąd? Otwórz lekkie zgłoszenie GitHub bez wklejania logów.</string>
     <string name="about_feedback_action">Utwórz zgłoszenie na GitHub</string>
     <string name="settings_diag_lan_start">Włącz podgląd logów Wi-Fi (bez ADB)</string>
     <string name="settings_diag_lan_stop">Zatrzymaj podgląd logów Wi-Fi</string>

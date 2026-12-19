@@ -270,11 +270,13 @@ com.whatsapp</string>
     <string name="home_no_model_title">Nenhum modelo carregado</string>
     <string name="back_to_home">Voltar ao início</string>
     <string name="about_version_format">Versão %1$s · IA no aparelho</string>
-    <string name="about_lead">O Hanami roda modelos Liquid AI LFM3 direto neste celular. LFM3 é a família de modelos; Hanami é a interface.</string>
     <string name="about_section_privacy_title">PRIVADO POR PADRÃO</string>
-    <string name="about_section_privacy_body">Inferência de texto, foto, documento e voz roda localmente via llama.cpp, com zero telemetria. A busca na web opcional via SearXNG HTTPS fica desativada até você configurar e ativar em Configurações.</string>
+    <string name="about_section_privacy_body">Suas palavras, fotos, documentos e voz são processados neste celular, sem telemetria. A busca na web fica desativada até você ativá-la.</string>
     <string name="about_section_actions_title">AÇÕES ANDROID PROTEGIDAS</string>
-    <string name="about_section_actions_body">Temporizadores, alarmes, lembretes e atualizações de calendário propostos pelo modelo nunca executam em silêncio — ações sensíveis exigem aprovação explícita única.</string>
+    <string name="about_section_actions_body">Temporizadores, alarmes, lembretes e mudanças no calendário nunca rodam em silêncio. Ações sensíveis pedem a sua aprovação antes, sempre.</string>
+    <string name="about_section_reflexes_title">REFLEXOS</string>
+    <string name="about_section_reflexes_body">O Hanami aprende tarefas repetidas no aparelho e as propõe de volta para você. Nada se instala sozinho, e cada ação continua pedindo aprovação antes.</string>
+    <string name="about_start_task">Começar uma tarefa</string>
 
     <!-- Chat Shell, Composer, Transcript & Empty State -->
     <string name="mode_web_search_short">Busca na web · modelo local</string>
@@ -483,8 +485,6 @@ com.whatsapp</string>
     <string name="settings_diag_paste_uploaded">Log enviado (%1$s) e issue do GitHub aberta.</string>
     <string name="settings_diag_paste_failed">Falha no envio: %1$s</string>
     <string name="settings_diag_github_opened">Formulário de issue do GitHub aberto no navegador.</string>
-    <string name="about_feedback_title">FEEDBACK E IDEIAS</string>
-    <string name="about_feedback_body">Tem uma ideia, sugestão de recurso, relato de compatibilidade de aparelho ou bug? Abra uma issue leve no GitHub, sem despejar logs.</string>
     <string name="about_feedback_action">Criar issue no GitHub</string>
     <string name="settings_diag_lan_start">Iniciar visualizador de log Wi-Fi (sem ADB)</string>
     <string name="settings_diag_lan_stop">Parar visualizador de log Wi-Fi</string>
