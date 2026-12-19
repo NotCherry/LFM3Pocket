@@ -149,7 +149,17 @@ object ReflexCompiler {
             .map { session -> session.sortedBy { it.timestampMs }.filter { it.succeeded } }
             .filter { it.size >= MIN_PATTERN_LENGTH }
 
-    private fun candidatePatterns(sessions: List<List<ReflexEvent>>): List<List<String>> {
+    /**
+     * How far the strongest repeated sequence is from becoming the first
+     * candidate, for the empty state: honest progress instead of a blank
+     * card. Rejected steps never count, exactly as in [compileAll].
+     */
+    fun progress(events: List<ReflexEvent>): ReflexProgress {
+        val best = patternCounts(successfulSessions(events)).values.maxOrNull() ?: 0
+        return ReflexProgress(repeated = minOf(best, MIN_SUPPORT), required = MIN_SUPPORT)
+    }
+
+    private fun patternCounts(sessions: List<List<ReflexEvent>>): Map<List<String>, Int> {
         val counts = HashMap<List<String>, Int>()
         for (session in sessions) {
             val tools = session.map { it.tool }
@@ -160,7 +170,11 @@ object ReflexCompiler {
                 }
             }
         }
-        return counts.entries
+        return counts
+    }
+
+    private fun candidatePatterns(sessions: List<List<ReflexEvent>>): List<List<String>> {
+        return patternCounts(sessions).entries
             .filter { it.value >= MIN_SUPPORT }
             .sortedWith(compareByDescending<Map.Entry<List<String>, Int>> { it.value * it.key.size }
                 .thenByDescending { it.key.size })

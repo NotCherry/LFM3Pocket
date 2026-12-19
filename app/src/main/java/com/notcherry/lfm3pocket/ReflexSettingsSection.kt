@@ -1,5 +1,6 @@
 package com.notcherry.lfm3pocket
 
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -38,7 +39,7 @@ class ReflexSettingsSection(
         container.removeAllViews()
         val policies = store.refreshCandidates(System.currentTimeMillis())
         if (policies.isEmpty()) {
-            container.addView(label(ui.getString(R.string.settings_reflex_empty), inkMuted))
+            addEmptyState(container)
             return
         }
         for (policy in policies) {
@@ -53,6 +54,50 @@ class ReflexSettingsSection(
             refresh()
         }
         container.addView(clear)
+    }
+
+    /**
+     * Empty state with honest progress (audit panel 8): how many repeats
+     * the strongest sequence has, what happens next, and the promise that
+     * consent is never bypassed. Ink carries the bar; gold stays reserved
+     * for the one primary action.
+     */
+    private fun addEmptyState(container: LinearLayout) {
+        val progress = store.progress()
+        val progressText = ui.getString(
+            R.string.settings_reflex_progress,
+            progress.repeated,
+            progress.required,
+        )
+        container.addView(label(progressText, ink))
+        val track = LinearLayout(ui.settingsActivity())
+        track.orientation = LinearLayout.HORIZONTAL
+        track.contentDescription = progressText
+        val trackParams = LinearLayout.LayoutParams(-1, ui.dp(4))
+        trackParams.topMargin = ui.dp(8)
+        trackParams.bottomMargin = ui.dp(8)
+        track.layoutParams = trackParams
+        track.setBackgroundColor(StillwaterUi.BORDER_SUBTLE)
+        if (progress.repeated > 0) {
+            val fill = View(ui.settingsActivity())
+            fill.setBackgroundColor(StillwaterUi.INK)
+            fill.layoutParams = LinearLayout.LayoutParams(
+                0,
+                -1,
+                progress.repeated.toFloat() / progress.required,
+            )
+            track.addView(fill)
+            val rest = View(ui.settingsActivity())
+            rest.layoutParams = LinearLayout.LayoutParams(
+                0,
+                -1,
+                1f - progress.repeated.toFloat() / progress.required,
+            )
+            track.addView(rest)
+        }
+        container.addView(track)
+        container.addView(label(ui.getString(R.string.settings_reflex_empty), inkMuted))
+        container.addView(label(ui.getString(R.string.settings_reflex_consent), inkMuted))
     }
 
     private fun evidenceLine(policy: ReflexPolicy): String {

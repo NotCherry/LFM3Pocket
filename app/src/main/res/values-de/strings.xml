@@ -881,13 +881,18 @@ com.whatsapp</string>
         <item quantity="other">~%1$d Sek. übrig</item>
     </plurals>
     <string name="settings_reflex_heading">Reflexe</string>
-    <string name="settings_reflex_body">Hanami erkennt wiederholte Aufgaben und kompiliert sie in kleine Richtlinien auf dem Gerät. Der Schattenmodus beobachtet nur. Installieren ist deine Entscheidung, jede Aktion fragt weiterhin um Zustimmung, und Zurücksetzen ist immer möglich.</string>
-    <string name="settings_reflex_empty">Noch keine wiederholte Aufgabe gefunden. Nutze Hanami normal; ein Kandidat erscheint hier mit seinen Belegen.</string>
+    <string name="settings_reflex_body">Hanami erkennt wiederholte Aufgaben und kompiliert sie in kleine Richtlinien auf dem Gerät. Der Schattenmodus beobachtet nur.</string>
+    <string name="settings_reflex_empty">Nutze Hanami normal. Wiederholt sich dieselbe Aufgabe, erscheint ihr Kandidat hier mit seinen Belegen.</string>
     <string name="settings_reflex_evidence">%1$s · Held-out-Genauigkeit %2$d%% · Risiko %3$d%% · %4$d-mal gesehen · %5$d KB</string>
     <string name="settings_reflex_shadow">Schatten</string>
     <string name="settings_reflex_install">Installieren</string>
     <string name="settings_reflex_rollback">Zurücksetzen</string>
     <string name="settings_reflex_clear">Spuren vergessen</string>
+    <string name="settings_reflex_progress">%1$d von %2$d Wiederholungen bis zum ersten Kandidaten</string>
+    <string name="settings_reflex_consent">Nichts installiert sich selbst. Ein Kandidat wartet auf deine Entscheidung, und jede Aktion fragt weiterhin zuerst.</string>
+    <string name="home_reflex_candidate_title">Eine wiederholte Aufgabe wartet auf deine Prüfung</string>
+    <string name="home_reflex_candidate_body">%1$d-mal gesehen · Held-out-Genauigkeit %2$d%%. Nichts läuft, bis du entscheidest.</string>
+    <string name="home_reflex_candidate_action">Kandidaten prüfen</string>
     <string name="tool_risk_safe">Risiko: sichere Aktion</string>
     <string name="tool_risk_confirm">Risiko: Bestätigung erforderlich</string>
     <string name="tool_risk_unavailable">Risiko nicht verfügbar</string>

@@ -463,6 +463,14 @@ internal class MainActivityUiBuilder(
         if (open) {
             syncInlineSettingsFields()
             settingsSearch?.refreshValues()
+            // Home Reflex candidate card: land on the section, not the top
+            // of the longest scroll. Consumed once so a recreate stays put.
+            if (host.intent?.getStringExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION) ==
+                BottomNavIntents.SECTION_REFLEXES
+            ) {
+                host.intent.removeExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION)
+                settingsSearch?.showSection(host.getString(R.string.settings_reflex_heading))
+            }
         }
     }
 

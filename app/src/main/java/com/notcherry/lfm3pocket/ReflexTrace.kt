@@ -80,6 +80,15 @@ data class ReflexPolicy(
         get() = steps.joinToString(" → ") { it.tool }
 }
 
+/** Progress toward the first candidate: best repeated sequence vs. the bar. */
+data class ReflexProgress(
+    val repeated: Int,
+    val required: Int,
+) {
+    val candidateReady: Boolean
+        get() = repeated >= required
+}
+
 /** Result of one shadow-mode prediction against what actually happened next. */
 data class ShadowVerdict(
     val predictedTool: String?,

@@ -70,13 +70,14 @@ private fun runRepair(
     }
 }
 
-@Suppress("LongParameterList", "CyclomaticComplexMethod") // Host callbacks + tab routing table.
+@Suppress("LongParameterList", "CyclomaticComplexMethod", "LongMethod") // Host callbacks + tab routing table.
 @Composable
 internal fun PocketNavigation(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenReflexes: () -> Unit,
     onOpenRecipe: (StarterRecipe) -> Unit,
     requestedDestination: String?,
     onDestinationConsumed: () -> Unit,
@@ -120,6 +121,7 @@ internal fun PocketNavigation(
                     onOpenChat = onOpenChat,
                     onNewChat = onNewChat,
                     onOpenSettings = onOpenSettings,
+                    onOpenReflexes = onOpenReflexes,
                     onRecipe = onOpenRecipe,
                     onRepair = onRepair,
                     onAbout = { controller.navigate(NavRoutes.ABOUT) },
@@ -342,12 +344,13 @@ private fun StillwaterAbout(onBack: () -> Unit) {
     }
 }
 
-@Suppress("LongParameterList") // Host callbacks, same wiring shape as PocketNavigation.
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Host callbacks + desk state.
 @Composable
 private fun StillwaterHome(
     onOpenChat: () -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenReflexes: () -> Unit,
     onRecipe: (StarterRecipe) -> Unit,
     onRepair: (RecipeRepair) -> Unit,
     onAbout: () -> Unit,
@@ -363,6 +366,7 @@ private fun StillwaterHome(
     var hasProjector by remember { mutableStateOf(false) }
     var hasConversation by remember { mutableStateOf(false) }
     var vaultReady by remember { mutableStateOf(false) }
+    var reflexCandidate by remember { mutableStateOf<ReflexPolicy?>(null) }
     var isModelLoaded by remember { mutableStateOf(false) }
     var isModelLoading by remember { mutableStateOf(false) }
     var librarySnapshot by remember {
@@ -403,6 +407,14 @@ private fun StillwaterHome(
         }
         hasConversation = prefs.getString("history_conversation_id", "").orEmpty().isNotBlank()
         vaultReady = RuntimePreferences(context).workspaceTreeUri().isNotBlank()
+        // A candidate surfaces on Home (batch 6). Compiling writes prefs,
+        // so only refresh when the traces say a candidate is ready and
+        // none is stored yet; the common no-candidate resume stays read-only.
+        val store = app?.reflexStore()
+        reflexCandidate = store?.policies()?.firstOrNull { it.state == ReflexState.CANDIDATE }
+            ?: store?.takeIf { it.progress().candidateReady }
+                ?.refreshCandidates(System.currentTimeMillis())
+                ?.firstOrNull { it.state == ReflexState.CANDIDATE }
     }
 
     DisposableEffect(lifecycleOwner, context) {
@@ -527,6 +539,15 @@ private fun StillwaterHome(
             RecommendedModelCard(
                 packageName = context.packageName,
                 onOpenSettings = onOpenSettings,
+            )
+        }
+        reflexCandidate?.let { candidate ->
+            Spacer(Modifier.height(space.space6))
+            ReflexCandidateCard(
+                support = candidate.support,
+                accuracyPercent = (candidate.heldOutAccuracy * 100).toInt(),
+                packageName = context.packageName,
+                onReview = onOpenReflexes,
             )
         }
         Spacer(Modifier.height(space.space6))

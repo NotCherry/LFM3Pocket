@@ -863,13 +863,18 @@ com.whatsapp</string>
         <item quantity="other">~%1$d s restantes</item>
     </plurals>
     <string name="settings_reflex_heading">Reflejos</string>
-    <string name="settings_reflex_body">Hanami detecta tareas repetidas y las compila en pequeñas políticas en el dispositivo. El modo sombra solo observa. Instalar es tu decisión, cada acción sigue pidiendo aprobación y revertir siempre está disponible.</string>
-    <string name="settings_reflex_empty">Aún no se encontró una tarea repetida. Usa Hanami con normalidad; un candidato aparecerá aquí con su evidencia.</string>
+    <string name="settings_reflex_body">Hanami detecta tareas repetidas y las compila en pequeñas políticas en el dispositivo. El modo sombra solo observa.</string>
+    <string name="settings_reflex_empty">Usa Hanami con normalidad. Cuando la misma tarea se repita, su candidato aparecerá aquí con su evidencia.</string>
     <string name="settings_reflex_evidence">%1$s · precisión held-out %2$d%% · riesgo %3$d%% · visto %4$d veces · %5$d KB</string>
     <string name="settings_reflex_shadow">Sombra</string>
     <string name="settings_reflex_install">Instalar</string>
     <string name="settings_reflex_rollback">Revertir</string>
     <string name="settings_reflex_clear">Olvidar rastros</string>
+    <string name="settings_reflex_progress">%1$d de %2$d repeticiones hacia el primer candidato</string>
+    <string name="settings_reflex_consent">Nada se instala solo. Un candidato espera tu decisión y cada acción sigue pidiendo aprobación primero.</string>
+    <string name="home_reflex_candidate_title">Una tarea repetida espera tu revisión</string>
+    <string name="home_reflex_candidate_body">Vista %1$d veces · precisión held-out %2$d%%. Nada se ejecuta hasta que decidas.</string>
+    <string name="home_reflex_candidate_action">Revisar el candidato</string>
     <string name="tool_risk_safe">Riesgo: acción segura</string>
     <string name="tool_risk_confirm">Riesgo: requiere confirmación</string>
     <string name="tool_risk_unavailable">Riesgo no disponible</string>

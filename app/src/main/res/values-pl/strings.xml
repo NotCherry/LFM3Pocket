@@ -900,13 +900,18 @@ com.whatsapp</string>
         <item quantity="other">pozostało ~%1$d s</item>
     </plurals>
     <string name="settings_reflex_heading">Refleksy</string>
-    <string name="settings_reflex_body">Hanami zauważa powtarzalne zadania i kompiluje je w małe polityki na urządzeniu. Tryb cienia tylko obserwuje. Instalacja to Twoja decyzja, każda akcja nadal wymaga akceptacji, a wycofanie jest zawsze dostępne.</string>
-    <string name="settings_reflex_empty">Nie znaleziono jeszcze powtarzalnego zadania. Używaj Hanami normalnie; kandydat pojawi się tutaj z dowodami.</string>
+    <string name="settings_reflex_body">Hanami zauważa powtarzalne zadania i kompiluje je w małe polityki na urządzeniu. Tryb cienia tylko obserwuje.</string>
+    <string name="settings_reflex_empty">Używaj Hanami normalnie. Gdy to samo zadanie się powtórzy, kandydat pojawi się tutaj z dowodami.</string>
     <string name="settings_reflex_evidence">%1$s · dokładność held-out %2$d%% · ryzyko %3$d%% · widziano %4$d razy · %5$d KB</string>
     <string name="settings_reflex_shadow">Cień</string>
     <string name="settings_reflex_install">Instaluj</string>
     <string name="settings_reflex_rollback">Wycofaj</string>
     <string name="settings_reflex_clear">Zapomnij ślady</string>
+    <string name="settings_reflex_progress">%1$d z %2$d powtórzeń do pierwszego kandydata</string>
+    <string name="settings_reflex_consent">Nic nie instaluje się samo. Kandydat czeka na Twoją decyzję, a każda akcja nadal najpierw pyta.</string>
+    <string name="home_reflex_candidate_title">Powtarzalne zadanie czeka na przegląd</string>
+    <string name="home_reflex_candidate_body">Widziano %1$d razy · dokładność held-out %2$d%%. Nic nie działa, dopóki nie zdecydujesz.</string>
+    <string name="home_reflex_candidate_action">Przejrzyj kandydata</string>
     <string name="tool_risk_safe">Ryzyko: bezpieczna akcja</string>
     <string name="tool_risk_confirm">Ryzyko: wymaga potwierdzenia</string>
     <string name="tool_risk_unavailable">Ryzyko niedostępne</string>
