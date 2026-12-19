@@ -390,6 +390,9 @@ public final class ChatSession {
                     restoredText=cleaned.answer;
                     restoredReasoning=cleaned.reasoning;
                 }
+                // Rows checkpointed mid-tool-call (process death before the
+                // closing tags) hold raw protocol markup; it never renders.
+                restoredText=ModelToolBridge.stripToolCallMarkup(restoredText);
             }
             messages.add(new Message(row.role,restoredText,restoredReasoning,Collections.emptyList(),
                     interrupted && "assistant".equals(row.role),row.turnId,row.mediaRef,null,refs,row.toolCalls));
@@ -737,7 +740,7 @@ public final class ChatSession {
             final String failure=safeFailureMessage(unexpected);
             if(!finishPosted) {
                 finishPosted=true;
-                ui.post(() -> finish(turn,Collections.emptyList(),failure,useSearch,null,null,null,false),0);
+                ui.post(() -> finish(turn,Collections.emptyList(),failure,useSearch,null,null,null),0);
             }
         } finally {
             for(Attachment attachment:turn.media) {
@@ -747,7 +750,7 @@ public final class ChatSession {
             turn.workerFinished=true;
             cleanupDiscardedImage(turn);
             if(!finishPosted) {
-                ui.post(() -> finish(turn,Collections.emptyList(),null,useSearch,null,null,null,false),0);
+                ui.post(() -> finish(turn,Collections.emptyList(),null,useSearch,null,null,null),0);
             }
         }
     }
@@ -1199,7 +1202,7 @@ public final class ChatSession {
         String rawFinal=cleanedFinal.answer;
         String answer=overrideVisibleAnswer!=null
                 ? overrideVisibleAnswer
-                : (useToolLoop ? ModelToolBridge.stripToolCallMarkup(rawFinal) : rawFinal);
+                : ModelToolBridge.stripToolCallMarkup(rawFinal);
         if(failure!=null && answer.isEmpty()) answer="Could not finish this reply: "+failure;
         // Canary post-filter: covers a token planted in the user's message or
         // quoted text, which prompt-side redaction cannot remove.
@@ -1299,8 +1302,7 @@ public final class ChatSession {
         String saveFailure=persistTerminal(turn,question,answer,cleanedFinal.reasoning,speechTranscript,speechTranscriptStatus,terminal,toolHandledInLoop,resultToolCalls);
         final String historyFailure=saveFailure;
         final String finalOverride=overrideVisibleAnswer;
-        final boolean stripMarkup=useToolLoop;
-        ui.post(() -> finish(turn,resultSources,failure,useSearch,searchFailure,historyFailure,finalOverride,stripMarkup),0);
+        ui.post(() -> finish(turn,resultSources,failure,useSearch,searchFailure,historyFailure,finalOverride),0);
         return true;
     }
     private void replaceTurnToolCall(Turn turn, String placeholderId, ChatSnapshot.ToolCall call, boolean preserveResolved) {
@@ -1440,7 +1442,8 @@ public final class ChatSession {
             turn.lastPartialSaveAt=now;
             String snapshot=partial.toString()+pending.toString();
             ThinkingSanitizer.Cleaned cleaned=ThinkingSanitizer.clean(snapshot,turn.prefillsOpenThink());
-            try { persistence.updatePartial(turn.persistenceId,cleaned.answer,cleaned.reasoning,now); }
+            try { persistence.updatePartial(turn.persistenceId,
+                    ModelToolBridge.stripToolCallMarkup(cleaned.answer),cleaned.reasoning,now); }
             catch(Exception ignored) { }
         }
         if(scheduled) return;
@@ -1494,7 +1497,7 @@ public final class ChatSession {
     }
     private synchronized void finish(Turn turn,List<WebSearch.Source> sources,
                                      String failure,boolean searched,String searchFailure,String historyFailure,
-                                     String overrideVisibleAnswer,boolean stripToolMarkup) {
+                                     String overrideVisibleAnswer) {
         if(!current(turn)) return;
         drain();
         // Read live turn.toolCalls so any pre-finish recordCompletedToolCall update is preserved
@@ -1503,9 +1506,8 @@ public final class ChatSession {
         if(partial.length()>0 || failure!=null || overrideVisibleAnswer!=null || !calls.isEmpty()) {
             String raw=partial.toString();
             ThinkingSanitizer.Cleaned cleaned=ThinkingSanitizer.clean(raw,turn.prefillsOpenThink());
-            String answer=overrideVisibleAnswer!=null
-                    ? overrideVisibleAnswer
-                    : (stripToolMarkup ? ModelToolBridge.stripToolCallMarkup(cleaned.answer) : cleaned.answer);
+            String answer=ModelToolBridge.stripToolCallMarkup(
+                    overrideVisibleAnswer!=null ? overrideVisibleAnswer : cleaned.answer);
             if(failure!=null && answer.isEmpty())
                 answer="Could not finish this reply: "+failure;
             // Preserve exact raw model output for clean replies (no <think>, no template/tool markup)
@@ -1745,7 +1747,7 @@ public final class ChatSession {
         }
         if(active!=null) {
             ThinkingSanitizer.Cleaned cleaned=ThinkingSanitizer.clean(partial.toString(),active.prefillsOpenThink());
-            String visible=toolHost!=null ? ModelToolBridge.stripToolCallMarkup(cleaned.answer) : cleaned.answer;
+            String visible=ModelToolBridge.stripToolCallMarkup(cleaned.answer);
             turns.add(new ChatSnapshot.Turn("assistant",visible,cleaned.reasoning,
                     Collections.emptyList(),true,false,null,Collections.emptyList(),
                     snapshotTurnToolCalls(active)));

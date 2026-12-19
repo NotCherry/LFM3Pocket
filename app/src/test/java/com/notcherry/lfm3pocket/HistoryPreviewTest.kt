@@ -39,6 +39,21 @@ class HistoryPreviewTest {
     }
 
     @Test
+    fun interruptedToolCallMarkupNeverReachesPreview() {
+        // Issue #565: legacy row checkpointed mid-tool-call, unclosed block.
+        val raw = "<tool_call>\n<function=set_timer>\n<parameter=seconds>\n300\n" +
+            "</parameter>\n<parameter=label>\n5 minutes\n</parameter>\n"
+        assertEquals("", cleanHistoryPreviewText("assistant", raw))
+    }
+
+    @Test
+    fun proseBeforeToolCallPreviewsWithoutMarkup() {
+        val raw = "Timer set.\n<tool_call><function=set_timer>" +
+            "<parameter=seconds>300</parameter></function></tool_call>"
+        assertEquals("Timer set.", cleanHistoryPreviewText("assistant", raw))
+    }
+
+    @Test
     fun userTextKeepsWordsDropsMarkdown() {
         assertEquals(
             "Plan for Monday",

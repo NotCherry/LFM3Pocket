@@ -54,7 +54,8 @@ private val MARKDOWN_LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
  */
 internal fun cleanHistoryPreviewText(role: String, raw: String): String {
     val body = if (role == "assistant") {
-        ThinkingSanitizer.clean(raw).answer
+        // Legacy rows checkpointed mid-tool-call hold raw protocol markup.
+        ModelToolBridge.stripToolCallMarkup(ThinkingSanitizer.clean(raw).answer)
     } else {
         raw
     }
@@ -357,9 +358,11 @@ class HistoryActivity : ComponentActivity() {
 
 
 internal fun historySearchSnippetAnnotated(rawSnippet: String, base: SpanStyle, highlight: SpanStyle) = buildAnnotatedString {
-    // Same rule as the list preview: [cite: …] labels are model syntax.
-    // Highlight markers are private-use chars and survive the strip.
-    val snippet = rawSnippet.replace(CITE_LABEL, " ")
+    // Same rule as the list preview: [cite: …] labels and raw tool-call
+    // markup are model syntax. Highlight markers are private-use chars
+    // and survive the strip.
+    val snippet = ModelToolBridge.stripToolCallMarkup(rawSnippet)
+        .replace(CITE_LABEL, " ")
     val start = HistoryFtsQuery.SNIPPET_HIGHLIGHT_START
     val end = HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
     var i = 0
