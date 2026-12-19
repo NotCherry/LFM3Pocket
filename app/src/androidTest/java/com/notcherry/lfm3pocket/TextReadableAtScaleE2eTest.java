@@ -484,8 +484,21 @@ public final class TextReadableAtScaleE2eTest {
         }
         assertTrue(label + " never laid out", text.getWidth() > 0 && text.getHeight() > 0 && text.getLayout() != null);
         assertTrue(label + " text clipped or ellipsized: \"" + value + "\" h=" + text.getHeight()
-                        + " layoutH=" + text.getLayout().getHeight(),
+                        + " layoutH=" + text.getLayout().getHeight() + ancestorChain(text),
                 StillwaterReadable.textFullyVisible(text));
+    }
+
+    private static String ancestorChain(View view) {
+        StringBuilder chain = new StringBuilder();
+        android.view.ViewParent parent = view.getParent();
+        for (int depth = 0; depth < 8 && parent instanceof View; depth++, parent = parent.getParent()) {
+            View pv = (View) parent;
+            chain.append(" <- ").append(pv.getClass().getSimpleName())
+                    .append("[h=").append(pv.getHeight())
+                    .append(",mh=").append(pv.getMeasuredHeight())
+                    .append(",vis=").append(pv.getVisibility()).append("]");
+        }
+        return chain.toString();
     }
 
     private static void waitForLayout(View view) throws InterruptedException {

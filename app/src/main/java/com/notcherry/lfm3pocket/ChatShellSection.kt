@@ -244,12 +244,26 @@ internal class ChatShellSection(
                 ) {
                     val heightSize = MeasureSpec.getSize(heightMeasureSpec)
                     if (heightSize > 0 &&
-                        MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED
+                        MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                        childCount == 2
                     ) {
+                        // Media host first: it is wrap-content chrome that must
+                        // never clip; ChatPanel gets exactly the remainder.
+                        val panel = getChildAt(0)
+                        val media = getChildAt(1)
+                        media.measure(
+                            widthMeasureSpec,
+                            MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.AT_MOST),
+                        )
+                        val panelParams = panel.layoutParams as LayoutParams
+                        val previousHeight = panelParams.height
+                        panelParams.height =
+                            maxOf(0, heightSize - media.measuredHeight)
                         super.onMeasure(
                             widthMeasureSpec,
                             MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY),
                         )
+                        panelParams.height = previousHeight
                     } else {
                         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
                     }
