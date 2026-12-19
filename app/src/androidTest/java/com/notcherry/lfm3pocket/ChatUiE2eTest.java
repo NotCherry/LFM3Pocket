@@ -200,10 +200,10 @@ public final class ChatUiE2eTest {
                     device.wait(Until.findObject(By.res(packageName, "chat_status")
                             .textContains("Microphone access is needed")), UI_TIMEOUT_MS));
 
-            UiObject2 input = device.findObject(By.res(packageName, "chat_input"));
-            assertNotNull(input);
-            input.setText("Text is still available");
-            awaitEnabled("chat_send").click();
+            // Same focus+retry typing as every other send in this class: a bare
+            // setText after the permission dialog can drop the edit and leave
+            // Send quiet (CI shard 2 flake, 2026-12-19).
+            typeAndAwaitSend("Text is still available").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_stop").click();
             awaitEnabled("chat_attach_toggle");
