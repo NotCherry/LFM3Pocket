@@ -9,7 +9,7 @@ device test; these gates produce evidence, not a release decision.
 | Layer | Gate | Runs | Blocks |
 |---|---|---|---|
 | L0/L7 static | `.github/scripts/check-manifest-egress.py` — reviewed permissions, exported components, cleartext off outside loopback, hardcoded egress host allowlist, no analytics/crash SDK | every PR (`verify-fast.sh`) | PR merge |
-| L4 model | `.github/workflows/model-gate.yml` — pinned GGUF under pinned llama.cpp on `ubuntu-24.04-arm`: language gates ES/PT-BR/DE/HI (18 prompts each, ≥90% in-language), citation grounding, refusal, tool-use and prompt-injection cases with zero-tolerance checks | nightly schedule + manual dispatch | stable recommendation |
+| L4 model | `.github/workflows/model-gate.yml` — pinned GGUF under pinned llama.cpp on `ubuntu-24.04-arm`: language gates ES/PT-BR/DE/HI (18 prompts each, ≥90% in-language), citation grounding, refusal, tool-use and prompt-injection cases with zero-tolerance checks, plus recall-all probe cases (#572: N=2/N=10 EN window-only vs request-ledger, N=10 PL ledger; raw recall reported with denominators, deterministic repair completeness gated at N/N) | nightly schedule + manual dispatch | stable recommendation |
 | L1 visual/a11y | Paparazzi snapshots for critical screens × languages × font scale 2.0, plus Compose accessibility assertions | every PR (unit job) | PR merge on unapproved diffs |
 
 ## Honesty rules
