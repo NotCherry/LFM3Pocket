@@ -97,7 +97,7 @@ internal class MainActivityUiBuilder(
                     ),
                 ),
             )
-        host.chatShellSection.mountChrome(content, ink, inkMuted, accent)
+        host.chatShellSection.mountChrome(content, ink, inkMuted)
 
         host.settingsHost = buildSettingsHost(surface, ink, inkMuted, accent)
         host.settingsHost.visibility = View.GONE
@@ -109,7 +109,6 @@ internal class MainActivityUiBuilder(
         host.photoButton = host.chatShellSection.photoButton()
         host.cameraButton = host.chatShellSection.cameraButton()
         host.documentButton = host.chatShellSection.documentButton()
-        host.recordButton = host.chatShellSection.recordButton()
         host.speakButton = host.chatShellSection.speakButton()
 
         // Constant text bottom navigation, below chat and settings alike.
@@ -122,7 +121,7 @@ internal class MainActivityUiBuilder(
         host.photoButton.setOnClickListener { host.pickPhoto() }
         host.cameraButton.setOnClickListener { host.takePhoto() }
         host.documentButton.setOnClickListener { host.pickDocument() }
-        host.voiceCoordinator.bindRecordButton(host.recordButton)
+        host.chatShellSection.bindVoiceToggle(Runnable { host.voiceCoordinator.onRecordClicked() })
         host.speakButton.setOnClickListener { host.voiceCoordinator.toggleSpokenReply() }
         // Keep Settings open across interface-size recreate via EXTRA_OPEN_SETTINGS only.
         // Do not persist settings_open in savedInstanceState — InferenceSettingsE2eTest and
@@ -519,7 +518,7 @@ internal class MainActivityUiBuilder(
         host.photoButton.isEnabled = !busyNow
         host.cameraButton.isEnabled = !busyNow
         if (host.documentButton != null) host.documentButton.isEnabled = !busyNow
-        host.voiceCoordinator.paintVoiceControls(host.recordButton, host.speakButton, host.voiceUiStatus)
+        host.voiceCoordinator.paintVoiceControls(host.speakButton, host.voiceUiStatus, host.chatPanel)
 
         val recording = host.voiceCoordinator.recordingActive()
         val playback = host.voiceCoordinator.playbackActive()
