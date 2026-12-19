@@ -396,6 +396,11 @@ com.whatsapp</string>
     <string name="history_open_error">Dieses Gespräch konnte nicht geöffnet werden</string>
     <string name="history_search_hint">Gespeicherte Nachrichten suchen</string>
     <string name="history_search_empty">Keine Nachrichten entsprechen deiner Suche.</string>
+    <string name="history_group_today">Heute</string>
+    <string name="history_group_yesterday">Gestern</string>
+    <string name="history_group_earlier">Früher</string>
+    <string name="history_delete_media_error">Gespräch gelöscht, aber einige temporäre Medien konnten nicht entfernt werden.</string>
+    <string name="history_delete_all_media_error">Verlauf gelöscht, aber einige temporäre Medien konnten nicht entfernt werden.</string>
 
     <!-- Camera & Tool Confirmation -->
     <string name="camera_capture_cd">Aufnehmen</string>
