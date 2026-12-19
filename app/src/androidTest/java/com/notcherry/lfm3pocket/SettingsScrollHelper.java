@@ -26,9 +26,23 @@ import androidx.test.uiautomator.Until;
 final class SettingsScrollHelper {
     private SettingsScrollHelper() {}
 
-    /** Opens Settings from chat via the overflow (⋮) menu if not already open. */
+    /** Opens Settings via the constant bottom navigation if not already open. */
     static void openSettings(UiDevice device, String pkg, long timeoutMs) {
         if (device.findObject(By.res(pkg, "model_configuration_scroll")) != null) return;
+        // The nav node is recomposed on status paints; a found node can go
+        // stale before the click lands, so re-find and retry bounded.
+        for (int attempt = 0; attempt < 4; attempt++) {
+            UiObject2 tab = device.wait(
+                    Until.findObject(By.res(pkg, "home_settings")), timeoutMs);
+            if (tab == null) break;
+            try {
+                tab.click();
+            } catch (androidx.test.uiautomator.StaleObjectException stale) {
+                continue;
+            }
+            if (device.wait(Until.findObject(
+                    By.res(pkg, "model_configuration_scroll")), 3000) != null) return;
+        }
         UiObject2 overflow = device.wait(Until.findObject(By.res(pkg, "chat_overflow").enabled(true)), timeoutMs);
         assertNotNull("Expected chat_overflow control", overflow);
         overflow.click();

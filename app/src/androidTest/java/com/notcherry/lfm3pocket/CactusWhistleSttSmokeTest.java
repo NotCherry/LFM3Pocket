@@ -221,6 +221,9 @@ public class CactusWhistleSttSmokeTest {
             record.click();
             assertTrue(app.awaitCaptured());
 
+            // Citation gate: document answers must quote a verified fragment.
+            app.scriptedEngine().setAssistantTokenOverride(
+                    "FAKE_STREAM_BEGIN\n[cite: sample-graphics.pdf] \"Hanami PDF fixture: codeword SUNRISE-42\"");
             app.scriptedEngine().completeFirstTurn();
             record = device.wait(Until.findObject(By.res(pkg, "voice_record").enabled(true)), UI_TIMEOUT_MS);
             assertNotNull(record);
