@@ -28,8 +28,10 @@ import com.notcherry.lfm3pocket.ui.theme.atlasTypography
  * stays muted — gold is reserved for the one primary action and the
  * active navigation mark. A missing requirement is stated in the row
  * itself, and tapping the row runs the concrete repair step instead of
- * failing silently. Used by Tasks (all jobs) and Home (first three).
+ * failing silently. Used by Tasks (all jobs, no composer on that
+ * screen), Home (first three), and the empty chat state (all jobs).
  */
+
 @Composable
 fun StarterTaskList(
     recipes: List<StarterRecipe>,
@@ -134,3 +136,10 @@ private fun repairTextRes(repair: RecipeRepair): Int =
         RecipeRepair.OPEN_SETTINGS -> R.string.recipe_repair_open_settings
         RecipeRepair.CHOOSE_VAULT -> R.string.recipe_repair_choose_vault
     }
+
+/** Everything the list needs from the host, bundled to keep call sites lean. */
+data class RecipeListDeps(
+    val environment: RecipeEnvironment = RecipeEnvironment(false, false, false),
+    val onRecipe: (StarterRecipe) -> Unit = {},
+    val onRepair: (RecipeRepair) -> Unit = {},
+)

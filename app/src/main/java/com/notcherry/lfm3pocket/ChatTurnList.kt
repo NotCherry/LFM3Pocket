@@ -102,7 +102,7 @@ fun ChatTurnList(
     modelLoading: Boolean = false,
     selectedModelName: String = "",
     onOpenSettings: () -> Unit = {},
-    recipes: RecipeCardsDeps = RecipeCardsDeps(),
+    recipes: RecipeListDeps = RecipeListDeps(),
     onRetryInterrupted: (String) -> Unit = {},
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
 ) {
@@ -354,7 +354,7 @@ private fun EmptyConversation(
     modelLoading: Boolean,
     selectedModelName: String,
     onOpenSettings: () -> Unit,
-    recipes: RecipeCardsDeps,
+    recipes: RecipeListDeps,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
@@ -372,8 +372,20 @@ private fun EmptyConversation(
             style = type.body,
             color = atlas.inkSoft,
         )
-        Spacer(Modifier.height(space.space4))
-        StarterRecipeCards(packageName = packageName, deps = recipes)
+        Spacer(Modifier.height(space.space5))
+        Text(
+            text = stringResource(R.string.recipe_heading),
+            style = type.label,
+            color = atlas.inkMuted,
+        )
+        Spacer(Modifier.height(space.space2))
+        StarterTaskList(
+            recipes = StarterRecipes.all,
+            environment = recipes.environment,
+            packageName = packageName,
+            onRecipe = recipes.onRecipe,
+            onRepair = recipes.onRepair,
+        )
     }
 }
 

@@ -341,7 +341,7 @@ class ChatPanel @JvmOverloads constructor(
                     modelLoading = modelLoadingState,
                     selectedModelName = selectedModelName,
                     onOpenSettings = { openSettings.run() },
-                    recipes = RecipeCardsDeps(
+                    recipes = RecipeListDeps(
                         environment = recipeEnvState,
                         onRecipe = { recipe -> onRecipe.accept(recipe) },
                         onRepair = { repair -> onRecipeRepair.accept(repair) },

@@ -3,10 +3,12 @@ package com.notcherry.lfm3pocket
 import androidx.annotation.StringRes
 
 /**
- * Starter jobs ("use-case recipes"): one-tap cards on the empty chat state
- * that turn Hanami's existing features into ready-made work. Recipes are
- * plain data in this file so a new one needs no UI changes; the card UI and
- * the action wiring only read [StarterRecipes.all].
+ * Starter jobs ("use-case recipes"): one-tap rows in the numbered list
+ * (Tasks, Home, empty chat) that turn Hanami's existing features into
+ * ready-made work. Recipes are plain data in this file so a new one
+ * needs no UI changes; the list UI and the action wiring only read
+ * [StarterRecipes.all]. No icons: numbering is the only ornament
+ * (docs/design-standards.md).
  *
  * A recipe never bypasses the existing Approve/Reject tool cards: it only
  * prefills a prompt, opens an existing picker, or sends one ordinary chat
@@ -41,7 +43,6 @@ data class StarterRecipe(
     @StringRes val titleRes: Int,
     @StringRes val subtitleRes: Int,
     @StringRes val promptRes: Int,
-    val icon: String,
     val input: RecipeInput,
     val requirements: Set<RecipeRequirement>,
     val sendImmediately: Boolean,
@@ -73,7 +74,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_voice_title,
                 subtitleRes = R.string.recipe_voice_subtitle,
                 promptRes = R.string.recipe_voice_prompt,
-                icon = "🎙",
                 input = RecipeInput.VOICE,
                 requirements = emptySet(),
                 sendImmediately = false,
@@ -83,7 +83,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_contract_title,
                 subtitleRes = R.string.recipe_contract_subtitle,
                 promptRes = R.string.recipe_contract_prompt,
-                icon = "§",
                 input = RecipeInput.DOCUMENT,
                 requirements = setOf(RecipeRequirement.MODEL),
                 sendImmediately = false,
@@ -93,7 +92,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_vault_title,
                 subtitleRes = R.string.recipe_vault_subtitle,
                 promptRes = R.string.recipe_vault_prompt,
-                icon = "⌂",
                 input = RecipeInput.VAULT,
                 requirements = setOf(RecipeRequirement.MODEL, RecipeRequirement.VAULT),
                 sendImmediately = false,
@@ -103,7 +101,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_menu_title,
                 subtitleRes = R.string.recipe_menu_subtitle,
                 promptRes = R.string.recipe_menu_prompt,
-                icon = "◉",
                 input = RecipeInput.PHOTO,
                 requirements = setOf(RecipeRequirement.MODEL, RecipeRequirement.VISION),
                 sendImmediately = false,
@@ -113,7 +110,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_meeting_title,
                 subtitleRes = R.string.recipe_meeting_subtitle,
                 promptRes = R.string.recipe_meeting_prompt,
-                icon = "✎",
                 input = RecipeInput.TEXT,
                 requirements = setOf(RecipeRequirement.MODEL),
                 sendImmediately = false,
@@ -123,7 +119,6 @@ object StarterRecipes {
                 titleRes = R.string.recipe_airplane_title,
                 subtitleRes = R.string.recipe_airplane_subtitle,
                 promptRes = R.string.recipe_airplane_prompt,
-                icon = "✈",
                 input = RecipeInput.NONE,
                 requirements = setOf(RecipeRequirement.MODEL),
                 sendImmediately = true,
