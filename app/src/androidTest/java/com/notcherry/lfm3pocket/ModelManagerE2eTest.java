@@ -48,8 +48,8 @@ public final class ModelManagerE2eTest {
         SettingsScrollHelper.openSettings(device,pkg,WAIT);
     }
     private void backToChat(UiDevice device,String pkg) {
-        UiObject2 back=device.wait(Until.findObject(By.res(pkg,"settings_back").enabled(true)),WAIT);
-        assertNotNull("settings_back",back);back.click();
+        UiObject2 back=device.wait(Until.findObject(By.res(pkg,"nav_chat").enabled(true)),WAIT);
+        assertNotNull("nav_chat",back);back.click();
         assertNotNull(device.wait(Until.findObject(By.res(pkg,"chat_send")),WAIT));
     }
     private void click(ActivityScenario<MainActivity> scenario,UiDevice device,String text) {

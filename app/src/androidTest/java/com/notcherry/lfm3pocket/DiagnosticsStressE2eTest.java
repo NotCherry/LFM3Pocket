@@ -74,8 +74,8 @@ public final class DiagnosticsStressE2eTest {
     }
 
     private void backToChat() {
-        UiObject2 back = device.wait(Until.findObject(By.res(pkg, "settings_back").enabled(true)), UI_TIMEOUT_MS);
-        assertNotNull("settings_back", back);
+        UiObject2 back = device.wait(Until.findObject(By.res(pkg, "nav_chat").enabled(true)), UI_TIMEOUT_MS);
+        assertNotNull("nav_chat", back);
         back.click();
         assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_send")), UI_TIMEOUT_MS));
     }

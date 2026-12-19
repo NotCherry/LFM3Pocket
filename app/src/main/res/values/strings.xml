@@ -62,7 +62,6 @@
         <item quantity="other">%1$d documents attached. Add a question and press Send.</item>
     </plurals>
     <string name="importing_document">Reading document…</string>
-    <string name="back_to_chat">Back to chat</string>
     <string name="settings_title">Settings</string>
     <string name="settings_saved_confirmation">Saved</string>
     <string name="settings_search_hint">Search settings</string>
@@ -522,11 +521,8 @@ com.whatsapp</string>
     <string name="attach_media_hide_cd">Hide photo, camera, and document options</string>
     <string name="attach_media_state_expanded">Expanded</string>
     <string name="attach_media_state_collapsed">Collapsed</string>
-    <string name="settings_mode_normal">Normal</string>
-    <string name="settings_mode_advanced">Advanced</string>
-    <string name="settings_mode_normal_hint">Showing everyday essentials. Switch to Advanced for inference tuning, background runtime, MCP servers, and diagnostics.</string>
-    <string name="settings_mode_advanced_hint">Power-user controls for inference speed, vision images, background runtime, external tools, and diagnostics.</string>
-    <string name="settings_switch_to_advanced">Open Advanced settings</string>
+    <string name="settings_group_normal">Normal</string>
+    <string name="settings_group_advanced">Advanced</string>
 
     <!-- Model & Projector Library Hub & Quick Switcher -->
     <string name="model_status_loaded">Loaded in memory</string>

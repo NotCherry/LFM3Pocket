@@ -63,7 +63,6 @@
         <item quantity="other">Załączono %1$d dokumentów. Dodaj pytanie i naciśnij Wyślij.</item>
     </plurals>
     <string name="importing_document">Czytanie dokumentu…</string>
-    <string name="back_to_chat">Wróć do czatu</string>
     <string name="settings_title">Ustawienia</string>
     <string name="settings_saved_confirmation">Zapisano</string>
     <string name="settings_search_hint">Szukaj w ustawieniach</string>
@@ -533,11 +532,8 @@ com.whatsapp</string>
     <string name="attach_media_hide_cd">Ukryj opcje zdjęcia, aparatu i dokumentu</string>
     <string name="attach_media_state_expanded">Rozwinięte</string>
     <string name="attach_media_state_collapsed">Zwinięte</string>
-    <string name="settings_mode_normal">Podstawowe</string>
-    <string name="settings_mode_advanced">Zaawansowane</string>
-    <string name="settings_mode_normal_hint">Wyświetlane są podstawowe opcje. Przełącz na Zaawansowane, aby dostosować parametry modelu, działanie w tle, serwery MCP i diagnostykę.</string>
-    <string name="settings_mode_advanced_hint">Opcje dla zaawansowanych: wydajność modelu, obrazy wizji, działanie w tle, narzędzia zewnętrzne i diagnostyka.</string>
-    <string name="settings_switch_to_advanced">Otwórz ustawienia zaawansowane</string>
+    <string name="settings_group_normal">Podstawowe</string>
+    <string name="settings_group_advanced">Zaawansowane</string>
 
     <!-- Biblioteka modeli, projektorów i szybkie przełączanie -->
     <string name="model_status_loaded">Załadowany w pamięci</string>

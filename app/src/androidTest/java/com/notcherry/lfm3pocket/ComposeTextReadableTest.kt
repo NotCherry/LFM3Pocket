@@ -50,7 +50,6 @@ class ComposeTextReadableTest {
     @Test fun settingsScreenReadableAtFontScaleTwoEnglish() {
         renderSettings(fontScale = 2f, widthDp = 320, heightDp = 1200, locale = Locale.ENGLISH)
         assertDisplayedWithoutOverflow("Settings")
-        assertDisplayedWithoutOverflow("Back to chat")
         // Instant save (#555): one Saved receipt instead of Save buttons.
         assertDisplayedWithoutOverflow("Saved")
         assertDisplayedWithoutOverflow("Interface size")
@@ -67,7 +66,6 @@ class ComposeTextReadableTest {
             locale = Locale.forLanguageTag("pl"),
         )
         assertDisplayedWithoutOverflow("Ustawienia")
-        assertDisplayedWithoutOverflow("Wróć do czatu")
         assertDisplayedWithoutOverflow("Zapisano")
         assertDisplayedWithoutOverflow("Rozmiar interfejsu")
         assertScrollableDisplayedWithoutOverflow("Kontekst")
@@ -227,7 +225,6 @@ class ComposeTextReadableTest {
                         onSearchEnabledChange = { search = it },
                         onSaveInference = {},
                         onSaveSearch = {},
-                        onBack = {},
                         modifier = Modifier.fillMaxSize(),
                         interfaceScale = size,
                         onInterfaceScaleChange = {

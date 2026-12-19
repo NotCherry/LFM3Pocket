@@ -64,7 +64,7 @@ public final class BackgroundNotificationE2eTest {
             if (captureShots) shootShade("notification_idle.png");
 
             SettingsScrollHelper.openSettings(device, pkg, UI_WAIT);
-            assertNotNull("Settings did not open", device.wait(Until.hasObject(By.res(pkg, "settings_back")), UI_WAIT));
+            assertNotNull("Settings did not open", device.wait(Until.hasObject(By.res(pkg, "settings_search_input")), UI_WAIT));
             SettingsScrollHelper.scrollToViewId(scenario, device, R.id.settings_keep_loaded);
             UiObject2 keep = device.wait(Until.findObject(By.res(pkg, "settings_keep_loaded")), UI_WAIT);
             assertNotNull("Keep-loaded control missing in settings", keep);
@@ -77,8 +77,8 @@ public final class BackgroundNotificationE2eTest {
                     device.wait(Until.findObject(By.res(pkg, "settings_lock_preview")), UI_WAIT));
             if (captureShots) shoot("settings_background.png");
 
-            UiObject2 back = device.wait(Until.findObject(By.res(pkg, "settings_back").enabled(true)), UI_WAIT);
-            assertNotNull("Settings back control missing", back);
+            UiObject2 back = device.wait(Until.findObject(By.res(pkg, "nav_chat").enabled(true)), UI_WAIT);
+            assertNotNull("Chat navigation tab missing", back);
             back.click();
             assertNotNull("Chat did not return after closing settings",
                     device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_WAIT));

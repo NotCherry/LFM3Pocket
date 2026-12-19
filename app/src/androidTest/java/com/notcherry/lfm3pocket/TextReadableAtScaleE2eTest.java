@@ -97,23 +97,34 @@ public final class TextReadableAtScaleE2eTest {
                             .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true))) {
                 assertNotNull("settings @" + scale,
                         device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), WAIT));
-                SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
                 AtomicReference<String> failure = new AtomicReference<>();
+                // List screen: search + both group headings, no section wall.
                 scenario.onActivity(activity -> {
                     try {
                         assertEquals("activity fontScale @" + scale,
                                 scale, activity.getResources().getConfiguration().fontScale, 0.05f);
+                        assertEquals("Normal group heading must be visible on the list@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.settings_group_normal).getVisibility());
+                        assertEquals("Advanced group heading must be visible on the list@" + scale,
+                                View.VISIBLE, activity.findViewById(R.id.settings_group_advanced).getVisibility());
+                        assertEquals("Section screens stay closed on the list@" + scale,
+                                View.GONE, activity.findViewById(R.id.settings_back).getVisibility());
+                        assertReadableAfterLayout(activity.findViewById(R.id.settings_group_normal),
+                                "settings_group_normal@" + scale);
+                        assertReadableAfterLayout(activity.findViewById(R.id.settings_group_advanced),
+                                "settings_group_advanced@" + scale);
+                        assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                "settings_search_input@" + scale);
+                    } catch (AssertionError | InterruptedException error) {
+                        failure.set(error.getMessage());
+                    }
+                });
+                assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                // Model section screen.
+                SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
+                scenario.onActivity(activity -> {
+                    try {
                         assertOpenStorageLabelIsKnownLocale(activity);
-                        assertEquals("Normal group must be visible by default@" + scale,
-                                View.VISIBLE, activity.findViewById(R.id.settings_normal_group).getVisibility());
-                        assertEquals("Advanced group must be GONE in Normal mode@" + scale,
-                                View.GONE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
-                        assertTrue("no sticky save bar in Normal mode@" + scale,
-                                activity.findViewById(R.id.settings_search_input) != null);
-                        assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_normal),
-                                "settings_mode_normal@" + scale);
-                        assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_advanced),
-                                "settings_mode_advanced@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.open_model_uri),
                                 "open_model_uri@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.open_projector_uri),
@@ -122,10 +133,18 @@ public final class TextReadableAtScaleE2eTest {
                                 "import_model@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.import_projector),
                                 "import_projector@" + scale);
-                        assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
-                                "settings_search_input@" + scale);
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_back),
                                 "settings_back@" + scale);
+                    } catch (AssertionError | InterruptedException error) {
+                        failure.set(error.getMessage());
+                    }
+                });
+                assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                // Default assistant section screen, then back to the list.
+                SettingsScrollHelper.scrollToViewId(
+                        scenario, device, R.id.settings_default_assistant);
+                scenario.onActivity(activity -> {
+                    try {
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_default_assistant),
                                 "default_assistant@" + scale);
                     } catch (AssertionError | InterruptedException error) {
@@ -133,21 +152,16 @@ public final class TextReadableAtScaleE2eTest {
                     }
                 });
                 assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, true, WAIT);
+                SettingsScrollHelper.backToSettingsList(device, pkg, WAIT);
                 scenario.onActivity(activity -> {
                     try {
-                        assertEquals("Advanced group must be visible in Advanced mode@" + scale,
-                                View.VISIBLE, activity.findViewById(R.id.settings_advanced_group).getVisibility());
-                        assertEquals("Normal group must be GONE in Advanced mode@" + scale,
-                                View.GONE, activity.findViewById(R.id.settings_normal_group).getVisibility());
                         assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
-                                "settings_search_input@" + scale);
+                                "settings_search_input@list/" + scale);
                     } catch (AssertionError | InterruptedException error) {
                         failure.set(error.getMessage());
                     }
                 });
                 assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, false, WAIT);
             }
         }
     }
@@ -292,46 +306,55 @@ public final class TextReadableAtScaleE2eTest {
                                 .putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true))) {
                     assertNotNull("settings @" + tag,
                             device.wait(Until.findObject(By.res(pkg, "model_configuration_scroll")), WAIT));
-                    SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
                     AtomicReference<String> failure = new AtomicReference<>();
+                    // List screen chrome at this preset.
                     scenario.onActivity(activity -> {
                         try {
                             assertEquals("activity fontScale @" + tag,
                                     fontScale, activity.getResources().getConfiguration().fontScale, 0.05f);
                             assertEquals("persisted interface @" + tag,
                                     interfaceScale, InterfaceSize.read(activity), 0.001f);
-                            assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_normal),
-                                    "mode_normal@" + tag);
-                            assertReadableAfterLayout(activity.findViewById(R.id.settings_mode_advanced),
-                                    "mode_advanced@" + tag);
+                            assertReadableAfterLayout(activity.findViewById(R.id.settings_group_normal),
+                                    "group_normal@" + tag);
+                            assertReadableAfterLayout(activity.findViewById(R.id.settings_group_advanced),
+                                    "group_advanced@" + tag);
+                            assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
+                                    "settings_search_input@" + tag);
+                        } catch (AssertionError | InterruptedException error) {
+                            failure.set(error.getMessage());
+                        }
+                    });
+                    assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                    // Model section screen.
+                    SettingsScrollHelper.scrollToViewId(scenario, device, R.id.open_model_uri);
+                    scenario.onActivity(activity -> {
+                        try {
                             assertReadableAfterLayout(activity.findViewById(R.id.open_model_uri),
                                     "open_model_uri@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.open_projector_uri),
                                     "open_projector_uri@" + tag);
+                        } catch (AssertionError | InterruptedException error) {
+                            failure.set(error.getMessage());
+                        }
+                    });
+                    assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                    // Appearance section screen (interface presets live there).
+                    SettingsScrollHelper.scrollToViewId(
+                            scenario, device, R.id.settings_interface_compact);
+                    scenario.onActivity(activity -> {
+                        try {
                             assertReadableAfterLayout(activity.findViewById(R.id.settings_interface_compact),
                                     "interface_compact@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.settings_interface_default),
                                     "interface_default@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.settings_interface_large),
                                     "interface_large@" + tag);
-                            assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
-                                    "settings_search_input@" + tag);
                         } catch (AssertionError | InterruptedException error) {
                             failure.set(error.getMessage());
                         }
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                    SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, true, WAIT);
-                    scenario.onActivity(activity -> {
-                        try {
-                            assertReadableAfterLayout(activity.findViewById(R.id.settings_search_input),
-                                    "settings_search_input@" + tag);
-                        } catch (AssertionError | InterruptedException error) {
-                            failure.set(error.getMessage());
-                        }
-                    });
-                    assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
-                    SettingsScrollHelper.selectSettingsMode(scenario, device, pkg, false, WAIT);
+                    SettingsScrollHelper.backToSettingsList(device, pkg, WAIT);
                 }
             }
         }

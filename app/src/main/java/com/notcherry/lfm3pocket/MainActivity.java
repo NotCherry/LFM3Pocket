@@ -31,6 +31,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     public static final String EXTRA_HISTORY_CONVERSATION_ID = "history_conversation_id";
     public static final String EXTRA_HISTORY_TITLE = "history_title";
     public static final String EXTRA_OPEN_SETTINGS = "open_settings";
+    /** Section screen to restore after an interface-size / language recreate. */
+    public static final String EXTRA_SETTINGS_SECTION_HEADING = "settings_section_heading";
     public static final String EXTRA_DRAFT_TEXT = "draft_text";
     public static final String EXTRA_FRESH_CHAT = "fresh_chat";
     /** Home and other in-app shortcuts that must share {@link #requestNewChat(boolean)}. */
@@ -102,7 +104,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     ChatShellSection chatShellSection;
     ModelImportSettingsSection modelImportSection;
     CrashLogSettingsSection crashLogSettingsSection;
-    SettingsModeController settingsModeController;
+    SettingsNavigationController settingsNavigation;
 
     ModelImportCoordinator modelImportCoordinator;
     AttachmentImportCoordinator attachmentCoordinator;
@@ -242,7 +244,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     @Override public Handler settingsMainHandler() { return mainHandler; }
 
     @Override public void prepareSettingsRecreateForInterfaceSize() {
-        if (getIntent() != null) getIntent().putExtra(EXTRA_OPEN_SETTINGS, true);
+        if (getIntent() != null) {
+            getIntent().putExtra(EXTRA_OPEN_SETTINGS, true);
+            String heading = settingsNavigation == null
+                    ? null : settingsNavigation.openSectionHeading();
+            if (heading != null) {
+                getIntent().putExtra(EXTRA_SETTINGS_SECTION_HEADING, heading);
+            }
+        }
         settingsOpen = true;
         recreate();
     }
