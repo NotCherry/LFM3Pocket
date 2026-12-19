@@ -670,6 +670,12 @@ com.whatsapp</string>
     <string name="dictation_discard_recording">Verwerfen</string>
     <string name="dictation_keep_in_background">Hintergrund</string>
     <string name="dictation_asr_button">Modelle</string>
+    <string name="dictation_no_pack_title">Für die Transkription fehlt ein Sprachpaket</string>
+    <string name="dictation_no_pack_body">Du kannst jetzt aufnehmen — das Audio bleibt auf diesem Gerät und wird nach dem Download transkribiert.</string>
+    <string name="dictation_disabled_saving">Einen Moment — die vorige Aufnahme wird noch gespeichert.</string>
+    <string name="dictation_disabled_importing">Audio wird importiert — das neue Diktat wartet, bis es fertig ist.</string>
+    <string name="dictation_status_transcribed">Transkribiert</string>
+    <string name="dictation_status_recorded">Aufgenommen, noch nicht transkribiert</string>
     <string name="dictation_recommended_heading">Empfohlen für %1$s</string>
     <string name="dictation_recommended_reason_parakeet">Offline-Transkription auf %1$s, mit Zeichensetzung.</string>
     <string name="dictation_recommended_reason_tstt">Offline-Transkription auf %1$s, als deutlich kleinerer Download.</string>
