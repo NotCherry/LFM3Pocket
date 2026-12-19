@@ -270,11 +270,13 @@ com.whatsapp</string>
     <string name="home_no_model_title">Kein Modell geladen</string>
     <string name="back_to_home">Zurück zur Startseite</string>
     <string name="about_version_format">Version %1$s · KI auf dem Gerät</string>
-    <string name="about_lead">Hanami führt Liquid-AI-LFM3-Modelle direkt auf diesem Handy aus. LFM3 ist die Modellfamilie; Hanami ist die Oberfläche.</string>
     <string name="about_section_privacy_title">PRIVAT ALS STANDARD</string>
-    <string name="about_section_privacy_body">Text-, Foto-, Dokument- und Sprachinferenz laufen lokal über llama.cpp, ohne Telemetrie. Optionale HTTPS-SearXNG-Websuche bleibt aus, bis du sie in den Einstellungen konfigurierst und aktivierst.</string>
+    <string name="about_section_privacy_body">Deine Worte, Fotos, Dokumente und Stimme werden auf diesem Handy verarbeitet, ohne Telemetrie. Websuche bleibt aus, bis du sie einschaltest.</string>
     <string name="about_section_actions_title">GESCHÜTZTE ANDROID-AKTIONEN</string>
-    <string name="about_section_actions_body">Vom Modell vorgeschlagene Timer, Wecker, Erinnerungen und Kalenderänderungen laufen nie still — sensible Aktionen brauchen ausdrückliche einmalige Genehmigung.</string>
+    <string name="about_section_actions_body">Timer, Wecker, Erinnerungen und Kalenderänderungen laufen nie still. Sensible Aktionen fragen jedes Mal zuerst um deine Zustimmung.</string>
+    <string name="about_section_reflexes_title">REFLEXE</string>
+    <string name="about_section_reflexes_body">Hanami lernt wiederholte Aufgaben auf dem Gerät und schlägt sie dir wieder vor. Nichts installiert sich selbst, und jede Aktion fragt weiterhin zuerst.</string>
+    <string name="about_start_task">Aufgabe starten</string>
 
     <!-- Chat Shell, Composer, Transcript & Empty State -->
     <string name="mode_web_search_short">Websuche · lokales Modell</string>
@@ -483,8 +485,6 @@ com.whatsapp</string>
     <string name="settings_diag_paste_uploaded">Protokoll hochgeladen (%1$s) und GitHub-Issue geöffnet.</string>
     <string name="settings_diag_paste_failed">Upload fehlgeschlagen: %1$s</string>
     <string name="settings_diag_github_opened">GitHub-Issue-Formular im Browser geöffnet.</string>
-    <string name="about_feedback_title">FEEDBACK &amp; IDEEN</string>
-    <string name="about_feedback_body">Idee, Feature-Vorschlag, Bericht zur Gerätekompatibilität oder Bug? Leichtes GitHub-Issue öffnen, ohne Protokolle abzuladen.</string>
     <string name="about_feedback_action">GitHub-Issue erstellen</string>
     <string name="settings_diag_lan_start">WLAN-Protokollbetrachter starten (ohne ADB)</string>
     <string name="settings_diag_lan_stop">WLAN-Protokollbetrachter stoppen</string>

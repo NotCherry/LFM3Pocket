@@ -272,11 +272,13 @@ com.whatsapp</string>
     <string name="home_no_model_title">No model loaded</string>
     <string name="back_to_home">Back to home</string>
     <string name="about_version_format">Version %1$s · On-device AI</string>
-    <string name="about_lead">Hanami runs Liquid AI LFM3 models directly on this phone. LFM3 is the model family; Hanami is the interface.</string>
     <string name="about_section_privacy_title">PRIVATE BY DEFAULT</string>
-    <string name="about_section_privacy_body">Text, photo, document, and voice inference run locally through llama.cpp with zero telemetry. Optional HTTPS SearXNG web search stays off unless you configure and enable it in Settings.</string>
+    <string name="about_section_privacy_body">Your words, photos, documents and voice are processed on this phone, with no telemetry. Web search stays off until you turn it on.</string>
     <string name="about_section_actions_title">GUARDED ANDROID ACTIONS</string>
-    <string name="about_section_actions_body">Model-proposed timers, alarms, reminders, and calendar updates never execute silently — sensitive actions require explicit one-shot approval.</string>
+    <string name="about_section_actions_body">Timers, alarms, reminders and calendar changes never run silently. Sensitive actions ask for your approval first, every time.</string>
+    <string name="about_section_reflexes_title">REFLEXES</string>
+    <string name="about_section_reflexes_body">Hanami learns repeated tasks on-device and proposes them back to you. Nothing installs itself, and every action still asks first.</string>
+    <string name="about_start_task">Start a task</string>
 
     <!-- Chat Shell, Composer, Transcript & Empty State -->
     <string name="mode_web_search_short">Web search · local model</string>
@@ -485,8 +487,6 @@ com.whatsapp</string>
     <string name="settings_diag_paste_uploaded">Uploaded log (%1$s) and opened GitHub Issue.</string>
     <string name="settings_diag_paste_failed">Upload failed: %1$s</string>
     <string name="settings_diag_github_opened">Opened GitHub Issue form in browser.</string>
-    <string name="about_feedback_title">FEEDBACK &amp; IDEAS</string>
-    <string name="about_feedback_body">Have an idea, feature suggestion, device compatibility report, or bug? Open a lightweight GitHub issue without dumping logs.</string>
     <string name="about_feedback_action">Create GitHub Issue</string>
     <string name="settings_diag_lan_start">Start Wi-Fi Log Viewer (No ADB)</string>
     <string name="settings_diag_lan_stop">Stop Wi-Fi Log Viewer</string>

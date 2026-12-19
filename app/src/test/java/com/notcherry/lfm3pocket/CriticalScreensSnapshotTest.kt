@@ -308,6 +308,26 @@ class CriticalScreensSnapshotTest {
     }
 
     @Test
+    fun aboutThreeStatements() {
+        // Batch 6: About is three statements + one gold starter-task
+        // action; DE at font 2.0 is the unclipped worst case.
+        for ((name, locale, font) in listOf(
+            Triple("about_en", "en", 1.0f),
+            Triple("about_pl", "pl", 1.0f),
+            Triple("about_de_font2", "de", 2.0f),
+        )) {
+            snap(name, locale, font) {
+                AboutContent(
+                    versionName = "0.42.0",
+                    onBack = {},
+                    onStartTask = {},
+                    onFeedback = {},
+                )
+            }
+        }
+    }
+
+    @Test
     fun dictationRecommendedPack() {
         // Batch 5: one recommended pack for the user's language with
         // progress in place; the catalog stays under "All models".

@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -136,7 +135,10 @@ internal fun PocketNavigation(
                 )
             }
             composable(NavRoutes.ABOUT) {
-                StillwaterAbout(onBack = { controller.popBackStack() })
+                StillwaterAbout(
+                    onBack = { controller.popBackStack() },
+                    onStartTask = { goToRoute(NavRoutes.TASKS) },
+                )
             }
         }
         TextBottomNavigation(
@@ -229,11 +231,11 @@ private fun StillwaterTasks(
 }
 
 @Composable
-private fun StillwaterAbout(onBack: () -> Unit) {
-    val atlas = MaterialTheme.atlasColors
-    val type = MaterialTheme.atlasTypography
-    val space = MaterialTheme.atlasSpacing
+private fun StillwaterAbout(onBack: () -> Unit, onStartTask: () -> Unit) {
     val context = LocalContext.current
+    // Version comes from build metadata (the installed package), never a
+    // hardcoded string; untagged local builds derive it from the nearest
+    // release tag in gradle/hanami-version.gradle.
     val versionName = remember(context) {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -242,13 +244,54 @@ private fun StillwaterAbout(onBack: () -> Unit) {
             ReleaseVersion.untagged().versionName
         }
     }
+    AboutContent(
+        versionName = versionName,
+        onBack = onBack,
+        onStartTask = onStartTask,
+        onFeedback = {
+            val activity = context as? android.app.Activity
+            if (activity != null) {
+                val prefs = context.getSharedPreferences(
+                    RuntimePreferences.FILE,
+                    Context.MODE_PRIVATE,
+                )
+                val modelPath = prefs.getString("model", "").orEmpty()
+                val info = CrashLogSettingsSection.collectDeviceInfo(
+                    activity,
+                    modelPath,
+                    false,
+                    null,
+                )
+                CrashLogSettingsSection.showGitHubIssueChooser(activity, info, null)
+            }
+        },
+    )
+}
+
+/**
+ * Batch 6 (audit panel 9): About is three statements — privacy,
+ * protected actions, Reflexes — not a wall of text. One gold action:
+ * start a task. Feedback stays as a quiet link at the bottom. The
+ * version line is muted mono; gold means the primary action only.
+ */
+@Composable
+internal fun AboutContent(
+    versionName: String,
+    onBack: () -> Unit,
+    onStartTask: () -> Unit,
+    onFeedback: () -> Unit,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(atlas.surface)
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = space.space6, vertical = space.space4),
+            .padding(horizontal = 28.dp, vertical = space.space4),
     ) {
         TextButton(
             onClick = onBack,
@@ -270,78 +313,84 @@ private fun StillwaterAbout(onBack: () -> Unit) {
             Text(
                 stringResource(R.string.about_version_format, versionName),
                 style = type.mono,
-                color = atlas.accent,
-            )
-            Spacer(Modifier.height(space.space5))
-            Text(
-                stringResource(R.string.about_lead),
-                style = type.body,
-                color = atlas.ink,
+                color = atlas.inkMuted,
             )
             Spacer(Modifier.height(space.space6))
-            HorizontalDivider(color = atlas.border, thickness = 1.dp)
-            Spacer(Modifier.height(space.space5))
-            Text(
-                stringResource(R.string.about_section_privacy_title),
-                style = type.label,
-                color = atlas.inkMuted,
+            AboutStatement(
+                titleRes = R.string.about_section_privacy_title,
+                bodyRes = R.string.about_section_privacy_body,
             )
-            Spacer(Modifier.height(space.space2))
-            Text(
-                stringResource(R.string.about_section_privacy_body),
-                style = type.body,
-                color = atlas.inkSoft,
+            AboutStatement(
+                titleRes = R.string.about_section_actions_title,
+                bodyRes = R.string.about_section_actions_body,
             )
-            Spacer(Modifier.height(space.space5))
-            HorizontalDivider(color = atlas.border, thickness = 1.dp)
-            Spacer(Modifier.height(space.space5))
-            Text(
-                stringResource(R.string.about_section_actions_title),
-                style = type.label,
-                color = atlas.inkMuted,
+            AboutStatement(
+                titleRes = R.string.about_section_reflexes_title,
+                bodyRes = R.string.about_section_reflexes_body,
             )
-            Spacer(Modifier.height(space.space2))
-            Text(
-                stringResource(R.string.about_section_actions_body),
-                style = type.body,
-                color = atlas.inkSoft,
+            AboutFooter(
+                packageName = context.packageName,
+                onStartTask = onStartTask,
+                onFeedback = onFeedback,
             )
-            Spacer(Modifier.height(space.space5))
-            HorizontalDivider(color = atlas.border, thickness = 1.dp)
-            Spacer(Modifier.height(space.space5))
-            Text(
-                stringResource(R.string.about_feedback_title),
-                style = type.label,
-                color = atlas.inkMuted,
-            )
-            Spacer(Modifier.height(space.space2))
-            Text(
-                stringResource(R.string.about_feedback_body),
-                style = type.body,
-                color = atlas.inkSoft,
-            )
-            Spacer(Modifier.height(space.space3))
-            OutlinedButton(
-                onClick = {
-                    val activity = context as? android.app.Activity ?: return@OutlinedButton
-                    val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
-                    val modelPath = prefs.getString("model", "").orEmpty()
-                    val info = CrashLogSettingsSection.collectDeviceInfo(activity, modelPath, false, null)
-                    CrashLogSettingsSection.showGitHubIssueChooser(activity, info, null)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 48.dp),
-                shape = MaterialTheme.shapes.medium,
-                border = androidx.compose.foundation.BorderStroke(1.dp, atlas.borderStrong),
-                colors = StillwaterControls.outlinedColors(),
-            ) {
-                Text(stringResource(R.string.about_feedback_action), style = type.body)
-            }
-            Spacer(Modifier.height(space.space6))
         }
     }
+}
+
+/** One gold starter-task action; feedback is a quiet link below it. */
+@Composable
+private fun AboutFooter(
+    packageName: String,
+    onStartTask: () -> Unit,
+    onFeedback: () -> Unit,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Spacer(Modifier.height(space.space4))
+    Button(
+        onClick = onStartTask,
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 56.dp)
+            .testTag("$packageName:id/about_start_task"),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        colors = StillwaterControls.buttonColors(),
+    ) {
+        Text(
+            stringResource(R.string.about_start_task),
+            style = type.body.copy(color = atlas.candleInk),
+        )
+    }
+    Spacer(Modifier.height(space.space4))
+    TextButton(
+        onClick = onFeedback,
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize(),
+        colors = StillwaterControls.textButtonColors(),
+    ) {
+        Text(
+            stringResource(R.string.about_feedback_action),
+            style = type.bodySmall,
+            color = atlas.inkSoft,
+        )
+    }
+    Spacer(Modifier.height(space.space6))
+}
+
+@Composable
+private fun AboutStatement(titleRes: Int, bodyRes: Int) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    HorizontalDivider(color = atlas.border, thickness = 1.dp)
+    Spacer(Modifier.height(space.space5))
+    Text(stringResource(titleRes), style = type.label, color = atlas.inkMuted)
+    Spacer(Modifier.height(space.space2))
+    Text(stringResource(bodyRes), style = type.title, color = atlas.ink)
+    Spacer(Modifier.height(space.space5))
 }
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Host callbacks + desk state.

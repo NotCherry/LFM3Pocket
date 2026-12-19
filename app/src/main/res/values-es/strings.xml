@@ -267,11 +267,13 @@ com.whatsapp</string>
     <string name="home_no_model_title">Ningún modelo cargado</string>
     <string name="back_to_home">Volver al inicio</string>
     <string name="about_version_format">Versión %1$s · IA en el dispositivo</string>
-    <string name="about_lead">Hanami ejecuta modelos Liquid AI LFM3 directamente en este teléfono. LFM3 es la familia de modelos; Hanami es la interfaz.</string>
     <string name="about_section_privacy_title">PRIVADO POR DEFECTO</string>
-    <string name="about_section_privacy_body">La inferencia de texto, foto, documento y voz se ejecuta localmente mediante llama.cpp, sin telemetría. La búsqueda web opcional con SearXNG por HTTPS permanece desactivada hasta que la configures y actives en Ajustes.</string>
+    <string name="about_section_privacy_body">Tus palabras, fotos, documentos y voz se procesan en este teléfono, sin telemetría. La búsqueda web permanece desactivada hasta que la actives.</string>
     <string name="about_section_actions_title">ACCIONES DE ANDROID PROTEGIDAS</string>
-    <string name="about_section_actions_body">Los temporizadores, alarmas, recordatorios y cambios de calendario propuestos por el modelo nunca se ejecutan en silencio — las acciones sensibles requieren aprobación explícita de un solo uso.</string>
+    <string name="about_section_actions_body">Los temporizadores, alarmas, recordatorios y cambios de calendario nunca se ejecutan en silencio. Las acciones sensibles piden tu aprobación primero, siempre.</string>
+    <string name="about_section_reflexes_title">REFLEJOS</string>
+    <string name="about_section_reflexes_body">Hanami aprende tareas repetidas en el dispositivo y te las propone de vuelta. Nada se instala solo y cada acción sigue pidiendo aprobación primero.</string>
+    <string name="about_start_task">Empezar una tarea</string>
     <string name="mode_web_search_short">Búsqueda web · modelo local</string>
     <string name="mode_composer_web_search">Modo · Búsqueda web + modelo local</string>
     <string name="chat_more_options">Más opciones</string>
@@ -468,8 +470,6 @@ com.whatsapp</string>
     <string name="settings_diag_paste_uploaded">Registro subido (%1$s) e issue de GitHub abierto.</string>
     <string name="settings_diag_paste_failed">La subida falló: %1$s</string>
     <string name="settings_diag_github_opened">Formulario de issue de GitHub abierto en el navegador.</string>
-    <string name="about_feedback_title">COMENTARIOS E IDEAS</string>
-    <string name="about_feedback_body">¿Tienes una idea, sugerencia de función, reporte de compatibilidad o un bug? Abre un issue ligero en GitHub sin volcar registros.</string>
     <string name="about_feedback_action">Crear issue en GitHub</string>
     <string name="settings_diag_lan_start">Iniciar visor de registro Wi-Fi (sin ADB)</string>
     <string name="settings_diag_lan_stop">Detener visor de registro Wi-Fi</string>
