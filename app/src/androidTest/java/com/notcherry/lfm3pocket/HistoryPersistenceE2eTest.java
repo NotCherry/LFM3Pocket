@@ -42,9 +42,7 @@ public final class HistoryPersistenceE2eTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             UiObject2 send=device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),TIMEOUT);
             assertNotNull("Chat should become ready with the injected model",send);
-            UiObject2 input=device.findObject(By.res(packageName,"chat_input"));
-            input.setText("Cancelled question");
-            device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT).click();
+            SettingsScrollHelper.typeIntoChat(device,packageName,"Cancelled question",TIMEOUT).click();
             UiObject2 partial=device.wait(Until.findObject(By.res(packageName,"chat_transcript")
                     .textContains("FAKE_STREAM_BEGIN")),TIMEOUT);
             assertNotNull(partial);
@@ -53,9 +51,7 @@ public final class HistoryPersistenceE2eTest {
                     .textContains("Response stopped")),TIMEOUT));
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),TIMEOUT));
 
-            input=device.findObject(By.res(packageName,"chat_input"));
-            input.setText("Completed question");
-            device.wait(Until.findObject(By.res(packageName,"chat_send").enabled(true)),TIMEOUT).click();
+            SettingsScrollHelper.typeIntoChat(device,packageName,"Completed question",TIMEOUT).click();
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_transcript")
                     .textContains("FAKE_RETRY_COMPLETE")),TIMEOUT));
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_live_status")

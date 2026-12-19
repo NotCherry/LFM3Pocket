@@ -33,7 +33,7 @@ public final class InferenceSettingsE2eTest {
             openSettings(device,pkg);fields(scenario,device,pkg,"300","2","128");
             // Instant save: invalid values stay unsaved, reason inline.
             assertNotNull(SettingsScrollHelper.scrollToText(
-                    scenario,device,"Context must be",true,WAIT));
+                    scenario,device,"Context must be",false,WAIT));
             fields(scenario,device,pkg,"2048","2","128");
             assertNotNull(SettingsScrollHelper.scrollToText(
                     scenario,device,"Context 2048 • Threads 2 • Max 128 • Prompt lookup off",true,WAIT));

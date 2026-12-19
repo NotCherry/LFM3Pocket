@@ -64,6 +64,23 @@ public final class ChatUiE2eTest {
         return object;
     }
 
+    // Compose BasicTextField + UiAutomator setText occasionally drops the
+    // edit when the field is not focused yet (Send stays quiet). Focus,
+    // set, and re-set bounded until Send actually enables.
+    private UiObject2 typeAndAwaitSend(String text) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            UiObject2 input = device.wait(
+                    Until.findObject(By.res(packageName, "chat_input")), UI_TIMEOUT_MS);
+            assertNotNull(input);
+            input.click();
+            input.setText(text);
+            UiObject2 send = device.wait(Until.findObject(
+                    By.res(packageName, "chat_send").enabled(true)), 4000);
+            if (send != null) return send;
+        }
+        return awaitEnabled("chat_send");
+    }
+
     private UiObject2 awaitTranscript(String token) {
         UiObject2 object = device.wait(Until.findObject(
                 By.res(packageName, "chat_transcript").textContains(token)), UI_TIMEOUT_MS);
@@ -87,9 +104,8 @@ public final class ChatUiE2eTest {
             UiObject2 input = device.wait(
                     Until.findObject(By.res(packageName, "chat_input")), UI_TIMEOUT_MS);
             assertNotNull(input);
-            input.setText("First prompt");
             app.scriptedEngine().holdFirstToken();
-            awaitEnabled("chat_send").click();
+            typeAndAwaitSend("First prompt").click();
 
             // Progress and mode must be visible before the fake model emits its first token.
             assertTrue(app.scriptedEngine().awaitGenerationStarted());
@@ -120,8 +136,7 @@ public final class ChatUiE2eTest {
             awaitTranscript("FAKE_STREAM_BEGIN");
             UiObject2 retryInput = device.findObject(By.res(packageName, "chat_input"));
             assertNotNull(retryInput);
-            retryInput.setText("Retry prompt");
-            awaitEnabled("chat_send").click();
+            typeAndAwaitSend("Retry prompt").click();
 
             UiObject2 transcript = awaitTranscript("FAKE_RETRY_COMPLETE");
             assertNotNull(device.wait(Until.findObject(By.res(packageName,"chat_live_status")
@@ -145,7 +160,7 @@ public final class ChatUiE2eTest {
             awaitEnabled("chat_attach_toggle");
             app.scriptedEngine().failNextGeneration();
             UiObject2 input=device.findObject(By.res(packageName,"chat_input"));
-            assertNotNull(input);input.setText("Fail visibly");awaitEnabled("chat_send").click();
+            assertNotNull(input);typeAndAwaitSend("Fail visibly").click();
             UiObject2 recovered=device.wait(Until.findObject(By.res(packageName,"chat_attach_toggle").enabled(true)),UI_TIMEOUT_MS);
             assertNotNull("Chat controls must recover after failed inference",recovered);
             assertEquals(1,app.scriptedEngine().callCount());
@@ -185,10 +200,10 @@ public final class ChatUiE2eTest {
                     device.wait(Until.findObject(By.res(packageName, "chat_status")
                             .textContains("Microphone access is needed")), UI_TIMEOUT_MS));
 
-            UiObject2 input = device.findObject(By.res(packageName, "chat_input"));
-            assertNotNull(input);
-            input.setText("Text is still available");
-            awaitEnabled("chat_send").click();
+            // Same focus+retry typing as every other send in this class: a bare
+            // setText after the permission dialog can drop the edit and leave
+            // Send quiet (CI shard 2 flake, 2026-12-19).
+            typeAndAwaitSend("Text is still available").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_stop").click();
             awaitEnabled("chat_attach_toggle");
@@ -222,8 +237,7 @@ public final class ChatUiE2eTest {
     @Test public void recreateDuringGenerationKeepsTheRunningTurn() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitEnabled("chat_attach_toggle");
-            device.findObject(By.res(packageName, "chat_input")).setText("Old activity turn");
-            awaitEnabled("chat_send").click();
+            typeAndAwaitSend("Old activity turn").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             scenario.recreate();
             UiObject2 transcript = awaitTranscript("Old activity turn");
@@ -237,8 +251,7 @@ public final class ChatUiE2eTest {
     @Test public void clearingAnActiveTurnDoesNotResurrectStaleTokens() {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             awaitEnabled("chat_attach_toggle");
-            device.findObject(By.res(packageName, "chat_input")).setText("Discard this turn");
-            awaitEnabled("chat_send").click();
+            typeAndAwaitSend("Discard this turn").click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_conversation_options").click();
             UiObject2 clearItem = device.wait(
@@ -259,8 +272,7 @@ public final class ChatUiE2eTest {
             app.scriptedEngine().setAssistantTokenOverride(
                     "<think>hidden plan</think>Visible clean answer");
             app.scriptedEngine().holdFirstToken();
-            device.findObject(By.res(packageName, "chat_input")).setText("Strip think tags");
-            awaitEnabled("chat_send").click();
+            typeAndAwaitSend("Strip think tags").click();
             assertTrue(app.scriptedEngine().awaitGenerationStarted());
             app.scriptedEngine().releaseFirstToken();
             awaitTranscript("Visible clean answer");

@@ -101,7 +101,7 @@ public final class AdversarialAndroidActionE2eTest {
 
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity->activity.presentToolOutcome(proposal));
-            assertTrue(find("tool_details").getText().contains("Alarm request"));
+            assertTrue(find("tool_details").getText().contains("Set an alarm for 07:30"));
             find("tool_reject").click();
             assertTrue(find("tool_status").getText().contains("Declined"));
             assertTrue(find("tool_result").getText().contains("Action was not executed"));

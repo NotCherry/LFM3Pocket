@@ -132,6 +132,10 @@ public final class ImageAttachmentE2eTest {
             assertNotNull("Send must re-enable after second document attachment", device.wait(
                     Until.findObject(By.res(packageName, "chat_send").enabled(true)), WAIT));
 
+            // Citation gate: document answers must quote a verified fragment,
+            // so the scripted reply cites the fixture PDF verbatim.
+            app.scriptedEngine().setAssistantTokenOverride(
+                    "FAKE_STREAM_BEGIN\n[cite: sample-graphics.pdf] \"Hanami PDF fixture: codeword SUNRISE-42\"");
             app.scriptedEngine().completeFirstTurn();
             scenario.onActivity(activity -> activity.sendForTest("What are the codewords?"));
             assertNotNull("Assistant response must stream after PDF + text attachment", device.wait(
