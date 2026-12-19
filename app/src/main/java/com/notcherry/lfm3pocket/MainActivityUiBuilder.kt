@@ -22,6 +22,7 @@ internal class MainActivityUiBuilder(
     private val host: MainActivity,
 ) {
     private var bottomNavigation: BottomNavigationView? = null
+    private var settingsSearch: SettingsSearchController? = null
 
     @Suppress("LongMethod") // Verbatim view construction from MainActivity.
     fun buildUi() {
@@ -381,6 +382,66 @@ internal class MainActivityUiBuilder(
         configurationScroll.clipToPadding = false
         configurationScroll.setPadding(0, host.dp(10), 0, host.dp(24))
         configurationScroll.addView(configuration)
+        // Batch 5: search + index rows (title + human value + chevron).
+        // Values refresh on open; file details stay inside Model.
+        val search = SettingsSearchController(
+            host,
+            normalGroup,
+            advancedGroup,
+            configurationScroll,
+            host.settingsModeController,
+            mapOf(
+                host.getString(R.string.model_heading) to {
+                    if (host.modelHandle() != 0L) {
+                        host.getString(R.string.settings_value_ready)
+                    } else {
+                        host.getString(R.string.settings_value_not_ready)
+                    }
+                },
+                host.getString(R.string.appearance_heading) to {
+                    host.getString(
+                        R.string.interface_size_percent,
+                        InterfaceSize.percent(InterfaceSize.read(host)),
+                    )
+                },
+                host.getString(R.string.language_heading) to {
+                    AppLanguage.selectedTag(host)?.let { tag ->
+                        java.util.Locale.forLanguageTag(tag)
+                            .getDisplayLanguage(java.util.Locale.forLanguageTag(tag))
+                    } ?: host.getString(R.string.language_system)
+                },
+                host.getString(R.string.search_heading) to {
+                    val cfg = host.searchConfig
+                    cfg.provider.displayName + " \u2022 " + host.getString(
+                        if (cfg.enabled) R.string.settings_value_on else R.string.settings_value_off,
+                    )
+                },
+                host.getString(R.string.workspace_heading) to {
+                    if (RuntimePreferences(host).workspaceTreeUri().isBlank()) {
+                        host.getString(R.string.settings_value_off)
+                    } else {
+                        host.getString(R.string.settings_value_on)
+                    }
+                },
+                host.getString(R.string.inference_heading) to {
+                    host.getString(
+                        R.string.settings_value_context,
+                        host.inferenceSettings.contextTokens,
+                    )
+                },
+                host.getString(R.string.settings_images_heading).uppercase(java.util.Locale.US) to {
+                    host.getString(
+                        if (host.imageSettings.enabled) {
+                            R.string.settings_value_on
+                        } else {
+                            R.string.settings_value_off
+                        },
+                    )
+                },
+            ),
+        )
+        settingsSearch = search
+        search.mount(settingsRoot)
         settingsRoot.addView(configurationScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footerDivider = View(host)
@@ -418,7 +479,10 @@ internal class MainActivityUiBuilder(
         }
         if (host.chatShellSection != null) host.chatShellSection.hideChatUiWhenSettingsOpen(open)
         bottomNavigation?.setActive(if (open) NavTab.SETTINGS else NavTab.CHAT)
-        if (open) syncInlineSettingsFields()
+        if (open) {
+            syncInlineSettingsFields()
+            settingsSearch?.refreshValues()
+        }
     }
 
     private fun onNavTabSelected(tab: NavTab) {

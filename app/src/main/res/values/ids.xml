@@ -45,6 +45,8 @@
     <item name="tool_approve" type="id"/>
     <item name="tool_reject" type="id"/>
     <item name="settings_back" type="id"/>
+    <item name="settings_search_input" type="id"/>
+    <item name="settings_search_no_results" type="id"/>
     <item name="chat_overflow" type="id"/>
     <item name="chat_new_chat" type="id"/>
     <item name="chat_camera" type="id"/>

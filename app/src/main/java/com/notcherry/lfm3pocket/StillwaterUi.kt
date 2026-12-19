@@ -377,7 +377,7 @@ internal object StillwaterUi {
             val kicker = TextView(context)
             kicker.text = kickerText
             StillwaterReadable.setTextSizeSp(kicker, 12f)
-            kicker.setTextColor(CANDLE)
+            kicker.setTextColor(MUTED)
             kicker.typeface = sansMedium(context)
             kicker.letterSpacing = 0.12f
             kicker.setPadding(0, 0, 0, Math.round(10 * density))
