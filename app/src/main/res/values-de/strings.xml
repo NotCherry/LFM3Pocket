@@ -669,7 +669,14 @@ com.whatsapp</string>
     <string name="dictation_leave_recording_body">Aufnahme stoppen und speichern, im Hintergrund weiter aufnehmen oder verwerfen?</string>
     <string name="dictation_discard_recording">Verwerfen</string>
     <string name="dictation_keep_in_background">Hintergrund</string>
-    <string name="dictation_asr_button">ASR</string>
+    <string name="dictation_asr_button">Modelle</string>
+    <string name="dictation_recommended_heading">Empfohlen für %1$s</string>
+    <string name="dictation_recommended_reason_parakeet">Offline-Transkription auf %1$s, mit Zeichensetzung.</string>
+    <string name="dictation_recommended_reason_tstt">Offline-Transkription auf %1$s, als deutlich kleinerer Download.</string>
+    <string name="dictation_all_models">Alle Modelle</string>
+    <string name="dictation_all_models_hint">Live-Untertitel, Sprechertrennung und Pakete nur für Englisch.</string>
+    <string name="dictation_get_recommended">Empfohlenes Paket herunterladen</string>
+    <string name="dictation_downloading">Wird heruntergeladen…</string>
     <string name="dictation_transcribe_button">Transkribieren</string>
     <string name="dictation_retranscribe_button">Erneut transkribieren</string>
     <string name="dictation_transcribe_setup_button">ASR-Modell herunterladen</string>
@@ -677,8 +684,8 @@ com.whatsapp</string>
     <string name="dictation_transcribe_cancel_button">Abbrechen</string>
     <string name="dictation_transcribe_cancelled">Transkription abgebrochen.</string>
     <string name="dictation_transcribe_no_speech">Kein Sprachtext erkannt; vorhandene Sitzung behalten.</string>
-    <string name="dictation_sheet_asr_title">Offline-ASR-Modelle</string>
-    <string name="dictation_sheet_asr_hint">Festes Offline-Sprache-zu-Text-Modell herunterladen, um Aufnahmen lokal auf diesem Gerät zu transkribieren.</string>
+    <string name="dictation_sheet_asr_title">Sprachmodelle</string>
+    <string name="dictation_sheet_asr_hint">Ein Paket für deine Sprache. Alles läuft auf diesem Gerät.</string>
     <string name="dictation_asr_ready_tstt">Bereit: tstt (%1$s)</string>
     <string name="dictation_asr_ready_whistle">Bereit: Cactus Whistle</string>
     <string name="dictation_asr_not_installed">Noch kein Offline-ASR-Modell installiert</string>
