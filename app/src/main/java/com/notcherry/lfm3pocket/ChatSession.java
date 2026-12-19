@@ -36,6 +36,10 @@ public final class ChatSession {
         default String replyDirective() { return null; }
         /** LanguageGuard tag (explicit reply choice, or app language in auto), or null when off. */
         default String replyLanguageTag() { return null; }
+        /** Localized "Also requested earlier:" header for ledger completeness repair. */
+        default String ledgerRepairHeader() {
+            return "Also requested earlier:";
+        }
         /** Localized explicit "not found in vault/PDF" answer for the citation gate. */
         default String groundedNotFoundText() {
             return "I didn't find that in your vault/PDF, so I won't guess. "
@@ -1312,6 +1316,7 @@ public final class ChatSession {
         // turns (photo/voice) and side-effect tool turns keep their answer;
         // a retry that still mismatches or emits a tool call is discarded.
         String replyTag=host!=null ? host.replyLanguageTag() : null;
+        boolean languageRetryApplied=false;
         boolean onlyRetrievalTools=true;
         for(ChatSnapshot.ToolCall call:resultToolCalls) {
             if(!"fs_search".equals(call.toolName) && !"fs_read".equals(call.toolName)) {
@@ -1361,10 +1366,12 @@ public final class ChatSession {
                         if(retryGate.getDecision()!=GateDecision.NOT_FOUND) {
                             answer=retryGate.getAnswer();
                             overrideVisibleAnswer=answer;
+                            languageRetryApplied=true;
                         }
                     } else {
                         answer=retryAnswer;
                         overrideVisibleAnswer=retryAnswer;
+                        languageRetryApplied=true;
                     }
                 }
             } catch(Throwable ignored) {
@@ -1373,6 +1380,26 @@ public final class ChatSession {
         }
         if(overrideVisibleAnswer==null && gateRewroteAnswer) {
             overrideVisibleAnswer=answer;
+        }
+        // Ledger completeness (#571): on a deterministic recall trigger, check
+        // the final answer (after canary/citation/language guards) against the
+        // rendered OPEN entries and deterministically append any missing ones.
+        // No second generation; tool-proposal overrides are not repaired.
+        if(failure==null && !turn.cancelled && !toolHandledInLoop
+                && (overrideVisibleAnswer==null || gateRewroteAnswer || languageRetryApplied)
+                && RequestLedger.isRecallRequest(intentText)) {
+            List<RequestLedger.Entry> entries;
+            synchronized(ChatSession.this) { entries=new ArrayList<>(ledgerEntries); }
+            long currentSeq=entries.isEmpty()?-1L:entries.get(entries.size()-1).getSeq();
+            List<RequestLedger.Entry> missing=
+                    RequestLedger.missingEntries(answer,entries,currentSeq);
+            if(!missing.isEmpty()) {
+                String header=host!=null ? host.ledgerRepairHeader()
+                        : RequestLedger.isPolishRecallRequest(intentText)
+                                ? "Wcześniej proszono także o:" : "Also requested earlier:";
+                answer=RequestLedger.repair(answer,missing,header);
+                overrideVisibleAnswer=answer;
+            }
         }
         String saveFailure=persistTerminal(turn,question,answer,cleanedFinal.reasoning,speechTranscript,speechTranscriptStatus,terminal,toolHandledInLoop,resultToolCalls);
         final String historyFailure=saveFailure;

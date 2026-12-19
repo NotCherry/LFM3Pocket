@@ -356,6 +356,7 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Einstellungen öffnen</string>
     <string name="recipe_repair_choose_vault">Vault-Ordner wählen</string>
     <string name="grounded_not_found">Das habe ich in deinem Vault/PDF nicht gefunden, also rate ich nicht. Versuch andere Wörter oder zeig mir die Notiz/Seite.</string>
+    <string name="ledger_also_requested_earlier">Früher wurde auch darum gebeten:</string>
     <string name="citation_source">Quelle: %1$s</string>
     <string name="pdf_coverage_read">PDF angehängt. Text von %1$d von %2$d Seiten gelesen.</string>
     <plurals name="pdf_coverage_skipped">

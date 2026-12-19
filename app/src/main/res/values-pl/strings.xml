@@ -361,6 +361,7 @@ com.whatsapp</string>
     <string name="recipe_repair_open_settings">Otwórz Ustawienia</string>
     <string name="recipe_repair_choose_vault">Wybierz folder vaulta</string>
     <string name="grounded_not_found">Nie znalazłem tego w Twoim vaulcie/PDF, więc nie zgaduję. Spróbuj innych słów albo wskaż notatkę/stronę.</string>
+    <string name="ledger_also_requested_earlier">Wcześniej proszono także o:</string>
     <string name="citation_source">Źródło: %1$s</string>
     <string name="pdf_coverage_read">Załączono PDF. Przeczytano tekst z %1$d z %2$d stron.</string>
     <plurals name="pdf_coverage_skipped">

@@ -126,4 +126,51 @@ class RequestLedgerTest {
         assertTrue(rendered.contains("REQ-1 [done] apple pie"))
         assertFalse(rendered.contains("REQ-3"))
     }
+
+    @Test
+    fun recallTriggersEnglishAndPolishConservative() {
+        for (text in listOf(
+            "What did I ask for?", "list my requests", "List everything I asked you to remember",
+            "summarize what I asked", "give me a summary of what I asked", "what have I requested?",
+            "Wymień wszystko, o co prosiłem, w kolejności.", "o co prosiłem?",
+            "podsumuj o co prosiłam", "wymien wszystko o co prosilem", "lista moich próśb",
+        )) {
+            assertTrue(text, RequestLedger.isRecallRequest(text))
+        }
+        for (text in listOf(
+            "apple pie recipe", "what is the weather?", "list ingredients for brownie",
+            "podsumuj ten dokument", "summarize this document",
+        )) {
+            assertFalse(text, RequestLedger.isRecallRequest(text))
+        }
+        assertTrue(RequestLedger.isPolishRecallRequest("Wymień wszystko, o co prosiłem"))
+        assertFalse(RequestLedger.isPolishRecallRequest("list my requests"))
+    }
+
+    @Test
+    fun completenessMissingByIdOrKeywordAndRepairAppend() {
+        val entries = listOf(
+            RequestLedger.entry(1, "apple pie recipe"),
+            RequestLedger.entry(2, "brownie recipe"),
+            RequestLedger.entry(3, "list my requests"),
+        )
+        // Answer mentions only brownie: apple pie is missing, current turn excluded.
+        val missing = RequestLedger.missingEntries("You asked for a brownie recipe.", entries, excludeSeq = 3)
+        assertEquals(listOf(1L), missing.map { it.seq })
+        assertEquals(
+            "You asked for a brownie recipe.\n\nAlso requested earlier:\n- REQ-1: apple pie recipe",
+            RequestLedger.repair("You asked for a brownie recipe.", missing, "Also requested earlier:"),
+        )
+        // ID mention counts, keyword mention counts, complete answer needs no repair.
+        assertTrue(RequestLedger.missingEntries("REQ-1 and REQ-2", entries, 3).isEmpty())
+        assertTrue(
+            RequestLedger.missingEntries("apple pie and brownie recipe", entries, 3).isEmpty(),
+        )
+        assertEquals("done", RequestLedger.repair("done", emptyList(), "Also requested earlier:"))
+        // DONE entries are not required in a recall answer.
+        val closed = listOf(
+            entries[0].copy(status = RequestLedger.STATUS_DONE), entries[1], entries[2],
+        )
+        assertTrue(RequestLedger.missingEntries("brownie recipe", closed, 3).isEmpty())
+    }
 }

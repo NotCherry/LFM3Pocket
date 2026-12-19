@@ -131,4 +131,55 @@ class ChatSessionLedgerTest {
         assertEquals("brownie recipe [+voice recording]", session.ledgerEntries().last().text)
         assertTrue(engine.prompts.last().contains("REQ-2 [open] brownie recipe"))
     }
+
+    @Test
+    fun recallAnswerMissingEarlierRequestIsRepairedDeterministically() {
+        val worker = Queue(); val ui = Queue()
+        val engine = Engine { prompt ->
+            when {
+                prompt.contains("What did I ask") -> "You asked for a brownie recipe."
+                prompt.contains("o co prosiłem") -> "Prosiłeś o brownie."
+                else -> "Noted."
+            }
+        }
+        val session = session(engine, worker, ui)
+        send(session, worker, ui, "apple pie recipe")
+        send(session, worker, ui, "brownie recipe")
+        val generationsBefore = engine.prompts.size
+        send(session, worker, ui, "What did I ask for?")
+        // Repair is a deterministic append: exactly one generation for the turn.
+        assertEquals(generationsBefore + 1, engine.prompts.size)
+        val answer = session.snapshot().turns.last().text
+        assertTrue(answer, answer.contains("brownie recipe"))
+        assertTrue(answer, answer.contains("Also requested earlier:\n- REQ-1: apple pie recipe"))
+        // Polish recall trigger gets the Polish repair header (no ToolHost here).
+        send(session, worker, ui, "Wymień wszystko, o co prosiłem.")
+        val polishAnswer = session.snapshot().turns.last().text
+        assertTrue(polishAnswer, polishAnswer.contains("Wcześniej proszono także o:"))
+        assertTrue(polishAnswer, polishAnswer.contains("- REQ-1: apple pie recipe"))
+    }
+
+    @Test
+    fun completeRecallAndNonRecallAnswersAreNotRepaired() {
+        val worker = Queue(); val ui = Queue()
+        val engine = Engine { prompt ->
+            if (prompt.contains("list my requests")) {
+                "REQ-1 apple pie recipe and REQ-2 brownie recipe."
+            } else {
+                "Noted."
+            }
+        }
+        val session = session(engine, worker, ui)
+        send(session, worker, ui, "apple pie recipe")
+        send(session, worker, ui, "brownie recipe")
+        send(session, worker, ui, "lemon tart recipe")
+        assertFalse(session.snapshot().turns.last().text.contains("Also requested earlier"))
+        send(session, worker, ui, "list my requests")
+        val answer = session.snapshot().turns.last().text
+        // Lemon tart (REQ-3) is missing from the scripted answer, so it is appended;
+        // the two mentioned entries are not duplicated in the repair section.
+        assertTrue(answer, answer.contains("- REQ-3: lemon tart recipe"))
+        assertFalse(answer, answer.contains("- REQ-1:"))
+        assertFalse(answer, answer.contains("- REQ-2:"))
+    }
 }
