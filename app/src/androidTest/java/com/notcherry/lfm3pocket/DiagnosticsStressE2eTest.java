@@ -127,13 +127,16 @@ public final class DiagnosticsStressE2eTest {
                 }
                 assertTrue("Expected FAKE_STREAM_BEGIN #" + expectedStreams + " for iteration " + i, sawNewStream);
                 waitEnabled("chat_stop").click();
-                UiObject2 stopped = device.wait(Until.findObject(By.res(pkg, "chat_live_status")
-                        .textContains("Response stopped")), UI_TIMEOUT_MS);
-                if (stopped == null) {
+                String actualText = "<missing>";
+                long stopDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
+                while (android.os.SystemClock.elapsedRealtime() < stopDeadline) {
                     UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
-                    String actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
-                    assertNotNull("Expected Response stopped on iteration " + i + ", actual=" + actualText, stopped);
+                    actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    if (actualText.contains("Response stopped")) break;
+                    android.os.SystemClock.sleep(100L);
                 }
+                assertTrue("Expected Response stopped on iteration " + i + ", actual=" + actualText,
+                        actualText.contains("Response stopped"));
                 waitEnabled("chat_attach_toggle");
                 app.diagnostics().record(LocalDiagnostics.Kind.TURN_COMPLETE, 0, "stopped-stress-" + i);
             }

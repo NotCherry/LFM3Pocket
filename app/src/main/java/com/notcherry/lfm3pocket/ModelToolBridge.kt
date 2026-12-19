@@ -107,6 +107,7 @@ object ModelToolBridge {
         if (text.isNullOrEmpty()) return ""
         var work = XML_TOOL_CALL.matcher(text).replaceAll("")
         work = XML_FUNCTION.matcher(work).replaceAll("")
+        work = XML_PARAMETER.matcher(work).replaceAll("")
         work = LFM2_TOOL_CALL.matcher(work).replaceAll("")
         val openXml = work.indexOf("<tool_call>")
         if (openXml >= 0) work = work.substring(0, openXml)
@@ -114,8 +115,11 @@ object ModelToolBridge {
         if (openFn >= 0) work = work.substring(0, openFn)
         val openLfm2 = work.indexOf("<|tool_call_start|>")
         if (openLfm2 >= 0) work = work.substring(0, openLfm2)
+        val openParam = work.indexOf("<parameter=")
+        if (openParam >= 0) work = work.substring(0, openParam)
         return work.replace("</tool_call>", "")
             .replace("</function>", "")
+            .replace("</parameter>", "")
             .replace("<|tool_call_end|>", "")
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim { it <= ' ' }

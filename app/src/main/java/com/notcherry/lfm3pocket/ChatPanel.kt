@@ -121,7 +121,7 @@ class ChatPanel @JvmOverloads constructor(
         setTextColor(Color.TRANSPARENT)
         setBackgroundColor(Color.TRANSPARENT)
         textSize = 14f
-        text = FlatTranscriptFormatter.EMPTY_TRANSCRIPT
+        text = context.getString(R.string.chat_empty_title) + "\n"
         contentDescription = context.getString(R.string.chat_empty_title)
     }
 
@@ -141,13 +141,16 @@ class ChatPanel @JvmOverloads constructor(
     }
 
     private fun publishFlatTranscript(text: String) {
-        transcriptHost.text = text
-        // The flat text is the automator wire format (docs/UI_E2E_CONTRACT.md);
-        // TalkBack hears the app language, never the English empty marker.
-        transcriptHost.contentDescription = if (text == FlatTranscriptFormatter.EMPTY_TRANSCRIPT) {
-            context.getString(R.string.chat_empty_title)
+        // The empty marker is UI copy, not wire format: render it in the app
+        // language so a Polish chat never shows "No conversation yet." above
+        // "Brak rozmowy." (#566). English keeps the exact E2E contract text.
+        if (text == FlatTranscriptFormatter.EMPTY_TRANSCRIPT) {
+            val emptyTitle = context.getString(R.string.chat_empty_title)
+            transcriptHost.text = emptyTitle + "\n"
+            transcriptHost.contentDescription = emptyTitle
         } else {
-            text
+            transcriptHost.text = text
+            transcriptHost.contentDescription = text
         }
     }
 
