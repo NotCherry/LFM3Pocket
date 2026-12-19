@@ -107,6 +107,58 @@ public final class ChatNewChatE2eTest {
         }
     }
 
+    /**
+     * POCO #567 regression: a resumed interrupted turn (Retry on screen,
+     * Speak reply visible) must still clear on one New chat tap, with no
+     * Mode strip and a one-line composer placeholder.
+     */
+    @Test public void newChatClearsResumedInterruptedTurn() {
+        String conversationId = "interrupted-then-new";
+        assertTrue(context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
+                .putString("history_conversation_id", conversationId)
+                .putString("history_title", "Timer")
+                .commit());
+        HistoryDatabase db = HistoryDatabase.get(context);
+        db.history().deleteConversation(conversationId);
+        HistoryRepository repository = new HistoryRepository(db);
+        assertTrue(repository.completeTurn(new HistoryRepository.Turn(
+                "turn-interrupted", conversationId, "Timer", "Set a timer for 5 minutes",
+                "Partial answer", null, HistoryRepository.Status.INTERRUPTED, 1000L, null)));
+
+        try (ActivityScenario<ComposeHostActivity> home =
+                     ActivityScenario.launch(ComposeHostActivity.class)) {
+            click("open_chat");
+            awaitEnabled("chat_attach_toggle");
+            long deadline = SystemClock.uptimeMillis() + RESUME_TIMEOUT;
+            boolean resumed = false;
+            while (SystemClock.uptimeMillis() < deadline && !resumed) {
+                resumed = transcriptContains("Set a timer for 5 minutes");
+                if (!resumed) SystemClock.sleep(250);
+            }
+            assertTrue("Interrupted conversation must resume first; "
+                    + debugState(conversationId), resumed);
+            assertTrue("Mode strip must not render above the composer",
+                    device.wait(Until.gone(By.res(pkg, "chat_live_mode")), TIMEOUT));
+            UiObject2 placeholder = device.wait(Until.findObject(
+                    By.text(context.getString(R.string.chat_write_message))), TIMEOUT);
+            assertNotNull("Composer placeholder must show", placeholder);
+            float density = context.getResources().getDisplayMetrics().density;
+            assertTrue("Placeholder must stay on one line, height="
+                            + placeholder.getVisibleBounds().height(),
+                    placeholder.getVisibleBounds().height() <= 48 * density + 2);
+
+            click("chat_new_chat");
+            UiObject2 empty = device.wait(Until.findObject(
+                    By.res(pkg, "chat_transcript").textContains("No conversation yet")), TIMEOUT);
+            assertNotNull("New chat must clear the interrupted conversation; "
+                    + debugState(conversationId), empty);
+            assertFalse("Transcript still contains interrupted prompt after New chat",
+                    transcriptContains("Set a timer for 5 minutes"));
+            assertTrue("Speak reply must disappear with the cleared answer",
+                    device.wait(Until.gone(By.res(pkg, "voice_speak")), TIMEOUT));
+        }
+    }
+
     @Test public void homeNewChatWithLoadedModelDoesNotReload() {
         int loadsBefore = app.scriptedEngine().loadInvocationCount();
         try (ActivityScenario<MainActivity> first = ActivityScenario.launch(MainActivity.class)) {
@@ -134,10 +186,10 @@ public final class ChatNewChatE2eTest {
             assertNotNull(empty);
             assertEquals(0, app.scriptedEngine().callCount());
             // Status renders once, in the live line above the composer; the
-            // shell line above the transcript stays gone (no duplicate).
-            UiObject2 liveMode = device.wait(Until.findObject(
-                    By.res(pkg, "chat_live_mode")), TIMEOUT);
-            assertNotNull("Live status area must show above the composer", liveMode);
+            // shell line above the transcript stays gone (no duplicate), and
+            // there is no permanent Mode strip (#567).
+            assertTrue("Mode strip must not render above the composer",
+                    device.wait(Until.gone(By.res(pkg, "chat_live_mode")), TIMEOUT));
             UiObject2 live = device.findObject(By.res(pkg, "chat_live_status"));
             assertFalse("Fresh status must not use the system-assistant welcome",
                     live != null && live.getText() != null

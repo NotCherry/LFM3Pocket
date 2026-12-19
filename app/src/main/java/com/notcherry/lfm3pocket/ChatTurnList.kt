@@ -58,6 +58,20 @@ import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import kotlinx.coroutines.delay
 
+/**
+ * Contextual Speak reply / Stop speech, as a quiet text action under
+ * the last answer (mockup chat panel) — never a button dock below the
+ * composer pill (#567). Label/enabled are painted by the host voice
+ * coordinator; [visible] is true only when a reply exists or speech
+ * is active.
+ */
+data class SpeakReplyAction(
+    val visible: Boolean = false,
+    val enabled: Boolean = false,
+    val label: String? = null,
+    val onClick: () -> Unit = {},
+)
+
 internal data class UserAttachmentBadge(val kind: String, val label: String)
 internal data class ParsedUserTurn(val body: String, val attachments: List<UserAttachmentBadge>)
 
@@ -105,6 +119,7 @@ fun ChatTurnList(
     recipes: RecipeListDeps = RecipeListDeps(),
     onRetryInterrupted: (String) -> Unit = {},
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
+    speakReply: SpeakReplyAction = SpeakReplyAction(),
 ) {
     val scroll = rememberScrollState()
     val space = MaterialTheme.atlasSpacing
@@ -151,6 +166,12 @@ fun ChatTurnList(
                         modifier = Modifier,
                     )
                 }
+            }
+            val lastTurn = turns.lastOrNull()
+            val showSpeakReply = speakReply.visible && lastTurn?.streaming == false &&
+                lastTurn.role != "user"
+            if (showSpeakReply) {
+                SpeakReplyTextAction(speakReply, packageName)
             }
         }
     }
@@ -441,5 +462,29 @@ private fun SourceLinks(sources: List<ChatSnapshot.Source>) {
                 modifier = Modifier.padding(top = 3.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: String) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val speakLabel = speakReply.label ?: stringResource(R.string.speak_reply)
+    Spacer(Modifier.height(space.space2))
+    // Quiet text action under the last answer; gold stays with Send.
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(enabled = speakReply.enabled) { speakReply.onClick() }
+            .padding(vertical = space.space2)
+            .testTag(packageName + ":id/voice_speak")
+            .semantics { contentDescription = speakLabel },
+    ) {
+        Text(
+            text = speakLabel,
+            style = type.label,
+            color = if (speakReply.enabled) atlas.inkSoft else atlas.inkDisabled,
+        )
     }
 }

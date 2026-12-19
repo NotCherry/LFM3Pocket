@@ -97,9 +97,10 @@ public final class ChatUiE2eTest {
             // Batch 2: Send stays quiet until the composer has text.
             assertFalse("Send must be disabled with an empty composer",
                     device.findObject(By.res(packageName, "chat_send")).isEnabled());
-            UiObject2 mode=device.wait(Until.findObject(By.res(packageName,"chat_live_mode")),UI_TIMEOUT_MS);
-            assertNotNull("Selected mode should remain visible beside the composer",mode);
-            assertTrue(mode.getText().contains("Local / offline"));
+            // #567: no permanent Mode strip; local/offline is the default
+            // state and the one status line carries turn state.
+            assertTrue("Mode strip must not render beside the composer",
+                    device.wait(Until.gone(By.res(packageName,"chat_live_mode")),UI_TIMEOUT_MS));
 
             UiObject2 input = device.wait(
                     Until.findObject(By.res(packageName, "chat_input")), UI_TIMEOUT_MS);

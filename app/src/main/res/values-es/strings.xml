@@ -71,7 +71,6 @@
     <string name="settings_value_off">Desactivado</string>
     <string name="settings_value_context">%1$d tokens de contexto</string>
     <string name="save">Guardar</string>
-    <string name="mode_local">Modo · Local / sin conexión</string>
     <string name="starting">Iniciando…</string>
     <string name="inference_heading">INFERENCIA</string>
     <string name="searxng_heading">SEARXNG</string>
@@ -274,11 +273,10 @@ com.whatsapp</string>
     <string name="about_section_reflexes_body">Hanami aprende tareas repetidas en el dispositivo y te las propone de vuelta. Nada se instala solo y cada acción sigue pidiendo aprobación primero.</string>
     <string name="about_start_task">Empezar una tarea</string>
     <string name="mode_web_search_short">Búsqueda web · modelo local</string>
-    <string name="mode_composer_web_search">Modo · Búsqueda web + modelo local</string>
     <string name="chat_more_options">Más opciones</string>
     <string name="chat_conversation_options">Opciones de la conversación</string>
     <string name="web_search_menu">Búsqueda web</string>
-    <string name="chat_write_message">Escribe un mensaje…</string>
+    <string name="chat_write_message">Mensaje…</string>
     <string name="clear_conversation">Borrar</string>
     <string name="dismiss">Descartar</string>
     <string name="remove_short">Quitar</string>
@@ -572,6 +570,10 @@ com.whatsapp</string>
     <string name="remove_projector_body_link">¿Quitar el enlace de almacenamiento de ‘%1$s’? El archivo original en el almacenamiento de tu dispositivo no se borrará, y los modelos emparejados pasarán a solo texto.</string>
     <string name="removed_from_library">%1$s eliminado de la biblioteca.</string>
     <string name="dictation_title">Dictado</string>
+    <string name="dictation_eyebrow">Voz · sin conexión</string>
+    <string name="dictation_hero_title">Habla.
+Yo transcribo.</string>
+    <string name="dictation_hero_body">La grabación se queda en este teléfono. Doy forma a la nota solo tras tu aprobación.</string>
     <string name="dictation_back">Atrás</string>
     <string name="dictation_live_title">Dictado en vivo</string>
     <string name="dictation_list_back">Lista</string>

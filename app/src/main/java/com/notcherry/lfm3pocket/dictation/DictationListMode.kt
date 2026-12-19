@@ -21,6 +21,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -55,7 +58,7 @@ internal fun ColumnScope.DictationListMode(
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
-            .padding(horizontal = 28.dp, vertical = space.space3),
+            .padding(horizontal = space.screen, vertical = space.space5),
     ) {
         val audioImportLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
@@ -68,6 +71,27 @@ internal fun ColumnScope.DictationListMode(
                 }
             }
         }
+
+        // Mockup dictation panel: eyebrow, serif hero, one sentence.
+        // Typography is the header; no app bar above it (#567).
+        Text(
+            text = stringResource(R.string.dictation_eyebrow),
+            style = type.label,
+            color = atlas.inkMuted,
+        )
+        Spacer(Modifier.height(space.space4))
+        Text(
+            text = stringResource(R.string.dictation_hero_title),
+            style = type.headline,
+            color = atlas.ink,
+        )
+        Spacer(Modifier.height(space.space2))
+        Text(
+            text = stringResource(R.string.dictation_hero_body),
+            style = type.body,
+            color = atlas.inkSoft,
+        )
+        Spacer(Modifier.height(space.space6))
 
         val needsPack = !state.asrStatus.hasReadyBackend && !state.isRecording
         if (needsPack) {
@@ -184,7 +208,23 @@ internal fun ColumnScope.DictationListMode(
                 color = if (state.isImporting) atlas.danger else atlas.ink,
             )
         }
-        Spacer(Modifier.height(space.space3))
+        // The full catalog stays one quiet row away (mockup: "All
+        // models" under the recommended pack), never a header button.
+        TextButton(
+            onClick = onShowModels,
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = space.space2),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("${context.packageName}:id/dictation_asr_button"),
+            colors = StillwaterControls.textButtonColors(),
+        ) {
+            Text(
+                text = stringResource(R.string.dictation_all_models) + "  ›",
+                style = type.bodySmall,
+                color = atlas.inkSoft,
+            )
+        }
+        Spacer(Modifier.height(space.space2))
 
         if (state.sessions.isEmpty()) {
             Column(modifier = Modifier.weight(1f).fillMaxWidth()) {

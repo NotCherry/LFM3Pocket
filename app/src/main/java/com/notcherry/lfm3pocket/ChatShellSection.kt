@@ -104,11 +104,10 @@ internal class ChatShellSection(
     private var photoButtonView: Button? = null
     private var cameraButtonView: Button? = null
     private var documentButtonView: Button? = null
-    private var speakButtonView: Button? = null
     private var attachTrayExpanded = false
     private var attachEnabled = true
     private var voiceToggle: Runnable = Runnable {}
-    private var lastHasSpokenTarget = false
+    private var speakToggle: Runnable = Runnable {}
 
     fun mountChrome(
         root: LinearLayout,
@@ -284,6 +283,7 @@ internal class ChatShellSection(
                 panel.onRecipeRepair,
                 Runnable { setAttachTrayExpanded(!attachTrayExpanded) },
                 Runnable { voiceToggle.run() },
+                Runnable { speakToggle.run() },
             )
         chatPanelView = chatPanel
         chatRoot.addView(chatPanel, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -339,17 +339,10 @@ internal class ChatShellSection(
         attachTrayView = attachTray
         mediaHost.addView(attachTray, LinearLayout.LayoutParams(-1, -2))
 
-        // Attach and voice are thin icons in the composer pill; the only
-        // control left below it is the contextual Speak reply, hidden
-        // until an assistant reply exists.
-        val speak = mediaButton(ui.getString(R.string.speak_reply), R.drawable.ic_still_speak, true)
-        speakButtonView = speak
-        speak.id = R.id.voice_speak
-        speak.visibility = View.GONE
-        val speakRow = LinearLayout(ui.settingsActivity())
-        speakRow.orientation = LinearLayout.HORIZONTAL
-        speakRow.addView(speak, LinearLayout.LayoutParams(-2, -2))
-        mediaHost.addView(speakRow, LinearLayout.LayoutParams(-1, -2))
+        // Attach and voice are thin icons in the composer pill, and
+        // Speak reply is a quiet action under the last answer
+        // (ChatTurnList) — nothing sits in a dock below the pill (#567).
+        // The media host now carries only the collapsible attach tray.
         mediaHostView = mediaHost
         chatRoot.addView(mediaHost)
         chatShellView = chatRoot
@@ -367,25 +360,20 @@ internal class ChatShellSection(
         voiceToggle = handler
     }
 
+    /** Speak action under the last answer delegates to the host coordinator. */
+    fun bindSpeakToggle(handler: Runnable) {
+        speakToggle = handler
+    }
+
     fun collapseAttachTray() {
         if (attachTrayExpanded) {
             setAttachTrayExpanded(false)
         }
     }
 
-    fun paintQuietDockControls(
-        busy: Boolean,
-        hasSpokenTarget: Boolean,
-    ) {
-        lastHasSpokenTarget = hasSpokenTarget
+    fun paintQuietDockControls(busy: Boolean) {
         attachEnabled = !busy
         chatPanelView?.setAttachState(attachTrayExpanded, attachEnabled)
-        applySpeakButtonVisibility()
-    }
-
-    private fun applySpeakButtonVisibility() {
-        val speak = speakButtonView ?: return
-        speak.visibility = if (lastHasSpokenTarget) View.VISIBLE else View.GONE
     }
 
     /**
@@ -489,8 +477,6 @@ internal class ChatShellSection(
     fun cameraButton(): Button? = cameraButtonView
 
     fun documentButton(): Button? = documentButtonView
-
-    fun speakButton(): Button? = speakButtonView
 
     private fun mediaButton(
         title: String,
