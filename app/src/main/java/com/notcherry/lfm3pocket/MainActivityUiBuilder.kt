@@ -108,7 +108,6 @@ internal class MainActivityUiBuilder(
         host.photoButton = host.chatShellSection.photoButton()
         host.cameraButton = host.chatShellSection.cameraButton()
         host.documentButton = host.chatShellSection.documentButton()
-        host.speakButton = host.chatShellSection.speakButton()
 
         // Constant text bottom navigation, below chat and settings alike.
         val navigation = BottomNavigationView(host) { tab -> onNavTabSelected(tab) }
@@ -121,7 +120,7 @@ internal class MainActivityUiBuilder(
         host.cameraButton.setOnClickListener { host.takePhoto() }
         host.documentButton.setOnClickListener { host.pickDocument() }
         host.chatShellSection.bindVoiceToggle(Runnable { host.voiceCoordinator.onRecordClicked() })
-        host.speakButton.setOnClickListener { host.voiceCoordinator.toggleSpokenReply() }
+        host.chatShellSection.bindSpeakToggle(Runnable { host.voiceCoordinator.toggleSpokenReply() })
         // Keep Settings open across interface-size recreate via EXTRA_OPEN_SETTINGS only.
         // Do not persist settings_open in savedInstanceState — InferenceSettingsE2eTest and
         // other recreate paths expect to return to chat after scenario.recreate().
@@ -223,7 +222,9 @@ internal class MainActivityUiBuilder(
                         host.searchEnabled = nextConfig.enabled
                         SearchConfig.saveToPreferences(host.pocketPreferences(), nextConfig)
                     },
-                    Consumer { enabled -> host.chatPanel.setIdleMode(enabled) },
+                    // Web-search mode shows in the chat header pill;
+                    // there is no mode strip above the composer (#567).
+                    Consumer { host.updateControls() },
                     Runnable { host.updateControls() },
                     BooleanSupplier { host.isBusy() },
                     Runnable { host.showSearchSettings() },
@@ -514,16 +515,17 @@ internal class MainActivityUiBuilder(
         if (host.inferenceSettingsSection != null) host.inferenceSettingsSection.paintControls(busyNow)
         if (host.chatShellSection != null) {
             host.chatShellSection.paintModePill(host.searchEnabled)
-            host.chatShellSection.paintQuietDockControls(
-                busyNow,
-                host.speaking || host.lastAssistantReply.isNotEmpty(),
-            )
+            host.chatShellSection.paintQuietDockControls(busyNow)
         }
         if (host.modelImportSection != null) host.modelImportSection.paintImportButtons(busyNow)
         host.photoButton.isEnabled = !busyNow
         host.cameraButton.isEnabled = !busyNow
         if (host.documentButton != null) host.documentButton.isEnabled = !busyNow
-        host.voiceCoordinator.paintVoiceControls(host.speakButton, host.voiceUiStatus, host.chatPanel)
+        host.voiceCoordinator.paintVoiceControls(
+            host.voiceUiStatus,
+            host.chatPanel,
+            host.speaking || host.lastAssistantReply.isNotEmpty(),
+        )
 
         val recording = host.voiceCoordinator.recordingActive()
         val playback = host.voiceCoordinator.playbackActive()

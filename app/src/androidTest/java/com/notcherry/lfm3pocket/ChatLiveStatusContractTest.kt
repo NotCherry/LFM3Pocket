@@ -8,6 +8,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.performClick
+import com.notcherry.lfm3pocket.ui.theme.PocketTheme
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -21,19 +25,19 @@ class ChatLiveStatusContractTest {
     private val progressTag = "$packageName:id/chat_live_progress"
     private val announcerTag = "$packageName:id/chat_live_announcer"
 
-    private fun render(mode: String, status: String) {
+    private fun render(status: String) {
         compose.setContent {
-            MaterialTheme { ChatLiveStatus(mode, status, packageName) }
+            MaterialTheme { ChatLiveStatus(status, packageName) }
         }
     }
 
-    @Test fun searchingModeAnnouncesProgressAndShowsSpinner() {
-        val mode = "Mode · Web search + local model"
+    @Test fun searchingAnnouncesProgressAndShowsSpinner() {
         val status = "Searching web · looking for useful sources"
         val label = "Web search · searching…"
-        render(mode, status)
+        render(status)
 
-        compose.onNodeWithTag(modeTag).assertTextEquals(mode)
+        // #567: no permanent Mode strip above the composer.
+        compose.onNodeWithTag(modeTag).assertDoesNotExist()
         compose.onNodeWithTag(statusTag).assertTextEquals(label)
         compose.onNodeWithTag(announcerTag).assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
@@ -41,25 +45,67 @@ class ChatLiveStatusContractTest {
     }
 
     @Test fun searchFailureClearlyLabelsLocalFallbackWhileActive() {
-        val mode = "Mode · Web search + local model"
         val status = "Generating locally · web search unavailable"
         val label = "Local fallback · web search unavailable; answering locally…"
-        render(mode, status)
+        render(status)
 
-        compose.onNodeWithTag(modeTag).assertTextEquals(mode)
+        compose.onNodeWithTag(modeTag).assertDoesNotExist()
         compose.onNodeWithTag(statusTag).assertTextEquals(label)
         compose.onNodeWithTag(announcerTag).assert(
             SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
         assertEquals(1, compose.onAllNodesWithTag(progressTag).fetchSemanticsNodes().size)
     }
 
-    @Test fun completedResponseKeepsSelectedModeWithoutShowingProgress() {
-        val mode = "Mode · Local / offline"
+    @Test fun completedResponseShowsOneStatusLineWithoutModeStrip() {
         val status = "Response complete · local model"
-        render(mode, status)
+        render(status)
 
-        compose.onNodeWithTag(modeTag).assertTextEquals(mode)
+        compose.onNodeWithTag(modeTag).assertDoesNotExist()
         compose.onNodeWithTag(statusTag).assertTextEquals(status)
         assertEquals(0, compose.onAllNodesWithTag(progressTag).fetchSemanticsNodes().size)
+    }
+
+    @Test fun speakReplySitsUnderLastAnswerOnly() {
+        // #567: Speak reply is a quiet action under the last answer,
+        // not a button below the composer pill; older answers get none.
+        var clicked = false
+        compose.setContent {
+            PocketTheme {
+                ChatTurnList(
+                    turns = listOf(
+                        ChatSnapshot.Turn("assistant", "First answer.", null, emptyList(), false),
+                        ChatSnapshot.Turn("user", "And then?", null, emptyList(), false),
+                        ChatSnapshot.Turn("assistant", "Second answer.", null, emptyList(), false),
+                    ),
+                    packageName = packageName,
+                    speakReply = SpeakReplyAction(
+                        visible = true,
+                        enabled = true,
+                        label = "Speak reply",
+                        onClick = { clicked = true },
+                    ),
+                )
+            }
+        }
+        val speakTag = "$packageName:id/voice_speak"
+        assertEquals(1, compose.onAllNodesWithTag(speakTag).fetchSemanticsNodes().size)
+        compose.onNodeWithTag(speakTag).assertTextEquals("Speak reply")
+        compose.onNodeWithTag(speakTag).performClick()
+        assertTrue(clicked)
+    }
+
+    @Test fun speakReplyHiddenWithoutTarget() {
+        compose.setContent {
+            PocketTheme {
+                ChatTurnList(
+                    turns = listOf(
+                        ChatSnapshot.Turn("assistant", "Answer.", null, emptyList(), false),
+                    ),
+                    packageName = packageName,
+                    speakReply = SpeakReplyAction(visible = false, enabled = false),
+                )
+            }
+        }
+        compose.onNodeWithTag("$packageName:id/voice_speak").assertDoesNotExist()
     }
 }

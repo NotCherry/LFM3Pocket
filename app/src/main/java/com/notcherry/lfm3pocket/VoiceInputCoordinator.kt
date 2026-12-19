@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Handler
-import android.widget.Button
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -142,13 +141,22 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
         return false
     }
 
+    /**
+     * Paints the mic icon in the pill and the Speak reply action under
+     * the last answer (#567). [hasSpokenTarget] keeps Speak contextual:
+     * visible only when a reply exists or speech is active.
+     */
     @JvmName("paintVoiceControls")
-    internal fun paintVoiceControls(speakButton: Button, voiceUiStatus: String?, chatPanel: ChatPanel?) {
+    internal fun paintVoiceControls(
+        voiceUiStatus: String?,
+        chatPanel: ChatPanel?,
+        hasSpokenTarget: Boolean,
+    ) {
         val busy = deps.isBusy.asBoolean
         val speaking = deps.isSpeaking.asBoolean
         paintRecordIcon(busy, voiceUiStatus, chatPanel)
         val playbackBusy = playbackActive() || speaking
-        speakButton.text = when {
+        val speakLabel = when {
             deps.playbackController.state() == PlaybackController.State.STOPPING ->
                 deps.activity.getString(R.string.stopping_speech)
             playbackBusy -> deps.activity.getString(R.string.stop_speech)
@@ -160,7 +168,11 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
         // treats other Unicode whitespace as blank, so keep the Java semantics.
         val canSpeakReply = !deps.lastAssistantReply.get().all { Character.isWhitespace(it) } &&
             ((modelReady && deps.isSettingsLoaded.asBoolean) || canSpeakWithoutOmniModel())
-        speakButton.isEnabled = (!busy || playbackBusy) && (playbackBusy || canSpeakReply)
+        chatPanel?.setSpeakState(
+            visible = hasSpokenTarget,
+            enabled = (!busy || playbackBusy) && (playbackBusy || canSpeakReply),
+            label = speakLabel,
+        )
     }
 
     /** Mic icon in the composer pill: label, enabled, active, listening announce. */

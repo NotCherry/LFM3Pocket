@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
@@ -170,10 +171,17 @@ private fun ComposerField(
             decorationBox = { inner ->
                 Box {
                     if (state.input.isEmpty()) {
+                        // One line, always: a wrapped placeholder made the
+                        // pill two lines tall on the POCO (#567). The copy
+                        // is short in every locale; ellipsis is the floor
+                        // at fontScale 2.0, never a second line.
                         Text(
                             stringResource(R.string.chat_write_message),
                             style = type.body,
                             color = atlas.inkDisabled,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     inner()

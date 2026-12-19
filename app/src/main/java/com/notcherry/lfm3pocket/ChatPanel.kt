@@ -60,6 +60,7 @@ class ChatPanel @JvmOverloads constructor(
     private val onRecipeRepair: Consumer<RecipeRepair> = Consumer { },
     private val onAttachToggle: Runnable = Runnable { },
     private val onVoiceToggle: Runnable = Runnable { },
+    private val onSpeakReply: Runnable = Runnable { },
 ) : LinearLayout(context) {
     class ImageItem(
         val path: String,
@@ -92,7 +93,6 @@ class ChatPanel @JvmOverloads constructor(
 
     private var snapshot by mutableStateOf(ChatSnapshot(emptyList(), "", false))
     private var liveStatus by mutableStateOf("")
-    private var searchModeEnabled by mutableStateOf(false)
     private var modelReadyState by mutableStateOf(false)
     private var modelLoadingState by mutableStateOf(false)
     private var selectedModelName by mutableStateOf("")
@@ -108,6 +108,10 @@ class ChatPanel @JvmOverloads constructor(
     private var voiceEnabledState by mutableStateOf(true)
     private var voiceActiveState by mutableStateOf(false)
     private var voiceLabelState by mutableStateOf<String?>(null)
+    private var speakVisibleState by mutableStateOf(false)
+    private var speakEnabledState by mutableStateOf(false)
+    private var speakLabelState by mutableStateOf<String?>(null)
+    private var clearInputRequests by mutableStateOf(0)
     private var recipeEnvState by mutableStateOf(RecipeEnvironment(false, false, false))
 
     private val transcriptHost = TextView(context).apply {
@@ -179,8 +183,17 @@ class ChatPanel @JvmOverloads constructor(
         recipeEnvState = environment
     }
 
-    fun setIdleMode(searchEnabled: Boolean) {
-        searchModeEnabled = searchEnabled
+    /** Speak-reply action under the last answer, painted by the voice coordinator. */
+    fun setSpeakState(visible: Boolean, enabled: Boolean, label: String?) {
+        speakVisibleState = visible
+        speakEnabledState = enabled
+        speakLabelState = label
+    }
+
+    /** New chat / Clear also empties the composer draft (#567). */
+    fun clearComposerInput() {
+        pendingDraft = null
+        clearInputRequests++
     }
 
     @JvmOverloads
@@ -311,15 +324,13 @@ class ChatPanel @JvmOverloads constructor(
                     pendingDraft = null
                 }
             }
+            LaunchedEffect(clearInputRequests) {
+                if (clearInputRequests > 0) input = ""
+            }
             val focus = LocalFocusManager.current
             val keyboard = LocalSoftwareKeyboardController.current
             val atlas = MaterialTheme.atlasColors
             val space = MaterialTheme.atlasSpacing
-            val idleMode = if (searchModeEnabled) {
-                stringResource(R.string.mode_composer_web_search)
-            } else {
-                stringResource(R.string.mode_local)
-            }
             val imagePathsKey = pendingImages.map { it.path }
             var previewBitmaps by remember(imagePathsKey) { mutableStateOf<Map<String, Bitmap?>>(emptyMap()) }
             var previewsLoaded by remember(imagePathsKey) { mutableStateOf(false) }
@@ -377,6 +388,12 @@ class ChatPanel @JvmOverloads constructor(
                     ),
                     onRetryInterrupted = { turnId -> retryInterrupted.accept(turnId) },
                     onOpenAttachment = { ref -> openAttachment.accept(ref) },
+                    speakReply = SpeakReplyAction(
+                        visible = speakVisibleState,
+                        enabled = speakEnabledState,
+                        label = speakLabelState,
+                        onClick = { onSpeakReply.run() },
+                    ),
                 )
                 ChatPanelStrips(
                     snapshot = snapshot,
@@ -408,7 +425,7 @@ class ChatPanel @JvmOverloads constructor(
                         .padding(vertical = space.space2),
                 ) {
                     ChatLiveStatus(
-                        idleMode, liveStatus, context.packageName,
+                        liveStatus, context.packageName,
                         snapshot.traceLines, traceExpanded,
                     )
                     Spacer(Modifier.height(space.space2))

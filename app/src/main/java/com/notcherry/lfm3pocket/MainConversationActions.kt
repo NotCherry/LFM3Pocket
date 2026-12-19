@@ -53,6 +53,14 @@ internal class MainConversationActions(
         host.runtime.clearConversation()
         host.generating = host.runtime.isGenerating
         host.lastAssistantReply = ""
+        // Clear must empty the screen itself, not rely on a session
+        // emit reaching the viewer (#567): render the empty state and
+        // drop the composer draft in the same tap.
+        host.chatPanel.clearComposerInput()
+        val clearedStatus = host.getString(R.string.chat_status_conversation_cleared)
+        host.chatPanel.renderSnapshot(ChatSnapshot(emptyList(), clearedStatus, false))
+        host.chatPanel.render(FlatTranscriptFormatter.EMPTY_TRANSCRIPT, clearedStatus)
+        if (host.chatShellSection != null) host.chatShellSection.clearChatStatusForTurn()
         host.updateControls()
     }
 
@@ -98,6 +106,7 @@ internal class MainConversationActions(
             }
         if (host.chatShellSection != null) host.chatShellSection.clearChatStatusForTurn()
         if (host.chatPanel != null) {
+            host.chatPanel.clearComposerInput()
             host.chatPanel.renderSnapshot(ChatSnapshot(emptyList(), freshStatus, false))
             host.chatPanel.render(FlatTranscriptFormatter.EMPTY_TRANSCRIPT, freshStatus)
         }

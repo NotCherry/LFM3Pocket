@@ -115,13 +115,15 @@ internal fun localizedChatStatus(status: String): String {
 }
 
 /**
- * One quiet status line above the composer pill. The Trace toggle itself
- * lives in the composer overflow (batch 2); this only renders the panel
- * when [traceExpanded] is on.
+ * One quiet status line above the composer pill (design-standards:
+ * status once, one line). There is no permanent "Mode · Local /
+ * offline" strip (#567): local is the default state of the app, and
+ * web search — the one mode that changes where data goes — already
+ * shows in the chat header. The Trace toggle lives in the composer
+ * overflow; this only renders the panel when [traceExpanded] is on.
  */
 @Composable
 internal fun ChatLiveStatus(
-    mode: String,
     status: String,
     packageName: String,
     traceLines: List<String> = emptyList(),
@@ -132,20 +134,9 @@ internal fun ChatLiveStatus(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
 
-    Text(
-        mode,
-        style = MaterialTheme.typography.labelMedium,
-        color = atlas.inkMuted,
-        modifier = Modifier.testTag(tag("chat_live_mode")),
-    )
     if (status.isNotBlank()) {
         val announcedStatus = localizedChatStatus(status)
-        val active = status.startsWith("Searching") || status.startsWith("Generating")
-                || status.startsWith("Stopping") || status.startsWith("Extracting")
-                || status.startsWith("Running ") || status.startsWith("Prefilling")
-                || status.startsWith("Transcribing") || status.startsWith("Compacting")
-                || status.startsWith("Loading") || status.startsWith("Ładowanie")
-                || status.startsWith("Unloading") || status.startsWith("Rozładowywanie")
+        val active = isActiveChatStatus(status)
         Row(Modifier.fillMaxWidth().padding(top = 3.dp)
                 .semantics {
                     liveRegion = LiveRegionMode.Polite
@@ -190,3 +181,11 @@ internal fun ChatLiveStatus(
         }
     }
 }
+
+private val ACTIVE_STATUS_PREFIXES = listOf(
+    "Searching", "Generating", "Stopping", "Extracting", "Running ", "Prefilling",
+    "Transcribing", "Compacting", "Loading", "Ładowanie", "Unloading", "Rozładowywanie",
+)
+
+internal fun isActiveChatStatus(status: String): Boolean =
+    ACTIVE_STATUS_PREFIXES.any { status.startsWith(it) }

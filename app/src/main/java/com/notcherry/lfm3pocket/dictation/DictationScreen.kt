@@ -8,13 +8,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -173,88 +173,79 @@ fun DictationScreen(
             .systemBarsPadding()
             .semantics { testTagsAsResourceId = true },
     ) {
-        // Top App Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = space.space3, vertical = space.space2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            TextButton(
-                onClick = { handleBackAction() },
+        // Voice is a top-level tab: the list opens with the eyebrow +
+        // serif hero in DictationListMode (mockup dictation panel), not
+        // an old Back / Dictation / Models app bar (#567). Only the
+        // pushed LIVE / DETAIL modes keep a back row, on the same 28dp
+        // screen margin as every other panel — Back text starts at
+        // space.screen, not space3 + button padding (81px on the POCO).
+        if (mode != DictationViewMode.LIST) {
+            Row(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("${context.packageName}:id/dictation_back"),
-                colors = StillwaterControls.textButtonColors(),
+                    .fillMaxWidth()
+                    .padding(horizontal = space.screen, vertical = space.space2),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = if (mode == DictationViewMode.LIST) {
-                        stringResource(R.string.dictation_back)
-                    } else {
-                        stringResource(R.string.dictation_list_back)
-                    },
-                    style = type.bodySmall,
-                    color = atlas.inkSoft,
-                )
-            }
-
-            Text(
-                text = when (mode) {
-                    DictationViewMode.LIST -> stringResource(R.string.dictation_title)
-                    DictationViewMode.LIVE -> stringResource(R.string.dictation_live_title)
-                    DictationViewMode.DETAIL -> state.activeBundle?.session?.title
-                        ?: stringResource(R.string.dictation_title)
-                },
-                style = type.title,
-                color = atlas.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = space.space2),
-            )
-
-            if (mode == DictationViewMode.LIST) {
                 TextButton(
-                    onClick = { showAsrSheet = true },
+                    onClick = { handleBackAction() },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = space.space2),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .testTag("${context.packageName}:id/dictation_asr_button"),
+                        .testTag("${context.packageName}:id/dictation_back"),
                     colors = StillwaterControls.textButtonColors(),
                 ) {
                     Text(
-                        stringResource(R.string.dictation_asr_button),
+                        text = stringResource(R.string.dictation_list_back),
                         style = type.bodySmall,
                         color = atlas.inkSoft,
                     )
                 }
-            } else if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = { activeSheet = DictationSheetType.SPEAKERS },
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                        colors = StillwaterControls.textButtonColors(),
-                    ) {
-                        Text(
-                            stringResource(R.string.dictation_speakers_button),
-                            style = type.bodySmall,
-                            color = atlas.accent,
-                        )
-                    }
-                    TextButton(
-                        onClick = { deleteConfirmSessionId = state.activeBundle?.session?.id },
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                        colors = StillwaterControls.textButtonColors(),
-                    ) {
-                        Text(
-                            stringResource(R.string.dictation_delete_button),
-                            style = type.bodySmall,
-                            color = atlas.danger,
-                        )
+
+                Text(
+                    text = when (mode) {
+                        DictationViewMode.LIVE -> stringResource(R.string.dictation_live_title)
+                        DictationViewMode.DETAIL -> state.activeBundle?.session?.title
+                            ?: stringResource(R.string.dictation_title)
+                        DictationViewMode.LIST -> stringResource(R.string.dictation_title)
+                    },
+                    style = type.title,
+                    color = atlas.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = space.space3),
+                )
+
+                if (mode == DictationViewMode.DETAIL && state.activeBundle != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { activeSheet = DictationSheetType.SPEAKERS },
+                            contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space2),
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                            colors = StillwaterControls.textButtonColors(),
+                        ) {
+                            Text(
+                                stringResource(R.string.dictation_speakers_button),
+                                style = type.bodySmall,
+                                color = atlas.accent,
+                            )
+                        }
+                        TextButton(
+                            onClick = { deleteConfirmSessionId = state.activeBundle?.session?.id },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = space.space2),
+                            modifier = Modifier.minimumInteractiveComponentSize(),
+                            colors = StillwaterControls.textButtonColors(),
+                        ) {
+                            Text(
+                                stringResource(R.string.dictation_delete_button),
+                                style = type.bodySmall,
+                                color = atlas.danger,
+                            )
+                        }
                     }
                 }
             }
         }
-        HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
 
         // Status / permission banners
         val banner = permissionNotice ?: state.statusMessage
@@ -266,7 +257,7 @@ fun DictationScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(atlas.surfaceRaised)
-                    .padding(horizontal = space.space4, vertical = space.space2),
+                    .padding(horizontal = space.screen, vertical = space.space2),
             )
         }
 

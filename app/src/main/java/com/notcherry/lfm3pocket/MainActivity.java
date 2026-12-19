@@ -127,7 +127,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     boolean settingsLoaded;
     boolean imageSettingsLoaded;
     boolean settingsOpen;
-    Button photoButton, cameraButton, documentButton, speakButton;
+    Button photoButton, cameraButton, documentButton;
     SearchConfig searchConfig = new SearchConfig(SearchProvider.SEARXNG, "", "", false);
     boolean searchEnabled = false;
     String searchEndpoint = "";

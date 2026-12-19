@@ -71,7 +71,6 @@
     <string name="settings_value_off">Desativado</string>
     <string name="settings_value_context">%1$d tokens de contexto</string>
     <string name="save">Salvar</string>
-    <string name="mode_local">Modo · Local / offline</string>
     <string name="starting">Iniciando…</string>
     <string name="inference_heading">INFERÊNCIA</string>
     <string name="searxng_heading">SEARXNG</string>
@@ -279,11 +278,10 @@ com.whatsapp</string>
 
     <!-- Chat Shell, Composer, Transcript & Empty State -->
     <string name="mode_web_search_short">Busca na web · modelo local</string>
-    <string name="mode_composer_web_search">Modo · Busca na web + modelo local</string>
     <string name="chat_more_options">Mais opções</string>
     <string name="chat_conversation_options">Opções da conversa</string>
     <string name="web_search_menu">Busca na web</string>
-    <string name="chat_write_message">Escreva uma mensagem…</string>
+    <string name="chat_write_message">Mensagem…</string>
     <string name="clear_conversation">Limpar</string>
     <string name="dismiss">Dispensar</string>
     <string name="remove_short">Remover</string>
@@ -590,6 +588,10 @@ com.whatsapp</string>
     <string name="removed_from_library">%1$s removido da biblioteca.</string>
     <!-- Dictation & Multi-Speaker Studio -->
     <string name="dictation_title">Ditado</string>
+    <string name="dictation_eyebrow">Voz · offline</string>
+    <string name="dictation_hero_title">Fale.
+Eu transcrevo.</string>
+    <string name="dictation_hero_body">A gravação fica neste telefone. Só organizo a nota depois da sua aprovação.</string>
     <string name="dictation_back">Voltar</string>
     <string name="dictation_live_title">Ditado ao vivo</string>
     <string name="dictation_list_back">Lista</string>

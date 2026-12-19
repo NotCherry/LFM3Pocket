@@ -69,7 +69,6 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 | `model_configuration_scroll` | Model/config strip scroll host |
 | `chat_status` | Status line |
 | `chat_live_status` | Live generation status text |
-| `chat_live_mode` | Live mode label |
 | `chat_live_progress` | Live progress indicator |
 | `chat_live_announcer` | Live region announcer |
 | `chat_transcript` | Flat automator transcript host |
@@ -123,7 +122,7 @@ Complete checklist from `app/src/main/res/values/ids.xml`:
 
 **Contextual visibility ([ADR 0047](adr/0047-quiet-chat-dock-and-normal-advanced-settings.md)):**
 - `chat_photo`, `chat_camera`, and `chat_document` start collapsed inside `chat_attach_tray`; tap `chat_attach_toggle` (`SettingsScrollHelper.openAttachTray`) before clicking them.
-- `voice_speak` is visible only once an assistant reply exists or speech playback is active.
+- `voice_speak` is a quiet action under the last assistant answer, visible only once a reply exists or speech playback is active; nothing docks below the composer pill (#567). There is no `chat_live_mode` strip: turn state is the one `chat_live_status` line, web-search mode shows in the chat header.
 - `chat_stop` renders only while generation/speech/recording/import is active (`assertNull` when idle).
 
 **Do not** rename or remove IDs to “look cleaner.”

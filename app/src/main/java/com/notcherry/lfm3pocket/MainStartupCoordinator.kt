@@ -55,7 +55,6 @@ internal class MainStartupCoordinator(
         host.searchConfig = SearchConfig.fromPreferences(host.pocketPreferences())
         host.searchEndpoint = host.searchConfig.endpoint
         host.searchEnabled = host.searchConfig.isReady()
-        host.chatPanel.setIdleMode(host.searchEnabled)
         host.syncInlineSettingsFields()
         host.syncBackgroundControls()
         val launchNewChat = host.shouldDeferNewChat(intent)

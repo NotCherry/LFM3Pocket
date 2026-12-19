@@ -214,8 +214,8 @@ public final class TextReadableAtScaleE2eTest {
                                     activity.getResources().getConfiguration().fontScale, 0.05f);
                             assertEquals("Attach tray must start collapsed@" + tag,
                                     View.GONE, activity.findViewById(R.id.chat_attach_tray).getVisibility());
-                            assertEquals("Speak reply must stay hidden on empty chat@" + tag,
-                                    View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
+                            assertNull("Speak reply must stay hidden on empty chat@" + tag,
+                                    device.findObject(By.res(pkg, "voice_speak")));
                             // Attach/voice are icon buttons in the composer pill
                             // (Compose testTags, not Views): TalkBack label plus
                             // a 48dp touch target replace text readability.
@@ -240,8 +240,8 @@ public final class TextReadableAtScaleE2eTest {
                             assertEquals("Expanded toggle must update TalkBack contentDescription@" + tag,
                                     activity.getString(R.string.attach_media_hide_cd),
                                     toggle.getContentDescription());
-                            assertEquals("Speak reply must remain hidden on empty chat even when tray expands@" + tag,
-                                    View.GONE, activity.findViewById(R.id.voice_speak).getVisibility());
+                            assertNull("Speak reply must remain hidden on empty chat even when tray expands@" + tag,
+                                    device.findObject(By.res(pkg, "voice_speak")));
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_photo), "photo@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_camera), "camera@" + tag);
                             assertReadableAfterLayout(activity.findViewById(R.id.chat_document), "document@" + tag);
@@ -259,28 +259,18 @@ public final class TextReadableAtScaleE2eTest {
                     });
                     assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
 
-                    // Once an assistant reply exists, Speak reply appears contextually and stays readable.
+                    // Once an assistant reply exists, Speak reply appears as a
+                    // quiet action under the answer (#567) and stays readable.
                     scenario.onActivity(activity -> activity.sendForTest("Hello"));
-                    long speakDeadline = android.os.SystemClock.elapsedRealtime() + WAIT;
-                    boolean speakVisible = false;
-                    while (!speakVisible && android.os.SystemClock.elapsedRealtime() < speakDeadline) {
-                        final boolean[] visible = { false };
-                        scenario.onActivity(activity -> {
-                            View speak = activity.findViewById(R.id.voice_speak);
-                            visible[0] = speak != null && speak.getVisibility() == View.VISIBLE;
-                        });
-                        speakVisible = visible[0];
-                        if (!speakVisible) Thread.sleep(50);
-                    }
-                    assertTrue("Speak reply did not appear after assistant reply@" + tag, speakVisible);
-                    scenario.onActivity(activity -> {
-                        try {
-                            assertReadableAfterLayout(activity.findViewById(R.id.voice_speak), "speak@" + tag);
-                        } catch (AssertionError | InterruptedException error) {
-                            failure.set(error.getMessage());
-                        }
-                    });
-                    assertTrue(failure.get() == null ? "ok" : failure.get(), failure.get() == null);
+                    UiObject2 speak = device.wait(
+                            Until.findObject(By.res(pkg, "voice_speak")), WAIT);
+                    assertNotNull("Speak reply did not appear after assistant reply@" + tag, speak);
+                    assertIconTouchTarget(speak, "speak@" + tag);
+                    UiObject2 input = device.findObject(By.res(pkg, "chat_input"));
+                    assertNotNull("chat_input@" + tag, input);
+                    assertTrue("Speak reply must sit above the composer pill, under the answer@"
+                                    + tag,
+                            speak.getVisibleBounds().bottom <= input.getVisibleBounds().top);
                 }
             }
         }
