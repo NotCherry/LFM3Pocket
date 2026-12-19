@@ -371,11 +371,12 @@ class ChatPanel @JvmOverloads constructor(
                 LaunchedEffect(snapshot.traceLines.isEmpty()) {
                     if (snapshot.traceLines.isEmpty()) traceExpanded = false
                 }
-                // 12dp here + the 16dp root inset = the 28dp screen margin.
+                // The host content column carries the 28dp screen margin;
+                // the composer pill aligns to it with no extra inset.
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = space.space3, vertical = space.space2),
+                        .padding(vertical = space.space2),
                 ) {
                     ChatLiveStatus(
                         idleMode, liveStatus, context.packageName,

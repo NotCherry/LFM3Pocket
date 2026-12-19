@@ -34,19 +34,29 @@ internal class MainActivityUiBuilder(
         val root = LinearLayout(host)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(surface)
+        // One skeleton (docs/design-standards.md): the content column
+        // carries the single 28dp screen margin; the bottom navigation
+        // sits full-bleed below it and owns the navigation-bar inset,
+        // so its bounds are identical on chat/settings and on the
+        // Compose hosts (Home/Tasks/History/Voice).
         StillwaterUi.applySystemAndImeInsets(
             host,
             root,
-            host.dp(16),
+            0,
             host.dp(6),
-            host.dp(16),
-            host.dp(8),
+            0,
+            0,
             Consumer { imeVisible ->
                 if (host.chatShellSection != null) host.chatShellSection.setImeVisible(imeVisible)
                 // The keyboard owns the bottom edge while it is up.
                 bottomNavigation?.visibility = if (imeVisible) View.GONE else View.VISIBLE
             },
+            bottomInsetOwnedByChild = true,
         )
+        val content = LinearLayout(host)
+        content.orientation = LinearLayout.VERTICAL
+        content.setPadding(host.dp(28), 0, host.dp(28), host.dp(8))
+        root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         host.chatShellSection =
             ChatShellSection(
@@ -87,14 +97,14 @@ internal class MainActivityUiBuilder(
                     ),
                 ),
             )
-        host.chatShellSection.mountChrome(root, ink, inkMuted, accent)
+        host.chatShellSection.mountChrome(content, ink, inkMuted, accent)
 
         host.settingsHost = buildSettingsHost(surface, ink, inkMuted, accent)
         host.settingsHost.visibility = View.GONE
-        root.addView(host.settingsHost, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(host.settingsHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // --- Chat shell (primary viewport) ---
-        host.chatShellSection.mountViewport(root, surface)
+        host.chatShellSection.mountViewport(content, surface)
         host.chatPanel = host.chatShellSection.chatPanel()
         host.photoButton = host.chatShellSection.photoButton()
         host.cameraButton = host.chatShellSection.cameraButton()

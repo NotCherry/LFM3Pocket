@@ -142,13 +142,13 @@ fun ChatTurnList(
                     onOpenAttachment = onOpenAttachment,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = space.space2, vertical = space.turnY),
+                        .padding(vertical = space.turnY),
                 )
                 if (index < turns.lastIndex) {
                     HorizontalDivider(
                         color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
                         thickness = 1.dp,
-                        modifier = Modifier.padding(horizontal = space.space2),
+                        modifier = Modifier,
                     )
                 }
             }
@@ -359,7 +359,7 @@ private fun EmptyConversation(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    Column(Modifier.padding(horizontal = space.space2, vertical = space.space4)) {
+    Column(Modifier.padding(vertical = space.space4)) {
         EmptyModelStateCard(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings)
         Text(
             text = stringResource(R.string.chat_empty_title),

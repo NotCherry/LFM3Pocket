@@ -79,7 +79,7 @@ internal fun ChatToolCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = space.space4)
+                .padding(vertical = space.space4)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
                 .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
                 .padding(horizontal = space.space6, vertical = space.space5),

@@ -144,6 +144,9 @@ internal object StillwaterReadable {
         val railScroll = HorizontalScrollView(context)
         railScroll.isHorizontalScrollBarEnabled = false
         railScroll.isFillViewport = fillViewport
+        // The rail itself carries the touch-target floor, not only its
+        // buttons, so a squeezed parent cannot measure it below minHeight.
+        railScroll.minimumHeight = minHeightPx
         val rail = LinearLayout(context)
         rail.orientation = LinearLayout.HORIZONTAL
         for (i in buttons.indices) {
