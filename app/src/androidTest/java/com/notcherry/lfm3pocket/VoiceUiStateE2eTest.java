@@ -208,8 +208,8 @@ public final class VoiceUiStateE2eTest {
                     @Override public void onVoiceStatus(String status) {
                         staleDeliveries.incrementAndGet();
                         if (!old.isDestroyed()) {
-                            TextView status = old.findViewById(R.id.chat_status);
-                            if (status != null) status.setText("STALE_VOICE_UPDATE");
+                            TextView statusView = old.findViewById(R.id.chat_status);
+                            if (statusView != null) statusView.setText("STALE_VOICE_UPDATE");
                         }
                     }
                     @Override public boolean isUsable() { return false; }
