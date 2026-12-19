@@ -84,11 +84,8 @@ public final class BackgroundNotificationE2eTest {
                     device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_WAIT));
 
             app.scriptedEngine().holdFirstToken();
-            UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_WAIT);
-            assertNotNull("Chat input missing before generation", input);
-            input.setText("Hold this reply");
-            UiObject2 sendNow = device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), UI_WAIT);
-            assertNotNull("Chat send not enabled before generation", sendNow);
+            UiObject2 sendNow = SettingsScrollHelper.typeIntoChat(
+                    device, pkg, "Hold this reply", UI_WAIT);
             sendNow.click();
             assertTrue("Scripted generation did not start", app.scriptedEngine().awaitGenerationStarted());
             UiObject2 stop = device.wait(Until.findObject(By.res(pkg, "chat_stop").enabled(true)), UI_WAIT);

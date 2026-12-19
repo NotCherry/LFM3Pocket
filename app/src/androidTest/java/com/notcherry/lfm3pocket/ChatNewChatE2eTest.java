@@ -201,11 +201,19 @@ public final class ChatNewChatE2eTest {
 
     private void beginHeldGeneration() throws Exception {
         awaitEnabled("chat_attach_toggle");
-        UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), TIMEOUT);
-        assertNotNull(input);
-        input.setText("Dialog generation turn");
         app.scriptedEngine().holdFirstToken();
-        awaitEnabled("chat_send").click();
+        // Focus + bounded re-set: UiAutomator setText on the Compose field
+        // occasionally drops the edit and Send stays quiet.
+        UiObject2 send = null;
+        for (int attempt = 0; attempt < 3 && send == null; attempt++) {
+            UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), TIMEOUT);
+            assertNotNull(input);
+            input.click();
+            input.setText("Dialog generation turn");
+            send = device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), 4000);
+        }
+        assertNotNull("Expected enabled UI control: chat_send", send);
+        send.click();
         assertTrue(app.scriptedEngine().awaitGenerationStarted());
         assertTrue("Generation must be active before opening new-chat dialog", runtimeGenerating());
         awaitEnabled("chat_stop");
