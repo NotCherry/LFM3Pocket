@@ -114,6 +114,15 @@ public final class ComposeHostE2eTest {
             device.click(center.x, center.y);
             assertNotNull("Tasks tab from Chat must open the Tasks screen",
                     device.wait(Until.findObject(By.text("What shall we do?")), TIMEOUT_MS));
+            // Return Home inside the same host so ActivityScenario
+            // closes a live activity (the cross-activity CLEAR_TOP
+            // above already popped Chat).
+            UiObject2 homeTab = device.findObject(By.res(packageName, "nav_chat"));
+            assertNotNull(homeTab);
+            center = homeTab.getVisibleCenter();
+            device.click(center.x, center.y);
+            assertNotNull("Chat tab must return Home",
+                    device.wait(Until.findObject(By.text("Hanami")), TIMEOUT_MS));
         }
     }
 
