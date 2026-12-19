@@ -93,7 +93,7 @@ internal fun localizedChatStatus(status: String): String {
             else R.string.chat_status_response_stopped_local)
         status.startsWith("Response failed") -> stringResource(
             R.string.chat_status_response_failed,
-            status.substringAfter(": ", status.removePrefix("Response failed · ")))
+            status.removePrefix("Response failed · "))
         status.startsWith("Running multimodal projector") ->
             stringResource(R.string.chat_status_running_projector)
         status.startsWith("Running ") -> stringResource(

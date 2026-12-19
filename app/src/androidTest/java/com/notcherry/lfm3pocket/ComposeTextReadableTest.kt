@@ -51,8 +51,8 @@ class ComposeTextReadableTest {
         renderSettings(fontScale = 2f, widthDp = 320, heightDp = 1200, locale = Locale.ENGLISH)
         assertDisplayedWithoutOverflow("Settings")
         assertDisplayedWithoutOverflow("Back to chat")
-        assertDisplayedWithoutOverflow("Save")
-        assertDisplayedWithoutOverflow("Save search")
+        // Instant save (#555): one Saved receipt instead of Save buttons.
+        assertDisplayedWithoutOverflow("Saved")
         assertDisplayedWithoutOverflow("Interface size")
         assertScrollableDisplayedWithoutOverflow("Context")
         assertScrollableDisplayedWithoutOverflow("Decode threads")
@@ -68,8 +68,7 @@ class ComposeTextReadableTest {
         )
         assertDisplayedWithoutOverflow("Ustawienia")
         assertDisplayedWithoutOverflow("Wróć do czatu")
-        assertDisplayedWithoutOverflow("Zapisz")
-        assertDisplayedWithoutOverflow("Zapisz wyszukiwanie")
+        assertDisplayedWithoutOverflow("Zapisano")
         assertDisplayedWithoutOverflow("Rozmiar interfejsu")
         assertScrollableDisplayedWithoutOverflow("Kontekst")
         assertScrollableDisplayedWithoutOverflow("Wątki dekodowania")
@@ -86,7 +85,7 @@ class ComposeTextReadableTest {
     @Test fun settingsScreenReadableAtFontScaleOnePointThree() {
         renderSettings(fontScale = 1.3f, widthDp = 360, heightDp = 1000, locale = Locale.ENGLISH)
         assertDisplayedWithoutOverflow("Settings")
-        assertDisplayedWithoutOverflow("Save search")
+        assertDisplayedWithoutOverflow("Saved")
         assertDisplayedWithoutOverflow("Default")
     }
 

@@ -96,10 +96,8 @@ public final class OfflineTrafficE2eTest {
             assertTrue("UID network accounting must be available for offline assertion",
                     uidTxBefore >= 0);
 
-            UiObject2 input = device.findObject(By.res(packageName, "chat_input"));
-            assertNotNull(input);
-            input.setText("Answer without internet");
-            awaitEnabled("chat_send").click();
+            SettingsScrollHelper.typeIntoChat(
+                    device, packageName, "Answer without internet", UI_TIMEOUT_MS).click();
             awaitTranscript("FAKE_STREAM_BEGIN");
             awaitEnabled("chat_stop").click();
             awaitEnabled("chat_attach_toggle");

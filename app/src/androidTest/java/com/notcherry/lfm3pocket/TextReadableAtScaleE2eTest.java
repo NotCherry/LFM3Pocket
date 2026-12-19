@@ -417,10 +417,21 @@ public final class TextReadableAtScaleE2eTest {
         assertTrue(label + " must be a TextView", view instanceof TextView);
         TextView text = (TextView) view;
         CharSequence value = text.getText();
+        // Search field carries its visible copy as a hint, not text.
+        if ((value == null || value.toString().trim().isEmpty()) && text.getHint() != null) {
+            value = text.getHint();
+        }
         assertNotNull(label + " empty text", value);
         assertTrue(label + " blank", value.toString().trim().length() > 0);
 
         waitForLayout(text);
+        // Density/font recreates can leave a stale 3px height for a frame;
+        // wait for the layout to settle before judging clipping.
+        long settleDeadline = System.currentTimeMillis() + 5000;
+        while (!StillwaterReadable.textFullyVisible(text)
+                && System.currentTimeMillis() < settleDeadline) {
+            Thread.sleep(100);
+        }
         assertTrue(label + " never laid out", text.getWidth() > 0 && text.getHeight() > 0 && text.getLayout() != null);
         assertTrue(label + " text clipped or ellipsized: \"" + value + "\" h=" + text.getHeight()
                         + " layoutH=" + text.getLayout().getHeight(),

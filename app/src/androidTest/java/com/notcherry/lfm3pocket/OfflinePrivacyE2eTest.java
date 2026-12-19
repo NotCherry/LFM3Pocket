@@ -122,12 +122,11 @@ public final class OfflinePrivacyE2eTest {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             waitEnabled("chat_attach_toggle");
             long txBefore = TrafficStats.getUidTxBytes(Process.myUid());
-            UiObject2 input = device.wait(Until.findObject(By.res(pkg, "chat_input")), UI_TIMEOUT_MS);
-            assertNotNull(input);
-            input.setText("Offline spoken reply");
             TestLfm3PocketApplication.ScriptedInferenceEngine engine = app.scriptedEngine();
             engine.holdFirstToken();
-            waitEnabled("chat_send").click();
+            UiObject2 send = SettingsScrollHelper.typeIntoChat(
+                    device, pkg, "Offline spoken reply", UI_TIMEOUT_MS);
+            send.click();
             assertTrue(engine.awaitGenerationStarted());
             engine.releaseFirstToken();
             assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_transcript")
