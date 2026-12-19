@@ -48,7 +48,7 @@ internal class SettingsSearchController(
         val container = LinearLayout(ui.settingsActivity())
         container.orientation = LinearLayout.VERTICAL
         // Root already carries 16dp insets; +12dp reaches the 28dp margin.
-        container.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(4))
+        container.setPadding(0, ui.dp(8), 0, ui.dp(4))
         val field = EditText(ui.settingsActivity())
         field.id = R.id.settings_search_input
         field.isSingleLine = true
@@ -109,7 +109,7 @@ internal class SettingsSearchController(
         val index = LinearLayout(ui.settingsActivity())
         index.orientation = LinearLayout.VERTICAL
         index.tag = INDEX_TAG
-        index.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(16))
+        index.setPadding(0, 0, 0, ui.dp(16))
         for (card in groupCards) {
             index.addView(indexRow(card))
             val line = View(ui.settingsActivity())

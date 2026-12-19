@@ -309,7 +309,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         if (!started && session != null) {
             // Session emits a specific status when it cannot compact yet.
             ChatSnapshot compactSnapshot = session.snapshot();
-            setChatStatus(compactSnapshot == null ? currentChatStatus() : compactSnapshot.status);
+            if (compactSnapshot != null && chatPanel != null) {
+                chatPanel.renderSnapshot(compactSnapshot);
+            }
         } else if (started) {
             generating = true;
             updateControls();

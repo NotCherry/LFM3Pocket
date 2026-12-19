@@ -230,7 +230,45 @@ internal class ChatShellSection(
         root: LinearLayout,
         surface: Int,
     ) {
-        val chatRoot = LinearLayout(ui.settingsActivity())
+        // Measure EXACTLY at the offered height so LinearLayout weight
+        // distribution runs: ChatPanel (weight 1) takes the remainder after
+        // the media host. Under AT_MOST, LinearLayout measures the weighted
+        // ChatPanel at intrinsic height first and starves the media rail
+        // (attach_toggle clipped, voice_record collapsed to 1px when the
+        // tray opened at fontScale 2.0 on 320x640; deep E2E, #560).
+        val chatRoot =
+            object : LinearLayout(ui.settingsActivity()) {
+                override fun onMeasure(
+                    widthMeasureSpec: Int,
+                    heightMeasureSpec: Int,
+                ) {
+                    val heightSize = MeasureSpec.getSize(heightMeasureSpec)
+                    if (heightSize > 0 &&
+                        MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                        childCount == 2
+                    ) {
+                        // Media host first: it is wrap-content chrome that must
+                        // never clip; ChatPanel gets exactly the remainder.
+                        val panel = getChildAt(0)
+                        val media = getChildAt(1)
+                        media.measure(
+                            widthMeasureSpec,
+                            MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.AT_MOST),
+                        )
+                        val panelParams = panel.layoutParams as LayoutParams
+                        val previousHeight = panelParams.height
+                        panelParams.height =
+                            maxOf(0, heightSize - media.measuredHeight)
+                        super.onMeasure(
+                            widthMeasureSpec,
+                            MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY),
+                        )
+                        panelParams.height = previousHeight
+                    } else {
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }
+            }
         chatRoot.orientation = LinearLayout.VERTICAL
         val panel = deps.chatPanel
         val chatPanel =
@@ -254,14 +292,14 @@ internal class ChatShellSection(
         val mediaHost = LinearLayout(ui.settingsActivity())
         mediaHost.orientation = LinearLayout.VERTICAL
         mediaHost.setBackgroundColor(surface)
-        mediaHost.setPadding(0, ui.dp(8), 0, ui.dp(4))
+        mediaHost.setPadding(0, ui.dp(4), 0, ui.dp(2))
 
         // Collapsible attachment tray (Photo, Camera, Document) stays hidden at rest so the
         // primary chat viewport is not bombarded with 5 permanent buttons.
         val attachTray = LinearLayout(ui.settingsActivity())
         attachTray.id = R.id.chat_attach_tray
         attachTray.orientation = LinearLayout.VERTICAL
-        attachTray.setPadding(0, 0, 0, ui.dp(8))
+        attachTray.setPadding(0, 0, 0, ui.dp(4))
         attachTray.visibility = View.GONE
         val photo = mediaButton(ui.getString(R.string.photo), R.drawable.ic_still_photo, false)
         photoButtonView = photo
@@ -439,23 +477,26 @@ internal class ChatShellSection(
         speak.visibility = if (lastHasSpokenTarget) View.VISIBLE else View.GONE
     }
 
+    /**
+     * Non-chat notices only (model load, import, voice, settings feedback),
+     * already localized by their producers. Chat turn status renders exactly
+     * once, localized, in ChatLiveStatus above the composer
+     * (docs/design-standards.md: status once, one line, app language) — it
+     * must never be mirrored here in its English wire form.
+     */
     fun setChatStatus(message: CharSequence?) {
         val statusView = status ?: return
         val cleaned = cleanStatusMessage(message)
         statusView.text = cleaned
         statusView.setTextColor(statusColorFor(cleaned))
+        statusView.visibility = if (cleaned.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** Matches ModelRuntime chat updates: hide status line while a turn status is on the panel. */
-    fun applyChatStatusDuringTurn(
-        message: CharSequence?,
-        turnRunning: Boolean,
-    ) {
+    /** A chat status update supersedes any stale shell notice: one status line total. */
+    fun clearChatStatusForTurn() {
         val statusView = status ?: return
-        val cleaned = cleanStatusMessage(message)
-        statusView.text = cleaned
-        statusView.setTextColor(statusColorFor(cleaned))
-        statusView.visibility = if (turnRunning) View.GONE else View.VISIBLE
+        statusView.text = ""
+        statusView.visibility = View.GONE
     }
 
     private fun cleanStatusMessage(message: CharSequence?): CharSequence {
@@ -501,6 +542,11 @@ internal class ChatShellSection(
         topBarView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
         topDividerView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
         chatShellView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
+        // The shell status line lives outside chatShellView, so it used to leak
+        // chat status ("Conversation restored.") above Settings. Notices are
+        // transient: clear on every toggle; a notice set while Settings is
+        // open still shows until the user leaves Settings.
+        clearChatStatusForTurn()
     }
 
     fun setImeVisible(imeVisible: Boolean) {
@@ -537,7 +583,11 @@ internal class ChatShellSection(
         }
         StillwaterReadable.setTextSizeSp(button, 13.5f)
         button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        button.setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10))
+        // Vertical padding stays small: the 48dp minHeight floor below is the
+        // touch target, and at fontScale 2.0 the text alone needs most of it.
+        // dp(10) top/bottom double-counted that floor and clipped the label
+        // in the scrollable rail on a 320x640 viewport (deep E2E, #560).
+        button.setPadding(ui.dp(12), ui.dp(4), ui.dp(10), ui.dp(4))
         button.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0)
         button.compoundDrawablePadding = ui.dp(8)
         StillwaterUi.tintStatefulIcon(button)

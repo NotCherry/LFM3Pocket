@@ -899,6 +899,7 @@ com.whatsapp</string>
     <string name="tool_status_needs_approval">Braucht deine Zustimmung</string>
     <string name="tool_status_needs_approval_expiring">Braucht deine Zustimmung · läuft in 60 Sekunden ab</string>
     <string name="tool_status_declined">Abgelehnt</string>
+    <string name="tool_result_not_executed">Die Aktion wurde nicht ausgeführt</string>
     <string name="tool_status_expired">Zustimmung abgelaufen</string>
     <string name="tool_status_permission_denied">Berechtigung verweigert</string>
     <string name="tool_status_blocked">Anfrage blockiert</string>

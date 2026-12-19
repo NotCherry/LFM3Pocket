@@ -182,6 +182,36 @@ public final class HistoryRepositoryTest {
                 200L,db.history().conversation("conversation-clean").getUpdatedAt());
     }
 
+    @Test public void blankCompletedToolProposalTurnCompletesInsteadOfStayingGenerating(){
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        // Regression 2026-12-19: model emitted only a set_timer tool call, so
+        // visible assistant text is blank while Approve/Reject is pending.
+        // completeTurn used to throw on the blank-text invariant, leaving the
+        // row GENERATING with raw tool markup and "history save failed".
+        assertTrue(repository.beginTurn(new HistoryRepository.TurnStart(
+                "turn-timer","conversation-timer","Set a timer","Set a timer for 5 minutes",100,null)));
+        HistoryRepository.Turn finished=new HistoryRepository.Turn(
+                "turn-timer","conversation-timer","Set a timer","Set a timer for 5 minutes","",
+                null,HistoryRepository.Status.COMPLETED,200,null,null,null,null,
+                java.util.Collections.emptyList(),true);
+        assertTrue(repository.completeTurn(finished));
+        List<HistoryMessage> done=db.history().messages("conversation-timer");
+        assertEquals(2,done.size());
+        assertEquals("COMPLETED",done.get(1).getTurnStatus());
+        assertEquals("",done.get(1).getText());
+        // The declined outcome then appends to the completed row.
+        HistoryRepository.ToolExecution declined=new HistoryRepository.ToolExecution(
+                "proposal-timer","set_timer","{\"seconds\":300}",false,"DECLINED",
+                "Action was not executed",300);
+        assertTrue(repository.appendToolOutcome("conversation-timer","Set a timer",declined));
+        assertEquals(1,db.history().toolOutcomes("conversation-timer").size());
+        // Blank completed text without tool calls is still rejected.
+        assertThrows(IllegalArgumentException.class,()->new HistoryRepository.Turn(
+                "turn-blank","conversation-timer","Set a timer","Question","",
+                null,HistoryRepository.Status.COMPLETED,400,null));
+    }
+
     @Test public void searchFindsIndexedTextAndSpeechTranscript() {
         db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
         HistoryRepository repository=new HistoryRepository(db);

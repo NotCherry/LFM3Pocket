@@ -69,10 +69,13 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
             proposal.risk
         }
         val risk = riskText(actionRisk, actionRequest != null)
-        val result = if (outcome.result == null) {
-            ""
-        } else {
-            ToolCoordinator.stripUntrustedPrefix(outcome.result.message)
+        // Coordinator result messages are English wire copy; known statuses
+        // render localized (design-standards: app language 100%).
+        val resultRes = resultResFor(outcome.status)
+        val result = when {
+            resultRes != null -> deps.activity.getString(resultRes)
+            outcome.result == null -> ""
+            else -> ToolCoordinator.stripUntrustedPrefix(outcome.result.message)
         }
         val approve: Runnable? = if (pending && proposal != null) {
             Runnable { resolve(proposal, actionRequest, true) }
@@ -236,6 +239,13 @@ internal class ToolOutcomePresenter(private val deps: Deps) {
         fun requiresSystemAppSettings(resultMessage: String?): Boolean =
             resultMessage != null &&
                 resultMessage.lowercase(Locale.US).contains("android app settings")
+
+        /** Localized result sentence for known coordinator statuses, or null to show the raw result. */
+        @JvmStatic
+        fun resultResFor(status: String): Int? = when (status) {
+            "DECLINED" -> R.string.tool_result_not_executed
+            else -> null
+        }
 
         /** String resource for a tool outcome status; the presenter resolves it in the app language. */
         @JvmStatic
