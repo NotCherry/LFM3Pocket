@@ -103,7 +103,9 @@ class CriticalScreensSnapshotTest {
     }
 
     @Test
-    fun starterRecipeCards() {
+    fun starterRecipesNumberedList() {
+        // Batch 4: empty-chat recipes are the numbered typographic list,
+        // no cards, no emoji icons, requirement stated in the row.
         for ((name, locale, font) in listOf(
             Triple("recipes_en", "en", 1.0f),
             Triple("recipes_de", "de", 1.0f),
@@ -111,15 +113,16 @@ class CriticalScreensSnapshotTest {
             Triple("recipes_de_font2", "de", 2.0f),
         )) {
             snap(name, locale, font) {
-                StarterRecipeCards(
-                    packageName = "dev.notcherry.hanami",
-                    deps = RecipeCardsDeps(
-                        environment = RecipeEnvironment(
-                            modelReady = true,
-                            visionReady = false,
-                            vaultReady = false,
-                        ),
+                StarterTaskList(
+                    recipes = StarterRecipes.all,
+                    environment = RecipeEnvironment(
+                        modelReady = true,
+                        visionReady = false,
+                        vaultReady = false,
                     ),
+                    packageName = "dev.notcherry.hanami",
+                    onRecipe = {},
+                    onRepair = {},
                 )
             }
         }
