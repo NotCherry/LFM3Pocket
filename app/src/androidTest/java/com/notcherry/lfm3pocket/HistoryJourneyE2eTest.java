@@ -5,6 +5,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.Direction;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -85,12 +86,14 @@ public final class HistoryJourneyE2eTest {
             device.pressBack();
             click(device,pkg,"history_open");
             assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_retention_notice")),TIMEOUT));
-            click(device,pkg,"history_delete_"+PRIMARY);
-            click(device,pkg,"history_confirm_delete");
+            UiObject2 primaryRow=device.wait(
+                    Until.findObject(By.res(pkg,"history_row_"+PRIMARY)),TIMEOUT);
+            assertNotNull("Expected primary history row",primaryRow);
+            primaryRow.swipe(Direction.LEFT,0.85f,1200);
             waitForDeleted(dao,PRIMARY);
             assertEquals("Deleting one transcript must preserve the other",SECONDARY,
                     dao.conversations().get(0).getId());
-            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_delete_"+SECONDARY)),TIMEOUT));
+            assertNotNull(device.wait(Until.findObject(By.res(pkg,"history_row_"+SECONDARY)),TIMEOUT));
             click(device,pkg,"history_delete_all");
             click(device,pkg,"history_confirm_delete_all");
             waitUntilEmpty(dao);

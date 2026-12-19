@@ -29,7 +29,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -42,7 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.SpanStyle
@@ -53,6 +62,7 @@ import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.DateFormat
 import java.util.Date
 
@@ -83,10 +93,42 @@ internal fun HistoryScreen(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    // Swipe deletes with undo: the row hides at once, the durable
+    // delete commits only when the undo window closes. A second swipe
+    // commits the first immediately, so at most one row is in limbo.
+    var pendingDelete by remember { mutableStateOf<HistoryPreview?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val deletedMessage = pendingDelete?.let {
+        stringResource(R.string.history_deleted, it.title)
+    }
+    val undoLabel = stringResource(R.string.history_undo)
+    LaunchedEffect(pendingDelete?.id) {
+        val pending = pendingDelete ?: return@LaunchedEffect
+        val result = withTimeoutOrNull(UNDO_WINDOW_MS) {
+            snackbarHostState.showSnackbar(
+                message = deletedMessage.orEmpty(),
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Indefinite,
+            )
+        }
+        if (pendingDelete?.id == pending.id) {
+            pendingDelete = null
+            if (result != SnackbarResult.ActionPerformed) {
+                onDeleteConversation(pending.id)
+            }
+        }
+    }
+    val requestDelete: (HistoryPreview) -> Unit = { row ->
+        pendingDelete?.let { previous ->
+            if (previous.id != row.id) onDeleteConversation(previous.id)
+        }
+        pendingDelete = row
+    }
+    val visibleConversations = conversations.filter { it.id != pendingDelete?.id }
+    Box(modifier.fillMaxSize()) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .background(atlas.surface)
             .systemBarsPadding()
@@ -276,7 +318,7 @@ internal fun HistoryScreen(
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                     val now = System.currentTimeMillis()
-                    val grouped = conversations.groupBy { historyGroup(it.updatedAt, now) }
+                    val grouped = visibleConversations.groupBy { historyGroup(it.updatedAt, now) }
                     HistoryGroup.entries.forEach { group ->
                         val rows = grouped[group].orEmpty()
                         if (rows.isNotEmpty()) {
@@ -302,7 +344,7 @@ internal fun HistoryScreen(
                                     group = group,
                                     packageName = packageName,
                                     onOpen = onOpen,
-                                    onDelete = { deleteTarget = row.id to row.title },
+                                    onDelete = { requestDelete(row) },
                                 )
                             }
                         }
@@ -493,15 +535,17 @@ internal fun HistoryScreen(
             Text(error, color = atlas.danger, modifier = Modifier.testTag(tag("history_error")))
         }
     }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = space.screen, vertical = space.space3)
+            .testTag(tag("history_undo_snackbar")),
+    )
+    }
     HistoryDeleteDialogs(
         packageName = packageName,
-        deleteTarget = deleteTarget,
         confirmDeleteAll = confirmDeleteAll,
-        onDismissDelete = { deleteTarget = null },
-        onConfirmDelete = { id ->
-            onDeleteConversation(id)
-            deleteTarget = null
-        },
         onDismissDeleteAll = { confirmDeleteAll = false },
         onConfirmDeleteAll = {
             onDeleteAll()
@@ -514,6 +558,10 @@ internal fun HistoryScreen(
  * One conversation row: title, clean preview, quiet stamp. The day
  * group header carries the date for Today/Yesterday, so the stamp is
  * time-only there and a date only under Earlier.
+ *
+ * Deletion is a swipe (end to start) with undo in the host, not a red
+ * text button per row. TalkBack gets the same action as a custom
+ * accessibility action, since a gesture alone is not reachable there.
  */
 @Composable
 internal fun HistoryRow(
@@ -525,56 +573,96 @@ internal fun HistoryRow(
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
     val atlas = MaterialTheme.atlasColors
-    val type = MaterialTheme.atlasTypography
-    val space = MaterialTheme.atlasSpacing
+    val deleteLabel = stringResource(R.string.history_delete)
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+            }
+            // The host hides the row (pending delete); snapping back
+            // here keeps undo able to restore the exact same row.
+            false
+        },
+    )
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = space.space3),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+        SwipeToDismissBox(
+            state = dismissState,
+            enableDismissFromStartToEnd = false,
+            modifier = Modifier.testTag(tag("history_row_${row.id}")),
+            backgroundContent = { HistorySwipeBackground(deleteLabel) },
         ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clickable { onOpen(row.id) }
-                    .padding(end = space.space2)
-                    .testTag(tag("history_item")),
-            ) {
-                Text(
-                    row.title,
-                    style = type.title,
-                    color = atlas.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    row.preview.ifBlank { stringResource(R.string.history_no_preview) },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = type.bodySmall,
-                    color = atlas.inkSoft,
-                    modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_preview")),
-                )
-                Text(
-                    historyStamp(row, group),
-                    style = type.bodySmall,
-                    color = atlas.inkMuted,
-                    modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_timestamp")),
-                )
-            }
-            TextButton(
-                onClick = onDelete,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag(tag("history_delete_${row.id}")),
-                shape = MaterialTheme.shapes.medium,
-                contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
-                colors = StillwaterControls.dangerTextColors(),
-            ) {
-                Text(stringResource(R.string.history_delete), style = type.bodySmall)
-            }
+            HistoryRowContent(row, group, packageName, onOpen, onDelete)
         }
         HorizontalDivider(color = atlas.border, thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun HistorySwipeBackground(deleteLabel: String) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(atlas.danger.copy(alpha = 0.18f))
+            .padding(horizontal = space.space4),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Text(deleteLabel, style = type.bodySmall, color = atlas.danger)
+    }
+}
+
+@Composable
+private fun HistoryRowContent(
+    row: HistoryPreview,
+    group: HistoryGroup,
+    packageName: String,
+    onOpen: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val tag = { name: String -> "$packageName:id/$name" }
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val deleteLabel = stringResource(R.string.history_delete)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(atlas.surface)
+            .clickable { onOpen(row.id) }
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(deleteLabel) {
+                        onDelete()
+                        true
+                    },
+                )
+            }
+            .padding(vertical = space.space3)
+            .testTag(tag("history_item")),
+    ) {
+        Text(
+            row.title,
+            style = type.title,
+            color = atlas.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            row.preview.ifBlank { stringResource(R.string.history_no_preview) },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = type.bodySmall,
+            color = atlas.inkSoft,
+            modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_preview")),
+        )
+        Text(
+            historyStamp(row, group),
+            style = type.bodySmall,
+            color = atlas.inkMuted,
+            modifier = Modifier.padding(top = 4.dp).testTag(tag("history_item_timestamp")),
+        )
     }
 }
 
@@ -585,3 +673,6 @@ private fun historyStamp(row: HistoryPreview, group: HistoryGroup): String =
     } else {
         DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(row.updatedAt))
     }
+
+/** How long swipe-delete stays undoable before it commits. */
+private const val UNDO_WINDOW_MS = 6_000L
