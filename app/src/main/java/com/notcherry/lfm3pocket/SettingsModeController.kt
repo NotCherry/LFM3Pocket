@@ -15,6 +15,7 @@ import android.widget.ScrollView
  * Members stay public inside this internal class (repo conversion pattern): marking them
  * internal would name-mangle them and break the Java caller in MainActivity.
  */
+@Suppress("TooManyFunctions")
 internal class SettingsModeController(private val ui: SettingsUiFactory) {
     private var normalButton: Button? = null
     private var advancedButton: Button? = null
@@ -23,6 +24,8 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
     private var saveInferenceView: View? = null
     private var saveSearchView: View? = null
     private var scrollHost: ScrollView? = null
+    private var switcherTrack: LinearLayout? = null
+    private var searchActive: Boolean = false
     private var advancedMode: Boolean = readSavedMode(ui.settingsActivity())
 
     /**
@@ -61,7 +64,7 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
 
         val settingsBack = ui.button(ui.getString(R.string.back_to_chat))
         settingsBack.id = R.id.settings_back
-        StillwaterUi.accentOutlined(settingsBack)
+        StillwaterUi.outlined(settingsBack)
         StillwaterReadable.setTextSizeSp(settingsBack, 14f)
         settingsBack.setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(8))
         val backFloor = maxOf(ui.dp(48), InterfaceSize.minTouchPx(ui.settingsActivity()))
@@ -99,6 +102,7 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
     /** Mounts the rounded [Normal | Advanced] segmented switcher at the top of Settings content. */
     fun mountSwitcher(parent: LinearLayout) {
         val track = LinearLayout(ui.settingsActivity())
+        switcherTrack = track
         track.orientation = LinearLayout.VERTICAL
         StillwaterUi.segmentedTrack(track)
 
@@ -200,11 +204,24 @@ internal class SettingsModeController(private val ui: SettingsUiFactory) {
         applyState(changed)
     }
 
+    /**
+     * While a settings search query is active both groups show (filtered by
+     * [SettingsSearchController]) and the mode switcher hides; clearing the
+     * query restores the persisted Normal/Advanced mode exactly.
+     */
+    fun setSearchActive(active: Boolean) {
+        searchActive = active
+        applyState(false)
+    }
+
     private fun applyState(resetScroll: Boolean) {
         StillwaterUi.segmented(normalButton, !advancedMode)
         StillwaterUi.segmented(advancedButton, advancedMode)
-        normalContainerView?.visibility = if (advancedMode) View.GONE else View.VISIBLE
-        advancedContainerView?.visibility = if (advancedMode) View.VISIBLE else View.GONE
+        switcherTrack?.visibility = if (searchActive) View.GONE else View.VISIBLE
+        normalContainerView?.visibility =
+            if (searchActive || !advancedMode) View.VISIBLE else View.GONE
+        advancedContainerView?.visibility =
+            if (searchActive || advancedMode) View.VISIBLE else View.GONE
         saveInferenceView?.visibility = if (advancedMode) View.VISIBLE else View.GONE
         saveSearchView?.visibility = if (advancedMode) View.GONE else View.VISIBLE
         if (resetScroll) {
