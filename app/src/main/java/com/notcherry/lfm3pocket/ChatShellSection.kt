@@ -254,14 +254,14 @@ internal class ChatShellSection(
         val mediaHost = LinearLayout(ui.settingsActivity())
         mediaHost.orientation = LinearLayout.VERTICAL
         mediaHost.setBackgroundColor(surface)
-        mediaHost.setPadding(0, ui.dp(8), 0, ui.dp(4))
+        mediaHost.setPadding(0, ui.dp(4), 0, ui.dp(2))
 
         // Collapsible attachment tray (Photo, Camera, Document) stays hidden at rest so the
         // primary chat viewport is not bombarded with 5 permanent buttons.
         val attachTray = LinearLayout(ui.settingsActivity())
         attachTray.id = R.id.chat_attach_tray
         attachTray.orientation = LinearLayout.VERTICAL
-        attachTray.setPadding(0, 0, 0, ui.dp(8))
+        attachTray.setPadding(0, 0, 0, ui.dp(4))
         attachTray.visibility = View.GONE
         val photo = mediaButton(ui.getString(R.string.photo), R.drawable.ic_still_photo, false)
         photoButtonView = photo
@@ -545,7 +545,11 @@ internal class ChatShellSection(
         }
         StillwaterReadable.setTextSizeSp(button, 13.5f)
         button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        button.setPadding(ui.dp(12), ui.dp(10), ui.dp(10), ui.dp(10))
+        // Vertical padding stays small: the 48dp minHeight floor below is the
+        // touch target, and at fontScale 2.0 the text alone needs most of it.
+        // dp(10) top/bottom double-counted that floor and clipped the label
+        // in the scrollable rail on a 320x640 viewport (deep E2E, #560).
+        button.setPadding(ui.dp(12), ui.dp(4), ui.dp(10), ui.dp(4))
         button.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0)
         button.compoundDrawablePadding = ui.dp(8)
         StillwaterUi.tintStatefulIcon(button)
