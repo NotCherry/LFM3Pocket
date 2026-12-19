@@ -76,6 +76,26 @@ data class HistoryToolOutcome(
     init { require(id.isNotBlank() && messageId.isNotBlank() && requestId.isNotBlank() && completedAt>=0) }
 }
 
+@Entity(tableName = "request_ledger", foreignKeys = [
+    ForeignKey(entity = HistoryConversation::class, parentColumns = ["id"],
+        childColumns = ["conversationId"], onDelete = ForeignKey.CASCADE),
+    ForeignKey(entity = HistoryMessage::class, parentColumns = ["id"],
+        childColumns = ["sourceMessageId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["conversationId", "seq"], unique = true),
+        Index(value = ["sourceMessageId"], unique = true)])
+data class HistoryLedgerEntry(
+    @PrimaryKey val id: String, val conversationId: String, val sourceMessageId: String,
+    val seq: Long, val verbatimText: String, val kind: String, val status: String,
+    val pinned: Boolean, val createdAt: Long, val updatedAt: Long,
+) {
+    init {
+        require(id.isNotBlank() && conversationId.isNotBlank() && sourceMessageId.isNotBlank())
+        require(seq>=1 && createdAt>=0 && updatedAt>=0)
+        require(kind in setOf("REQUEST","CONSTRAINT"))
+        require(status in setOf("OPEN","DONE","SUPERSEDED"))
+    }
+}
+
 @Dao
 interface HistoryDao {
     @Insert fun insertConversation(value:HistoryConversation)
@@ -123,13 +143,28 @@ interface HistoryDao {
         """,
     )
     fun searchMessages(match: String): List<HistorySearchHit>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertLedgerEntry(value: HistoryLedgerEntry): Long
+    @Query("SELECT * FROM request_ledger WHERE conversationId=:id ORDER BY seq ASC")
+    fun ledgerEntries(id: String): List<HistoryLedgerEntry>
+    @Query("SELECT * FROM request_ledger WHERE sourceMessageId=:id LIMIT 1")
+    fun ledgerEntryForSource(id: String): HistoryLedgerEntry?
+    @Query("SELECT MAX(seq) FROM request_ledger WHERE conversationId=:id") fun lastLedgerSeq(id: String): Long?
+    @Query("UPDATE request_ledger SET verbatimText=:text, kind=:kind, pinned=:pinned, " +
+        "updatedAt=MAX(updatedAt,:time) WHERE id=:id")
+    fun updateLedgerText(id: String, text: String, kind: String, pinned: Boolean, time: Long): Int
+    @Query("UPDATE request_ledger SET status=:status, updatedAt=MAX(updatedAt,:time) " +
+        "WHERE conversationId=:conversationId AND seq=:seq AND status='OPEN'")
+    fun updateLedgerStatus(conversationId: String, seq: Long, status: String, time: Long): Int
     @Query("INSERT INTO messages_fts(messages_fts) VALUES('optimize')")
     fun optimizeMessagesFts()
 }
 
 @Database(
-    entities=[HistoryConversation::class,HistoryMessage::class,HistoryMessageFts::class,HistoryToolOutcome::class],
-    version=8,
+    entities = [
+        HistoryConversation::class, HistoryMessage::class, HistoryMessageFts::class,
+        HistoryToolOutcome::class, HistoryLedgerEntry::class,
+    ],
+    version=9,
     exportSchema=true,
 )
 abstract class HistoryDatabase:RoomDatabase() {
@@ -201,10 +236,26 @@ abstract class HistoryDatabase:RoomDatabase() {
                 db.execSQL("INSERT INTO `messages_fts`(`messages_fts`) VALUES ('rebuild')")
             }
         }
+        @JvmField val MIGRATION_8_9:Migration=object:Migration(8,9){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `request_ledger` (`id` TEXT NOT NULL, " +
+                    "`conversationId` TEXT NOT NULL, `sourceMessageId` TEXT NOT NULL, `seq` INTEGER NOT NULL, " +
+                    "`verbatimText` TEXT NOT NULL, `kind` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                    "`pinned` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`id`), FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`sourceMessageId`) " +
+                    "REFERENCES `messages`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_request_ledger_conversationId_seq` " +
+                    "ON `request_ledger` (`conversationId`, `seq`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_request_ledger_sourceMessageId` " +
+                    "ON `request_ledger` (`sourceMessageId`)")
+            }
+        }
         @JvmStatic fun get(context:Context):HistoryDatabase=instance ?: synchronized(this){
             instance ?: Room.databaseBuilder(context.applicationContext,HistoryDatabase::class.java,NAME)
                 .addMigrations(
-                    MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,
+                    MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,
+                    MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,
                 ).build().also { instance=it }
         }
     }

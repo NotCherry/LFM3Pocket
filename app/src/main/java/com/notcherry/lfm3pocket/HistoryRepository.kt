@@ -31,6 +31,8 @@ class HistoryRepository(private val database: HistoryDatabase) {
         val userText: String,
         val startedAt: Long,
         val mediaRef: String? = null,
+        // Ledger entry text (question + attachment note); null derives from userText.
+        val ledgerText: String? = null,
     ) {
         init {
             require(id.isNotBlank() && conversationId.isNotBlank() && title.isNotBlank())
@@ -58,6 +60,8 @@ class HistoryRepository(private val database: HistoryDatabase) {
         // Such a turn must still complete in history, with the tool outcome
         // appended on resolution, instead of staying GENERATING forever.
         val hasToolCalls: Boolean = false,
+        // Final ledger entry text (voice: final transcript); null derives from userText/speech.
+        val ledgerText: String? = null,
     ) {
         init {
             require(id.isNotBlank() && conversationId.isNotBlank() && title.isNotBlank())
@@ -92,6 +96,8 @@ class HistoryRepository(private val database: HistoryDatabase) {
 
     companion object {
         const val INTERRUPTED_PLACEHOLDER = "Interrupted — tap Retry to send again."
+        // ChatSession.DEFAULT_VOICE_QUESTION, duplicated to avoid a cycle.
+        const val VOICE_PLACEHOLDER = "Listen to this recording and answer."
     }
 
     /** Persists the user turn and an empty GENERATING assistant row before inference. */
@@ -99,11 +105,15 @@ class HistoryRepository(private val database: HistoryDatabase) {
         val dao = database.history()
         if (dao.messageForTurn(start.id) != null) return@Callable false
         ensureConversation(dao, start.conversationId, start.title, start.startedAt)
+        backfillLedger(dao, start.conversationId)
         val firstSequence = (dao.lastSequence(start.conversationId) ?: -1L) + 1L
+        val userId = UUID.randomUUID().toString()
         dao.insertMessage(HistoryMessage(
-            UUID.randomUUID().toString(), start.conversationId, firstSequence, "user", start.userText,
+            userId, start.conversationId, firstSequence, "user", start.userText,
             null, start.startedAt, null, Status.COMPLETED.storedValue, null, start.mediaRef,
         ))
+        createLedgerEntry(dao, start.conversationId, userId,
+            start.ledgerText ?: withPhotoNote(start.userText, start.mediaRef), start.startedAt)
         dao.insertMessage(HistoryMessage(
             UUID.randomUUID().toString(), start.conversationId, firstSequence + 1L, "assistant", "",
             null, start.startedAt, start.id, Status.GENERATING.storedValue, null, null,
@@ -156,22 +166,15 @@ class HistoryRepository(private val database: HistoryDatabase) {
             val user = dao.messageAt(existing.conversationId, existing.sequence - 1L)
             if (user != null && user.role == "user") {
                 dao.updateSpeech(user.id, turn.speechTranscript, turn.speechTranscriptStatus)
+                finalizeLedgerEntry(dao, existing.conversationId, user, turn)
             }
-            for (execution in allExecutions.values) {
-                val existingOutcome = dao.toolOutcome(execution.requestId)
-                if (existingOutcome == null || existingOutcome.messageId != existing.id) {
-                    dao.insertToolOutcome(HistoryToolOutcome(
-                        UUID.randomUUID().toString(), existing.id, execution.requestId, execution.tool,
-                        execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
-                        execution.completedAt,
-                    ))
-                }
-            }
+            insertToolOutcomes(dao, existing.id, allExecutions.values)
             dao.touchConversation(turn.conversationId, turn.completedAt)
             return@Callable true
         }
 
         ensureConversation(dao, turn.conversationId, turn.title, turn.completedAt)
+        backfillLedger(dao, turn.conversationId)
         val firstSequence = (dao.lastSequence(turn.conversationId) ?: -1L) + 1L
         val userId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
@@ -180,19 +183,33 @@ class HistoryRepository(private val database: HistoryDatabase) {
             turn.speechTranscript, turn.completedAt, null, Status.COMPLETED.storedValue,
             turn.speechTranscriptStatus, turn.mediaRef,
         ))
+        createLedgerEntry(dao, turn.conversationId, userId, turn.ledgerText
+            ?: ledgerSourceText(turn.userText, turn.speechTranscript, turn.mediaRef), turn.completedAt)
         dao.insertMessage(HistoryMessage(
             assistantId, turn.conversationId, firstSequence + 1L, "assistant", storedAssistantText,
             null, turn.completedAt, turn.id, turn.status.storedValue, null, null, storedReasoning,
         ))
-        for (execution in allExecutions.values) {
-            dao.insertToolOutcome(HistoryToolOutcome(
-                UUID.randomUUID().toString(), assistantId, execution.requestId, execution.tool,
-                execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
-                execution.completedAt,
-            ))
-        }
+        insertToolOutcomes(dao, assistantId, allExecutions.values)
         true
     })
+
+    /**
+     * Inserts outcomes not already attached to [messageId]. A requestId owned by
+     * another message still inserts and rolls the whole turn back on the unique
+     * constraint, preserving completeTurn atomicity.
+     */
+    private fun insertToolOutcomes(dao: HistoryDao, messageId: String, executions: Collection<ToolExecution>) {
+        for (execution in executions) {
+            val existingOutcome = dao.toolOutcome(execution.requestId)
+            if (existingOutcome == null || existingOutcome.messageId != messageId) {
+                dao.insertToolOutcome(HistoryToolOutcome(
+                    UUID.randomUUID().toString(), messageId, execution.requestId, execution.tool,
+                    execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
+                    execution.completedAt,
+                ))
+            }
+        }
+    }
 
     /** Marks in-flight GENERATING assistant rows created before [cutoffAt] as INTERRUPTED after process death. */
     fun markInterruptedGenerations(cutoffAt: Long): Int = database.runInTransaction(Callable {
@@ -288,6 +305,87 @@ class HistoryRepository(private val database: HistoryDatabase) {
             ))
             true
         })
+
+    /**
+     * Ledger entries for a conversation, backfilling legacy user messages
+     * deterministically first (idempotent via unique sourceMessageId).
+     * Compaction/summary writes never touch the ledger.
+     */
+    fun ledgerEntries(conversationId: String): List<RequestLedger.Entry> =
+        database.runInTransaction(Callable {
+            val dao = database.history()
+            backfillLedger(dao, conversationId)
+            dao.ledgerEntries(conversationId).map {
+                RequestLedger.Entry(it.seq, it.verbatimText, it.kind, it.status, it.pinned)
+            }
+        })
+
+    /** Creates or finalises (voice transcript) the ledger entry for a begun turn. */
+    private fun finalizeLedgerEntry(
+        dao: HistoryDao, conversationId: String, user: HistoryMessage, turn: Turn,
+    ) {
+        val finalText = turn.ledgerText
+            ?: ledgerSourceText(turn.userText, turn.speechTranscript, user.mediaRef)
+        if (dao.ledgerEntryForSource(user.id) == null) backfillLedger(dao, conversationId)
+        val entry = dao.ledgerEntryForSource(user.id)
+        if (entry == null) {
+            createLedgerEntry(dao, conversationId, user.id, finalText, turn.completedAt)
+        } else if (entry.verbatimText != RequestLedger.normalize(finalText)) {
+            updateLedgerEntryText(dao, entry, finalText, turn.completedAt)
+        }
+    }
+
+    private fun withPhotoNote(text: String, mediaRef: String?): String =
+        if (mediaRef.isNullOrBlank()) text else "$text [+1 photo]"
+
+    /** Voice turns store a placeholder question; the final transcript is the request. */
+    private fun ledgerSourceText(userText: String, speechTranscript: String?, mediaRef: String?): String {
+        val base = if (!speechTranscript.isNullOrBlank() &&
+            (userText.isBlank() || userText == VOICE_PLACEHOLDER)) speechTranscript else userText
+        return withPhotoNote(base, mediaRef)
+    }
+
+    private fun backfillLedger(dao: HistoryDao, conversationId: String) {
+        val existing = dao.ledgerEntries(conversationId).map { it.sourceMessageId }.toSet()
+        for (message in dao.messages(conversationId)) {
+            if (message.role != "user" || message.id in existing) continue
+            createLedgerEntry(dao, conversationId, message.id,
+                ledgerSourceText(message.text, message.speechTranscript, message.mediaRef),
+                message.createdAt)
+        }
+    }
+
+    private fun createLedgerEntry(
+        dao: HistoryDao, conversationId: String, sourceMessageId: String, rawText: String, at: Long,
+    ) {
+        if (dao.ledgerEntryForSource(sourceMessageId) != null) return
+        val prior = dao.ledgerEntries(conversationId).map {
+            RequestLedger.Entry(it.seq, it.verbatimText, it.kind, it.status, it.pinned)
+        }
+        val entry = RequestLedger.entry((dao.lastLedgerSeq(conversationId) ?: 0L) + 1L, rawText)
+        dao.insertLedgerEntry(HistoryLedgerEntry(
+            UUID.randomUUID().toString(), conversationId, sourceMessageId, entry.seq,
+            entry.text, entry.kind, entry.status, entry.pinned, at, at,
+        ))
+        applyLedgerClosures(dao, conversationId, prior, rawText, at)
+    }
+
+    private fun updateLedgerEntryText(dao: HistoryDao, existing: HistoryLedgerEntry, rawText: String, at: Long) {
+        val entry = RequestLedger.entry(existing.seq, rawText)
+        dao.updateLedgerText(existing.id, entry.text, entry.kind, entry.pinned, at)
+        val prior = dao.ledgerEntries(existing.conversationId)
+            .filter { it.seq < existing.seq }
+            .map { RequestLedger.Entry(it.seq, it.verbatimText, it.kind, it.status, it.pinned) }
+        applyLedgerClosures(dao, existing.conversationId, prior, rawText, at)
+    }
+
+    private fun applyLedgerClosures(
+        dao: HistoryDao, conversationId: String, prior: List<RequestLedger.Entry>, rawText: String, at: Long,
+    ) {
+        for ((seq, status) in RequestLedger.closureTargets(prior, rawText)) {
+            dao.updateLedgerStatus(conversationId, seq, status, at)
+        }
+    }
 
     private fun ensureConversation(dao: HistoryDao, id: String, title: String, at: Long) {
         val existing = dao.conversation(id)

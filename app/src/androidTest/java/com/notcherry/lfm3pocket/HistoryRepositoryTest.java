@@ -293,4 +293,45 @@ public final class HistoryRepositoryTest {
         assertEquals(2L,summary.getSummarizedMessageCount());
         assertEquals("Full transcript must remain in Room",4,repository.messages("conversation-1").size());
     }
+
+    @Test public void ledgerCreatedPerUserTurnWithPinClosureAndSummaryInteraction() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        repository.beginTurn(new HistoryRepository.TurnStart("t1","c","Chat","apple pie recipe",100,null));
+        repository.completeTurn(new HistoryRepository.Turn("t1","c","Chat","apple pie recipe","ok",null,
+                HistoryRepository.Status.COMPLETED,110,null,null,null));
+        repository.beginTurn(new HistoryRepository.TurnStart("t2","c","Chat","remember: never cinnamon",120,null));
+        repository.completeTurn(new HistoryRepository.Turn("t2","c","Chat","remember: never cinnamon","ok",null,
+                HistoryRepository.Status.COMPLETED,130,null,null,null));
+        // Duplicate begin/complete must not duplicate the entry (unique sourceMessageId).
+        assertFalse(repository.beginTurn(new HistoryRepository.TurnStart("t2","c","Chat","remember: never cinnamon",120,null)));
+        List<RequestLedger.Entry> entries=repository.ledgerEntries("c");
+        assertEquals(2,entries.size());
+        assertEquals("OPEN",entries.get(0).getStatus());
+        assertTrue(entries.get(1).getPinned());
+        assertEquals("CONSTRAINT",entries.get(1).getKind());
+        // Explicit user closing phrase closes the named entry; summary writes keep the ledger.
+        repository.beginTurn(new HistoryRepository.TurnStart("t3","c","Chat","forget the apple pie",140,null));
+        repository.completeTurn(new HistoryRepository.Turn("t3","c","Chat","forget the apple pie","ok",null,
+                HistoryRepository.Status.COMPLETED,150,null,null,null));
+        assertTrue(repository.updateConversationSummary("c","Chat","compacted",4L,160L));
+        entries=repository.ledgerEntries("c");
+        assertEquals(3,entries.size());
+        assertEquals("DONE",entries.get(0).getStatus());
+        assertEquals("OPEN",entries.get(1).getStatus());
+        assertEquals(entries,repository.ledgerEntries("c"));
+    }
+
+    @Test public void ledgerVoiceEntryUsesFinalTranscriptAndPhotoNote() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        repository.beginTurn(new HistoryRepository.TurnStart("t1","c","Chat",
+                "Listen to this recording and answer.",100,"photo.jpg"));
+        repository.completeTurn(new HistoryRepository.Turn("t1","c","Chat",
+                "Listen to this recording and answer.","ok","brownie recipe",
+                HistoryRepository.Status.COMPLETED,110,null,"AVAILABLE","photo.jpg"));
+        List<RequestLedger.Entry> entries=repository.ledgerEntries("c");
+        assertEquals(1,entries.size());
+        assertEquals("brownie recipe [+1 photo]",entries.get(0).getText());
+    }
 }
