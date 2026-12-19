@@ -189,15 +189,14 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for versioning details.
 
 Model weights are **never bundled** in the APK so the installer stays small and you stay in full control of which quantization you run.
 
-1. **Get a Liquid AI LFM3 GGUF model**
-   - **Text-only:** Any official quantized LFM3 `.gguf` (e.g. `Q4_K_M`).
-   - **Multimodal (Vision + Voice):** Download both `LFM3-Omni-2B-Q4_K_M.gguf` and its matching `mmproj-LFM3-Omni-2B-Q4_K_M.gguf`.
-2. **Load it in Hanami**
-   - Open **Settings → Model** and tap **Import model** (copies into private app storage) or **Open model from storage** (reads directly in-place without duplicating disk space).
-   - For LFM3-Omni, also import or open the matching **Projector** (`mmproj-*.gguf`), then tap **Load model**.
-3. **Start chatting offline**
+1. **One-tap download (recommended)**
+   - Open Hanami. The **device-fit guard** checks your phone's RAM, free storage, and ARM64 CPU features and picks the safest pinned Liquid AI LFM3 pack (`LFM3-1.7B-QAD-Q4_0` compact text on 4 GB with an upfront limit notice, `LFM3-Omni-2B-Q4_K_M` + matching `mmproj` on 6–8 GB, `LFM3-Omni-2B-Q8_0` + `mmproj` on 12+ GB).
+   - Tap **Download recommended model** (the only network request in this flow; metered cellular data asks for confirmation first). Downloads run in the background with **HTTP Range resume**, live **ETA**, and **SHA-256** verification, then automatically register and load the model into chat.
+   - *Manual / advanced option:* You can still open **Settings → Model** and use **Open model from storage** (in-place SAF, zero copy) or **Import model** (plus matching `mmproj-*.gguf` projector) to load any custom GGUF.
+2. **Start chatting offline**
+   - Pick a starter prompt or type a message — once the model is saved, Hanami works 100% offline (including Airplane Mode).
    - Tune **Context** (`512–131072`, step 256, default `4096`), **Decode threads** (`1–8`, auto-detected from CPU topology), **Response tokens** (`1–2048`, default `512`), and **Appearance → Interface size** (`Compact` / `Default` / `Large`, or `80–130%`) anytime in Settings. A larger context uses more memory.
-4. **Unlock optional superpowers (all off by default)**
+3. **Unlock optional superpowers (all off by default)**
    - **Local Workspace:** Pick your Obsidian/Notes folder under **Settings → Local Workspace**.
    - **Speech Input / Output:** Download **Cactus Whistle STT** (~16.9 MB) or **tiny-voca** English TTS (~27 MB) directly from Settings (background download with SHA-256 verification).
    - **Web Search:** Add your HTTPS SearXNG `/search` URL (with JSON format enabled) under **Settings → SearXNG**, tap **Test search**, and toggle search on when needed.
@@ -209,14 +208,14 @@ Model weights are **never bundled** in the APK so the installer stays small and 
 
 - **Zero telemetry by default:** `LocalDiagnostics` stays strictly on-device (`files/diagnostics.ndjson` and `files/crash-log.txt`). Zero analytics SDKs, zero background tracking, and chat history is excluded from Android cloud backup. Optional redacted crash &amp; health diagnostics ([ADR 0069](docs/adr/0069-opt-in-write-only-telemetry-relay.md)) are **OFF by default** and require explicit consent with a full JSON payload preview in Settings.
 - **Zero-ADB opt-in diagnostics:** Need to report a bug? Open **Settings → Crash Log** to inspect locally, run a temporary **Wi-Fi Log Viewer** on your LAN, or export a sanitized diagnostic report (device specs, RAM/thermal telemetry, timings, crash traces — never chat text, documents, or tokens).
-- **Network transparency:** No network request is made unless you explicitly enable **Web search** (your SearXNG URL), **Weather** (Open-Meteo), a remote **MCP server**, or tap an explicit **Download** button for optional Whistle STT / tiny-voca speech packs.
+- **Network transparency:** No network request is made unless you explicitly enable **Web search** (your SearXNG URL), **Weather** (Open-Meteo), a remote **MCP server**, or tap an explicit **Download** button (recommended LFM3 model or optional Whistle STT / tiny-voca speech packs).
 - **Guarded execution:** Model proposals expire after 60 seconds, cannot forge user authority, and sensitive writes or document-tainted turns always require explicit human approval ([`docs/ANDROID_TOOLS.md`](docs/ANDROID_TOOLS.md), [ADR 0025](docs/adr/0025-taint-aware-tool-confirmation.md)).
 - **Licenses:**
   - Source code: **MIT License** ([`LICENSE`](LICENSE))
   - Bundled fonts (`Noto Serif Display`, `Inter`, `JetBrains Mono`): **SIL OFL 1.1** ([`licenses/fonts/`](licenses/fonts/))
   - Arm KleidiAI CPU micro-kernels: **Apache-2.0** ([`licenses/kleidiai/`](licenses/kleidiai/))
   - Optional Cactus Whistle runtime: **Apache-2.0** ([`licenses/cactus/`](licenses/cactus/))
-  - Model weights: governed by each model's respective Liquid AI license.
+  - Model weights: downloaded directly by the user from Hugging Face under **LFM Open License v1.0** (or each custom model's respective license).
 
 ---
 
