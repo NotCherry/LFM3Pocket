@@ -70,12 +70,6 @@ public final class ToolChatE2eTest {
     private void clickApprove() {
         for (int attempt = 0; attempt < 3; attempt++) {
             UiObject2 approve = find("tool_approve");
-            if (approve.getVisibleBounds().bottom > device.getDisplayHeight() - 200) {
-                int w = device.getDisplayWidth(), h = device.getDisplayHeight();
-                device.swipe(w / 2, h * 3 / 4, w / 2, h / 3, 24);
-                device.waitForIdle(500);
-                approve = find("tool_approve");
-            }
             android.graphics.Point center = approve.getVisibleCenter();
             device.click(center.x, center.y);
             UiObject2 resolved = device.wait(Until.findObject(
