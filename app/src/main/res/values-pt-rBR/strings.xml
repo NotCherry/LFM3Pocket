@@ -899,6 +899,7 @@ com.whatsapp</string>
     <string name="tool_status_needs_approval">Precisa da sua aprovação</string>
     <string name="tool_status_needs_approval_expiring">Precisa da sua aprovação · expira em 60 segundos</string>
     <string name="tool_status_declined">Recusada</string>
+    <string name="tool_result_not_executed">A ação não foi executada</string>
     <string name="tool_status_expired">A aprovação expirou</string>
     <string name="tool_status_permission_denied">Permissão negada</string>
     <string name="tool_status_blocked">Solicitação bloqueada</string>

@@ -1851,10 +1851,20 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                         turn.completedAt));
             }
         }
-        history.completeTurn(new HistoryRepository.Turn(turn.id, id, historyTitle, turn.userText,
-                turn.assistantText == null ? "" : turn.assistantText, turn.speechTranscript,
-                HistoryRepository.Status.valueOf(turn.status.name()), turn.completedAt, null,
-                turn.speechTranscriptStatus, mediaRef, turn.reasoning, executions));
+        boolean hasToolCalls = turn.toolCalls != null && !turn.toolCalls.isEmpty();
+        try {
+            history.completeTurn(new HistoryRepository.Turn(turn.id, id, historyTitle, turn.userText,
+                    turn.assistantText == null ? "" : turn.assistantText, turn.speechTranscript,
+                    HistoryRepository.Status.valueOf(turn.status.name()), turn.completedAt, null,
+                    turn.speechTranscriptStatus, mediaRef, turn.reasoning, executions, hasToolCalls));
+        } catch (RuntimeException error) {
+            // The status line only says "history save failed"; keep the cause
+            // diagnosable in local diagnostics, then let ChatSession surface it.
+            app.diagnostics().record(LocalDiagnostics.Kind.STRESS, 0L,
+                    "history save failed: " + error.getClass().getSimpleName()
+                            + ": " + error.getMessage());
+            throw error;
+        }
     }
 
     private void onChat(String transcript, String status, boolean running) {

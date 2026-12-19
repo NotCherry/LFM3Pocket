@@ -142,11 +142,11 @@ private fun ToolCallStepRow(
     val rawResult = remember(call.resultText) {
         ToolCoordinator.stripUntrustedPrefix(call.resultText)
     }
-    // Stored pending rows carry the English wire label; render it localized.
-    val cleanResult = if (rawResult == "Awaiting user approval") {
-        stringResource(R.string.tool_call_pending)
-    } else {
-        rawResult
+    // Stored rows carry English wire labels; render known ones localized.
+    val cleanResult = when {
+        rawResult == "Awaiting user approval" -> stringResource(R.string.tool_call_pending)
+        call.status == "DECLINED" -> stringResource(R.string.tool_result_not_executed)
+        else -> rawResult
     }
     val displaySummary = if (call.toolName == "set_timer") {
         localizedTimerSummary(call.summary)

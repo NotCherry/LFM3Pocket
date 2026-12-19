@@ -25,27 +25,27 @@ public final class ToolConsentE2eTest {
             assertNotNull(device.wait(Until.findObject(By.res(pkg,"tool_details").textContains("Set an alarm for 07:30")),12000));
             scenario.recreate();
             assertEquals(0,app.toolCalls());
-            click("tool_approve");status("TEST_ALARM_REQUEST_OPENED");assertEquals(1,app.toolCalls());
+            click("tool_approve");status("Action complete");status("Alarm request sent");assertEquals(1,app.toolCalls());
             assertFalse(device.findObject(By.res(pkg,"tool_approve")).isEnabled());
-            scenario.recreate();status("TEST_ALARM_REQUEST_OPENED");assertEquals(1,app.toolCalls());
+            scenario.recreate();status("Action complete");assertEquals(1,app.toolCalls());
         }
     }
     @Test public void rejectionIsVisibleAndPerformsNoAction(){
         ToolCoordinator.Outcome p=proposal();
         try(ActivityScenario<ToolConfirmationActivity> scenario=open(p.proposal.id)){
-            click("tool_reject");status("DECLINED");assertEquals(0,app.toolCalls());
+            click("tool_reject");status("Declined");status("Action was not executed");assertEquals(0,app.toolCalls());
         }
     }
     @Test public void expiredProposalCannotBeApproved(){
         ToolCoordinator.Outcome p=proposal();app.advanceToolTime(60001);
         try(ActivityScenario<ToolConfirmationActivity> scenario=open(p.proposal.id)){
-            status("EXPIRED");assertFalse(device.findObject(By.res(pkg,"tool_approve")).isEnabled());assertEquals(0,app.toolCalls());
+            status("Approval expired");assertFalse(device.findObject(By.res(pkg,"tool_approve")).isEnabled());assertEquals(0,app.toolCalls());
         }
     }
     @Test public void failedHandlerIsShownAsFailureAfterConsent(){
         app.failTool(true);ToolCoordinator.Outcome p=proposal();
         try(ActivityScenario<ToolConfirmationActivity> scenario=open(p.proposal.id)){
-            click("tool_approve");status("TEST_FAILED");assertEquals(1,app.toolCalls());
+            click("tool_approve");status("Action failed");status("Test handler failed");assertEquals(1,app.toolCalls());
             assertFalse(app.toolCoordinator().lookup(p.proposal.id).result.succeeded);
         }
     }

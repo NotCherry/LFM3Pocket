@@ -84,6 +84,11 @@ public final class DiagnosticsStressE2eTest {
         assertFalse(app.diagnostics().uploadsTelemetry());
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             waitEnabled("chat_attach_toggle");
+            long loadDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
+            while (app.diagnostics().count(LocalDiagnostics.Kind.MODEL_LOAD) < 1
+                    && android.os.SystemClock.elapsedRealtime() < loadDeadline) {
+                android.os.SystemClock.sleep(50L);
+            }
             assertTrue("Initial model load must leave a local diagnostic breadcrumb",
                     app.diagnostics().count(LocalDiagnostics.Kind.MODEL_LOAD) >= 1);
 
@@ -106,11 +111,29 @@ public final class DiagnosticsStressE2eTest {
                         device, pkg, "Stress turn " + i, UI_TIMEOUT_MS).click();
                 assertTrue(engine.awaitGenerationStarted());
                 engine.releaseFirstToken();
-                assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_transcript")
-                        .textContains("FAKE_STREAM_BEGIN")), UI_TIMEOUT_MS));
+                // Wait for this iteration's streamed token (prior iterations already
+                // leave FAKE_STREAM_BEGIN in the transcript).
+                final int expectedStreams = i + 1;
+                long streamDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
+                boolean sawNewStream = false;
+                while (android.os.SystemClock.elapsedRealtime() < streamDeadline) {
+                    UiObject2 transcript = device.findObject(By.res(pkg, "chat_transcript"));
+                    String text = transcript == null || transcript.getText() == null ? "" : transcript.getText();
+                    if (text.split("FAKE_STREAM_BEGIN", -1).length - 1 >= expectedStreams) {
+                        sawNewStream = true;
+                        break;
+                    }
+                    android.os.SystemClock.sleep(50L);
+                }
+                assertTrue("Expected FAKE_STREAM_BEGIN #" + expectedStreams + " for iteration " + i, sawNewStream);
                 waitEnabled("chat_stop").click();
-                assertNotNull(device.wait(Until.findObject(By.res(pkg, "chat_live_status")
-                        .textContains("Response stopped")), UI_TIMEOUT_MS));
+                UiObject2 stopped = device.wait(Until.findObject(By.res(pkg, "chat_live_status")
+                        .textContains("Response stopped")), UI_TIMEOUT_MS);
+                if (stopped == null) {
+                    UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
+                    String actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    assertNotNull("Expected Response stopped on iteration " + i + ", actual=" + actualText, stopped);
+                }
                 waitEnabled("chat_attach_toggle");
                 app.diagnostics().record(LocalDiagnostics.Kind.TURN_COMPLETE, 0, "stopped-stress-" + i);
             }
