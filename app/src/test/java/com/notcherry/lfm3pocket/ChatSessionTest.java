@@ -465,7 +465,9 @@ public class ChatSessionTest {
         String prompt=engine.prompts.get(engine.prompts.size()-1);
         assertTrue(prompt.contains("Earlier conversation summary"));
         assertTrue(prompt.contains("Rolling summary of earlier conversation."));
-        assertFalse(prompt.contains("User question 1 with some detail"));
+        // Compacted out of the history window, but kept by the request ledger (#571).
+        assertFalse(prompt.contains("\nUser question 1 with some detail<|im_end|>"));
+        assertTrue(prompt.contains("REQ-1 [open] User question 1 with some detail"));
         assertTrue(prompt.contains("Next question"));
     }
 
@@ -520,7 +522,9 @@ public class ChatSessionTest {
         String prompt=engine.prompts.get(engine.prompts.size()-1);
         assertTrue(prompt.contains("Earlier conversation summary"));
         assertTrue(prompt.contains("Summary of older turns"));
-        assertFalse(prompt.contains("Question 1"));
+        // Summarized out of the history window, but kept by the request ledger (#571).
+        assertFalse(prompt.contains("\nQuestion 1<|im_end|>"));
+        assertTrue(prompt.contains("REQ-1 [open] Question 1"));
         assertTrue(prompt.contains("Follow up"));
     }
 

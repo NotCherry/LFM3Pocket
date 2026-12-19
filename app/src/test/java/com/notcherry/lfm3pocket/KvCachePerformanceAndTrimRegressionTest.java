@@ -98,11 +98,21 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         assertNotNull("Tool turn should pass lazy grammar", engine.grammars.get(0));
 
         // Turn 2 must strictly extend Turn 1's prompt + exact raw reply so native KV reuse matches 100%.
+        // (Turn 1 renders no ledger; the ledger suffix starts at Turn 2, #571.)
         assertTrue("Turn 2 prompt must preserve Turn 1's frozen [Context: ...] and raw reply.\nP1:\n"
                         + p1 + "\nP2:\n" + p2,
                 p2.startsWith(p1 + rawReply1 + "<|im_end|>\n"));
-        assertTrue("Turn 3 prompt must preserve Turn 2's full prefix.\nP2:\n" + p2 + "\nP3:\n" + p3,
-                p3.startsWith(p2 + rawReply2 + "<|im_end|>\n"));
+        // From Turn 2 the request-ledger suffix (#571) is the documented
+        // divergence point: everything before it (system, frozen context,
+        // history incl. exact raw replies) stays a strict prefix for KV
+        // reuse; the ledger block itself is re-prefilled each turn.
+        int ledgerAt = p2.indexOf("<|im_start|>user\n[Request ledger");
+        assertTrue("Turn 2 must render the ledger suffix", ledgerAt > 0);
+        assertTrue("Turn 3 prompt must preserve Turn 2's prefix up to the ledger suffix.\nP2:\n"
+                        + p2 + "\nP3:\n" + p3,
+                p3.startsWith(p2.substring(0, ledgerAt)));
+        assertTrue("Turn 3 history must keep Turn 2's exact raw reply",
+                p3.contains(rawReply2 + "<|im_end|>"));
 
         // Visible UI snapshot must still show the clean trimmed reply.
         assertEquals("Sure! I can help with that.", session.snapshot().turns.get(1).text);
@@ -141,8 +151,15 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         }
         assertTrue("Turn 2 must strictly extend Turn 1 for 100% KV reuse",
                 engine.prompts.get(1).startsWith(engine.prompts.get(0) + raw1 + "<|im_end|>\n"));
-        assertTrue("Turn 3 must strictly extend Turn 2 for 100% KV reuse",
-                engine.prompts.get(2).startsWith(engine.prompts.get(1) + raw2 + "<|im_end|>\n"));
+        // Ledger suffix (#571) is the documented KV divergence point from
+        // Turn 2 on; the prefix before it must stay strict.
+        String p2 = engine.prompts.get(1);
+        int ledgerAt = p2.indexOf("<|im_start|>user\n[Request ledger");
+        assertTrue("Turn 2 must render the ledger suffix", ledgerAt > 0);
+        assertTrue("Turn 3 must extend Turn 2 up to the ledger suffix",
+                engine.prompts.get(2).startsWith(p2.substring(0, ledgerAt)));
+        assertTrue("Turn 3 history must keep Turn 2's exact raw reply",
+                engine.prompts.get(2).contains(raw2 + "<|im_end|>"));
     }
 
     @Test public void toolModeIntentGateAndTurnContextLineBehaveCleanly() {

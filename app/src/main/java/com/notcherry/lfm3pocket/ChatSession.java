@@ -108,9 +108,15 @@ public final class ChatSession {
     public enum TerminalState { COMPLETED, CANCELLED, FAILED, INTERRUPTED }
     public static final class StartedTurn {
         public final String id,userText,mediaRef;
+        /** Ledger entry text at turn start (question + attachment note). */
+        public final String ledgerText;
         public final long startedAt;
         StartedTurn(String id,String userText,String mediaRef,long startedAt) {
+            this(id,userText,mediaRef,startedAt,userText);
+        }
+        StartedTurn(String id,String userText,String mediaRef,long startedAt,String ledgerText) {
             this.id=id;this.userText=userText;this.mediaRef=mediaRef==null?"":mediaRef;this.startedAt=startedAt;
+            this.ledgerText=ledgerText==null?userText:ledgerText;
         }
     }
     public static final class CompletedTurn {
@@ -124,6 +130,8 @@ public final class ChatSession {
         public final boolean toolHandledInLoop;
         /** Structured tool calls executed or proposed during this turn. */
         public final List<ChatSnapshot.ToolCall> toolCalls;
+        /** Final ledger entry text (voice: final transcript + attachment note). */
+        public final String ledgerText;
         CompletedTurn(String id,String userText,String assistantText,String speechTranscript,String speechTranscriptStatus,
                       TerminalState status,long completedAt) {
             this(id,userText,assistantText,null,speechTranscript,speechTranscriptStatus,status,completedAt,"",false,false,Collections.emptyList());
@@ -147,6 +155,12 @@ public final class ChatSession {
         CompletedTurn(String id,String userText,String assistantText,String reasoning,String speechTranscript,String speechTranscriptStatus,
                       TerminalState status,long completedAt,String mediaRef,boolean untrustedDocumentContext,boolean toolHandledInLoop,
                       List<ChatSnapshot.ToolCall> toolCalls) {
+            this(id,userText,assistantText,reasoning,speechTranscript,speechTranscriptStatus,status,completedAt,mediaRef,
+                    untrustedDocumentContext,toolHandledInLoop,toolCalls,userText);
+        }
+        CompletedTurn(String id,String userText,String assistantText,String reasoning,String speechTranscript,String speechTranscriptStatus,
+                      TerminalState status,long completedAt,String mediaRef,boolean untrustedDocumentContext,boolean toolHandledInLoop,
+                      List<ChatSnapshot.ToolCall> toolCalls,String ledgerText) {
             this.id=id;this.userText=userText;this.assistantText=assistantText;
             this.reasoning=reasoning==null || reasoning.isEmpty()?null:reasoning;
             this.speechTranscript=speechTranscript;this.speechTranscriptStatus=speechTranscriptStatus;
@@ -156,6 +170,7 @@ public final class ChatSession {
             this.toolCalls=toolCalls==null || toolCalls.isEmpty()
                     ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(toolCalls));
+            this.ledgerText=ledgerText==null?userText:ledgerText;
         }
     }
     public static final class RestoredMessage {
@@ -238,6 +253,11 @@ public final class ChatSession {
         final String imagePath;
         final List<String> imagePaths;
         final List<ChatSnapshot.ToolCall> toolCalls=new ArrayList<>();
+        /** Attachment note for the ledger entry, e.g. "[+1 photo] [+document: a.pdf]". */
+        String ledgerNote="";
+        /** Ledger entry text; starts as question+note, voice replaces with final transcript. */
+        volatile String ledgerText="";
+        boolean ledgerRecorded;
         final AtomicBoolean imageDeleted=new AtomicBoolean();
         volatile boolean cancelled,discarded,workerStarted,workerFinished;
         volatile long lastPartialSaveAt;
@@ -294,6 +314,8 @@ public final class ChatSession {
     private String status="";
     private String rollingSummary="";
     private int summarizedMessageCount;
+    /** Deterministic request ledger (#571), oldest first; mirrors Room request_ledger. */
+    private final List<RequestLedger.Entry> ledgerEntries=new ArrayList<>();
     private ChatSnapshot latestSnapshot=new ChatSnapshot(Collections.emptyList(),"",false);
     private final ChatSessionState stateFlow=new ChatSessionState(latestSnapshot);
 
@@ -347,6 +369,10 @@ public final class ChatSession {
     public synchronized String rollingSummary() { return rollingSummary; }
     public synchronized int summarizedMessageCount() { return summarizedMessageCount; }
     public synchronized boolean hasSummary() { return !rollingSummary.isEmpty(); }
+    /** Ledger snapshot for debug/status surfaces (v1 has no user-facing list UI). */
+    public synchronized List<RequestLedger.Entry> ledgerEntries() {
+        return Collections.unmodifiableList(new ArrayList<>(ledgerEntries));
+    }
 
     /** Rough prompt token estimate for the next turn (chars/4 heuristic). */
     public synchronized int estimatedPromptTokens(String nextQuestion, int mediaCount) {
@@ -364,6 +390,15 @@ public final class ChatSession {
 
     /** Rebuild an empty live session from Room after process death, preserving rolling summary. */
     public synchronized void restore(List<RestoredMessage> restored, String summary, int summarizedCount) {
+        restore(restored,summary,summarizedCount,null);
+    }
+
+    /**
+     * Restore with persisted ledger entries (Room request_ledger, backfilled).
+     * A null ledger derives entries deterministically from restored user turns.
+     */
+    public synchronized void restore(List<RestoredMessage> restored, String summary, int summarizedCount,
+                                     List<RequestLedger.Entry> restoredLedger) {
         if(closed || active!=null || restored==null) return;
         messages.clear();
         activeDocuments.clear();
@@ -410,6 +445,17 @@ public final class ChatSession {
         rollingSummary=summary==null?"":summary.trim();
         summarizedMessageCount=Math.max(0,Math.min(summarizedCount,messages.size()));
         if(rollingSummary.isEmpty()) summarizedMessageCount=0;
+        ledgerEntries.clear();
+        if(restoredLedger!=null) {
+            ledgerEntries.addAll(restoredLedger);
+        } else {
+            for(Message message:messages) {
+                if(!"user".equals(message.role)) continue;
+                String text=stripAttachmentMarkers(message.text);
+                if(text.isEmpty()) continue;
+                appendLedgerEntry(text);
+            }
+        }
         pending.setLength(0);partial.setLength(0);scheduled=false;
         status=hasInterrupted()? "Last reply was interrupted. Tap Retry to send again."
                 : !rollingSummary.isEmpty() ? "Conversation restored · summary applied."
@@ -595,6 +641,19 @@ public final class ChatSession {
                 false,null,primaryImage.isEmpty()?null:primaryImage,null,turnRefs));
         List<Message> history=new ArrayList<>(messages);
         Turn turn=new Turn(++epoch,model.getAsLong(),useSearch,question,turnMedia,new ArrayList<>(activeDocuments),turnImagePaths,currentReasoningLevel());active=turn;
+        StringBuilder note=new StringBuilder();
+        if(!submittedImages.isEmpty()) note.append("[+").append(submittedImages.size())
+                .append(submittedImages.size()==1?" photo]":" photos]");
+        for(Attachment doc:submittedDocuments) {
+            if(note.length()>0) note.append(' ');
+            note.append("[+document: ").append(safeDocumentName(doc.displayName)).append(']');
+        }
+        if(voiceRecording) {
+            if(note.length()>0) note.append(' ');
+            note.append("[+voice recording]");
+        }
+        turn.ledgerNote=note.toString();
+        turn.ledgerText=turn.ledgerNote.isEmpty()?question:question+" "+turn.ledgerNote;
         pending.setLength(0);partial.setLength(0);scheduled=false;
         final boolean includeVoice=voiceRecording;
         // Persist on the worker before inference (Room forbids main-thread writes).
@@ -665,6 +724,7 @@ public final class ChatSession {
         activeDocuments.clear();
         ++epoch;active=null;messages.clear();pending.setLength(0);partial.setLength(0);scheduled=false;
         rollingSummary="";summarizedMessageCount=0;compacting=false;compactCancelled=false;toolModeEngaged=false;
+        ledgerEntries.clear();
         status="Conversation cleared.";emit();
     }
     public synchronized void close() {
@@ -769,7 +829,7 @@ public final class ChatSession {
             return true;
         }
         try {
-            persistence.begin(new StartedTurn(turn.persistenceId,question,turn.imagePath,System.currentTimeMillis()));
+            persistence.begin(new StartedTurn(turn.persistenceId,question,turn.imagePath,System.currentTimeMillis(),turn.ledgerText));
         } catch(Throwable e) {
             String saveFailure=safeFailureMessage(e);
             ui.post(() -> {
@@ -816,6 +876,21 @@ public final class ChatSession {
         LfmToolCatalog.Capabilities caps=host!=null ? host.capabilities(useSearch,endpoint) : null;
         String intentText=speechTranscript!=null && DEFAULT_VOICE_QUESTION.equals(question)
                 ? speechTranscript : question;
+        // Ledger (#571): one deterministic entry per genuine user turn. Voice
+        // entries use the final transcript; attachments are noted, not copied.
+        turn.ledgerText=turn.ledgerNote.isEmpty()?intentText:intentText+" "+turn.ledgerNote;
+        synchronized(ChatSession.this) {
+            if(current(turn) && !turn.ledgerRecorded) {
+                turn.ledgerRecorded=true;
+                appendLedgerEntry(turn.ledgerText);
+                ProcessingTelemetry sink=telemetry;
+                if(sink!=null) {
+                    long open=ledgerEntries.stream().filter(e->RequestLedger.STATUS_OPEN.equals(e.getStatus())).count();
+                    long pinned=ledgerEntries.stream().filter(RequestLedger.Entry::getPinned).count();
+                    sink.record("LEDGER",0,"entries="+ledgerEntries.size()+" open="+open+" pinned="+pinned);
+                }
+            }
+        }
         // Successful ASR already consumed the WAV. Re-attaching it makes Omni echo/transcribe
         // instead of answering; keep images and only re-attach audio when ASR failed.
         List<Attachment> replyMedia=new ArrayList<>();
@@ -1372,7 +1447,7 @@ public final class ChatSession {
         if(turn.discarded && terminal==TerminalState.CANCELLED) {
             try {
                 persistence.save(new CompletedTurn(turn.persistenceId,question,answer==null?"":answer,reasoning,
-                        speechTranscript,speechTranscriptStatus,terminal,System.currentTimeMillis(),turn.imagePath,docContext,toolHandledInLoop,toolCalls));
+                        speechTranscript,speechTranscriptStatus,terminal,System.currentTimeMillis(),turn.imagePath,docContext,toolHandledInLoop,toolCalls,turn.ledgerText));
             } catch(Exception e) {
                 return e.getMessage()==null?e.toString():e.getMessage();
             }
@@ -1381,7 +1456,7 @@ public final class ChatSession {
         if(!turn.discarded) {
             try {
                 persistence.save(new CompletedTurn(turn.persistenceId,question,answer==null?"":answer,reasoning,
-                        speechTranscript,speechTranscriptStatus,terminal,System.currentTimeMillis(),turn.imagePath,docContext,toolHandledInLoop,toolCalls));
+                        speechTranscript,speechTranscriptStatus,terminal,System.currentTimeMillis(),turn.imagePath,docContext,toolHandledInLoop,toolCalls,turn.ledgerText));
             } catch(Exception e) {
                 return e.getMessage()==null?e.toString():e.getMessage();
             }
@@ -1956,9 +2031,24 @@ public final class ChatSession {
         if(toolTrace!=null && !toolTrace.isEmpty()) {
             out.append(toolTrace);
         }
+        // Request ledger suffix (#571): after history + tool trace, before the
+        // assistant header, so the frozen KV prefix is untouched. The first
+        // turn renders nothing (prompt byte-identical to pre-ledger).
+        synchronized(this) {
+            if(ledgerEntries.size()>=2) out.append(RequestLedger.render(ledgerEntries));
+        }
         ReasoningLevel level=reasoningLevel==null?ReasoningLevel.AUTO:reasoningLevel;
         return out.append("<|im_start|>assistant\n").append(level.promptPrefix()).toString();
     }
+    /** Applies explicit closing phrases to prior entries, then appends this turn. Caller holds the lock. */
+    private void appendLedgerEntry(String ledgerText) {
+        List<RequestLedger.Entry> updated=RequestLedger.applyClosures(ledgerEntries,ledgerText);
+        ledgerEntries.clear();
+        ledgerEntries.addAll(updated);
+        long seq=ledgerEntries.stream().mapToLong(RequestLedger.Entry::getSeq).max().orElse(0L)+1L;
+        ledgerEntries.add(RequestLedger.entry(seq,ledgerText));
+    }
+
     private static String safeDocumentName(String name) {
         return ChatSessionText.safeDocumentName(name);
     }

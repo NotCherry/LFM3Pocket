@@ -2,32 +2,26 @@ package com.notcherry.lfm3pocket
 
 import java.util.concurrent.Executor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * #572 baseline probe (PR 1 of the context-ledger slicing): characterization
- * tests for recall-all presence in the rendered prompt on CURRENT code.
+ * #572 recall-all probe, flipped by the #571 request ledger.
  *
- * These tests PASS today and pin the failure, they do not assert the fix.
- * Prompt assembly (`ChatSession.promptWithTools`) renders only the last
- * `PROMPT_HISTORY_WINDOW = 8` messages, and the probe question itself
- * occupies one slot, so with alternating user/assistant messages exactly
- * 3 earlier requests are ever present once N >= 4: presence plateaus at
- * 3/N (3/10 at N=10) and the first request (apple pie) is gone by the
- * 4th request. An item absent from the prompt cannot be recalled except
- * by guessing, so presence is the deterministic layer of the probe;
- * live-model recall scoring belongs to the model gate (deferred, #572).
+ * Baseline (pre-ledger, pinned by PR #574): prompt assembly renders only
+ * the last `PROMPT_HISTORY_WINDOW = 8` messages, so presence plateaued at
+ * 3/N (3/10 at N=10) and apple pie was gone by the 4th request.
+ *
+ * With the ledger rendered at the prompt suffix, every earlier request is
+ * present again: expected presence is N/N at every N, including the probe
+ * turn itself as the newest entry. Presence is the deterministic layer of
+ * the probe; live-model recall scoring belongs to the model gate (#572),
+ * and answer completeness is checked by code on recall turns (#571).
  *
  * The conversation is driven through the real `ChatSession.submit` path
  * with a scripted engine that captures every rendered prompt; the probe
  * prompt is the last one. Assistant acks are generic and never repeat an
  * item name, so presence can only come from the user request itself.
- *
- * Ledger PR (#571): flip [BASELINE_PRESENT_INDICES] to every index
- * (`0 until n`) — the harness, fixtures, and scoring below stay as-is,
- * and the expected score becomes N/N at every N.
  */
 class RecallAllProbeBaselineTest {
     private class Queue : Executor, ChatSession.Dispatcher {
@@ -98,57 +92,39 @@ class RecallAllProbeBaselineTest {
     private fun presentItems(fixture: Fixture, n: Int, prompt: String): List<String> =
         fixture.items.take(n).filter { prompt.contains(it) }
 
-    private fun assertBaseline(fixture: Fixture, n: Int) {
+    private fun assertAllPresent(fixture: Fixture, n: Int) {
         val prompt = probePrompt(fixture, n)
-        val expected = BASELINE_PRESENT_INDICES.getValue(n).map { fixture.items[it] }
         assertEquals(
-            "baseline presence at N=$n (expected ${expected.size}/$n)",
-            expected,
+            "ledger presence at N=$n (expected $n/$n)",
+            fixture.items.take(n),
             presentItems(fixture, n, prompt),
         )
+        assertTrue("ledger block rendered", prompt.contains("[Request ledger"))
     }
 
     @Test
-    fun baselinePresenceAtN2ApplePieBrownie() = assertBaseline(EN, 2)
+    fun ledgerPresenceAtN2ApplePieBrownie() = assertAllPresent(EN, 2)
 
     @Test
-    fun baselinePresenceAtN5PlateausAtThree() = assertBaseline(EN, 5)
+    fun ledgerPresenceAtN5() = assertAllPresent(EN, 5)
 
     @Test
-    fun baselinePresenceAtN10IsThreeOfTen() = assertBaseline(EN, 10)
+    fun ledgerPresenceAtN10IsTenOfTen() = assertAllPresent(EN, 10)
 
     @Test
-    fun baselinePresenceAtN20IsThreeOfTwenty() = assertBaseline(EN, 20)
+    fun ledgerPresenceAtN20() = assertAllPresent(EN, 20)
 
     @Test
-    fun baselinePresenceAtN10Polish() = assertBaseline(PL, 10)
+    fun ledgerPresenceAtN10Polish() = assertAllPresent(PL, 10)
 
     @Test
-    fun applePiePresentAfterThreeRequestsButGoneByFourth() {
-        val afterThree = probePrompt(EN, 3)
-        assertTrue("apple pie still present at N=3", afterThree.contains(EN.items[0]))
-        assertEquals(EN.items.take(3), presentItems(EN, 3, afterThree))
-
+    fun applePieStillPresentAfterFourthRequest() {
         val afterFour = probePrompt(EN, 4)
-        assertFalse("apple pie evicted by the 4th request", afterFour.contains(EN.items[0]))
-        assertEquals(EN.items.subList(1, 4), presentItems(EN, 4, afterFour))
+        assertTrue("apple pie kept by ledger at N=4", afterFour.contains(EN.items[0]))
+        assertEquals(EN.items.take(4), presentItems(EN, 4, afterFour))
     }
 
     private companion object {
-        /**
-         * Baseline (window-only) presence by request count N: indices of
-         * the requested items still in the rendered probe prompt.
-         * N=2: 2/2, N=5: 3/5, N=10: 3/10, N=20: 3/20 — the visible set is
-         * always the last 3 requests once N >= 4. #571 flips this to all
-         * indices; nothing else in this file needs to change.
-         */
-        val BASELINE_PRESENT_INDICES: Map<Int, List<Int>> = mapOf(
-            2 to listOf(0, 1),
-            5 to listOf(2, 3, 4),
-            10 to listOf(7, 8, 9),
-            20 to listOf(17, 18, 19),
-        )
-
         val EN = Fixture(
             items = listOf(
                 "apple pie", "brownie", "lemon tart", "carrot cake", "banana bread",
