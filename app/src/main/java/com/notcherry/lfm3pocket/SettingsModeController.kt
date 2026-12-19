@@ -15,6 +15,7 @@ import android.widget.ScrollView
  * Members stay public inside this internal class (repo conversion pattern): marking them
  * internal would name-mangle them and break the Java caller in MainActivity.
  */
+@Suppress("TooManyFunctions")
 internal class SettingsModeController(private val ui: SettingsUiFactory) {
     private var normalButton: Button? = null
     private var advancedButton: Button? = null

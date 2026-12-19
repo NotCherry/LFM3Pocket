@@ -87,11 +87,13 @@ internal class SettingsSearchController(
     private fun collectCards(group: LinearLayout, advanced: Boolean) {
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i)
-            if (child !is LinearLayout) continue
-            val heading = (child.getChildAt(0) as? TextView)?.text?.toString().orEmpty()
-            if (heading.isBlank()) continue
-            child.tag = CARD_TAG
-            cards.add(Card(child, heading, advanced))
+            val heading = (child as? LinearLayout)
+                ?.let { (it.getChildAt(0) as? TextView)?.text?.toString() }
+                .orEmpty()
+            if (heading.isNotBlank()) {
+                child.tag = CARD_TAG
+                cards.add(Card(child, heading, advanced))
+            }
         }
     }
 
