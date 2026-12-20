@@ -148,36 +148,7 @@ class MiragePerceptionLoop(
             if (gen != generation) throw CancellationException("perception cancelled")
         }
         val pass = when (result) {
-            is MirageDescribeResult.Success -> {
-                val appended = repository.append(
-                    conversationId = conversationId,
-                    sessionId = sessionId,
-                    record = result.record,
-                    hint = keyframe.event.metrics.hint,
-                    frameHash = keyframe.event.metrics.dHash,
-                    nowMs = clockMs(),
-                )
-                val summary = SceneLedger.summaryFor(result.record)
-                val textJson = SceneLedger.extractedTextJson(result.record)
-                PerceptionPass(
-                    outcome = if (appended is SceneAppendResult.Inserted) {
-                        PerceptionOutcome.INSERTED
-                    } else {
-                        PerceptionOutcome.DUPLICATE
-                    },
-                    describeMs = describeMs,
-                    recordBytes = summary.length + textJson.length,
-                    ledgerTokens = SceneLedger.tokenEstimate(summary) +
-                        SceneLedger.tokenEstimate(textJson),
-                    thermalStatus = thermalStatus(),
-                    gateHint = keyframe.event.metrics.hint,
-                    coalesced = keyframe.event.coalesced,
-                    observationSeq = when (appended) {
-                        is SceneAppendResult.Inserted -> appended.observation.seq
-                        is SceneAppendResult.Duplicate -> appended.existingSeq
-                    },
-                )
-            }
+            is MirageDescribeResult.Success -> appendPass(result.record, keyframe, describeMs)
             is MirageDescribeResult.Unavailable -> basePass(
                 PerceptionOutcome.UNAVAILABLE, keyframe, describeMs,
             )
@@ -187,6 +158,41 @@ class MiragePerceptionLoop(
         }
         passesCompleted++
         onPass(pass)
+    }
+
+    private fun appendPass(
+        record: MirageRecord,
+        keyframe: MirageKeyframe,
+        describeMs: Long,
+    ): PerceptionPass {
+        val appended = repository.append(
+            conversationId = conversationId,
+            sessionId = sessionId,
+            record = record,
+            hint = keyframe.event.metrics.hint,
+            frameHash = keyframe.event.metrics.dHash,
+            nowMs = clockMs(),
+        )
+        val summary = SceneLedger.summaryFor(record)
+        val textJson = SceneLedger.extractedTextJson(record)
+        return PerceptionPass(
+            outcome = if (appended is SceneAppendResult.Inserted) {
+                PerceptionOutcome.INSERTED
+            } else {
+                PerceptionOutcome.DUPLICATE
+            },
+            describeMs = describeMs,
+            recordBytes = summary.length + textJson.length,
+            ledgerTokens = SceneLedger.tokenEstimate(summary) +
+                SceneLedger.tokenEstimate(textJson),
+            thermalStatus = thermalStatus(),
+            gateHint = keyframe.event.metrics.hint,
+            coalesced = keyframe.event.coalesced,
+            observationSeq = when (appended) {
+                is SceneAppendResult.Inserted -> appended.observation.seq
+                is SceneAppendResult.Duplicate -> appended.existingSeq
+            },
+        )
     }
 
     private fun skipped(keyframe: MirageKeyframe): PerceptionPass =

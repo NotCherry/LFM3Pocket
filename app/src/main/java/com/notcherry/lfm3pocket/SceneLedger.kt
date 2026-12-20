@@ -143,15 +143,13 @@ object SceneLedger {
         extractedTextJson: String,
         summary: String,
     ): Boolean {
-        if (FrameGate.hamming(existing.frameHash, frameHash) <= DEDUPE_HASH_HAMMING) {
-            return true
-        }
+        val hashClose = FrameGate.hamming(existing.frameHash, frameHash) <= DEDUPE_HASH_HAMMING
         val a = tokens(existing.extractedTextJson + " " + existing.summary)
         val b = tokens(extractedTextJson + " " + summary)
-        if (a.isEmpty() || b.isEmpty()) return false
-        val intersection = a.intersect(b).size.toDouble()
         val union = a.union(b).size.toDouble()
-        return union > 0 && intersection / union >= DEDUPE_TEXT_SIMILARITY
+        val textClose = a.isNotEmpty() && b.isNotEmpty() && union > 0 &&
+            a.intersect(b).size.toDouble() / union >= DEDUPE_TEXT_SIMILARITY
+        return hashClose || textClose
     }
 
     private fun tokens(text: String): Set<String> =
