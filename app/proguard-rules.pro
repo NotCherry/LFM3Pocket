@@ -45,6 +45,8 @@
 -keep class com.notcherry.lfm3pocket.HistoryMessageFts { *; }
 -keep class com.notcherry.lfm3pocket.HistoryToolOutcome { *; }
 -keep class com.notcherry.lfm3pocket.HistoryLedgerEntry { *; }
+-keep class com.notcherry.lfm3pocket.SceneObservation { *; }
+-keep class com.notcherry.lfm3pocket.SceneLedgerDao { *; }
 -keep class com.notcherry.lfm3pocket.MeetingTranscriptDatabase { *; }
 -keep class com.notcherry.lfm3pocket.MeetingTranscriptDatabase_Impl { *; }
 -keep class com.notcherry.lfm3pocket.MeetingTranscriptDao { *; }

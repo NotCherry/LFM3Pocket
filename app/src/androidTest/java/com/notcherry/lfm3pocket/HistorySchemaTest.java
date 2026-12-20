@@ -46,8 +46,8 @@ public final class HistorySchemaTest {
         old.execSQL("INSERT INTO conversations VALUES ('conversation','Zażółć 🐈',10,20)");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt) VALUES ('second','conversation',1,'assistant','Odpowiedź',NULL,5)");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt) VALUES ('first','conversation',0,'user','Pytanie','niebieski kot',50)");old.close();
-        migrations.runMigrationsAndValidate(DB,9,true,HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).close();
-        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).build();
+        migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).close();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         assertEquals("Zażółć 🐈",db.history().conversations().get(0).getTitle());
         List<HistoryMessage> messages=db.history().messages("conversation");assertEquals("first",messages.get(0).getId());
         assertEquals("niebieski kot",messages.get(0).getSpeechTranscript());assertEquals("second",messages.get(1).getId());
@@ -62,13 +62,13 @@ public final class HistorySchemaTest {
     }
     @Test public void privateDatabaseReopenRetainsRecordsAndDeterministicConversationOrder(){
         String name="history-reopen-test";
-        db=Room.databaseBuilder(context,HistoryDatabase.class,name).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).build();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,name).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         db.history().insertConversation(new HistoryConversation("b","Second",0,20));
         db.history().insertConversation(new HistoryConversation("a","First",0,20));
         db.history().insertMessage(new HistoryMessage("voice-user","a",0,"user","Summarize recording",null,10,null,"COMPLETED","UNAVAILABLE",null,null));
         db.history().insertMessage(new HistoryMessage("reasoned-assistant","a",1,"assistant","Done",null,12,"turn-r","COMPLETED",null,null,"Step 1: verify"));
         db.history().updateSummary("a","Earlier turns summarized",1L,30L);db.close();
-        db=Room.databaseBuilder(context,HistoryDatabase.class,name).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).build();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,name).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         assertEquals("a",db.history().conversations().get(0).getId());assertEquals("b",db.history().conversations().get(1).getId());
         assertEquals("UNAVAILABLE",db.history().messages("a").get(0).getSpeechTranscriptStatus());
         assertEquals("Step 1: verify",db.history().messages("a").get(1).getReasoning());
@@ -85,8 +85,8 @@ public final class HistorySchemaTest {
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('speech','conversation',1,'user','Other','blue speech haystack',6,'COMPLETED')");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('polish','conversation',2,'user','Zażółć 🐈',NULL,7,'COMPLETED')");
         old.close();
-        migrations.runMigrationsAndValidate(DB,9,true,HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).close();
-        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9).build();
+        migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).close();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_1_2,HistoryDatabase.MIGRATION_2_3,HistoryDatabase.MIGRATION_3_4,HistoryDatabase.MIGRATION_4_5,HistoryDatabase.MIGRATION_5_6,HistoryDatabase.MIGRATION_6_7,HistoryDatabase.MIGRATION_7_8,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         assertEquals(1,new HistoryRepository(db).searchMessages("needle").size());
         assertEquals("needle",new HistoryRepository(db).searchMessages("needle").get(0).getMessageId());
         assertEquals(1,new HistoryRepository(db).searchMessages("haystack").size());
@@ -111,8 +111,8 @@ public final class HistorySchemaTest {
 
     @Test public void migration8To9OnEmptyDatabaseCreatesLedgerTable()throws Exception{
         migrations.createDatabase(DB,8).close();
-        migrations.runMigrationsAndValidate(DB,9,true,HistoryDatabase.MIGRATION_8_9).close();
-        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_8_9).build();
+        migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).close();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         assertTrue(db.history().ledgerEntries("missing").isEmpty());
     }
     @Test public void migration8To9KeepsLegacyConversationSummaryAndBackfillsLedger()throws Exception{
@@ -122,8 +122,8 @@ public final class HistorySchemaTest {
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('a1','conversation',1,'assistant','Here you go',NULL,12,'COMPLETED')");
         old.execSQL("INSERT INTO messages (id,conversationId,sequence,role,text,speechTranscript,createdAt,turnStatus) VALUES ('u2','conversation',2,'user','Listen to this recording and answer.','brownie recipe',13,'COMPLETED')");
         old.close();
-        migrations.runMigrationsAndValidate(DB,9,true,HistoryDatabase.MIGRATION_8_9).close();
-        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_8_9).build();
+        migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).close();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_8_9,HistoryDatabase.MIGRATION_9_10).build();
         HistoryConversation conversation=db.history().conversation("conversation");
         assertNotNull(conversation);
         assertEquals("Earlier summary",conversation.getSummary());
@@ -139,5 +139,21 @@ public final class HistorySchemaTest {
         // Ledger dies with the conversation (FK cascade both ways).
         assertEquals(1,db.history().deleteConversation("conversation"));
         assertTrue(db.history().ledgerEntries("conversation").isEmpty());
+    }
+
+    @Test public void migration9To10CreatesSceneObservationsWithCascade()throws Exception{
+        SupportSQLiteDatabase old=migrations.createDatabase(DB,9);
+        old.execSQL("INSERT INTO conversations VALUES (conversation,Scene,10,20,NULL,0)");
+        old.close();
+        migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_9_10).close();
+        db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_9_10).build();
+        assertTrue(db.sceneLedger().observations("conversation").isEmpty());
+        db.sceneLedger().insertObservation(new SceneObservation(
+            "conversation/OBS-1","conversation","session",1L,100L,"SCENE","a desk","[]",
+            0.9,42L,null,false,1000L));
+        assertEquals(1,db.sceneLedger().observations("conversation").size());
+        assertEquals("OBS-1",db.sceneLedger().observations("conversation").get(0).getObsId());
+        assertEquals(1,db.history().deleteConversation("conversation"));
+        assertTrue(db.sceneLedger().observations("conversation").isEmpty());
     }
 }

@@ -1,0 +1,210 @@
+package com.notcherry.lfm3pocket
+
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
+
+/** Blocking Mirage describe seam; production wraps [CactusMirageBridge]. */
+fun interface MirageDescriber {
+    fun describe(
+        rgb: ByteArray,
+        width: Int,
+        height: Int,
+        optionsJson: String,
+        language: String,
+    ): MirageDescribeResult
+}
+
+enum class PerceptionOutcome { INSERTED, DUPLICATE, UNAVAILABLE, ERROR, SKIPPED_USER_BUSY }
+
+data class PerceptionPass(
+    val outcome: PerceptionOutcome,
+    val describeMs: Long,
+    val recordBytes: Int,
+    val ledgerTokens: Int,
+    val thermalStatus: String,
+    val gateHint: FrameHint,
+    val coalesced: Boolean,
+    val observationSeq: Long?,
+)
+
+/**
+ * Perception loop (issue #583 PR2): gate keyframe -> Mirage describe
+ * (scene/objects/text, locale language, no reasoning) -> scene ledger.
+ *
+ * Lane priority: a user turn always wins. If [isUserBusy] is true when a
+ * keyframe arrives, only the newest keyframe is kept pending (coalescing)
+ * and perception runs when [onLaneIdle] is called or the next keyframe
+ * arrives on an idle lane. A describe already running is one batch and is
+ * never preempted mid-call, but cancellation stops the ledger write.
+ * The perception path has no tool access; ledger text stays untrusted.
+ */
+@Suppress("LongParameterList", "TooGenericExceptionCaught") // Wiring seams for tests; production factory below.
+class MiragePerceptionLoop(
+    private val scope: CoroutineScope,
+    private val describer: MirageDescriber,
+    private val repository: SceneLedgerRepository,
+    private val conversationId: String,
+    private val sessionId: String,
+    private val languageTag: () -> String,
+    private val isUserBusy: () -> Boolean,
+    private val thermalStatus: () -> String = { "unknown" },
+    private val onPass: (PerceptionPass) -> Unit = { pass ->
+        Log.i(TAG, "perception " + pass.outcome + " describeMs=" + pass.describeMs +
+            " tokens=" + pass.ledgerTokens + " thermal=" + pass.thermalStatus)
+    },
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val clockMs: () -> Long = { System.currentTimeMillis() },
+) {
+    private val lock = Any()
+    private var job: Job? = null
+    private var pending: MirageKeyframe? = null
+
+    var passesCompleted: Long = 0
+        private set
+
+    /** Offers a gate keyframe; coalesces to the newest while busy/running. */
+    fun submit(keyframe: MirageKeyframe) {
+        synchronized(lock) {
+            if (job?.isActive == true || isUserBusy()) {
+                pending = keyframe
+                if (isUserBusy() && job?.isActive != true) {
+                    onPass(skipped(keyframe))
+                }
+                return
+            }
+            startLocked(keyframe)
+        }
+    }
+
+    /** Call when the user lane goes idle so a coalesced keyframe can run. */
+    fun onLaneIdle() {
+        synchronized(lock) {
+            if (job?.isActive == true || isUserBusy()) return
+            val next = pending ?: return
+            pending = null
+            startLocked(next)
+        }
+    }
+
+    fun cancel() {
+        synchronized(lock) {
+            pending = null
+            job?.cancel()
+            job = null
+        }
+    }
+
+    private fun startLocked(keyframe: MirageKeyframe) {
+        job = scope.launch(dispatcher) {
+            try {
+                process(keyframe)
+            } finally {
+                synchronized(lock) {
+                    job = null
+                    val next = pending
+                    if (next != null && !isUserBusy()) {
+                        pending = null
+                        startLocked(next)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun process(keyframe: MirageKeyframe) {
+        val options = MirageDescribeOptions(
+            sections = listOf("scene", "objects", "text"),
+        ).toJsonString()
+        val started = clockMs()
+        val result = try {
+            describer.describe(
+                keyframe.rgb.packedRgb,
+                keyframe.rgb.width,
+                keyframe.rgb.height,
+                options,
+                languageTag(),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            MirageDescribeResult.Error(failure.message ?: "describe failed")
+        }
+        val describeMs = (clockMs() - started).coerceAtLeast(0)
+        coroutineContext.ensureActive()
+        val pass = when (result) {
+            is MirageDescribeResult.Success -> {
+                val appended = repository.append(
+                    conversationId = conversationId,
+                    sessionId = sessionId,
+                    record = result.record,
+                    hint = keyframe.event.metrics.hint,
+                    frameHash = keyframe.event.metrics.dHash,
+                    nowMs = clockMs(),
+                )
+                val summary = SceneLedger.summaryFor(result.record)
+                val textJson = SceneLedger.extractedTextJson(result.record)
+                PerceptionPass(
+                    outcome = if (appended is SceneAppendResult.Inserted) {
+                        PerceptionOutcome.INSERTED
+                    } else {
+                        PerceptionOutcome.DUPLICATE
+                    },
+                    describeMs = describeMs,
+                    recordBytes = summary.length + textJson.length,
+                    ledgerTokens = SceneLedger.tokenEstimate(summary) +
+                        SceneLedger.tokenEstimate(textJson),
+                    thermalStatus = thermalStatus(),
+                    gateHint = keyframe.event.metrics.hint,
+                    coalesced = keyframe.event.coalesced,
+                    observationSeq = when (appended) {
+                        is SceneAppendResult.Inserted -> appended.observation.seq
+                        is SceneAppendResult.Duplicate -> appended.existingSeq
+                    },
+                )
+            }
+            is MirageDescribeResult.Unavailable -> basePass(
+                PerceptionOutcome.UNAVAILABLE, keyframe, describeMs,
+            )
+            is MirageDescribeResult.Error -> basePass(
+                PerceptionOutcome.ERROR, keyframe, describeMs,
+            )
+        }
+        passesCompleted++
+        onPass(pass)
+    }
+
+    private fun skipped(keyframe: MirageKeyframe): PerceptionPass =
+        basePass(PerceptionOutcome.SKIPPED_USER_BUSY, keyframe, 0)
+
+    private fun basePass(
+        outcome: PerceptionOutcome,
+        keyframe: MirageKeyframe,
+        describeMs: Long,
+    ): PerceptionPass = PerceptionPass(
+        outcome = outcome,
+        describeMs = describeMs,
+        recordBytes = 0,
+        ledgerTokens = 0,
+        thermalStatus = thermalStatus(),
+        gateHint = keyframe.event.metrics.hint,
+        coalesced = keyframe.event.coalesced,
+        observationSeq = null,
+    )
+
+    companion object {
+        private const val TAG = "MiragePerception"
+
+        /** Production describer over the JNI bridge for a resolved model path. */
+        fun bridgeDescriber(modelPath: () -> String): MirageDescriber =
+            MirageDescriber { rgb, width, height, optionsJson, language ->
+                CactusMirageBridge.describe(modelPath(), rgb, width, height, optionsJson, language, "")
+            }
+    }
+}
