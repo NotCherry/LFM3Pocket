@@ -12,6 +12,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -117,8 +118,13 @@ public final class DiagnosticsStressE2eTest {
                 long streamDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
                 boolean sawNewStream = false;
                 while (android.os.SystemClock.elapsedRealtime() < streamDeadline) {
-                    UiObject2 transcript = device.findObject(By.res(pkg, "chat_transcript"));
-                    String text = transcript == null || transcript.getText() == null ? "" : transcript.getText();
+                    String text = "";
+                    try {
+                        UiObject2 transcript = device.findObject(By.res(pkg, "chat_transcript"));
+                        text = transcript == null || transcript.getText() == null ? "" : transcript.getText();
+                    } catch (StaleObjectException stale) {
+                        // Transcript recomposes while streaming; re-find next poll.
+                    }
                     if (text.split("FAKE_STREAM_BEGIN", -1).length - 1 >= expectedStreams) {
                         sawNewStream = true;
                         break;
@@ -130,8 +136,12 @@ public final class DiagnosticsStressE2eTest {
                 String actualText = "<missing>";
                 long stopDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
                 while (android.os.SystemClock.elapsedRealtime() < stopDeadline) {
-                    UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
-                    actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    try {
+                        UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
+                        actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    } catch (StaleObjectException stale) {
+                        actualText = "<stale>";
+                    }
                     if (actualText.contains("Response stopped")) break;
                     android.os.SystemClock.sleep(100L);
                 }
