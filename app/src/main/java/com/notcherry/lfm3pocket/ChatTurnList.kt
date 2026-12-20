@@ -482,7 +482,9 @@ private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: Stri
             .clickable(enabled = speakReply.enabled) { speakReply.onClick() }
             .padding(vertical = space.space2)
             .testTag(packageName + ":id/voice_speak")
-            .semantics { contentDescription = speakLabel },
+            // Merged so the label text lives on the voice_speak node itself
+            // (UiAutomator By.res().textContains and TalkBack see one action).
+            .semantics(mergeDescendants = true) { contentDescription = speakLabel },
     ) {
         Text(
             text = speakLabel,
