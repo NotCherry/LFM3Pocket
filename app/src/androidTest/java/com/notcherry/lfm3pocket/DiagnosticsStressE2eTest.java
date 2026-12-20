@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.content.Context;
 
@@ -12,6 +13,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -29,7 +31,7 @@ import java.io.File;
  */
 @RunWith(AndroidJUnit4.class)
 public final class DiagnosticsStressE2eTest {
-    private static final long UI_TIMEOUT_MS = 20000L;
+    private static final long UI_TIMEOUT_MS = 60000L;
     private TestLfm3PocketApplication app;
     private Context context;
     private UiDevice device;
@@ -58,9 +60,30 @@ public final class DiagnosticsStressE2eTest {
     }
 
     private UiObject2 waitEnabled(String id) {
-        UiObject2 object = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), UI_TIMEOUT_MS);
-        assertNotNull("Expected enabled control: " + id, object);
-        return object;
+        // Poll the plain selector and read isEnabled() on the node itself.
+        // The enabled(true) selector criteria is evaluated against
+        // UiAutomator's cached accessibility snapshot, which goes stale on
+        // a static screen: after busy clears ("Response stopped" painted,
+        // attach semantics enabled again) the snapshot still reports the
+        // node disabled and no further accessibility event invalidates it,
+        // so both device.wait(Until...) and findObject(enabled(true)) time
+        // out while the live node is present, visible and enabled.
+        // Reproduced deterministically on API 30/4 GB (the CI shape).
+        long deadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
+        UiObject2 object = null;
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            object = device.findObject(By.res(pkg, id));
+            if (object != null) {
+                try {
+                    if (object.isEnabled()) return object;
+                } catch (StaleObjectException stale) {
+                    // Node recomposed between find and read; re-find.
+                }
+            }
+            android.os.SystemClock.sleep(150L);
+        }
+        fail("Expected enabled control: " + id);
+        return null;
     }
 
     private void clickText(ActivityScenario<MainActivity> scenario, String text) {
@@ -117,8 +140,13 @@ public final class DiagnosticsStressE2eTest {
                 long streamDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
                 boolean sawNewStream = false;
                 while (android.os.SystemClock.elapsedRealtime() < streamDeadline) {
-                    UiObject2 transcript = device.findObject(By.res(pkg, "chat_transcript"));
-                    String text = transcript == null || transcript.getText() == null ? "" : transcript.getText();
+                    String text = "";
+                    try {
+                        UiObject2 transcript = device.findObject(By.res(pkg, "chat_transcript"));
+                        text = transcript == null || transcript.getText() == null ? "" : transcript.getText();
+                    } catch (StaleObjectException stale) {
+                        // Transcript recomposes while streaming; re-find next poll.
+                    }
                     if (text.split("FAKE_STREAM_BEGIN", -1).length - 1 >= expectedStreams) {
                         sawNewStream = true;
                         break;
@@ -130,8 +158,12 @@ public final class DiagnosticsStressE2eTest {
                 String actualText = "<missing>";
                 long stopDeadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
                 while (android.os.SystemClock.elapsedRealtime() < stopDeadline) {
-                    UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
-                    actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    try {
+                        UiObject2 actual = device.findObject(By.res(pkg, "chat_live_status"));
+                        actualText = actual == null ? "<missing>" : String.valueOf(actual.getText());
+                    } catch (StaleObjectException stale) {
+                        actualText = "<stale>";
+                    }
                     if (actualText.contains("Response stopped")) break;
                     android.os.SystemClock.sleep(100L);
                 }

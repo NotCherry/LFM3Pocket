@@ -300,6 +300,10 @@ public final class TestLfm3PocketApplication extends Lfm3PocketApplication {
 
         @Override public void stop() {
             stopRequested = true;
+            // Unblock a generation still held before its first token too:
+            // otherwise the worker thread stays parked in generate() until
+            // the hold timeout and bleeds into the next test.
+            releaseBeforeFirstToken.countDown();
             releaseFirstTurn.countDown();
         }
 

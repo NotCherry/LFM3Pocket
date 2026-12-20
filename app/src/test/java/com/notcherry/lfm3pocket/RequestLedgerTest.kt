@@ -199,4 +199,118 @@ class RequestLedgerTest {
             RequestLedger.missingEntries("apple pie", entries, 3).map { it.seq },
         )
     }
+
+    @Test
+    fun emulatorTranscriptRepairDoesNotDuplicateLastItem() {
+        // Exact emulator transcript 2026-12-20: 10 "Remember X. Reply OK only."
+        // turns, final numbered list complete, repair still appended REQ-10.
+        val items = listOf(
+            "apple pie recipe", "banana bread", "cherry tart", "date scones",
+            "elderflower cordial", "fig salad", "ginger cake", "honey cake",
+            "lemon drizzle", "pavlova",
+        )
+        val entries = items.mapIndexed { i, item ->
+            RequestLedger.entry((i + 1).toLong(), "Remember $item. Reply OK only.")
+        } + RequestLedger.entry(11, "List everything I asked you to remember, in order.")
+        val answer = listOf(
+            "1. Apple pie recipe", "2. Banana bread", "3. Cherry tart",
+            "4. Date scones", "5. Elderflower cordial", "6. Fig salad",
+            "7. Ginger cake", "8. Honey cake", "9. Lemon drizzle", "10. Pavlova",
+        ).joinToString("\n")
+        val missing = RequestLedger.missingEntries(answer, entries, excludeSeq = 11)
+        assertTrue("missing=$missing", missing.isEmpty())
+        assertEquals(answer, RequestLedger.repair(answer, missing, "Also requested earlier:"))
+    }
+
+    @Test
+    fun trulyMissingLastItemAppendedOnce() {
+        val items = listOf(
+            "apple pie recipe", "banana bread", "cherry tart", "date scones",
+            "elderflower cordial", "fig salad", "ginger cake", "honey cake",
+            "lemon drizzle", "pavlova",
+        )
+        val entries = items.mapIndexed { i, item ->
+            RequestLedger.entry((i + 1).toLong(), "Remember $item. Reply OK only.")
+        } + RequestLedger.entry(11, "List everything I asked you to remember, in order.")
+        val answer = items.dropLast(1).mapIndexed { i, item -> "${i + 1}. $item" }
+            .joinToString("\n")
+        val missing = RequestLedger.missingEntries(answer, entries, excludeSeq = 11)
+        assertEquals(listOf(10L), missing.map { it.seq })
+        val repaired = RequestLedger.repair(answer, missing, "Also requested earlier:")
+        assertEquals(1, repaired.split("REQ-10").size - 1)
+        assertTrue(repaired.endsWith("- REQ-10: Remember pavlova. Reply OK only."))
+    }
+
+    @Test
+    fun genericSharedWordsDoNotFalseCompleteAndDistinctiveWordsCover() {
+        val entries = listOf(
+            RequestLedger.entry(1, "chocolate cake recipe"),
+            RequestLedger.entry(2, "vanilla cake recipe"),
+            RequestLedger.entry(3, "list my requests"),
+        )
+        // Only the words shared by both entries: neither is covered.
+        assertEquals(
+            listOf(1L, 2L),
+            RequestLedger.missingEntries("cake recipe", entries, 3).map { it.seq },
+        )
+        // The distinctive word of each entry covers it without the shared words.
+        assertTrue(RequestLedger.missingEntries("chocolate\nvanilla", entries, 3).isEmpty())
+    }
+
+    @Test
+    fun singleDistinctiveNounCoveredDespiteReplyBoilerplate() {
+        val entries = listOf(
+            RequestLedger.entry(1, "Remember pavlova. Reply OK only."),
+            RequestLedger.entry(2, "Remember brownie. Reply OK only."),
+            RequestLedger.entry(3, "list my requests"),
+        )
+        assertTrue(RequestLedger.missingEntries("pavlova\nbrownie", entries, 3).isEmpty())
+        assertEquals(
+            listOf("pavlova"),
+            RequestLedger.signatureWords(
+                "Reply respond answer only odpowiedz odpowiedziec tylko pavlova",
+            ),
+        )
+    }
+
+    @Test
+    fun reqIdAndPartialCoverageGuards() {
+        val entries = listOf(
+            RequestLedger.entry(1, "apple pie recipe"),
+            RequestLedger.entry(2, "list my requests"),
+        )
+        // REQ id mention covers even with no signature words.
+        assertTrue(RequestLedger.missingEntries("REQ-1", entries, 2).isEmpty())
+        // One of three distinctive words is a partial mention, not coverage.
+        assertEquals(
+            listOf(1L),
+            RequestLedger.missingEntries("apple", entries, 2).map { it.seq },
+        )
+        // Duplicate entries have no distinctive words: full signature fallback.
+        val duplicates = listOf(
+            RequestLedger.entry(1, "chocolate cake"),
+            RequestLedger.entry(2, "chocolate cake"),
+            RequestLedger.entry(3, "list my requests"),
+        )
+        assertTrue(RequestLedger.missingEntries("chocolate cake", duplicates, 3).isEmpty())
+        assertEquals(
+            listOf(1L, 2L),
+            RequestLedger.missingEntries("something else entirely", duplicates, 3)
+                .map { it.seq },
+        )
+    }
+
+    @Test
+    fun polishReplyBoilerplateDoesNotBlockCoverage() {
+        val entries = listOf(
+            RequestLedger.entry(1, "Zapamiętaj pavlova. Odpowiedzieć tylko OK."),
+            RequestLedger.entry(2, "Zapamiętaj brownie. Odpowiedz tylko OK."),
+            RequestLedger.entry(3, "Wymień wszystko, o co prosiłem."),
+        )
+        assertTrue(RequestLedger.missingEntries("pavlova\nbrownie", entries, 3).isEmpty())
+        assertEquals(
+            listOf(2L),
+            RequestLedger.missingEntries("pavlova", entries, 3).map { it.seq },
+        )
+    }
 }

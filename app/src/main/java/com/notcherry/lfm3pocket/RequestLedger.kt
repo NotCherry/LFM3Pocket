@@ -45,10 +45,16 @@ object RequestLedger {
     private val SUPERSEDE_PATTERNS = listOf(
         Regex("(?i)\\binstead of\\b"), Regex("(?i)\\bzamiast\\b"),
     )
+    // Matched after diacritic folding in signatureWords, so entries here are
+    // the folded forms ("odpowiedzieć" -> "odpowiedziec", "proszę" -> "prosze").
+    // Reply boilerplate ("Reply OK only.", "Odpowiedz tylko OK.") is instruction
+    // framing, never entry content: counting it made a complete recall answer
+    // look incomplete and the repair appended a duplicate (emulator 2026-12-20).
     private val STOPWORDS = setOf(
-        "please", "remember", "item", "this", "that", "with", "from", "proszę", "prosze",
-        "zapamiętaj", "zapamietaj", "the", "and", "for", "you", "your", "what", "about",
+        "please", "remember", "item", "this", "that", "with", "from", "prosze",
+        "zapamietaj", "the", "and", "for", "you", "your", "what", "about",
         "photo", "attached", "document", "documents",
+        "reply", "respond", "answer", "only", "odpowiedz", "odpowiedziec", "tylko",
     )
 
     /** Collapses whitespace and caps at [MAX_TEXT_CHARS] chars with an ellipsis marker. */
@@ -209,23 +215,32 @@ object RequestLedger {
 
     /**
      * Rendered OPEN entries (excluding [excludeSeq], the current recall turn)
-     * that the answer does not mention by REQ id or keyword signature
-     * (at least two thirds of signature words present, minimum one).
+     * that the answer does not cover by REQ id or keyword signature. Coverage
+     * is judged on the entry's distinctive words — signature words occurring
+     * in no other OPEN entry — so words shared across entries (generic nouns,
+     * leftover framing) neither block coverage of a listed item nor complete
+     * an unlisted one. At least half of the distinctive words (rounded up,
+     * minimum one) must appear; entries with no distinctive words (exact
+     * duplicates) fall back to the full signature at the same threshold.
      */
     @JvmStatic
     fun missingEntries(answer: String, entries: List<Entry>, excludeSeq: Long = -1L): List<Entry> {
         val answerWords = signatureWords(answer).toSet()
-        return renderedEntries(entries)
+        val open = renderedEntries(entries)
             .filter { it.status == STATUS_OPEN && it.seq != excludeSeq }
-            .filter { entry ->
-                if (answer.contains(entry.id, ignoreCase = true)) {
-                    false
-                } else {
-                    val sig = signatureWords(entry.text)
-                    sig.isNotEmpty() &&
-                        sig.count { it in answerWords } < maxOf(1, (sig.size + 1) / 2)
-                }
+        val signatures = open.associate { it.seq to signatureWords(it.text) }
+        val wordCounts = signatures.values.flatten().groupingBy { it }.eachCount()
+        return open.filter { entry ->
+            if (answer.contains(entry.id, ignoreCase = true)) {
+                false
+            } else {
+                val sig = signatures[entry.seq].orEmpty()
+                val distinctive = sig.filter { wordCounts[it] == 1 }
+                val basis = distinctive.ifEmpty { sig }
+                basis.isNotEmpty() &&
+                    basis.count { it in answerWords } < maxOf(1, (basis.size + 1) / 2)
             }
+        }
     }
 
     /**
