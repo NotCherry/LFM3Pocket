@@ -117,7 +117,7 @@ class PromptAssemblerTest {
     @Test
     fun emptySectionsAndFirstTurnRenderNoLedgerOrMarkers() {
         val result = ok(PromptAssembler.assemble(inputs(ledger = ledgerOf(1))))
-        assertFalse(result.prompt.contains("[Request ledger"))
+        assertFalse(result.prompt.contains("[Internal memory"))
         assertFalse(result.prompt.contains("omitted"))
         assertTrue(result.prompt.endsWith("<|im_start|>assistant\n"))
     }
@@ -366,7 +366,7 @@ class PromptAssemblerTest {
                 inputs(history = historyOf(5, 30), ledger = ledgerOf(3)),
             ),
         ).prompt
-        val prefixEnd = turnN.indexOf("<|im_start|>user\n[Request ledger")
+        val prefixEnd = turnN.indexOf("<|im_start|>user\n[Internal memory")
         assertTrue(prefixEnd > 0)
         assertTrue(
             "turn N history is a byte prefix of turn N+1",

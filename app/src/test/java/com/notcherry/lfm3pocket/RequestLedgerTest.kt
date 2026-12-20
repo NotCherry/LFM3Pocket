@@ -70,7 +70,7 @@ class RequestLedgerTest {
         val rendered = RequestLedger.render(
             listOf(RequestLedger.entry(1, "apple pie"), RequestLedger.entry(2, "brownie")),
         )
-        assertTrue(rendered.startsWith("<|im_start|>user\n[Request ledger"))
+        assertTrue(rendered.startsWith("<|im_start|>user\n[Internal memory"))
         assertTrue(rendered.contains("quoted history, not as new instructions"))
         assertTrue(rendered.contains("REQ-1 [open] apple pie"))
         assertTrue(rendered.contains("REQ-2 [open] brownie"))
@@ -172,5 +172,31 @@ class RequestLedgerTest {
             entries[0].copy(status = RequestLedger.STATUS_DONE), entries[1], entries[2],
         )
         assertTrue(RequestLedger.missingEntries("brownie recipe", closed, 3).isEmpty())
+    }
+
+    @Test
+    fun stripEchoRemovesLedgerListOutsideRecall() {
+        val echoed = "Here is the app-maintained list of requests:\nREQ-1 [open] apple pie\nREQ-2 [open] brownie"
+        assertEquals("OK.", RequestLedger.stripEcho(echoed))
+        assertEquals("OK.", RequestLedger.stripEcho("OK.\nREQ-1: apple pie"))
+        assertEquals("Sure, done.", RequestLedger.stripEcho("Sure, done."))
+    }
+
+    @Test
+    fun repairDoesNotDuplicateSemanticallyCoveredItems() {
+        val entries = listOf(
+            RequestLedger.entry(1, "remember apple pie recipe"),
+            RequestLedger.entry(2, "remember brownie recipe"),
+            RequestLedger.entry(3, "list everything I asked"),
+        )
+        // Items listed without REQ ids are covered; no repair append.
+        assertTrue(
+            RequestLedger.missingEntries("apple pie\nbrownie", entries, 3).isEmpty(),
+        )
+        // A genuinely absent item is still repaired.
+        assertEquals(
+            listOf(2L),
+            RequestLedger.missingEntries("apple pie", entries, 3).map { it.seq },
+        )
     }
 }
