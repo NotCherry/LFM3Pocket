@@ -269,7 +269,7 @@ public final class ChatNewChatE2eTest {
             assertNotNull(input);
             input.click();
             input.setText("Dialog generation turn");
-            send = device.wait(Until.findObject(By.res(pkg, "chat_send").enabled(true)), 4000);
+            send = pollEnabled("chat_send", 4000);
         }
         assertNotNull("Expected enabled UI control: chat_send", send);
         send.click();
@@ -303,23 +303,57 @@ public final class ChatNewChatE2eTest {
     }
 
     private UiObject2 awaitDialogButton(boolean positive) {
-        assertNotNull(device.wait(Until.findObject(
-                By.text(context.getString(R.string.reply_still_running_title))), TIMEOUT));
+        assertNotNull(pollFind(
+                By.text(context.getString(R.string.reply_still_running_title)), TIMEOUT));
         String buttonId = positive ? "button1" : "button2";
-        UiObject2 button = device.wait(Until.findObject(By.res("android", buttonId)), TIMEOUT);
+        UiObject2 button = pollFind(By.res("android", buttonId), TIMEOUT);
         assertNotNull("Expected dialog control android:id/" + buttonId, button);
         return button;
     }
 
     private void click(String id) {
-        UiObject2 target = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), TIMEOUT);
+        UiObject2 target = pollEnabled(id, TIMEOUT);
         assertNotNull("Expected enabled control: " + id, target);
         target.click();
     }
 
     private UiObject2 awaitEnabled(String id) {
-        UiObject2 object = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), TIMEOUT);
+        UiObject2 object = pollEnabled(id, TIMEOUT);
         assertNotNull("Expected enabled UI control: " + id, object);
+        return object;
+    }
+
+    // Poll the plain selector and read isEnabled() on the node itself.
+    // The enabled(true) selector criteria is evaluated against
+    // UiAutomator's cached accessibility snapshot, which goes stale on a
+    // static screen: after the enabled flip no further accessibility event
+    // invalidates the snapshot, so device.wait(Until...) and
+    // findObject(enabled(true)) time out while the live node is present,
+    // visible and enabled. Reproduced deterministically on API 30/4 GB
+    // (the CI emulator shape; the app busy state itself clears correctly).
+    private UiObject2 pollEnabled(String id, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            UiObject2 object = device.findObject(By.res(pkg, id));
+            if (object != null) {
+                try {
+                    if (object.isEnabled()) return object;
+                } catch (androidx.test.uiautomator.StaleObjectException stale) {
+                    // Node recomposed between find and read; re-find.
+                }
+            }
+            SystemClock.sleep(150L);
+        }
+        return null;
+    }
+
+    private UiObject2 pollFind(androidx.test.uiautomator.BySelector selector, long timeoutMs) {
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        UiObject2 object = null;
+        while (object == null && SystemClock.elapsedRealtime() < deadline) {
+            object = device.findObject(selector);
+            if (object == null) SystemClock.sleep(150L);
+        }
         return object;
     }
 

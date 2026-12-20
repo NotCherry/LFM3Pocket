@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.content.Context;
 
@@ -59,9 +60,30 @@ public final class DiagnosticsStressE2eTest {
     }
 
     private UiObject2 waitEnabled(String id) {
-        UiObject2 object = device.wait(Until.findObject(By.res(pkg, id).enabled(true)), UI_TIMEOUT_MS);
-        assertNotNull("Expected enabled control: " + id, object);
-        return object;
+        // Poll the plain selector and read isEnabled() on the node itself.
+        // The enabled(true) selector criteria is evaluated against
+        // UiAutomator's cached accessibility snapshot, which goes stale on
+        // a static screen: after busy clears ("Response stopped" painted,
+        // attach semantics enabled again) the snapshot still reports the
+        // node disabled and no further accessibility event invalidates it,
+        // so both device.wait(Until...) and findObject(enabled(true)) time
+        // out while the live node is present, visible and enabled.
+        // Reproduced deterministically on API 30/4 GB (the CI shape).
+        long deadline = android.os.SystemClock.elapsedRealtime() + UI_TIMEOUT_MS;
+        UiObject2 object = null;
+        while (android.os.SystemClock.elapsedRealtime() < deadline) {
+            object = device.findObject(By.res(pkg, id));
+            if (object != null) {
+                try {
+                    if (object.isEnabled()) return object;
+                } catch (StaleObjectException stale) {
+                    // Node recomposed between find and read; re-find.
+                }
+            }
+            android.os.SystemClock.sleep(150L);
+        }
+        fail("Expected enabled control: " + id);
+        return null;
     }
 
     private void clickText(ActivityScenario<MainActivity> scenario, String text) {
