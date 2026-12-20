@@ -102,6 +102,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0068](0068-local-health-matrix-breadcrumbs-and-watchdog.md) | On-device feature health matrix, persistent breadcrumbs, soft-ANR watchdog, and local integrity audit | Accepted (100% offline by default; amended by [0069](0069-opt-in-write-only-telemetry-relay.md) for opt-in relay) |
 | [0069](0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode | Accepted (OFF by default; explicit consent + JSON preview dialog) |
 | [0070](0070-kotlin-first.md) | Kotlin-first for new code; staged Java migration | Accepted |
+| [0071](0071-optional-cactus-mirage-vision.md) | Optional Cactus Mirage vision support model | Accepted |
 
 ## Numbering gaps
 

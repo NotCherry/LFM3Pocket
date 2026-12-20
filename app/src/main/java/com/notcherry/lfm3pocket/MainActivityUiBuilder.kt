@@ -335,6 +335,8 @@ internal class MainActivityUiBuilder(
                     Runnable { host.calendarPickerHelper.pickCalendarTarget() },
                     Runnable { host.pickWhistleModel() },
                     Runnable { host.modelDownloadDialogs.downloadCactusWhistleModel() },
+                    Runnable { host.pickMirageModel() },
+                    Runnable { host.modelDownloadDialogs.downloadMirageModel() },
                     Runnable { host.pickTsttModel() },
                     Runnable { host.modelDownloadDialogs.downloadTsttModel() },
                     Runnable { host.modelDownloadDialogs.downloadTinyVocaPack() },

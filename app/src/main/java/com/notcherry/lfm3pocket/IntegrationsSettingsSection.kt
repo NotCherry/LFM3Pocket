@@ -33,6 +33,8 @@ class IntegrationsSettingsSection(
         @JvmField val pickCalendarTarget: Runnable,
         @JvmField val pickWhistleModel: Runnable,
         @JvmField val downloadCactusWhistleModel: Runnable,
+        @JvmField val pickMirageModel: Runnable,
+        @JvmField val downloadMirageModel: Runnable,
         @JvmField val pickTsttModel: Runnable,
         @JvmField val downloadTsttModel: Runnable,
         @JvmField val downloadTinyVocaPack: Runnable,
@@ -59,6 +61,11 @@ class IntegrationsSettingsSection(
     private var speechInputCactusCancelButton: Button? = null
     private var speechInputCactusPickButton: Button? = null
     private var speechInputCactusClearButton: Button? = null
+    private var mirageStatus: TextView? = null
+    private var mirageDownloadButton: Button? = null
+    private var mirageCancelButton: Button? = null
+    private var miragePickButton: Button? = null
+    private var mirageClearButton: Button? = null
     private var speechInputTsttContainer: LinearLayout? = null
     private var speechInputTsttStatus: TextView? = null
     private var speechInputTsttDownloadButton: Button? = null
@@ -96,6 +103,41 @@ class IntegrationsSettingsSection(
             override fun onCancelled() {
                 deps.runOnUiThread.accept {
                     paintSpeechInputControls()
+                    deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
+                }
+            }
+        }
+
+    private val mirageDownloadUiCallback: CactusMirageModelDownloader.UiCallbacks =
+        object : CactusMirageModelDownloader.UiCallbacks {
+            override fun onProgress(name: String, written: Long, total: Long) {
+                deps.runOnUiThread.accept {
+                    mirageStatus?.let { status ->
+                        val label = CactusMirageModelDownloader.formatProgressLabel(name, written, total)
+                        status.text = host.getString(R.string.mirage_downloading, label)
+                    }
+                }
+            }
+
+            override fun onDone(modelFile: File) {
+                deps.runOnUiThread.accept {
+                    deps.preferences.get().setCactusMirageModelPath(modelFile.absolutePath)
+                    paintMirageControls()
+                    deps.updateControls.run()
+                    deps.chatStatus.accept(host.getString(R.string.mirage_status_ready))
+                }
+            }
+
+            override fun onError(message: String) {
+                deps.runOnUiThread.accept {
+                    paintMirageControls()
+                    deps.chatStatus.accept(message)
+                }
+            }
+
+            override fun onCancelled() {
+                deps.runOnUiThread.accept {
+                    paintMirageControls()
                     deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
                 }
             }
@@ -172,14 +214,20 @@ class IntegrationsSettingsSection(
 
     fun bindDownloadUis() {
         CactusWhistleModelDownloader.bindUi(cactusWhistleDownloadUiCallback)
+        CactusMirageModelDownloader.bindUi(mirageDownloadUiCallback)
         TsttModelDownloader.bindUi(tsttDownloadUiCallback)
         TinyVocaPackDownloader.bindUi(tinyVocaDownloadUiCallback)
-        if (CactusWhistleModelDownloader.isDownloading() || TsttModelDownloader.isDownloading()) {
+        if (CactusWhistleModelDownloader.isDownloading() ||
+            CactusMirageModelDownloader.isDownloading() ||
+            TsttModelDownloader.isDownloading()
+        ) {
             paintSpeechInputControls()
         }
         if (TinyVocaPackDownloader.isDownloading()) paintTinyVocaPackStatus()
         val pendingWhistleError: String? = CactusWhistleModelDownloader.consumePendingBackgroundError()
         if (pendingWhistleError != null) deps.chatStatus.accept(pendingWhistleError)
+        val pendingMirageError: String? = CactusMirageModelDownloader.consumePendingBackgroundError()
+        if (pendingMirageError != null) deps.chatStatus.accept(pendingMirageError)
         val pendingTsttError: String? = TsttModelDownloader.consumePendingBackgroundError()
         if (pendingTsttError != null) deps.chatStatus.accept(pendingTsttError)
         val pendingTinyVocaError: String? = TinyVocaPackDownloader.consumePendingBackgroundError()
@@ -188,11 +236,14 @@ class IntegrationsSettingsSection(
 
     fun unbindDownloadUis() {
         CactusWhistleModelDownloader.unbindUi(cactusWhistleDownloadUiCallback)
+        CactusMirageModelDownloader.unbindUi(mirageDownloadUiCallback)
         TsttModelDownloader.unbindUi(tsttDownloadUiCallback)
         TinyVocaPackDownloader.unbindUi(tinyVocaDownloadUiCallback)
     }
 
     fun cactusWhistleDownloadUi(): CactusWhistleModelDownloader.UiCallbacks = cactusWhistleDownloadUiCallback
+
+    fun mirageDownloadUi(): CactusMirageModelDownloader.UiCallbacks = mirageDownloadUiCallback
 
     fun tinyVocaDownloadUi(): TinyVocaPackDownloader.UiCallbacks = tinyVocaDownloadUiCallback
 
@@ -225,6 +276,15 @@ class IntegrationsSettingsSection(
         speechInputCactusCancelButton = speechViews.cactus.cancelButton
         speechInputCactusPickButton = speechViews.cactus.pickButton
         speechInputCactusClearButton = speechViews.cactus.clearButton
+        val mirageViews = IntegrationsSettingsRows.mountVisionCard(
+            configuration, host, deps, ink,
+            paintMirage = { paintMirageControls() },
+        )
+        mirageStatus = mirageViews.status
+        mirageDownloadButton = mirageViews.downloadButton
+        mirageCancelButton = mirageViews.cancelButton
+        miragePickButton = mirageViews.pickButton
+        mirageClearButton = mirageViews.clearButton
         speechInputTsttContainer = speechViews.tstt.container
         speechInputTsttStatus = speechViews.tstt.status
         speechInputTsttDownloadButton = speechViews.tstt.downloadButton
@@ -346,6 +406,64 @@ class IntegrationsSettingsSection(
         speechInputCactusClearButton?.let { it.isEnabled = !downloading && (hasPath || store.isReady()) }
 
         paintTsttControls(prefs, mode)
+        paintMirageControls()
+    }
+
+    fun paintMirageControls() {
+        val prefs = deps.preferences.get()
+        val store = CactusMirageModelStore(host.settingsActivity())
+        var path: String? = prefs.cactusMirageModelPath()
+        var hasPath = path != null && path.trim { it <= ' ' }.isNotEmpty()
+        if (hasPath && path != null && !File(path).isFile) {
+            prefs.setCactusMirageModelPath("")
+            hasPath = false
+        }
+        val storeReady = store.isReady()
+        if (!hasPath && storeReady) {
+            val readyPath = store.modelFile().absolutePath
+            path = readyPath
+            prefs.setCactusMirageModelPath(readyPath)
+            hasPath = true
+        }
+        val downloading = CactusMirageModelDownloader.isDownloading()
+        val state = MirageSettingsState.compute(
+            downloading = downloading,
+            hasPath = hasPath,
+            storeReady = storeReady,
+            runtimeAvailable = CactusMirageBridge.isNativeAvailable(),
+        )
+        mirageStatus?.let { status ->
+            if (downloading) {
+                val currentStr: CharSequence? = status.text
+                if (currentStr?.contains("%") != true) {
+                    status.text = host.getString(R.string.model_download_starting)
+                }
+            } else {
+                val fileName = path?.let { File(it).name } ?: ""
+                status.text = when (state.status) {
+                    MirageStatusKind.MISSING ->
+                        host.getString(R.string.mirage_status_missing)
+                    MirageStatusKind.UNAVAILABLE ->
+                        if (fileName.isEmpty()) {
+                            host.getString(R.string.mirage_status_unavailable)
+                        } else {
+                            fileName + " · " +
+                                host.getString(R.string.mirage_status_unavailable)
+                        }
+                    MirageStatusKind.READY ->
+                        fileName + " · " + host.getString(R.string.mirage_status_ready)
+                    MirageStatusKind.DOWNLOADING ->
+                        host.getString(R.string.model_download_starting)
+                }
+            }
+        }
+        mirageDownloadButton?.let { it.isEnabled = state.downloadEnabled }
+        mirageCancelButton?.let { button ->
+            button.isEnabled = state.cancelEnabled
+            button.visibility = if (state.cancelVisible) View.VISIBLE else View.GONE
+        }
+        miragePickButton?.let { it.isEnabled = state.pickEnabled }
+        mirageClearButton?.let { it.isEnabled = state.clearEnabled }
     }
 
     private fun paintTsttControls(prefs: RuntimePreferences, mode: SpeechInputMode) {

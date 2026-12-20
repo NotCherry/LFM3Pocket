@@ -324,6 +324,8 @@ def run_self_test() -> None:
     assert "com.notcherry.lfm3pocket.CactusWhistleBridge" in req.jni_bridges, req.jni_bridges
     assert "nativeProbe" in req.jni_bridges["com.notcherry.lfm3pocket.CactusWhistleBridge"]
     assert "guard" not in req.jni_bridges["com.notcherry.lfm3pocket.CactusWhistleBridge"]
+    assert "com.notcherry.lfm3pocket.CactusMirageBridge" in req.jni_bridges, req.jni_bridges
+    assert "nativeDescribe" in req.jni_bridges["com.notcherry.lfm3pocket.CactusMirageBridge"]
     assert "com.notcherry.lfm3pocket.TinyVocaPhonemizerBridge" in req.jni_bridges, req.jni_bridges
     assert "nativePhonemize" in req.jni_bridges["com.notcherry.lfm3pocket.TinyVocaPhonemizerBridge"]
     cb_pairs = {(name, desc) for _, name, desc, _ in req.jni_callbacks}

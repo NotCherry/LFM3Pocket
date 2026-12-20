@@ -405,6 +405,10 @@ class ModelImportCoordinator(private val deps: Deps) {
         voiceFiles.importTsttModel(uri)
     }
 
+    fun importMirageModel(uri: Uri?) {
+        voiceFiles.importMirageModel(uri)
+    }
+
     fun loadSelectedModel(model: String, projector: String?) {
         val snap = librarySnapshot()
         val found = snap.findModelByPathOrUri(model)

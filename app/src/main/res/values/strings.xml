@@ -27,6 +27,7 @@
     <string name="network_tools_label">Allow network tools (weather)</string>
     <string name="network_tools_help">Off by default. When on, the weather tool may call Open-Meteo. Treat tool output as untrusted.</string>
     <string name="speech_heading">SPEECH</string>
+    <string name="vision_heading">VISION</string>
     <string name="tiny_voca_tts_label">Use tiny-voca for English replies (on-device, English only)</string>
     <string name="tiny_voca_tts_help">Off by default. Downloads a pinned ~27 MB pack from Hugging Face when you tap Download. English replies use tiny-voca when installed (or system voice if missing); non-English replies use LFM3-Omni when available, or system voice on text-only models.</string>
     <string name="tiny_voca_download">Download tiny-voca pack</string>
@@ -208,6 +209,15 @@ com.whatsapp</string>
     <string name="speech_input_cactus_status_ready">Cactus Whistle STT ready</string>
     <string name="speech_input_cactus_ready_select_mode">Ready — tap Cactus Whistle STT above to use in chat</string>
     <string name="speech_input_cactus_status_missing">Cactus Whistle STT not configured</string>
+    <string name="mirage_title">Cactus Mirage</string>
+    <string name="mirage_status_missing">Cactus Mirage model not configured</string>
+    <string name="mirage_status_ready">Cactus Mirage ready</string>
+    <string name="mirage_status_unavailable">runtime unavailable in this build</string>
+    <string name="mirage_download">Download Mirage model</string>
+    <string name="mirage_pick">Select Mirage model</string>
+    <string name="mirage_clear">Remove Mirage model</string>
+    <string name="mirage_downloading">Downloading Mirage model: %1$s…</string>
+    <string name="mirage_help">Optional on-device vision model (Mirage .cact ~21.6 MB, Apache-2.0) for future scene understanding. Tap Download to fetch the pinned model from Hugging Face, or select your own .cact file from local storage. When the runtime or CPU is unavailable, the model can still be managed here but vision calls stay unavailable.</string>
     <string name="voice_mic_required">Microphone permission is required for Talk.</string>
     <string name="voice_talk_reply_running">Finish the current reply before using Talk.</string>
     <string name="voice_recording_attached_label">Voice recording</string>
@@ -819,6 +829,8 @@ I’ll transcribe.</string>
     <string name="status_whistle_import_failed">Could not import Whistle model: %1$s</string>
     <string name="status_tstt_model_selected">%1$s selected for tstt STT.</string>
     <string name="status_tstt_import_failed">Could not import tstt model: %1$s</string>
+    <string name="status_mirage_model_selected">%1$s selected for Cactus Mirage vision.</string>
+    <string name="status_mirage_import_failed">Could not import Mirage model: %1$s</string>
     <string name="status_wifi_log_viewer_failed">Could not start Wi-Fi log viewer: %1$s</string>
     <string name="status_browser_open_failed">Could not open browser: %1$s</string>
     <string name="status_image_settings_not_saved">Image settings were not saved: %1$s</string>

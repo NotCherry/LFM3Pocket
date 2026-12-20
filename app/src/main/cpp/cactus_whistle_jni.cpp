@@ -8,15 +8,7 @@
 #include <string>
 #include <vector>
 
-#if defined(__ANDROID__) && defined(__aarch64__)
-#include <sys/auxv.h>
-#ifndef AT_HWCAP
-#define AT_HWCAP 16
-#endif
-#ifndef HWCAP_ASIMDDP
-#define HWCAP_ASIMDDP (1UL << 20)
-#endif
-#endif
+#include "cactus_runtime_lock.h"
 
 #if defined(HANAMI_CACTUS_WHISTLE)
 // Resolved from third_party/cactus/<abi>/ when scripts/fetch-cactus.sh has run.
@@ -24,22 +16,6 @@
 #endif
 
 namespace {
-
-#if defined(HANAMI_CACTUS_WHISTLE)
-
-/** Pinned libcactus.a contains ~185 sdot kernels and a g_dotprod gate; no i8mm/SVE in the archive. */
-bool cactus_runtime_cpu_usable() {
-#if defined(__ANDROID__) && defined(__aarch64__)
-    const unsigned long hwcap = getauxval(AT_HWCAP);
-    return (hwcap & HWCAP_ASIMDDP) != 0;
-#else
-    return true;
-#endif
-}
-
-#endif
-
-std::mutex g_mutex;
 
 std::string last_error_string() {
 #if defined(HANAMI_CACTUS_WHISTLE)
@@ -60,7 +36,7 @@ jstring make_jstring(JNIEnv * env, const std::string & value) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeProbe(JNIEnv *, jclass) {
 #if defined(HANAMI_CACTUS_WHISTLE)
-    return cactus_runtime_cpu_usable() ? JNI_TRUE : JNI_FALSE;
+    return hanami::cactus_runtime_cpu_usable() ? JNI_TRUE : JNI_FALSE;
 #else
     return JNI_FALSE;
 #endif
@@ -78,7 +54,7 @@ Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeLoad(JNIEnv * env, jclas
     if (len <= 0) return -1;
     std::vector<unsigned char> buffer(static_cast<size_t>(len));
     env->GetByteArrayRegion(modelBytes, 0, len, reinterpret_cast<jbyte *>(buffer.data()));
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(hanami::cactus_runtime_mutex());
     return cactus_load(buffer.data(), static_cast<unsigned long long>(buffer.size()));
 #endif
 }
@@ -96,7 +72,7 @@ Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeInit(JNIEnv * env, jclas
     const char * system = systemPrompt ? env->GetStringUTFChars(systemPrompt, nullptr) : "";
     const char * tools = toolsJson ? env->GetStringUTFChars(toolsJson, nullptr) : "";
     const char * index = toolIndexPath ? env->GetStringUTFChars(toolIndexPath, nullptr) : nullptr;
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(hanami::cactus_runtime_mutex());
     int rc = cactus_init(system ? system : "", tools ? tools : "", index);
     if (systemPrompt) env->ReleaseStringUTFChars(systemPrompt, system);
     if (toolsJson) env->ReleaseStringUTFChars(toolsJson, tools);
@@ -109,8 +85,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeSetThreads(JNIEnv *, jclass, jint threads) {
 #if defined(HANAMI_CACTUS_WHISTLE)
     if (threads < 1) threads = 1;
-    std::lock_guard<std::mutex> lock(g_mutex);
+    std::lock_guard<std::mutex> lock(hanami::cactus_runtime_mutex());
     cactus_set_threads(static_cast<int>(threads));
+    hanami::cactus_record_threads(static_cast<int>(threads));
 #else
     (void) threads;
 #endif
@@ -118,7 +95,12 @@ Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeSetThreads(JNIEnv *, jcl
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeLastError(JNIEnv * env, jclass) {
-    return make_jstring(env, last_error_string());
+    std::string message;
+    {
+        std::lock_guard<std::mutex> lock(hanami::cactus_runtime_mutex());
+        message = last_error_string();
+    }
+    return make_jstring(env, message);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -150,7 +132,7 @@ Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeTranscribe(JNIEnv * env,
     std::string result;
     int rc = -1;
     {
-        std::lock_guard<std::mutex> lock(g_mutex);
+        std::lock_guard<std::mutex> lock(hanami::cactus_runtime_mutex());
         rc = cactus_transcribe(pcm.data(), samples, lang, keys, wordTimestamps ? 1 : 0, out.data(), capacity);
         if (rc >= 0) {
             out.back() = '\0';

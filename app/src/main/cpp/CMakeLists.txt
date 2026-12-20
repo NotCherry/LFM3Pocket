@@ -393,6 +393,7 @@ add_library(lfm3pocket SHARED
     native.cpp
     speculative_decode.cpp
     cactus_whistle_jni.cpp
+    cactus_mirage_jni.cpp
     tstt_jni.cpp
 )
 target_compile_options(lfm3pocket PRIVATE "$<$<CONFIG:Debug>:-O3>" "$<$<CONFIG:Release>:-O3>")
@@ -460,8 +461,8 @@ if(CACTUS_WHISTLE_DIR STREQUAL "" AND DEFINED ANDROID_ABI)
 endif()
 set(_hanami_cactus_enabled OFF)
 if(NOT CACTUS_WHISTLE_DIR STREQUAL "" AND EXISTS "${CACTUS_WHISTLE_DIR}/cactus.h" AND EXISTS "${CACTUS_WHISTLE_DIR}/libcactus.a")
-    message(STATUS "Hanami: enabling Cactus Whistle STT runtime from ${CACTUS_WHISTLE_DIR}")
-    target_compile_definitions(lfm3pocket PRIVATE HANAMI_CACTUS_WHISTLE=1)
+    message(STATUS "Hanami: enabling Cactus Whistle STT + Mirage vision runtime from ${CACTUS_WHISTLE_DIR}")
+    target_compile_definitions(lfm3pocket PRIVATE HANAMI_CACTUS_WHISTLE=1 HANAMI_CACTUS_MIRAGE=1)
     # Prefer the fetched ABI header (cactus.h) over the local stub under cactus_whistle/.
     target_include_directories(lfm3pocket PRIVATE "${CACTUS_WHISTLE_DIR}")
     target_link_libraries(lfm3pocket PRIVATE "${CACTUS_WHISTLE_DIR}/libcactus.a" m)

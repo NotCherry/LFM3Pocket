@@ -101,6 +101,9 @@ class RuntimePreferences(context: Context?) {
     /** Local Cactus Whistle model path (.cact) for optional STT. Empty means unconfigured. */
     fun cactusWhistleModelPath(): String = prefs.getString("cactus_whistle_model", "") ?: ""
 
+    /** Local Cactus Mirage model path (.cact) for optional vision perception. Empty means unconfigured. */
+    fun cactusMirageModelPath(): String = prefs.getString("cactus_mirage_model", "") ?: ""
+
     /** Local tstt model path (.tstt) for optional STT. Empty means unconfigured. */
     fun tsttModelPath(): String = prefs.getString("tstt_model_path", "") ?: ""
 
@@ -193,6 +196,10 @@ class RuntimePreferences(context: Context?) {
 
     fun setCactusWhistleModelPath(path: String?) {
         prefs.edit().putString("cactus_whistle_model", path?.trim { it <= ' ' } ?: "").apply()
+    }
+
+    fun setCactusMirageModelPath(path: String?) {
+        prefs.edit().putString("cactus_mirage_model", path?.trim { it <= ' ' } ?: "").apply()
     }
 
     fun setTsttModelPath(path: String?) {

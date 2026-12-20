@@ -62,6 +62,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     static final int REQUEST_READ_CONTACTS = 56;
     static final int PICK_DRAFT_MODEL = 57;
     static final int PICK_TSTT_MODEL = 58;
+    static final int PICK_MIRAGE_MODEL = 59;
 
     final MainActivityUiBuilder uiBuilder = new MainActivityUiBuilder(this);
     final MainActivityPickers pickers = new MainActivityPickers(this);
@@ -219,6 +220,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 },
                 () -> {
                     if (integrationsSettingsSection != null) integrationsSettingsSection.paintSpeechInputControls();
+                },
+                () -> {
+                    if (integrationsSettingsSection != null) integrationsSettingsSection.paintMirageControls();
                 }));
         toolOutcomePresenter = new ToolOutcomePresenter(new ToolOutcomePresenter.Deps(
                 this, runtime, historyRepository, ioWorker, mainHandler, () -> chatPanel,
@@ -360,6 +364,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     void pickExternalModel(int requestCode) { pickers.pickExternalModel(requestCode); }
 
     void pickWhistleModel() { pickers.pickWhistleModel(); }
+
+    void pickMirageModel() { pickers.pickMirageModel(); }
 
     void pickTsttModel() { pickers.pickTsttModel(); }
 

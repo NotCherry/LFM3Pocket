@@ -26,6 +26,9 @@
 -keep class com.notcherry.lfm3pocket.CactusWhistleBridge {
     native <methods>;
 }
+-keep class com.notcherry.lfm3pocket.CactusMirageBridge {
+    native <methods>;
+}
 -keep class com.notcherry.lfm3pocket.TsttBridge {
     native <methods>;
 }
