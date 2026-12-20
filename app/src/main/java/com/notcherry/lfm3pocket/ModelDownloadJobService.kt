@@ -106,6 +106,7 @@ class ModelDownloadJobService : JobService() {
         const val JOB_ID_NEMOTRON_STREAMING_ASR = 34_006
         const val JOB_ID_NEMOTRON_STREAMING_DIAR = 34_007
         const val JOB_ID_RECOMMENDED_LFM3 = 34_008
+        const val JOB_ID_MIRAGE = 34_009
 
         private val EXECUTOR: ExecutorService = Executors.newCachedThreadPool()
 

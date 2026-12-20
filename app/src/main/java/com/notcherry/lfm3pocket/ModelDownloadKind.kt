@@ -12,6 +12,7 @@ enum class ModelDownloadKind {
     NEMOTRON_STREAMING_ASR,
     NEMOTRON_STREAMING_DIAR,
     RECOMMENDED_LFM3,
+    MIRAGE,
     ;
 
     fun workUniqueName(): String = "model_download_" + name.lowercase(Locale.ROOT)
