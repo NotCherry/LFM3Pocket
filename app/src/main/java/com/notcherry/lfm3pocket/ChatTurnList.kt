@@ -40,8 +40,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -479,12 +487,24 @@ private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: Stri
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            // One semantics node for the whole action: label text, content
+            // description, click and testTag together, so TalkBack and
+            // UiAutomator By.res().textContains see a single labelled
+            // voice_speak action instead of an unlabelled clickable box
+            // with separate label nodes.
+            .clearAndSetSemantics {
+                contentDescription = speakLabel
+                text = AnnotatedString(speakLabel)
+                testTag = packageName + ":id/voice_speak"
+                role = Role.Button
+                if (speakReply.enabled) {
+                    onClick { speakReply.onClick(); true }
+                } else {
+                    disabled()
+                }
+            }
             .clickable(enabled = speakReply.enabled) { speakReply.onClick() }
-            .padding(vertical = space.space2)
-            .testTag(packageName + ":id/voice_speak")
-            // Merged so the label text lives on the voice_speak node itself
-            // (UiAutomator By.res().textContains and TalkBack see one action).
-            .semantics(mergeDescendants = true) { contentDescription = speakLabel },
+            .padding(vertical = space.space2),
     ) {
         Text(
             text = speakLabel,
