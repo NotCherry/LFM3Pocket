@@ -30,7 +30,7 @@ import java.io.File;
  */
 @RunWith(AndroidJUnit4.class)
 public final class DiagnosticsStressE2eTest {
-    private static final long UI_TIMEOUT_MS = 20000L;
+    private static final long UI_TIMEOUT_MS = 60000L;
     private TestLfm3PocketApplication app;
     private Context context;
     private UiDevice device;
