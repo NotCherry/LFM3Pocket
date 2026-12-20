@@ -26,6 +26,7 @@
     <string name="network_tools_label">Netzwerk-Tools erlauben (Wetter)</string>
     <string name="network_tools_help">Standardmäßig aus. Wenn an, kann das Wetter-Tool Open-Meteo aufrufen. Tool-Ausgaben als nicht vertrauenswürdig behandeln.</string>
     <string name="speech_heading">SPRACHE</string>
+    <string name="vision_heading">VISION</string>
     <string name="tiny_voca_tts_label">tiny-voca für englische Antworten nutzen (auf dem Gerät, nur Englisch)</string>
     <string name="tiny_voca_tts_help">Standardmäßig aus. Lädt beim Tippen auf Herunterladen ein festes Paket (~27 MB) von Hugging Face. Englische Antworten nutzen tiny-voca, wenn installiert (sonst die Systemstimme); andere Sprachen nutzen LFM3-Omni, wenn verfügbar, sonst bei reinen Textmodellen die Systemstimme.</string>
     <string name="tiny_voca_download">tiny-voca-Paket herunterladen</string>
@@ -207,6 +208,15 @@ com.whatsapp</string>
     <string name="speech_input_cactus_status_ready">Cactus Whistle STT bereit</string>
     <string name="speech_input_cactus_ready_select_mode">Bereit — oben auf Cactus Whistle STT tippen, um es im Chat zu nutzen</string>
     <string name="speech_input_cactus_status_missing">Cactus Whistle STT nicht konfiguriert</string>
+    <string name="mirage_title">Cactus Mirage</string>
+    <string name="mirage_status_missing">Cactus-Mirage-Modell nicht konfiguriert</string>
+    <string name="mirage_status_ready">Cactus Mirage bereit</string>
+    <string name="mirage_status_unavailable">Runtime in diesem Build nicht verfügbar</string>
+    <string name="mirage_download">Mirage-Modell herunterladen</string>
+    <string name="mirage_pick">Mirage-Modell auswählen</string>
+    <string name="mirage_clear">Mirage-Modell entfernen</string>
+    <string name="mirage_downloading">Mirage-Modell wird heruntergeladen: %1$s…</string>
+    <string name="mirage_help">Optionales Vision-Modell auf dem Gerät (Mirage .cact ~21,6 MB, Apache-2.0) für künftiges Szenenverständnis. Tippe auf Herunterladen, um das festgelegte Modell von Hugging Face zu laden, oder wähle eine eigene .cact-Datei aus dem lokalen Speicher. Wenn Runtime oder CPU nicht verfügbar sind, kann das Modell hier weiterhin verwaltet werden, Vision-Aufrufe bleiben aber nicht verfügbar.</string>
     <string name="voice_mic_required">Mikrofonberechtigung ist für Sprechen nötig.</string>
     <string name="voice_talk_reply_running">Aktuelle Antwort abschließen, bevor Sprechen genutzt wird.</string>
     <string name="voice_recording_attached_label">Sprachaufnahme</string>
@@ -814,6 +824,8 @@ Ich transkribiere.</string>
     <string name="status_document_removed">Dokument entfernt.</string>
     <string name="status_photo_removed">Foto entfernt. Frage hinzufügen und auf Senden tippen.</string>
     <string name="status_whistle_model_selected">%1$s für Cactus Whistle STT ausgewählt.</string>
+    <string name="status_mirage_model_selected">%1$s für Cactus Mirage Vision ausgewählt.</string>
+    <string name="status_mirage_import_failed">Mirage-Modell konnte nicht importiert werden: %1$s</string>
     <string name="status_whistle_import_failed">Whistle-Modell konnte nicht importiert werden: %1$s</string>
     <string name="status_tstt_model_selected">%1$s für tstt STT ausgewählt.</string>
     <string name="status_tstt_import_failed">tstt-Modell konnte nicht importiert werden: %1$s</string>

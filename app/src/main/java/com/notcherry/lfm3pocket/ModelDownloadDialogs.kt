@@ -7,10 +7,12 @@ import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
 /**
- * Triggers background downloads for optional speech packs (Tiny Voca, Cactus Whistle),
- * handles metered-network confirmation dialogs, and maps start results to chat status (#322).
+ * Triggers background downloads for optional packs (Tiny Voca, Cactus Whistle,
+ * Cactus Mirage), handles metered-network confirmation dialogs, and maps start
+ * results to chat status (#322).
  */
 internal class ModelDownloadDialogs(private val deps: Deps) {
+    @Suppress("LongParameterList") // One paint callback per downloadable pack.
     class Deps(
         @JvmField val activity: Activity,
         @JvmField val requestNotificationPermission: Runnable,
@@ -18,6 +20,7 @@ internal class ModelDownloadDialogs(private val deps: Deps) {
         @JvmField val setChatStatus: Consumer<CharSequence>,
         @JvmField val paintTinyVocaStatus: Runnable,
         @JvmField val paintWhistleStatus: Runnable,
+        @JvmField val paintMirageStatus: Runnable,
     )
 
     fun downloadTinyVocaPack() {
@@ -58,6 +61,26 @@ internal class ModelDownloadDialogs(private val deps: Deps) {
             return
         }
         handleStart(outcome, manager, ModelDownloadKind.CACTUS_WHISTLE, deps.paintWhistleStatus)
+    }
+
+    fun downloadMirageModel() {
+        deps.requestNotificationPermission.run()
+        val manager = ModelDownloadManager.getInstance(deps.activity)
+        val outcome = manager.startMirage(false)
+        if (outcome == ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION) {
+            StillwaterUi.showDialog(
+                AlertDialog.Builder(deps.activity)
+                    .setTitle(R.string.model_download_metered_title)
+                    .setMessage(R.string.model_download_metered_message)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        val retry = manager.startMirage(true)
+                        handleStart(retry, manager, ModelDownloadKind.MIRAGE, deps.paintMirageStatus)
+                    }
+                    .setNegativeButton(R.string.cancel, null),
+            )
+            return
+        }
+        handleStart(outcome, manager, ModelDownloadKind.MIRAGE, deps.paintMirageStatus)
     }
 
     fun downloadTsttModel() {

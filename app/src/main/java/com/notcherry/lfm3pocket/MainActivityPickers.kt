@@ -95,6 +95,14 @@ internal class MainActivityPickers(
         host.startActivityForResult(pick, MainActivity.PICK_WHISTLE_MODEL)
     }
 
+    fun pickMirageModel() {
+        if (host.isBusy() || CactusMirageModelDownloader.isDownloading()) return
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        pick.addCategory(Intent.CATEGORY_OPENABLE)
+        pick.type = "*/*"
+        host.startActivityForResult(pick, MainActivity.PICK_MIRAGE_MODEL)
+    }
+
     fun pickTsttModel() {
         if (host.isBusy() || TsttModelDownloader.isDownloading()) return
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)

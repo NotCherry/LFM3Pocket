@@ -374,6 +374,74 @@ internal object IntegrationsSettingsRows {
         return ModelContainerViews(container, status, downloadButton, cancelButton, pickButton, clearButton)
     }
 
+    /** Vision card: optional Mirage perception model (issue #583 PR1). */
+    fun mountVisionCard(
+        configuration: LinearLayout,
+        host: MainActivitySettingsHost,
+        deps: IntegrationsSettingsSection.Deps,
+        ink: Int,
+        paintMirage: () -> Unit,
+    ): ModelContainerViews {
+        val visionCard = StillwaterUi.settingsCard(
+            configuration,
+            host.getString(R.string.vision_heading),
+        )
+        val container = LinearLayout(host.settingsActivity())
+        container.orientation = LinearLayout.VERTICAL
+        visionCard.addView(container, LinearLayout.LayoutParams(-1, -2))
+
+        val title = host.label(host.getString(R.string.mirage_title), 15, ink)
+        title.typeface = StillwaterUi.sansMedium(host.settingsActivity())
+        title.setPadding(0, 0, 0, 0)
+        StillwaterReadable.prepareWrappingLabel(title)
+        container.addView(title)
+
+        val status = host.label(host.getString(R.string.mirage_status_missing), 13, ink)
+        status.id = R.id.settings_mirage_status
+        StillwaterUi.styleCodeBlock(status)
+        StillwaterReadable.prepareWrappingLabel(status)
+        val statusParams = LinearLayout.LayoutParams(-1, -2)
+        statusParams.topMargin = host.dp(8)
+        container.addView(status, statusParams)
+
+        val downloadButton = host.button(host.getString(R.string.mirage_download))
+        downloadButton.id = R.id.settings_mirage_download
+        StillwaterUi.outlined(downloadButton)
+        downloadButton.setOnClickListener { deps.downloadMirageModel.run() }
+        StillwaterReadable.addFlexibleFullWidth(container, downloadButton, 48)
+
+        val cancelButton = host.button(host.getString(R.string.model_download_cancel))
+        cancelButton.id = R.id.settings_mirage_cancel
+        StillwaterUi.dangerOutlined(cancelButton)
+        cancelButton.setOnClickListener {
+            ModelDownloadManager.getInstance(host.settingsActivity()).cancel(ModelDownloadKind.MIRAGE)
+            paintMirage()
+        }
+        StillwaterReadable.addFlexibleFullWidth(container, cancelButton, 48)
+
+        val pickButton = host.button(host.getString(R.string.mirage_pick))
+        pickButton.id = R.id.settings_mirage_pick
+        StillwaterUi.outlined(pickButton)
+        pickButton.setOnClickListener { deps.pickMirageModel.run() }
+
+        val clearButton = host.button(host.getString(R.string.mirage_clear))
+        clearButton.id = R.id.settings_mirage_clear
+        StillwaterUi.dangerOutlined(clearButton)
+        clearButton.setOnClickListener {
+            deps.preferences.get().setCactusMirageModelPath("")
+            CactusMirageModelStore(host.settingsActivity()).clear()
+            CactusMirageBridge.resetLoadedModel()
+            paintMirage()
+            deps.updateControls.run()
+        }
+        StillwaterReadable.addFlexibleButtonRow(
+            container, host.settingsActivity(), 48,
+            pickButton, clearButton,
+        )
+        StillwaterUi.settingsHelp(container, host.getString(R.string.mirage_help))
+        return ModelContainerViews(container, status, downloadButton, cancelButton, pickButton, clearButton)
+    }
+
     private fun mountTinyVocaRows(
         speechCard: LinearLayout,
         host: MainActivitySettingsHost,

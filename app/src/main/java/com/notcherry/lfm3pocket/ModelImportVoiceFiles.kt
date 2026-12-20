@@ -68,6 +68,49 @@ internal class ModelImportVoiceFiles(
         }
     }
 
+    fun importMirageModel(uri: Uri?) {
+        beginOp()
+        deps.updateControls.run()
+        deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model))
+        deps.worker.execute {
+            var dest: File? = null
+            try {
+                val name = pickedDisplayName(uri, "mirage.cact")
+                val dir = File(deps.activity.filesDir, "cactus")
+                if (!dir.isDirectory && !dir.mkdirs()) {
+                    throw IOException("Cannot create Cactus model directory")
+                }
+                dest = File(dir, name)
+                copyPickedTo(uri, File(dir, "$name.partial"), dest)
+                val saved = dest
+                deps.activity.runOnUiThread {
+                    endOp()
+                    if (deps.isDestroyed.asBoolean) return@runOnUiThread
+                    CactusMirageBridge.resetLoadedModel()
+                    RuntimePreferences(deps.activity)
+                        .setCactusMirageModelPath(saved.absolutePath)
+                    deps.runtime.refreshVoiceAvailability()
+                    deps.onWhistleImported.run()
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_mirage_model_selected, saved.name),
+                    )
+                    deps.updateControls.run()
+                }
+            } catch (e: Throwable) {
+                dest?.delete()
+                val message = e.message ?: e.toString()
+                deps.activity.runOnUiThread {
+                    endOp()
+                    if (deps.isDestroyed.asBoolean) return@runOnUiThread
+                    deps.setChatStatus.accept(
+                        deps.activity.getString(R.string.status_mirage_import_failed, message),
+                    )
+                    deps.updateControls.run()
+                }
+            }
+        }
+    }
+
     fun importTsttModel(uri: Uri?) {
         beginOp()
         deps.updateControls.run()

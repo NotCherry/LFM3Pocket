@@ -26,6 +26,7 @@
     <string name="network_tools_label">Zezwól na narzędzia sieciowe (pogoda)</string>
     <string name="network_tools_help">Domyślnie wyłączone. Po włączeniu narzędzie pogodowe może wywołać Open-Meteo. Traktuj wynik narzędzia jako niezaufany.</string>
     <string name="speech_heading">MOWA</string>
+    <string name="vision_heading">WIZJA</string>
     <string name="tiny_voca_tts_label">Użyj tiny-voca do angielskich odpowiedzi (na urządzeniu, tylko angielski)</string>
     <string name="tiny_voca_tts_help">Domyślnie wyłączone. Pobiera przypiętą paczkę (~27 MB) z Hugging Face po naciśnięciu Pobierz. Angielskie odpowiedzi używają tiny-voca po instalacji (lub głosu systemowego bez paczki); pozostałe języki używają LFM3-Omni lub głosu systemowego na modelach tekstowych.</string>
     <string name="tiny_voca_download">Pobierz paczkę tiny-voca</string>
@@ -196,6 +197,15 @@
     <string name="speech_input_cactus_status_ready">Cactus Whistle STT gotowe</string>
     <string name="speech_input_cactus_ready_select_mode">Gotowe — stuknij Cactus Whistle STT powyżej, aby używać w czacie</string>
     <string name="speech_input_cactus_status_missing">Cactus Whistle STT nieskonfigurowane</string>
+    <string name="mirage_title">Cactus Mirage</string>
+    <string name="mirage_status_missing">Model Cactus Mirage nieskonfigurowany</string>
+    <string name="mirage_status_ready">Cactus Mirage gotowy</string>
+    <string name="mirage_status_unavailable">środowisko uruchomieniowe niedostępne w tej kompilacji</string>
+    <string name="mirage_download">Pobierz model Mirage</string>
+    <string name="mirage_pick">Wybierz model Mirage</string>
+    <string name="mirage_clear">Usuń model Mirage</string>
+    <string name="mirage_downloading">Pobieranie modelu Mirage: %1$s…</string>
+    <string name="mirage_help">Opcjonalny model wizji na urządzeniu (Mirage .cact ~21,6 MB, Apache-2.0) do przyszłego rozumienia scen. Naciśnij Pobierz, aby pobrać przypięty model z Hugging Face, albo wybierz własny plik .cact z pamięci lokalnej. Gdy środowisko lub procesor są niedostępne, nadal można zarządzać modelem tutaj, ale wywołania wizji pozostaną niedostępne.</string>
     <string name="voice_mic_required">Do funkcji Mów potrzebne jest uprawnienie mikrofonu.</string>
     <string name="voice_talk_reply_running">Zakończ bieżącą odpowiedź, zanim użyjesz funkcji Mów.</string>
     <string name="voice_recording_attached_label">Nagranie głosowe</string>
@@ -832,6 +842,8 @@ Przepiszę.</string>
     <string name="status_whistle_import_failed">Nie udało się zaimportować modelu Whistle: %1$s</string>
     <string name="status_tstt_model_selected">Wybrano %1$s dla tstt STT.</string>
     <string name="status_tstt_import_failed">Nie udało się zaimportować modelu tstt: %1$s</string>
+    <string name="status_mirage_model_selected">Wybrano %1$s dla wizji Cactus Mirage.</string>
+    <string name="status_mirage_import_failed">Nie udało się zaimportować modelu Mirage: %1$s</string>
     <string name="status_wifi_log_viewer_failed">Nie udało się uruchomić podglądu logów Wi-Fi: %1$s</string>
     <string name="status_browser_open_failed">Nie udało się otworzyć przeglądarki: %1$s</string>
     <string name="status_image_settings_not_saved">Nie zapisano ustawień obrazu: %1$s</string>

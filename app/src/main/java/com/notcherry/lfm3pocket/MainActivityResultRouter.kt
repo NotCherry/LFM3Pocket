@@ -105,6 +105,10 @@ internal class MainActivityResultRouter(
             host.modelImportCoordinator.importTsttModel(data.data)
             return
         }
+        if (code == MainActivity.PICK_MIRAGE_MODEL && result == Activity.RESULT_OK && data?.data != null) {
+            host.modelImportCoordinator.importMirageModel(data.data)
+            return
+        }
         if (code == MainActivity.PICK_DRAFT_MODEL && result == Activity.RESULT_OK && data?.data != null) {
             host.modelImportCoordinator.importDraftGguf(data.data)
             return
