@@ -106,7 +106,7 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         // divergence point: everything before it (system, frozen context,
         // history incl. exact raw replies) stays a strict prefix for KV
         // reuse; the ledger block itself is re-prefilled each turn.
-        int ledgerAt = p2.indexOf("<|im_start|>user\n[Request ledger");
+        int ledgerAt = p2.indexOf("<|im_start|>user\n[Internal memory");
         assertTrue("Turn 2 must render the ledger suffix", ledgerAt > 0);
         assertTrue("Turn 3 prompt must preserve Turn 2's prefix up to the ledger suffix.\nP2:\n"
                         + p2 + "\nP3:\n" + p3,
@@ -154,7 +154,7 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         // Ledger suffix (#571) is the documented KV divergence point from
         // Turn 2 on; the prefix before it must stay strict.
         String p2 = engine.prompts.get(1);
-        int ledgerAt = p2.indexOf("<|im_start|>user\n[Request ledger");
+        int ledgerAt = p2.indexOf("<|im_start|>user\n[Internal memory");
         assertTrue("Turn 2 must render the ledger suffix", ledgerAt > 0);
         assertTrue("Turn 3 must extend Turn 2 up to the ledger suffix",
                 engine.prompts.get(2).startsWith(p2.substring(0, ledgerAt)));

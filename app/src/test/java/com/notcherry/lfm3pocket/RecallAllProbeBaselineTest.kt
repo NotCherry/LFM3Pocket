@@ -99,7 +99,7 @@ class RecallAllProbeBaselineTest {
             fixture.items.take(n),
             presentItems(fixture, n, prompt),
         )
-        assertTrue("ledger block rendered", prompt.contains("[Request ledger"))
+        assertTrue("ledger block rendered", prompt.contains("[Internal memory"))
     }
 
     @Test

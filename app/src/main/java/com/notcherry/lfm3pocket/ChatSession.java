@@ -1426,6 +1426,16 @@ public final class ChatSession {
         // the final answer (after canary/citation/language guards) against the
         // rendered OPEN entries and deterministically append any missing ones.
         // No second generation; tool-proposal overrides are not repaired.
+        // Ledger echo guard: outside an explicit recall request the model must
+        // never answer with the rendered ledger list (POCO 2026-12-20).
+        if(failure==null && !turn.cancelled && !toolHandledInLoop
+                && !RequestLedger.isRecallRequest(intentText)) {
+            String stripped=RequestLedger.stripEcho(answer);
+            if(!stripped.equals(answer)) {
+                answer=stripped;
+                overrideVisibleAnswer=answer;
+            }
+        }
         if(failure==null && !turn.cancelled && !toolHandledInLoop
                 && (overrideVisibleAnswer==null || gateRewroteAnswer || languageRetryApplied)
                 && RequestLedger.isRecallRequest(intentText)) {

@@ -50,14 +50,14 @@ class ChatSessionLedgerTest {
         val engine = Engine { "Noted." }
         val session = session(engine, worker, ui)
         send(session, worker, ui, "apple pie recipe")
-        assertFalse("turn 1 byte-identical: no ledger", engine.prompts[0].contains("[Request ledger"))
+        assertFalse("turn 1 byte-identical: no ledger", engine.prompts[0].contains("[Internal memory"))
         assertEquals(1, session.ledgerEntries().size)
         send(session, worker, ui, "brownie recipe")
         val prompt = engine.prompts[1]
         assertTrue(prompt.contains("REQ-1 [open] apple pie recipe"))
         assertTrue(prompt.contains("REQ-2 [open] brownie recipe"))
         // Suffix placement: after history, immediately before assistant header.
-        assertTrue(prompt.indexOf("[Request ledger") > prompt.indexOf("brownie recipe"))
+        assertTrue(prompt.indexOf("[Internal memory") > prompt.indexOf("brownie recipe"))
         assertTrue(prompt.endsWith("<|im_end|>\n<|im_start|>assistant\n"))
         assertEquals(listOf(1L, 2L), session.ledgerEntries().map { it.seq })
     }
