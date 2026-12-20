@@ -65,6 +65,10 @@ class MiragePerceptionLoop(
     private val lock = Any()
     private var job: Job? = null
     private var pending: MirageKeyframe? = null
+    // Bumped by cancel(); a pass captures it at start and must not write
+    // after it moves. Needed because an inline dispatcher can run the
+    // describe before launch() returns and job is assigned.
+    private var generation: Long = 0
 
     var passesCompleted: Long = 0
         private set
@@ -96,15 +100,17 @@ class MiragePerceptionLoop(
     fun cancel() {
         synchronized(lock) {
             pending = null
+            generation++
             job?.cancel()
             job = null
         }
     }
 
     private fun startLocked(keyframe: MirageKeyframe) {
+        val gen = generation
         job = scope.launch(dispatcher) {
             try {
-                process(keyframe)
+                process(keyframe, gen)
             } finally {
                 synchronized(lock) {
                     job = null
@@ -118,7 +124,7 @@ class MiragePerceptionLoop(
         }
     }
 
-    private suspend fun process(keyframe: MirageKeyframe) {
+    private suspend fun process(keyframe: MirageKeyframe, gen: Long) {
         val options = MirageDescribeOptions(
             sections = listOf("scene", "objects", "text"),
         ).toJsonString()
@@ -138,6 +144,9 @@ class MiragePerceptionLoop(
         }
         val describeMs = (clockMs() - started).coerceAtLeast(0)
         coroutineContext.ensureActive()
+        synchronized(lock) {
+            if (gen != generation) throw CancellationException("perception cancelled")
+        }
         val pass = when (result) {
             is MirageDescribeResult.Success -> {
                 val appended = repository.append(
