@@ -350,19 +350,26 @@ class Gate:
             raise AppFail(f"send button not found; visible {self.texts(nodes)[:25]}")
         if not send["enabled"]:
             raise AppFail("send button disabled (model not ready in seed?)")
+        baseline = {"ok": self.texts().count("OK")}
         self.tap(send)
+        return baseline
 
-    def wait_turn_done(self, timeout=240):
-        """Wait for 'Response complete' and an enabled Send again."""
-        t0, seen_complete = time.time(), False
+    def wait_turn_done(self, timeout=240, baseline=None):
+        """Turn done = status back to 'Response complete', not Generating,
+        and (for OK turns) a new exact-OK node vs baseline. Send stays
+        disabled with an empty composer, so it is not a completion signal;
+        a stale 'Response complete' from the previous turn is not either."""
+        t0, seen_generating = time.time(), False
         while time.time() - t0 < timeout:
             self.check_deadline()
             nodes = self.dump()
             txt = self.texts(nodes)
-            if any("Response complete" in t for t in txt):
-                seen_complete = True
-            send = self.find("Send", nodes, exact=True)
-            if seen_complete and send and send["enabled"]:
+            generating = any("Generating" in t for t in txt)
+            complete = any("Response complete" in t for t in txt)
+            seen_generating |= generating
+            ok_new = baseline is None or txt.count("OK") > baseline["ok"]
+            if complete and not generating and ok_new and \
+                    (seen_generating or baseline is not None):
                 return nodes, round(time.time() - t0)
             time.sleep(3)
         raise AppFail(f"turn not complete within {timeout}s; "
@@ -478,8 +485,8 @@ class Gate:
         self.new_chat()
         times = []
         for item in RECALL_ITEMS:
-            self.send_message(f"Remember {item}. Reply OK only.")
-            nodes, secs = self.wait_turn_done(240)
+            base = self.send_message(f"Remember {item}. Reply OK only.")
+            nodes, secs = self.wait_turn_done(240, base)
             times.append(secs)
             txt = self.texts(nodes)
             if "OK" not in txt:

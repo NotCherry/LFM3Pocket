@@ -53,8 +53,7 @@ systemctl --user list-timers hanami-emu-gate.timer
 journalctl --user -u hanami-emu-gate.service
 ```
 
-Runs daily at 03:17 local time from `~/hanami-emu-gate` (keep that
-checkout on merged `main`). `Persistent=true` catches up after the
+Runs daily at 03:17 local time from ~/hanami-emu-gate; the service first git-pull --ff-onlys that checkout (branch tracking origin/main) so the gate always tests current main, and fails loudly if it cannot. Persistent=true` catches up after the
 machine was off; if the host is busy the run defers (exit 3) instead
 of colliding with other builds. Requires user linger
 (`loginctl enable-linger`) so the timer fires without a login session.
