@@ -1,0 +1,12 @@
+[Unit]
+Description=Hanami nightly emulator gate (seeded AVD, real-model recall)
+After=network.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/hanami-emu-gate
+ExecStart=/usr/bin/python3 %h/hanami-emu-gate/scripts/emulator-gate/emulator_gate.py --full
+# exit 3 = deferred (host busy), not a failure of the gate itself
+SuccessExitStatus=3
+TimeoutStartSec=3600
+Nice=10
