@@ -10,11 +10,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * when the Cactus runtime artifacts are not linked/available, calls report unavailable.
  */
 public final class CactusWhistleBridge {
-    private static final Object LOCK = new Object();
+    private static final Object LOCK = CactusRuntimeLock.LOCK;
     private static volatile boolean loadedAttempted;
     private static volatile boolean nativeAvailable;
     private static volatile String loadedModelPath = "";
     private static volatile boolean modelLoaded;
+    private static volatile long loadedGeneration = -1L;
 
     /** Test-only seam for JVM and instrumentation tests when native Cactus is stubbed. */
     interface TestHook {
@@ -34,10 +35,11 @@ public final class CactusWhistleBridge {
     }
 
     /** Clears cached loaded-model state when the user removes or replaces the Whistle file. */
-    public static synchronized void resetLoadedModel() {
+    public static void resetLoadedModel() {
         synchronized (LOCK) {
             modelLoaded = false;
             loadedModelPath = "";
+            loadedGeneration = -1L;
         }
     }
 
@@ -84,15 +86,22 @@ public final class CactusWhistleBridge {
         synchronized (LOCK) {
             if (cancelled != null && cancelled.get()) return SttResult.cancelled();
             String path = modelPath.trim();
-            if (!modelLoaded || !path.equals(loadedModelPath)) {
+            if (!modelLoaded
+                    || !path.equals(loadedModelPath)
+                    || loadedGeneration != CactusRuntimeLock.currentGeneration()) {
                 String loadError = loadModel(path);
+                // Any load attempt may have replaced the resident Cactus model;
+                // invalidate the sibling bridge cache either way.
+                long generation = CactusRuntimeLock.markLoaded();
                 if (loadError != null) {
                     modelLoaded = false;
                     loadedModelPath = "";
+                    loadedGeneration = -1L;
                     return SttResult.error(loadError);
                 }
                 modelLoaded = true;
                 loadedModelPath = path;
+                loadedGeneration = generation;
             }
             if (cancelled != null && cancelled.get()) return SttResult.cancelled();
             String jsonOrText = nativeTranscribe(pcm16kMono, pcm16kMono.length, null, null, false);

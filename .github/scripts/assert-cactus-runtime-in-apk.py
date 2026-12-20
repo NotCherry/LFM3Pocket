@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Fail when a phone ARM64 APK was built without the linked Cactus Whistle runtime.
+"""Fail when a phone ARM64 APK was built without the linked Cactus runtime.
 
 libcactus.a is statically linked into liblfm3pocket.so (there is no separate libcactus.so).
-This guard extracts that shared library and requires cactus_load / cactus_transcribe symbols.
+This guard extracts that shared library and requires cactus_load / cactus_transcribe /
+cactus_describe symbols.
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 
-REQUIRED_SYMBOLS = ("cactus_load", "cactus_transcribe")
+REQUIRED_SYMBOLS = ("cactus_load", "cactus_transcribe", "cactus_describe")
 LIB_PATH = "lib/arm64-v8a/liblfm3pocket.so"
 
 
@@ -108,10 +109,11 @@ def assert_apk(apk_path: Path) -> set[str]:
 
 
 def self_test() -> None:
-    # Positive: synthetic nm output containing both symbols.
+    # Positive: synthetic nm output containing all symbols.
     sample = (
         "0000000000123456 T cactus_load\n"
         "0000000000123460 T cactus_transcribe\n"
+        "0000000000123468 T cactus_describe\n"
         "0000000000123470 T Java_com_notcherry_lfm3pocket_CactusWhistleBridge_nativeProbe\n"
     )
     assert symbols_from_output(sample) == set(REQUIRED_SYMBOLS)
@@ -123,11 +125,23 @@ def self_test() -> None:
     )
     assert symbols_from_output(stub) == set()
 
+    # Negative: runtime with load/transcribe but missing cactus_describe (old pin or stub) must fail.
+    missing_describe = (
+        "0000000000123456 T cactus_load\n"
+        "0000000000123460 T cactus_transcribe\n"
+    )
+    assert symbols_from_output(missing_describe) == {"cactus_load", "cactus_transcribe"}
+
     # Negative: undefined cactus_* (dynamic stub / missing static link) must not pass.
-    undefined_nm = "                 U cactus_load\n                 U cactus_transcribe\n"
+    undefined_nm = (
+        "                 U cactus_load\n"
+        "                 U cactus_transcribe\n"
+        "                 U cactus_describe\n"
+    )
     undefined_readelf = (
         "   12: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND cactus_load\n"
         "   13: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND cactus_transcribe\n"
+        "   14: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND cactus_describe\n"
     )
     assert symbols_from_output(undefined_nm) == set()
     assert symbols_from_output(undefined_readelf) == set()
