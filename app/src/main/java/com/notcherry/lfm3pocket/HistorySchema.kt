@@ -162,13 +162,14 @@ interface HistoryDao {
 @Database(
     entities = [
         HistoryConversation::class, HistoryMessage::class, HistoryMessageFts::class,
-        HistoryToolOutcome::class, HistoryLedgerEntry::class,
+        HistoryToolOutcome::class, HistoryLedgerEntry::class, SceneObservation::class,
     ],
-    version=9,
+    version=10,
     exportSchema=true,
 )
 abstract class HistoryDatabase:RoomDatabase() {
     abstract fun history():HistoryDao
+    abstract fun sceneLedger():SceneLedgerDao
     companion object {
         const val NAME="conversations.db"
         @Volatile private var instance:HistoryDatabase?=null
@@ -251,11 +252,30 @@ abstract class HistoryDatabase:RoomDatabase() {
                     "ON `request_ledger` (`sourceMessageId`)")
             }
         }
+
+        @JvmField val MIGRATION_9_10:Migration=object:Migration(9,10){
+            override fun migrate(db:SupportSQLiteDatabase){
+                db.execSQL("CREATE TABLE IF NOT EXISTS `scene_observations` (`id` TEXT NOT NULL, " +
+                    "`conversationId` TEXT NOT NULL, `sessionId` TEXT NOT NULL, `seq` INTEGER NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `kind` TEXT NOT NULL, `summary` TEXT NOT NULL, " +
+                    "`extractedTextJson` TEXT NOT NULL, `confidence` REAL NOT NULL, " +
+                    "`frameHash` INTEGER NOT NULL, `frameRef` TEXT, `pinned` INTEGER NOT NULL, " +
+                    "`expiresAt` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`conversationId`) REFERENCES `conversations`(`id`) " +
+                    "ON UPDATE NO ACTION ON DELETE CASCADE )")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS " +
+                    "`index_scene_observations_conversationId_seq` " +
+                    "ON `scene_observations` (`conversationId`, `seq`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS " +
+                    "`index_scene_observations_conversationId_expiresAt` " +
+                    "ON `scene_observations` (`conversationId`, `expiresAt`)")
+            }
+        }
         @JvmStatic fun get(context:Context):HistoryDatabase=instance ?: synchronized(this){
             instance ?: Room.databaseBuilder(context.applicationContext,HistoryDatabase::class.java,NAME)
                 .addMigrations(
                     MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,
-                    MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,
+                    MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9,MIGRATION_9_10,
                 ).build().also { instance=it }
         }
     }
