@@ -558,21 +558,22 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
 }
 
 constexpr size_t kMaxPartialCheckpointBytes = 512 * 1024; // 512 KB cap (pure recurrent state only)
-constexpr size_t kMaxSwaSystemCheckpointBytes = 8 * 1024 * 1024; // 8 MB cap (single static system-prompt snapshot for SWA-hybrid LFM3)
+constexpr size_t kMaxSwaSystemCheckpointBytes = 16 * 1024 * 1024; // per-checkpoint cap, SWA-hybrid LFM3
+constexpr size_t kMaxCheckpointBudgetBytes = 32 * 1024 * 1024; // total RAM budget, all checkpoints
 constexpr size_t kMaxPartialCheckpoints = 4;
 
 // Save a lightweight recurrent partial state snapshot at pos (tokens [0..pos-1] evaluated).
 // For SWA-hybrid models (e.g. LFM3 with llama_model_n_swa > 0), PARTIAL_ONLY also serializes
-// sliding-window KV layers (~1.5–4 MB for the static system prompt). Skip per-turn checkpoints
-// on SWA models, but allow a single bounded system-prompt checkpoint so follow-up turns after
-// <think> or tool calls do not collapse to kv=0 (cold).
+// sliding-window KV layers (~1.5-4 MB for the static system prompt). Per-turn checkpoints
+// are allowed on SWA models within a hard total RAM budget (spec-prompt-kv-cache-prefill
+// 5.2): without them seq_rm refusal collapses reuse to the system boundary and the whole
+// history+ledger re-prefills every turn. Oldest non-system checkpoint evicts first.
 void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_boundary = false,
                              JNIEnv * env = nullptr, jobject sink = nullptr,
                              jmethodID progress_cb = nullptr) {
     if (!state || !state->ctx || !state->model || pos == 0) return;
     if (!llama_model_is_hybrid(state->model) && !llama_model_is_recurrent(state->model)) return;
     const bool has_swa = llama_model_n_swa(state->model) > 0;
-    if (has_swa && (!is_system_boundary || !state->checkpoints.empty())) return;
     const size_t max_bytes = has_swa ? kMaxSwaSystemCheckpointBytes : kMaxPartialCheckpointBytes;
     const size_t sz = llama_state_seq_get_size_ext(
             state->ctx, 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
@@ -597,6 +598,26 @@ void save_partial_checkpoint(ModelHandle * state, size_t pos, bool is_system_bou
         }
     }
 
+    auto total_bytes = [&]() {
+        size_t t = 0;
+        for (const auto & c : state->checkpoints) t += c.data.size();
+        return t;
+    };
+    while (!state->checkpoints.empty() && total_bytes() + sz > kMaxCheckpointBudgetBytes) {
+        // Evict oldest non-system checkpoint; system boundary is checkpoints[0]
+        // only while it is the smallest pos. Never evict the last remaining one
+        // if it alone fits the budget.
+        if (state->checkpoints.size() > 1) {
+            state->checkpoints.erase(state->checkpoints.begin() + 1);
+        } else if (sz > kMaxCheckpointBudgetBytes) {
+            return;
+        } else {
+            state->checkpoints.erase(state->checkpoints.begin());
+        }
+    }
+    if (sz > kMaxCheckpointBudgetBytes) return;
+    report_progress(env, sink, progress_cb, "ckpt_save",
+                    static_cast<int>(pos), static_cast<int>(sz / 1024));
     std::vector<uint8_t> buf(sz);
     const size_t written = llama_state_seq_get_data_ext(
             state->ctx, buf.data(), buf.size(), 0, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
@@ -1420,8 +1441,7 @@ static jstring run_generate_utf8(
                     llama_n_threads(state->ctx), llama_n_threads_batch(state->ctx));
             const bool is_hybrid_or_recr =
                     llama_model_is_hybrid(model) || llama_model_is_recurrent(model);
-            const bool track_per_turn_checkpoints =
-                    is_hybrid_or_recr && llama_model_n_swa(model) == 0;
+            const bool track_per_turn_checkpoints = is_hybrid_or_recr;
             if (!turn_may_speculate && state->neural_drafter) {
                 // Non-speculative turns (reasoning budget, non-literal grammar, or lookup OFF)
                 // skip draft feature injection completely; reset draft KV so a later speculative
@@ -1465,6 +1485,8 @@ static jstring run_generate_utf8(
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
+            report_progress(env, sink, progress_cb, "kv_shared_raw",
+                            static_cast<int>(shared), converted);
             if (shared == 0 && !state->cached_tokens.empty()) {
                 // Fresh prompt with no shared prefix (conversation switch or reset): clear prior
                 // conversation suffix tokens so unrelated turns cannot pollute tier statistics.

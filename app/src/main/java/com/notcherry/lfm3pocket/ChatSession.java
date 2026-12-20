@@ -1739,6 +1739,8 @@ public final class ChatSession {
         private boolean sawNativeProgress;
         private int kvReusedTokens = -1;
         private int kvPromptTokens = -1;
+        private int kvSharedRawTokens = -1;
+        private int ckptSaveKb = -1;
         private int nativeDecodeThreads = -1;
         private int nativeBatchThreads = -1;
         private String specDecodeSummary = "";
@@ -1771,7 +1773,11 @@ public final class ChatSession {
                 return " · kv=0/" + kvPromptTokens + " (cold)";
             }
             int pct = Math.min(100, Math.max(0, (kvReusedTokens * 100) / kvPromptTokens));
-            return " · kv=" + kvReusedTokens + "/" + kvPromptTokens + " (" + pct + "% reused)";
+            String raw = kvSharedRawTokens > kvReusedTokens
+                    ? " raw=" + kvSharedRawTokens : "";
+            String ckpt = ckptSaveKb > 0 ? " ckpt=" + ckptSaveKb + "KB" : "";
+            return " · kv=" + kvReusedTokens + "/" + kvPromptTokens + " (" + pct + "% reused)"
+                    + raw + ckpt;
         }
 
         private String formatThreadsSuffix() {
@@ -1803,6 +1809,14 @@ public final class ChatSession {
             if ("kv_reuse".equals(stage)) {
                 kvReusedTokens = Math.max(0, done);
                 kvPromptTokens = Math.max(0, total);
+                return;
+            }
+            if ("kv_shared_raw".equals(stage)) {
+                kvSharedRawTokens = Math.max(0, done);
+                return;
+            }
+            if ("ckpt_save".equals(stage)) {
+                ckptSaveKb = Math.max(0, total);
                 return;
             }
             if ("threads".equals(stage)) {
