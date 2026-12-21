@@ -143,7 +143,7 @@ public final class HistorySchemaTest {
 
     @Test public void migration9To10CreatesSceneObservationsWithCascade()throws Exception{
         SupportSQLiteDatabase old=migrations.createDatabase(DB,9);
-        old.execSQL("INSERT INTO conversations VALUES (conversation,Scene,10,20,NULL,0)");
+        old.execSQL("INSERT INTO conversations VALUES ('conversation','Scene',10,20,NULL,0)");
         old.close();
         migrations.runMigrationsAndValidate(DB,10,true,HistoryDatabase.MIGRATION_9_10).close();
         db=Room.databaseBuilder(context,HistoryDatabase.class,DB).addMigrations(HistoryDatabase.MIGRATION_9_10).build();
