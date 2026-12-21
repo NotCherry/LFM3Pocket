@@ -29,10 +29,20 @@ object ScenePromptSlice {
             "these observations and cite the OBS id you used, e.g. [OBS-3]. If the " +
             "observations do not cover the question, say so; never invent visible details.]"
 
-    /** Extracted OCR lines stored on the observation, tolerant of bad JSON. */
+    /**
+     * Extracted OCR lines stored on the observation, tolerant of bad JSON.
+     * Mirage entries store a bare line array; quality-OCR entries
+     * (`ocr_quality`) store an object with a `lines` array plus engine/pin
+     * metadata. Both shapes render the same verbatim lines here.
+     */
     @Suppress("TooGenericExceptionCaught", "SwallowedException") // Bad stored JSON = no lines.
     fun extractedLines(observation: SceneObservation): List<String> = try {
-        val array = Json.parseToJsonElement(observation.extractedTextJson) as? JsonArray
+        val root = Json.parseToJsonElement(observation.extractedTextJson)
+        val array = when (root) {
+            is JsonArray -> root
+            is JsonObject -> root["lines"] as? JsonArray
+            else -> null
+        }
         array?.mapNotNull { element ->
             val text = ((element as? JsonObject)?.get("text") as? JsonPrimitive)?.content
             text?.trim()?.takeIf { it.isNotEmpty() }

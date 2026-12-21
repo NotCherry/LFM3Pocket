@@ -103,7 +103,16 @@ interface SceneLedgerDao {
 
 /** Pure scene-ledger rules: summary budget, kind, dedupe, TTL, token estimate. */
 object SceneLedger {
-    val KINDS: Set<String> = setOf("SCENE", "DOCUMENT", "TEXT")
+    /**
+     * Quality-OCR entries (PaddleOCR prep, spec section 4.5). The exact
+     * lowercase string is the spec's kind name; the Mirage kinds above are
+     * uppercase and already stored in rows and prompts, so they are not
+     * renamed to match. [kindFor] never returns this kind: only the
+     * quality-OCR append path writes it.
+     */
+    const val OCR_QUALITY_KIND: String = "ocr_quality"
+
+    val KINDS: Set<String> = setOf("SCENE", "DOCUMENT", "TEXT", OCR_QUALITY_KIND)
     const val MAX_SUMMARY_TOKENS = 40
     const val DEFAULT_TTL_MS: Long = 30L * 60L * 1_000L
     const val DEDUPE_HASH_HAMMING = 4
