@@ -163,7 +163,7 @@ public final class ComposeHostE2eTest {
     private UiObject2 scrollHomeUntilVisible(String resourceId) {
         int width = device.getDisplayWidth();
         int height = device.getDisplayHeight();
-        for (int swipe = 0; swipe <= 6; swipe++) {
+        for (int swipe = 0; swipe <= 12; swipe++) {
             UiObject2 target = device.findObject(By.res(packageName, resourceId));
             if (target != null
                     && target.getVisibleBounds().height() > 0
