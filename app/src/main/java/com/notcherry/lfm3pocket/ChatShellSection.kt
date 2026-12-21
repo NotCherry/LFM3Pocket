@@ -319,29 +319,18 @@ internal class ChatShellSection(
         documentButtonView = document
         document.id = R.id.chat_document
         document.contentDescription = ui.getString(R.string.attach_document_talkback)
-        if (StillwaterReadable.shouldStack(ui.settingsActivity())) {
-            StillwaterReadable.addScrollableButtonRail(
-                attachTray,
-                ui.settingsActivity(),
-                48,
-                false,
-                photo,
-                camera,
-                cameraChat,
-                document,
-            )
-        } else {
-            StillwaterReadable.addFlexibleButtonRow(
-                attachTray,
-                ui.settingsActivity(),
-                48,
-                floatArrayOf(1f, 1f, 1.15f, 1.15f),
-                photo,
-                camera,
-                cameraChat,
-                document,
-            )
-        }
+        // Four labelled actions do not fit one row without clipping the
+        // longest label (Document) at small density; stack in a rail.
+        StillwaterReadable.addScrollableButtonRail(
+            attachTray,
+            ui.settingsActivity(),
+            48,
+            false,
+            photo,
+            camera,
+            cameraChat,
+            document,
+        )
         attachTrayView = attachTray
         mediaHost.addView(attachTray, LinearLayout.LayoutParams(-1, -2))
 
