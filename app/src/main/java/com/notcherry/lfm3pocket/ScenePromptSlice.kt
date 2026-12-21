@@ -1,6 +1,7 @@
 package com.notcherry.lfm3pocket
 
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -141,9 +142,6 @@ object ScenePromptSlice {
 object SceneActions {
     enum class Action { SAVE_NOTE, REMIND, ADD_TO_CALENDAR }
 
-    private val ISO_DATE = Regex("""\b(\d{4})-(\d{2})-(\d{2})\b""")
-    private val DOTTED_DATE = Regex("""\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b""")
-
     fun available(latest: SceneObservation?): List<Action> {
         val lines = latest?.let { ScenePromptSlice.extractedLines(it) } ?: emptyList()
         val actions = mutableListOf<Action>()
@@ -157,28 +155,15 @@ object SceneActions {
         return actions
     }
 
-    /** First parseable calendar date in the OCR lines, or null. */
-    @Suppress("ReturnCount") // First-match scan over two date shapes.
-    fun dateIn(lines: List<String>): LocalDate? {
-        for (line in lines) {
-            ISO_DATE.find(line)?.let { match ->
-                parse(match.groupValues[1], match.groupValues[2], match.groupValues[3])
-                    ?.let { return it }
-            }
-            DOTTED_DATE.find(line)?.let { match ->
-                parse(match.groupValues[3], match.groupValues[2], match.groupValues[1])
-                    ?.let { return it }
-            }
-        }
-        return null
-    }
-
-    @Suppress("TooGenericExceptionCaught", "SwallowedException") // Invalid OCR date = no date.
-    private fun parse(year: String, month: String, day: String): LocalDate? = try {
-        LocalDate.of(year.toInt(), month.toInt(), day.toInt())
-    } catch (failure: Exception) {
-        null
-    }
+    /**
+     * First extracted calendar date in the OCR lines, or null. Delegates to
+     * [MirageDateExtraction] (issue #583 PR4): PL/EN month names and, with
+     * the default reference of today, year-less and relative forms count.
+     */
+    fun dateIn(
+        lines: List<String>,
+        reference: LocalDate? = LocalDate.now(),
+    ): LocalDate? = MirageDateExtraction.first(lines, reference)?.date
 
     /**
      * Builds the tool request for a chip tap, or null when the observation no
@@ -191,12 +176,17 @@ object SceneActions {
         latest: SceneObservation,
         editedText: String,
         zone: ZoneId = ZoneId.systemDefault(),
+        reference: LocalDate? = LocalDate.now(),
     ): ToolRegistry.Request? {
         val lines = ScenePromptSlice.extractedLines(latest)
         val content = editedText.trim().ifEmpty { lines.joinToString("\n") }
         if (content.isBlank()) return null
         val title = content.lineSequence().first().trim().take(80)
-        val startEpochSec = dateIn(lines)?.atTime(9, 0)?.atZone(zone)?.toEpochSecond()
+        val extracted = MirageDateExtraction.first(lines, reference)
+        val startEpochSec = extracted?.let { date ->
+            date.date.atTime(date.time ?: LocalTime.of(9, 0))
+                .atZone(zone).toEpochSecond()
+        }
         return requestFromParts(action, title, content, startEpochSec)
     }
 

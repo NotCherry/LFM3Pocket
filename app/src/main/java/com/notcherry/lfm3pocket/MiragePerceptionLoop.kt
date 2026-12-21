@@ -73,6 +73,15 @@ class MiragePerceptionLoop(
     var passesCompleted: Long = 0
         private set
 
+    /**
+     * Most recent successfully described record (issue #583 PR4): the detail
+     * ROI is computed from its boxes, which the scene ledger deliberately
+     * does not persist. RAM-only, overwritten per pass, never written out.
+     */
+    @Volatile
+    var lastRecord: MirageRecord? = null
+        private set
+
     /** Offers a gate keyframe; coalesces to the newest while busy/running. */
     fun submit(keyframe: MirageKeyframe) {
         synchronized(lock) {
@@ -173,6 +182,9 @@ class MiragePerceptionLoop(
             frameHash = keyframe.event.metrics.dHash,
             nowMs = clockMs(),
         )
+        // Only an inserted observation owns the ROI boxes; a duplicate pass
+        // must not pair new boxes with the older ledger entry's OCR lines.
+        if (appended is SceneAppendResult.Inserted) lastRecord = record
         val summary = SceneLedger.summaryFor(record)
         val textJson = SceneLedger.extractedTextJson(record)
         return PerceptionPass(

@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.lifecycleScope
 import java.io.File
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,6 +54,9 @@ class CameraChatActivity : ComponentActivity() {
     private var loop: MiragePerceptionLoop? = null
     private var repository: SceneLedgerRepository? = null
     private var observations: List<SceneObservation> = emptyList()
+    // Last keyframe size, for PR4 detail-ROI geometry against loop.lastRecord.
+    private var lastFrameWidth = 0
+    private var lastFrameHeight = 0
     private var frontCamera = false
     private var torchOn = false
     private var wantCamera = false
@@ -154,6 +158,8 @@ class CameraChatActivity : ComponentActivity() {
     }
 
     private fun onKeyframe(keyframe: MirageKeyframe) {
+        lastFrameWidth = keyframe.rgb.width
+        lastFrameHeight = keyframe.rgb.height
         loop?.submit(keyframe)
         val bitmap = freezeBitmap(keyframe.rgb)
         runOnUiThread {
@@ -257,25 +263,60 @@ class CameraChatActivity : ComponentActivity() {
         finish()
     }
 
+    @Suppress("CyclomaticComplexMethod") // Action chip dispatch, one branch per chip kind.
     private fun finishWithAction(action: SceneActions.Action) {
         val latest = observations.lastOrNull() ?: return
-        val request = SceneActions.requestFor(action, latest, input.text.toString())
-            ?: return
-        val start = (request.arguments["when_epoch_sec"] as? Number)?.toLong()
+        val edited = input.text.toString()
+        val request = SceneActions.requestFor(action, latest, edited) ?: return
+        // PR4 detail/note prep: ROI from the last record's boxes, structured
+        // Markdown draft, cross-check verdict. Until the Omni crop reading
+        // lands, the draft is the Mirage OCR itself (see MirageDetailNoteFlow)
+        // and the ROI/CER extras are the contract for that detail pass.
+        // A user edit in the composer is never restructured.
+        val ocrLines = ScenePromptSlice.extractedLines(latest)
+        val prep = MirageDetailNoteFlow.prepare(
+            record = loop?.lastRecord,
+            frameWidth = lastFrameWidth,
+            frameHeight = lastFrameHeight,
+            transcriptionRaw = edited.trim().ifEmpty { ocrLines.joinToString("\n") },
+            mirageOcrLines = ocrLines,
+            reference = LocalDate.now(),
+        )
+        val usePrepDraft = prep != null && edited.isBlank() &&
+            action == SceneActions.Action.SAVE_NOTE
+        val start = prep?.startEpochSec()
+            ?: (request.arguments["when_epoch_sec"] as? Number)?.toLong()
             ?: (request.arguments["start_epoch_sec"] as? Number)?.toLong()
         setResult(
             RESULT_OK,
             Intent()
                 .putExtra(EXTRA_ACTION, action.name)
-                .putExtra(EXTRA_ACTION_TITLE, request.arguments["title"] as? String ?: "")
+                .putExtra(
+                    EXTRA_ACTION_TITLE,
+                    if (usePrepDraft) {
+                        prep?.title ?: ""
+                    } else {
+                        request.arguments["title"] as? String ?: ""
+                    },
+                )
                 .putExtra(
                     EXTRA_ACTION_CONTENT,
-                    (request.arguments["content"] as? String)
-                        ?: (request.arguments["body"] as? String)
-                        ?: (request.arguments["notes"] as? String)
-                        ?: "",
+                    if (usePrepDraft) {
+                        prep?.markdown ?: ""
+                    } else {
+                        (request.arguments["content"] as? String)
+                            ?: (request.arguments["body"] as? String)
+                            ?: (request.arguments["notes"] as? String)
+                            ?: ""
+                    },
                 )
-                .putExtra(EXTRA_ACTION_START_EPOCH_SEC, start ?: -1L),
+                .putExtra(EXTRA_ACTION_START_EPOCH_SEC, start ?: -1L)
+                .putExtra(EXTRA_DETAIL_ROI, prep?.roi?.encode() ?: "")
+                .putExtra(EXTRA_DETAIL_CER, prep?.crossCheck?.cer ?: -1.0)
+                .putExtra(
+                    EXTRA_DETAIL_VERDICT,
+                    prep?.crossCheck?.verdict?.name ?: "",
+                ),
         )
         finish()
     }
@@ -442,6 +483,9 @@ class CameraChatActivity : ComponentActivity() {
         const val EXTRA_ACTION_TITLE = "camera_chat_action_title"
         const val EXTRA_ACTION_CONTENT = "camera_chat_action_content"
         const val EXTRA_ACTION_START_EPOCH_SEC = "camera_chat_action_start_epoch_sec"
+        const val EXTRA_DETAIL_ROI = "camera_chat_detail_roi"
+        const val EXTRA_DETAIL_CER = "camera_chat_detail_cer"
+        const val EXTRA_DETAIL_VERDICT = "camera_chat_detail_verdict"
         private const val MAX_CHIPS = 4
     }
 }
