@@ -127,7 +127,10 @@ public final class ChatUiE2eTest {
 
             // The scripted model now blocks after the first streamed piece.
             awaitTranscript("FAKE_STREAM_BEGIN");
-            assertFalse(device.findObject(By.res(packageName, "chat_send")).isEnabled());
+            // Stable composer slots: Stop replaces Send while generating,
+            // never both (button count must not shift/overflow).
+            assertTrue("Send must be replaced by Stop while generating",
+                    device.wait(Until.gone(By.res(packageName,"chat_send")),UI_TIMEOUT_MS));
             awaitEnabled("chat_stop").click();
 
             // stop() releases the model; UI must recover before the next turn.
