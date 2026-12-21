@@ -1,3 +1,6 @@
+@file:Suppress(
+    "ReturnCount", "LoopWithTooManyJumpStatements", "LongParameterList",
+)
 package com.notcherry.lfm3pocket
 
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +27,28 @@ class MiragePerceptionLoopTest {
             return before - rows.size
         }
         override fun setPinned(id: String, pinned: Boolean, expiresAt: Long): Int = 0
+        override fun deleteSession(
+            conversationId: String,
+            sessionId: String,
+            includePinned: Boolean,
+        ): Int {
+            val before = rows.size
+            rows.removeAll {
+                it.conversationId == conversationId && it.sessionId == sessionId &&
+                    (includePinned || !it.pinned)
+            }
+            return before - rows.size
+        }
+        override fun deleteConversation(conversationId: String, includePinned: Boolean): Int {
+            val before = rows.size
+            rows.removeAll { it.conversationId == conversationId && (includePinned || !it.pinned) }
+            return before - rows.size
+        }
+        override fun deleteObservation(id: String): Int {
+            val before = rows.size
+            rows.removeAll { it.id == id }
+            return before - rows.size
+        }
     }
 
     private fun keyframe(hash: Long): MirageKeyframe {
@@ -36,10 +61,14 @@ class MiragePerceptionLoopTest {
         )
     }
 
-    private fun record(scene: String): MirageRecord = MirageRecord(
+    private fun record(
+        scene: String,
+        objects: List<MirageObject> = listOf(MirageObject(id = 1, name = "desk", score = 0.9)),
+        text: List<String> = emptyList(),
+    ): MirageRecord = MirageRecord(
         scene = MirageScene(scene, ""),
-        objects = listOf(MirageObject(id = 1, name = "desk", score = 0.9)),
-        text = emptyList(),
+        objects = objects,
+        text = text.mapIndexed { i, line -> MirageTextLine(id = i + 1, text = line, score = 0.8) },
         relations = emptyList(),
         form = null,
     )
@@ -49,6 +78,9 @@ class MiragePerceptionLoopTest {
         describer: MirageDescriber,
         busy: () -> Boolean = { false },
         passes: MutableList<PerceptionPass> = ArrayList(),
+        thermal: String = "none",
+        tracker: ObjectTracker? = null,
+        thermalGate: ThermalDutyGate? = null,
     ): MiragePerceptionLoop = MiragePerceptionLoop(
         scope = CoroutineScope(Job()),
         describer = describer,
@@ -57,10 +89,12 @@ class MiragePerceptionLoopTest {
         sessionId = "s1",
         languageTag = { "pl" },
         isUserBusy = busy,
-        thermalStatus = { "none" },
+        thermalStatus = { thermal },
         onPass = { passes.add(it) },
         dispatcher = Dispatchers.Unconfined,
         clockMs = { 10_000L },
+        tracker = tracker,
+        thermalGate = thermalGate,
     )
 
     @Test
@@ -116,6 +150,69 @@ class MiragePerceptionLoopTest {
         loop(dao, describer, passes = passes).submit(keyframe(999L))
         assertEquals(0, dao.rows.size)
         assertEquals(PerceptionOutcome.UNAVAILABLE, passes.single().outcome)
+    }
+
+    @Test
+    fun thermalGateSkipsDescribeWhenHeatPaused() {
+        val dao = FakeDao()
+        val passes = ArrayList<PerceptionPass>()
+        var calls = 0
+        val describer = MirageDescriber { _, _, _, _, _ ->
+            calls++
+            MirageDescribeResult.Success(record("a desk"))
+        }
+        loop(
+            dao, describer, passes = passes,
+            thermal = "severe", thermalGate = ThermalDutyGate(),
+        ).submit(keyframe(777L))
+        assertEquals(0, calls)
+        assertEquals(0, dao.rows.size)
+        assertEquals(PerceptionOutcome.SKIPPED_THERMAL, passes.single().outcome)
+    }
+
+    @Test
+    fun trackerEmitsEnteredAndTextChangedDiffEvents() {
+        val dao = FakeDao()
+        val passes = ArrayList<PerceptionPass>()
+        var call = 0
+        val describer = MirageDescriber { _, _, _, _, _ ->
+            call++
+            if (call == 1) {
+                MirageDescribeResult.Success(
+                    record(
+                        "a desk",
+                        objects = listOf(
+                            MirageObject(1, "mug", MirageBox(0, 0, 100, 100), 0.9),
+                        ),
+                        text = listOf("TOTAL 1.00"),
+                    ),
+                )
+            } else {
+                MirageDescribeResult.Success(
+                    record(
+                        "a desk with keys",
+                        objects = listOf(
+                            MirageObject(1, "mug", MirageBox(10, 0, 110, 100), 0.9),
+                            MirageObject(2, "keys", MirageBox(500, 500, 600, 600), 0.9),
+                        ),
+                        text = listOf("TOTAL 2.00"),
+                    ),
+                )
+            }
+        }
+        val loop = loop(dao, describer, passes = passes, tracker = ObjectTracker())
+        loop.submit(keyframe(111111L))
+        loop.submit(keyframe(222222222L))
+        assertEquals(2, dao.rows.size)
+        val firstEvents = passes[0].diffEvents
+        assertTrue(firstEvents.any { it is SceneDiffEvent.Entered })
+        assertTrue(firstEvents.any { it is SceneDiffEvent.TextChanged })
+        val secondEvents = passes[1].diffEvents
+        val entered = secondEvents.filterIsInstance<SceneDiffEvent.Entered>()
+        assertEquals(listOf("keys"), entered.map { it.track.name })
+        val text = secondEvents.filterIsInstance<SceneDiffEvent.TextChanged>().single()
+        assertEquals(listOf("TOTAL 2.00"), text.addedLines)
+        assertEquals(listOf("TOTAL 1.00"), text.removedLines)
     }
 
     @Test

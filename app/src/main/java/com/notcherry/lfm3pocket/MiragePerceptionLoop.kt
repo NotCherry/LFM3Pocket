@@ -21,7 +21,9 @@ fun interface MirageDescriber {
     ): MirageDescribeResult
 }
 
-enum class PerceptionOutcome { INSERTED, DUPLICATE, UNAVAILABLE, ERROR, SKIPPED_USER_BUSY }
+enum class PerceptionOutcome {
+    INSERTED, DUPLICATE, UNAVAILABLE, ERROR, SKIPPED_USER_BUSY, SKIPPED_THERMAL,
+}
 
 data class PerceptionPass(
     val outcome: PerceptionOutcome,
@@ -32,6 +34,8 @@ data class PerceptionPass(
     val gateHint: FrameHint,
     val coalesced: Boolean,
     val observationSeq: Long?,
+    /** Entered/left/text-changed vs the previous inserted pass (PR5). */
+    val diffEvents: List<SceneDiffEvent> = emptyList(),
 )
 
 /**
@@ -61,6 +65,10 @@ class MiragePerceptionLoop(
     },
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    /** Optional PR5 tracking; null keeps pre-PR5 behaviour byte-identical. */
+    private val tracker: ObjectTracker? = null,
+    /** Optional PR5 thermal duty cycle; null means no thermal throttling. */
+    private val thermalGate: ThermalDutyGate? = null,
 ) {
     private val lock = Any()
     private var job: Job? = null
@@ -69,6 +77,7 @@ class MiragePerceptionLoop(
     // after it moves. Needed because an inline dispatcher can run the
     // describe before launch() returns and job is assigned.
     private var generation: Long = 0
+    private var previousTextLines: List<String> = emptyList()
 
     var passesCompleted: Long = 0
         private set
@@ -112,6 +121,11 @@ class MiragePerceptionLoop(
             generation++
             job?.cancel()
             job = null
+            // Tracks are per camera session; a reused loop must not carry
+            // identities across sessions. The thermal gate deliberately
+            // keeps its heat-paused state: the device is still hot.
+            tracker?.reset()
+            previousTextLines = emptyList()
         }
     }
 
@@ -134,6 +148,15 @@ class MiragePerceptionLoop(
     }
 
     private suspend fun process(keyframe: MirageKeyframe, gen: Long) {
+        // Thermal duty cycle (PR5): a heat-paused or too-soon keyframe is
+        // dropped, not queued; the next keyframe re-evaluates the gate.
+        val gate = thermalGate
+        if (gate != null && !gate.mayRun(ThermalLevel.fromLabel(thermalStatus()), clockMs())) {
+            passesCompleted++
+            onPass(basePass(PerceptionOutcome.SKIPPED_THERMAL, keyframe, 0))
+            return
+        }
+        gate?.onPassStarted(clockMs())
         val options = MirageDescribeOptions(
             sections = listOf("scene", "objects", "text"),
         ).toJsonString()
@@ -187,6 +210,17 @@ class MiragePerceptionLoop(
         if (appended is SceneAppendResult.Inserted) lastRecord = record
         val summary = SceneLedger.summaryFor(record)
         val textJson = SceneLedger.extractedTextJson(record)
+        // Tracking/diff only on inserted passes: a deduped pass recorded
+        // nothing new, so it must not age tracks or emit entered/left.
+        val diffEvents = if (tracker != null && appended is SceneAppendResult.Inserted) {
+            val update = tracker.update(record.objects, clockMs())
+            val currentText = record.text.map { it.text }
+            val events = SceneDiff.fromUpdate(update, previousTextLines, currentText)
+            previousTextLines = currentText
+            events
+        } else {
+            emptyList()
+        }
         return PerceptionPass(
             outcome = if (appended is SceneAppendResult.Inserted) {
                 PerceptionOutcome.INSERTED
@@ -204,6 +238,7 @@ class MiragePerceptionLoop(
                 is SceneAppendResult.Inserted -> appended.observation.seq
                 is SceneAppendResult.Duplicate -> appended.existingSeq
             },
+            diffEvents = diffEvents,
         )
     }
 

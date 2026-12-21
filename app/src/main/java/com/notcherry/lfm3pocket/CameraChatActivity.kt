@@ -149,6 +149,9 @@ class CameraChatActivity : ComponentActivity() {
             sessionId = UUID.randomUUID().toString(),
             languageTag = { AppLanguage.selectedTag(this) ?: "en" },
             isUserBusy = { false },
+            thermalStatus = { DeviceResourceMonitor.sample(this).thermalState },
+            tracker = ObjectTracker(),
+            thermalGate = ThermalDutyGate(),
             onPass = { pass ->
                 if (pass.outcome == PerceptionOutcome.INSERTED) {
                     lifecycleScope.launch(Dispatchers.IO) { refreshObservations() }
