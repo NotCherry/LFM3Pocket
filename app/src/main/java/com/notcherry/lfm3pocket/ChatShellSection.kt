@@ -154,7 +154,13 @@ internal class ChatShellSection(
         newChat.minimumWidth = minTouch
         newChat.minHeight = minTouch
         newChat.minimumHeight = minTouch
-        StillwaterReadable.prepareWrappingControl(newChat, minTouch)
+        // One line, always: a wrapped "New chat" made the header two
+        // rows tall and pushed the title around at fontScale 2.0. The
+        // title flexes/ellipsizes; this action keeps a stable slot.
+        newChat.isSingleLine = true
+        newChat.maxLines = 1
+        newChat.ellipsize = TextUtils.TruncateAt.END
+        newChat.contentDescription = ui.getString(R.string.new_chat)
         val newChatParams = LinearLayout.LayoutParams(-2, -2)
         newChatParams.rightMargin = ui.dp(6)
         topBar.addView(newChat, newChatParams)

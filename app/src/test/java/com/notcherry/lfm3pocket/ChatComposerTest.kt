@@ -29,6 +29,16 @@ class ChatComposerTest {
     }
 
     @Test
+    fun stopReplacesSendSoButtonCountStaysStable() {
+        assertTrue(chatComposerShowsSend(state()))
+        assertFalse(
+            chatComposerShowsSend(
+                ChatComposerState(input = "x", hostCanSend = false, showStop = true),
+            ),
+        )
+    }
+
+    @Test
     fun pendingAttachmentAloneStillSends() {
         // The session accepts an attachment-only turn; the pill must not
         // strand a photo/document/voice note behind a disabled Send.

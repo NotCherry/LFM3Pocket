@@ -94,6 +94,9 @@ internal data class ChatComposerActions(
 internal fun chatComposerSendEnabled(state: ChatComposerState): Boolean =
     state.hostCanSend && (state.input.isNotBlank() || state.hasPendingAttachment)
 
+/** Last composer slot is Send XOR Stop, never both: stable button count. */
+internal fun chatComposerShowsSend(state: ChatComposerState): Boolean = !state.showStop
+
 @Composable
 internal fun ChatComposer(
     state: ChatComposerState,
@@ -113,11 +116,16 @@ internal fun ChatComposer(
             .testTag(tag("chat_composer")),
         verticalAlignment = Alignment.Bottom,
     ) {
+        // Stable slots, left to right: attach, field, overflow, voice,
+        // then Send XOR Stop. Buttons never appear in random places or
+        // squeeze the field from both sides; generating swaps the last
+        // slot instead of adding a sixth control that overflows narrow
+        // widths (demo review, 2026-12-21).
         AttachButton(state, actions, tag)
+        ComposerField(state, actions, tag, Modifier.weight(1f))
         if (state.showCompact || state.showClear || state.traceAvailable) {
             ConversationOverflow(state, actions, tag)
         }
-        ComposerField(state, actions, tag, Modifier.weight(1f))
         VoiceButton(state, actions, tag)
         if (state.showStop) {
             Button(
@@ -135,10 +143,15 @@ internal fun ChatComposer(
                 Text(
                     stringResource(R.string.stop),
                     style = MaterialTheme.atlasTypography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        SendButton(state, actions, tag)
+        if (!state.showStop) {
+            SendButton(state, actions, tag)
+        }
     }
 }
 

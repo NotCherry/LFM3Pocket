@@ -156,6 +156,22 @@ class CriticalScreensSnapshotTest {
                 tag = tag,
             )
         }
+        for (locale in listOf("en", "pl")) {
+            snap("composer_generating_${locale}_font2", locale, 2.0f) {
+                ChatComposer(
+                    state = ChatComposerState(
+                        input = "",
+                        hostCanSend = false,
+                        showStop = true,
+                        showCompact = true,
+                        showClear = true,
+                        traceAvailable = true,
+                    ),
+                    actions = actions,
+                    tag = tag,
+                )
+            }
+        }
         snap("composer_empty_de_font2", "de", 2.0f) {
             ChatComposer(
                 state = ChatComposerState(
