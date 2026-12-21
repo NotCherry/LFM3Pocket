@@ -263,6 +263,7 @@ class CameraChatActivity : ComponentActivity() {
         finish()
     }
 
+    @Suppress("CyclomaticComplexMethod") // Action chip dispatch, one branch per chip kind.
     private fun finishWithAction(action: SceneActions.Action) {
         val latest = observations.lastOrNull() ?: return
         val edited = input.text.toString()

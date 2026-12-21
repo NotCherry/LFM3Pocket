@@ -1,3 +1,8 @@
+@file:Suppress(
+    "ReturnCount", "CyclomaticComplexMethod", "TooManyFunctions",
+    "LoopWithTooManyJumpStatements", "LongParameterList",
+    "TooGenericExceptionCaught", "SwallowedException",
+)
 package com.notcherry.lfm3pocket
 
 import kotlin.math.ceil

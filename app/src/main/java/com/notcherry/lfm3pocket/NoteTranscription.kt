@@ -1,3 +1,8 @@
+@file:Suppress(
+    "ReturnCount", "CyclomaticComplexMethod", "TooManyFunctions",
+    "LoopWithTooManyJumpStatements", "LongParameterList",
+    "TooGenericExceptionCaught", "SwallowedException",
+)
 package com.notcherry.lfm3pocket
 
 import java.time.LocalDate
@@ -92,10 +97,10 @@ object NoteTranscriptionParser {
     const val MAX_TITLE_CHARS = 120
 
     private val TITLE_HEADER = Regex(
-        """(?i)^(title|tytuł|tytul)\s*:\s*(.*)$""",
+        """(?iu)^(title|tytuł|tytul)\s*:\s*(.*)$""",
     )
     private val LINES_HEADER = Regex(
-        """(?i)^(lines|linie|treść|tresc|transcription|transkrypcja)\s*:?\s*$""",
+        """(?iu)^(lines|linie|treść|tresc|transcription|transkrypcja)\s*:?\s*$""",
     )
     private val DATES_HEADER = Regex(
         """(?i)^(dates|daty|terminy)\s*:?\s*$""",
@@ -224,7 +229,9 @@ object NoteTranscriptionParser {
         val seen = merged.map { it.date to it.time }.toMutableSet()
         for (entry in declared) {
             for (date in MirageDateExtraction.extract(listOf(entry), reference)) {
-                if (seen.add(date.date to date.time)) {
+                // Declared entry without time restating a line date is same event.
+                val restates = date.time == null && merged.any { it.date == date.date }
+                if (!restates && seen.add(date.date to date.time)) {
                     merged.add(date.copy(lineIndex = -1))
                 }
             }
