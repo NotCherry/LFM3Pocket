@@ -81,6 +81,24 @@ interface SceneLedgerDao {
 
     @Query("UPDATE scene_observations SET pinned=:pinned, expiresAt=:expiresAt WHERE id=:id")
     fun setPinned(id: String, pinned: Boolean, expiresAt: Long): Int
+
+    // Discard/forget (issue #583 PR5). Queries only, no schema change.
+    // Pinned rows survive unless includePinned is explicitly true; see
+    // SceneSessionForget for the pure preview of the same scopes.
+    @Query(
+        "DELETE FROM scene_observations WHERE conversationId=:conversationId " +
+            "AND sessionId=:sessionId AND (pinned=0 OR :includePinned=1)",
+    )
+    fun deleteSession(conversationId: String, sessionId: String, includePinned: Boolean): Int
+
+    @Query(
+        "DELETE FROM scene_observations WHERE conversationId=:conversationId " +
+            "AND (pinned=0 OR :includePinned=1)",
+    )
+    fun deleteConversation(conversationId: String, includePinned: Boolean): Int
+
+    @Query("DELETE FROM scene_observations WHERE id=:id")
+    fun deleteObservation(id: String): Int
 }
 
 /** Pure scene-ledger rules: summary budget, kind, dedupe, TTL, token estimate. */
@@ -205,6 +223,41 @@ class SceneLedgerRepository(private val dao: SceneLedgerDao) {
 
     fun liveObservations(conversationId: String, nowMs: Long): List<SceneObservation> =
         dao.recentLive(conversationId, nowMs, Int.MAX_VALUE).reversed()
+
+    /**
+     * Ends a camera session: deletes its unpinned observations, pinned
+     * rows survive. Returns rows deleted; blank ids delete nothing.
+     */
+    @Synchronized
+    fun discardSession(conversationId: String, sessionId: String): Int {
+        if (conversationId.isBlank() || sessionId.isBlank()) return 0
+        return dao.deleteSession(conversationId, sessionId, includePinned = false)
+    }
+
+    /** Explicit forget of one session; pinned only when [includePinned]. */
+    @Synchronized
+    fun forgetSession(
+        conversationId: String,
+        sessionId: String,
+        includePinned: Boolean = false,
+    ): Int {
+        if (conversationId.isBlank() || sessionId.isBlank()) return 0
+        return dao.deleteSession(conversationId, sessionId, includePinned)
+    }
+
+    /** Explicit forget of a conversation's scene memory. */
+    @Synchronized
+    fun forgetConversation(conversationId: String, includePinned: Boolean = false): Int {
+        if (conversationId.isBlank()) return 0
+        return dao.deleteConversation(conversationId, includePinned)
+    }
+
+    /** Explicit forget of one observation, pinned or not (user tapped it). */
+    @Synchronized
+    fun forgetObservation(observationId: String): Int {
+        if (observationId.isBlank()) return 0
+        return dao.deleteObservation(observationId)
+    }
 
     companion object {
         const val RECENT_LIMIT = 20

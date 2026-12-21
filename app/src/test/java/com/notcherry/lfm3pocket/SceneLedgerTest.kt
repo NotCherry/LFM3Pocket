@@ -21,6 +21,28 @@ class SceneLedgerTest {
             return before - rows.size
         }
         override fun setPinned(id: String, pinned: Boolean, expiresAt: Long): Int = 0
+        override fun deleteSession(
+            conversationId: String,
+            sessionId: String,
+            includePinned: Boolean,
+        ): Int {
+            val before = rows.size
+            rows.removeAll {
+                it.conversationId == conversationId && it.sessionId == sessionId &&
+                    (includePinned || !it.pinned)
+            }
+            return before - rows.size
+        }
+        override fun deleteConversation(conversationId: String, includePinned: Boolean): Int {
+            val before = rows.size
+            rows.removeAll { it.conversationId == conversationId && (includePinned || !it.pinned) }
+            return before - rows.size
+        }
+        override fun deleteObservation(id: String): Int {
+            val before = rows.size
+            rows.removeAll { it.id == id }
+            return before - rows.size
+        }
     }
 
     private fun record(
