@@ -47,6 +47,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       code_changed: ${{ steps.filter.outputs.code_changed }}
+      main_changed: ${{ steps.filter.outputs.main_changed }}
     steps:
       - name: Checkout repository
         if: github.event_name == 'pull_request'
@@ -59,6 +60,7 @@ jobs:
           set -euo pipefail
           if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "main_changed=true" >> "$GITHUB_OUTPUT"
             echo "Non-PR event (${{ github.event_name }}): running full Stage 1 CI."
             exit 0
           fi
@@ -67,6 +69,11 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED"
           NON_DOC="$(printf '%s\n' "$CHANGED" | grep -Ev '^(docs/|.*\.md$|$)' || true)"
+          if printf '%s\n' "$CHANGED" | grep -q '^app/src/main/'; then
+            echo "main_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main_changed=false" >> "$GITHUB_OUTPUT"
+          fi
           if [ -n "$NON_DOC" ]; then
             echo "code_changed=true" >> "$GITHUB_OUTPUT"
             echo "Code/config changes detected — running full Stage 1 CI."
@@ -263,7 +270,7 @@ jobs:
   assemble-smoke:
     name: Assemble emulator APKs (x86_64)
     needs: [changes, unit]
-    if: needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
+    if: needs.changes.outputs.code_changed == 'true' && (needs.changes.outputs.main_changed == 'true' || !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -577,7 +584,7 @@ jobs:
   apk:
     name: Build ARM64 debug APK
     needs: [changes, unit]
-    if: needs.changes.outputs.code_changed == 'true' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off')
+    if: needs.changes.outputs.code_changed == 'true' && (needs.changes.outputs.main_changed == 'true' || !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -762,6 +769,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      MAIN_CHANGED: ${{ needs.changes.outputs.main_changed }}
       FAST_LANE: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SELF_HOSTED_CI != 'off') }}
     steps:
       - name: Verify required Stage 1 jobs succeeded
@@ -788,7 +796,7 @@ jobs:
             if [ "$res" != "success" ]; then
               # Fast lane: heavy native/E2E jobs are intentionally skipped and
               # run in the nightly/dispatch/merge_group full suite instead.
-              if [ "$FAST_LANE" = "true" ] && [ "$job" != "unit" ] && [ "$res" = "skipped" ]; then
+              if [ "$FAST_LANE" = "true" ] && [ "$job" != "unit" ] && [ "$res" = "skipped" ] && ! { [ "$MAIN_CHANGED" = "true" ] && { [ "$job" = "assemble-smoke" ] || [ "$job" = "apk" ]; }; }; then
                 echo "    (skipped in fast lane; covered by nightly full suite)"
               else
                 failed=1
