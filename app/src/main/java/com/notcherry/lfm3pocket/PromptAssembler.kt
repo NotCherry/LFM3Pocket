@@ -93,6 +93,8 @@ internal object PromptAssembler {
         val mediaCount: Int,
         val assistantPrefix: String,
         val budget: Budget,
+        /** Pre-rendered scene-ledger slice (#583 PR3), "" outside camera turns. */
+        val sceneSlice: String = "",
     )
 
     /** Per-section estimated token counts and omission counts; no content. */
@@ -100,6 +102,7 @@ internal object PromptAssembler {
     data class Report(
         val system: Int, val summary: Int, val sources: Int, val documents: Int,
         val history: Int, val toolTrace: Int, val ledger: Int, val total: Int,
+        val scene: Int = 0,
         val usable: Int, val nCtx: Int, val reservedOutput: Int,
         val omittedMessages: Int, val omittedSources: Int, val omittedTraceSteps: Int,
         val maskedSteps: Int, val windowStart: Int, val ladder: List<String>,
@@ -108,6 +111,7 @@ internal object PromptAssembler {
         fun logLine(): String =
             "prompt_sections system=$system summary=$summary sources=$sources " +
                 "documents=$documents history=$history tool_trace=$toolTrace ledger=$ledger " +
+                "scene=$scene " +
                 "total=$total usable=$usable omitted_msgs=$omittedMessages " +
                 "omitted_sources=$omittedSources omitted_trace_steps=$omittedTraceSteps " +
                 "masked_steps=$maskedSteps " +
@@ -153,6 +157,7 @@ internal object PromptAssembler {
          *  or via ladder step 1 on total overflow. */
         var maskingActive: Boolean = false
         var ledgerCap: Int = LEDGER_CAP_TOKENS
+        var sceneDropped: Boolean = false
         val ladder = mutableListOf<String>()
     }
 
@@ -266,6 +271,13 @@ internal object PromptAssembler {
             state.ladder.add("shrink-ledger")
             rendered = render(state)
         }
+        if (over() && state.inputs.sceneSlice.isNotEmpty() && !state.sceneDropped) {
+            // Last valve: the slice is already capped at 300 tokens; dropping
+            // it whole keeps the untrusted wrapper intact, unlike truncation.
+            state.sceneDropped = true
+            state.ladder.add("drop-scene")
+            rendered = render(state)
+        }
         return rendered
     }
 
@@ -310,8 +322,9 @@ internal object PromptAssembler {
         } else {
             ""
         }
+        val sceneSection = if (state.sceneDropped) "" else inputs.sceneSlice
         val prompt = systemSection + summarySection + sourcesSection + documentsSection +
-            "<|im_end|>\n" + historySection + traceSection + ledgerSection +
+            "<|im_end|>\n" + historySection + traceSection + sceneSection + ledgerSection +
             "<|im_start|>assistant\n" + inputs.assistantPrefix
         val mediaTokens = maxOf(0, inputs.mediaCount) * MEDIA_TOKEN_ESTIMATE
         val report = Report(
@@ -322,6 +335,7 @@ internal object PromptAssembler {
             history = estimateTokens(historySection) + mediaTokens,
             toolTrace = estimateTokens(traceSection),
             ledger = estimateTokens(ledgerSection),
+            scene = estimateTokens(sceneSection),
             total = estimateTokens(prompt) + mediaTokens,
             usable = inputs.budget.usable,
             nCtx = inputs.budget.nCtx,

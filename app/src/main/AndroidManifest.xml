@@ -107,6 +107,7 @@
         <activity android:name=".ToolConfirmationActivity" android:exported="false"/>
         <activity android:name=".HistoryActivity" android:exported="false"/>
         <activity android:name=".CameraCaptureActivity" android:exported="false"/>
+        <activity android:name=".CameraChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity
             android:name=".MainActivity"
             android:exported="false"

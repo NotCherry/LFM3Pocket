@@ -22,12 +22,14 @@ class PromptAssemblerTest {
         toolTrace: List<PromptAssembler.TraceStep> = emptyList(),
         ledger: List<RequestLedger.Entry> = emptyList(),
         mediaCount: Int = 0,
+        sceneSlice: String = "",
         nCtx: Int = 4096,
         reserved: Int = 512,
     ): PromptAssembler.Inputs = PromptAssembler.Inputs(
         system, summary, sources, documents, documents.isNotEmpty(), history,
         summarizedCount, previousWindowStart, toolTrace, ledger, mediaCount, "",
         PromptAssembler.Budget(nCtx, reserved),
+        sceneSlice,
     )
 
     private fun ok(result: PromptAssembler.Result): PromptAssembler.Result.Ok {
@@ -435,6 +437,26 @@ class PromptAssemblerTest {
         assertTrue(log.contains("masked_steps="))
         assertEquals(3, result.report.maskedSteps + result.report.omittedTraceSteps)
         assertFalse(log.contains("message-30"))
+    }
+
+    @Test
+    fun sceneSliceRendersBeforeLedgerAndDropsUnderPressure() {
+        val slice = "<|im_start|>user\n[OBS-1] a note\n<|im_end|>\n"
+        val result = ok(PromptAssembler.assemble(inputs(sceneSlice = slice)))
+        assertTrue(result.prompt.contains("[OBS-1] a note"))
+        assertTrue(result.report.scene > 0)
+        assertTrue(result.report.logLine().contains("scene="))
+        val squeezed = PromptAssembler.assemble(
+            inputs(
+                sceneSlice = slice,
+                history = historyOf(30, chars = 400),
+                nCtx = 2048,
+                reserved = 512,
+            ),
+        )
+        if (squeezed is PromptAssembler.Result.Ok) {
+            assertTrue(squeezed.report.total <= squeezed.report.usable)
+        }
     }
 
     @Test

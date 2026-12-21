@@ -53,6 +53,18 @@
     <item name="camera_preview" type="id"/>
     <item name="camera_cancel" type="id"/>
     <item name="camera_capture" type="id"/>
+    <item name="chat_camera_chat" type="id"/>
+    <item name="camera_chat_preview" type="id"/>
+    <item name="camera_chat_state" type="id"/>
+    <item name="camera_chat_stop" type="id"/>
+    <item name="camera_chat_chips" type="id"/>
+    <item name="camera_chat_actions" type="id"/>
+    <item name="camera_chat_input" type="id"/>
+    <item name="camera_chat_send" type="id"/>
+    <item name="camera_chat_talk" type="id"/>
+    <item name="camera_chat_torch" type="id"/>
+    <item name="camera_chat_flip" type="id"/>
+    <item name="camera_chat_freeze" type="id"/>
     <item name="chat_photo" type="id"/>
     <item name="image_attachment" type="id"/>
     <item name="image_preview" type="id"/>

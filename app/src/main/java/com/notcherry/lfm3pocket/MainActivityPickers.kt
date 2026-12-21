@@ -38,6 +38,15 @@ internal class MainActivityPickers(
         host.startActivityForResult(Intent(host, CameraCaptureActivity::class.java), MainActivity.TAKE_PHOTO)
     }
 
+    /** Camera chat (#583 PR3); permission denial degrades inside the screen. */
+    fun openCameraChat() {
+        if (host.isBusy()) return
+        if (host.chatShellSection != null) host.chatShellSection.collapseAttachTray()
+        val intent = Intent(host, CameraChatActivity::class.java)
+        intent.putExtra(CameraChatActivity.EXTRA_CONVERSATION_ID, host.historyConversationId)
+        host.startActivityForResult(intent, MainActivity.CAMERA_CHAT)
+    }
+
     fun pickDocument() {
         if (host.isBusy()) return
         if (host.chatShellSection != null) host.chatShellSection.collapseAttachTray()

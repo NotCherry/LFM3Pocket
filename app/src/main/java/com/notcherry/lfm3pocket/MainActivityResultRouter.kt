@@ -76,6 +76,32 @@ internal class MainActivityResultRouter(
             }
             return
         }
+        if (code == MainActivity.CAMERA_CHAT && result == Activity.RESULT_OK && data != null) {
+            val actionName = data.getStringExtra(CameraChatActivity.EXTRA_ACTION)
+            if (actionName != null) {
+                val action = SceneActions.Action.entries.firstOrNull { it.name == actionName }
+                val start = data.getLongExtra(
+                    CameraChatActivity.EXTRA_ACTION_START_EPOCH_SEC,
+                    -1L,
+                )
+                val request = action?.let {
+                    SceneActions.requestFromParts(
+                        it,
+                        data.getStringExtra(CameraChatActivity.EXTRA_ACTION_TITLE) ?: "",
+                        data.getStringExtra(CameraChatActivity.EXTRA_ACTION_CONTENT) ?: "",
+                        if (start > 0) start else null,
+                    )
+                }
+                if (request != null) host.proposeCameraAction(request)
+            } else {
+                host.sendCameraChat(
+                    data.getStringExtra(CameraChatActivity.EXTRA_QUESTION) ?: "",
+                    data.getStringExtra(CameraChatActivity.EXTRA_SCENE_SLICE) ?: "",
+                    data.getBooleanExtra(CameraChatActivity.EXTRA_VOICE, false),
+                )
+            }
+            return
+        }
         if (code == MainActivity.TAKE_PHOTO && result != Activity.RESULT_OK) {
             host.setChatStatus(host.getString(R.string.status_camera_closed_no_photo))
             return

@@ -103,6 +103,7 @@ internal class ChatShellSection(
     private var chatPanelView: ChatPanel? = null
     private var photoButtonView: Button? = null
     private var cameraButtonView: Button? = null
+    private var cameraChatButtonView: Button? = null
     private var documentButtonView: Button? = null
     private var attachTrayExpanded = false
     private var attachEnabled = true
@@ -306,6 +307,9 @@ internal class ChatShellSection(
         val camera = mediaButton(ui.getString(R.string.camera), R.drawable.ic_still_camera, false)
         cameraButtonView = camera
         camera.id = R.id.chat_camera
+        val cameraChat = mediaButton(ui.getString(R.string.camera_chat), R.drawable.ic_still_camera, false)
+        cameraChatButtonView = cameraChat
+        cameraChat.id = R.id.chat_camera_chat
         val document =
             mediaButton(
                 ui.getString(R.string.attach_document),
@@ -323,6 +327,7 @@ internal class ChatShellSection(
                 false,
                 photo,
                 camera,
+                cameraChat,
                 document,
             )
         } else {
@@ -330,9 +335,10 @@ internal class ChatShellSection(
                 attachTray,
                 ui.settingsActivity(),
                 48,
-                floatArrayOf(1f, 1f, 1.15f),
+                floatArrayOf(1f, 1f, 1.15f, 1.15f),
                 photo,
                 camera,
+                cameraChat,
                 document,
             )
         }
@@ -475,6 +481,8 @@ internal class ChatShellSection(
     fun photoButton(): Button? = photoButtonView
 
     fun cameraButton(): Button? = cameraButtonView
+
+    fun cameraChatButton(): Button? = cameraChatButtonView
 
     fun documentButton(): Button? = documentButtonView
 

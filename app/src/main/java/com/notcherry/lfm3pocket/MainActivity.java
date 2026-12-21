@@ -63,6 +63,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     static final int PICK_DRAFT_MODEL = 57;
     static final int PICK_TSTT_MODEL = 58;
     static final int PICK_MIRAGE_MODEL = 59;
+    static final int CAMERA_CHAT = 60;
 
     final MainActivityUiBuilder uiBuilder = new MainActivityUiBuilder(this);
     final MainActivityPickers pickers = new MainActivityPickers(this);
@@ -128,7 +129,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     boolean settingsLoaded;
     boolean imageSettingsLoaded;
     boolean settingsOpen;
-    Button photoButton, cameraButton, documentButton;
+    Button photoButton, cameraButton, documentButton, cameraChatButton;
     SearchConfig searchConfig = new SearchConfig(SearchProvider.SEARXNG, "", "", false);
     boolean searchEnabled = false;
     String searchEndpoint = "";
@@ -352,6 +353,26 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     void takePhoto() { pickers.takePhoto(); }
 
     void launchCameraCapture() { pickers.launchCameraCapture(); }
+
+    void openCameraChat() { pickers.openCameraChat(); }
+
+    /** Camera chat send (#583 PR3): queue the scene slice, then the normal send path. */
+    void sendCameraChat(String question, String sceneSlice, boolean voice) {
+        session = runtime.session();
+        if (session != null) session.setPendingSceneSlice(sceneSlice);
+        if (voice) {
+            voiceCoordinator.onRecordClicked();
+        } else {
+            send(question == null ? "" : question);
+        }
+    }
+
+    /** Camera action chip (#583 PR3): tainted Source.IMAGE onto the approval card. */
+    void proposeCameraAction(ToolRegistry.Request request) {
+        ToolCoordinator.Outcome outcome = ((Lfm3PocketApplication) getApplication())
+                .toolCoordinator().proposeTainted(request, ToolCoordinator.Source.IMAGE);
+        presentToolOutcome(request, outcome);
+    }
 
     void pickDocument() { pickers.pickDocument(); }
 

@@ -107,6 +107,7 @@ internal class MainActivityUiBuilder(
         host.chatPanel = host.chatShellSection.chatPanel()
         host.photoButton = host.chatShellSection.photoButton()
         host.cameraButton = host.chatShellSection.cameraButton()
+        host.cameraChatButton = host.chatShellSection.cameraChatButton()
         host.documentButton = host.chatShellSection.documentButton()
 
         // Constant text bottom navigation, below chat and settings alike.
@@ -118,6 +119,7 @@ internal class MainActivityUiBuilder(
 
         host.photoButton.setOnClickListener { host.pickPhoto() }
         host.cameraButton.setOnClickListener { host.takePhoto() }
+        host.cameraChatButton?.setOnClickListener { host.openCameraChat() }
         host.documentButton.setOnClickListener { host.pickDocument() }
         host.chatShellSection.bindVoiceToggle(Runnable { host.voiceCoordinator.onRecordClicked() })
         host.chatShellSection.bindSpeakToggle(Runnable { host.voiceCoordinator.toggleSpokenReply() })
