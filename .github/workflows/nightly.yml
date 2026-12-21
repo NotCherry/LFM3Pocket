@@ -137,6 +137,7 @@ jobs:
           {
             echo "> **Untested nightly — stable is pinned manually.** Do not rely on this build."
             echo "> Installs beside stable as \`dev.notcherry.hanami.nightly\` (separate data)."
+            echo "> Obtainium nightly updates: https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%20%22dev.notcherry.hanami.nightly%22%2C%20%22url%22%3A%20%22https%3A%2F%2Fgithub.com%2FNotCherry%2FLFM3Pocket%22%2C%20%22author%22%3A%20%22NotCherry%22%2C%20%22name%22%3A%20%22Hanami%20Nightly%22%2C%20%22additionalSettings%22%3A%20%22%7B%5C%22includePrereleases%5C%22%3A%20true%2C%20%5C%22apkFilterRegEx%5C%22%3A%20%5C%22Hanami-nightly-.%2A-arm64-v8a%5C%5C%5C%5C.apk%5C%22%2C%20%5C%22invertAPKFilter%5C%22%3A%20false%2C%20%5C%22autoApkFilterByArch%5C%22%3A%20false%2C%20%5C%22filterReleaseTitlesByRegEx%5C%22%3A%20%5C%22%5EHanami%20Nightly%5C%22%2C%20%5C%22fallbackToOlderReleases%5C%22%3A%20true%2C%20%5C%22releaseDateAsVersion%5C%22%3A%20true%2C%20%5C%22versionDetection%5C%22%3A%20false%7D%22%7D"
             echo
             echo "- Commit: \`$SHA\`"
             echo "- Date (UTC): $(date -u +%Y-%m-%d)"
