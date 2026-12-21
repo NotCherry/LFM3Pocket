@@ -390,7 +390,7 @@ private fun EmptyConversation(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    Column(Modifier.padding(vertical = space.space4)) {
+    Column(Modifier.padding(top = space.space4, bottom = space.space6)) {
         EmptyModelStateCard(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings)
         if (modelReady) {
             // With no model the setup state above already says what happens
