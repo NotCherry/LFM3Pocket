@@ -171,7 +171,7 @@ public final class ComposeHostE2eTest {
                     && target.getVisibleBounds().bottom <= height * 17 / 20) {
                 return target;
             }
-            device.swipe(width / 2, height * 3 / 4, width / 2, height / 4, 18);
+            device.swipe(width / 2, height * 2 / 3, width / 2, height / 4, 30);
             device.waitForIdle(1000L);
         }
         return device.findObject(By.res(packageName, resourceId));

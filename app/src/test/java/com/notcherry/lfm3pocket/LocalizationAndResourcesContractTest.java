@@ -83,7 +83,7 @@ public final class LocalizationAndResourcesContractTest {
     }
 
     @Test
-    public void chatMediaRailUsesScrollableRowAndInterfaceSizePresetsAreOrdered() throws Exception {
+    public void chatMediaRailUsesFlexibleRowsAndInterfaceSizePresetsAreOrdered() throws Exception {
         assertTrue(InterfaceSize.MIN < InterfaceSize.COMPACT);
         assertTrue(InterfaceSize.COMPACT < InterfaceSize.DEFAULT);
         assertTrue(InterfaceSize.DEFAULT < InterfaceSize.LARGE);
@@ -95,8 +95,8 @@ public final class LocalizationAndResourcesContractTest {
         String chatShell = new String(Files.readAllBytes(
                 root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ChatShellSection.kt")),
                 StandardCharsets.UTF_8);
-        assertTrue("Chat media buttons must use addScrollableButtonRail to prevent clipping at fontScale=2.0",
-                chatShell.contains("addScrollableButtonRail"));
+        assertTrue("Chat media buttons must use addFlexibleButtonRow two-row tray to prevent clipping",
+                chatShell.contains("addFlexibleButtonRow"));
     }
 
     private static Map<String, String> loadTranslatableStrings(Path xmlPath) throws Exception {
