@@ -153,6 +153,15 @@ Tap the link on your phone, confirm in Obtainium, and install. The universal
 APK and stable-release channel are preconfigured — no settings to type.
 Obtainium then keeps Hanami updated automatically from GitHub Releases.
 
+**Nightly channel (separate app, untested):** [**Add Hanami Nightly to Obtainium**](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%20%22dev.notcherry.hanami.nightly%22%2C%20%22url%22%3A%20%22https%3A%2F%2Fgithub.com%2FNotCherry%2FLFM3Pocket%22%2C%20%22author%22%3A%20%22NotCherry%22%2C%20%22name%22%3A%20%22Hanami%20Nightly%22%2C%20%22additionalSettings%22%3A%20%22%7B%5C%22includePrereleases%5C%22%3A%20true%2C%20%5C%22apkFilterRegEx%5C%22%3A%20%5C%22Hanami-nightly-.%2A-arm64-v8a%5C%5C%5C%5C.apk%5C%22%2C%20%5C%22invertAPKFilter%5C%22%3A%20false%2C%20%5C%22autoApkFilterByArch%5C%22%3A%20false%2C%20%5C%22filterReleaseTitlesByRegEx%5C%22%3A%20%5C%22%5EHanami%20Nightly%5C%22%2C%20%5C%22fallbackToOlderReleases%5C%22%3A%20true%2C%20%5C%22releaseDateAsVersion%5C%22%3A%20true%2C%20%5C%22versionDetection%5C%22%3A%20false%7D%22%7D)
+
+The nightly entry is preconfigured with prereleases on, the universal nightly
+APK filter, a release-title filter, and release-date-as-version (the nightly
+tag does not match the installed version-name format, so plain version
+detection cannot see nightly updates; the release date can, including
+same-day re-dispatches that replace the tag). If you added nightly manually
+before, delete that entry and re-add it from this link.
+
 <details>
 <summary>Manual setup / other APK variants</summary>
 
