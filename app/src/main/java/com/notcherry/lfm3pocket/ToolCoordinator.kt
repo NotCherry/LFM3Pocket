@@ -95,6 +95,14 @@ class ToolCoordinator(
         if (request == null) return denied("INVALID_REQUEST", "No validated request")
         val proposalSource = when (source) {
             Source.USER_ACTION, Source.MODEL_PROPOSAL -> source
+            // Camera turns (#583): pixel-derived proposals may only enter
+            // tainted, so they always land on the Approve/Reject card and
+            // can never take the USER_ACTION safe-execute path.
+            Source.IMAGE -> if (tainted) {
+                source
+            } else {
+                return denied("UNTRUSTED_SOURCE", "Untrusted content cannot authorize Android actions")
+            }
             else -> return denied("UNTRUSTED_SOURCE", "Untrusted content cannot authorize Android actions")
         }
         if (!permitted(request)) return permissionDenied(request)

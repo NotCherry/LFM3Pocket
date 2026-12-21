@@ -88,6 +88,7 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
     // @JvmName keeps the exact JVM name: internal members are otherwise
     // name-mangled, which would break the Java MainActivity callers.
     /** Mic icon in the composer pill (ChatShellSection.bindVoiceToggle). */
+    @JvmName("onRecordClicked")
     internal fun onRecordClicked() {
         val runtime = deps.runtime
         if (runtime != null && runtime.voice().isListening()) {

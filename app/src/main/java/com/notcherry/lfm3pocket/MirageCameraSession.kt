@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.util.Log
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -44,6 +46,7 @@ class MirageCameraSession(
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
+    private var camera: Camera? = null
 
     @Volatile
     var running: Boolean = false
@@ -71,7 +74,7 @@ class MirageCameraSession(
                     imageAnalysis.setAnalyzer(analysisExecutor) { proxy -> analyze(proxy) }
                     analysis = imageAnalysis
                     cameraProvider.unbindAll()
-                    cameraProvider.bindToLifecycle(
+                    camera = cameraProvider.bindToLifecycle(
                         lifecycleOwner,
                         if (frontCamera) {
                             CameraSelector.DEFAULT_FRONT_CAMERA
@@ -91,12 +94,32 @@ class MirageCameraSession(
         )
     }
 
+    /** Torch on/off when the bound camera has a flash unit; no-op otherwise. */
+    fun setTorch(on: Boolean) {
+        val bound = camera ?: return
+        if (bound.cameraInfo.hasFlashUnit()) bound.cameraControl.enableTorch(on)
+    }
+
+    /** Tap-to-focus at preview coordinates; failures are reported, never fatal. */
+    fun focusAt(previewView: PreviewView, x: Float, y: Float) {
+        val bound = camera ?: return
+        try {
+            val point = previewView.meteringPointFactory.createPoint(x, y)
+            bound.cameraControl.startFocusAndMetering(
+                FocusMeteringAction.Builder(point).build(),
+            )
+        } catch (failure: Exception) {
+            onError("Mirage focus failed: " + failure.message)
+        }
+    }
+
     /** Stops analysis immediately; safe to call repeatedly. */
     fun stop() {
         running = false
         analysis?.clearAnalyzer()
         provider?.unbindAll()
         analysis = null
+        camera = null
         gate.reset()
     }
 

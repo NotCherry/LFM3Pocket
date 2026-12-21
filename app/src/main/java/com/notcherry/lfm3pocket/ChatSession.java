@@ -324,6 +324,9 @@ public final class ChatSession {
     private int summarizedMessageCount;
     /** Deterministic request ledger (#571), oldest first; mirrors Room request_ledger. */
     private final List<RequestLedger.Entry> ledgerEntries=new ArrayList<>();
+    /** Scene-ledger slice (#583 PR3) queued by the camera chat screen for the next turn. */
+    private String pendingSceneSlice="";
+    private volatile String activeSceneSlice="";
     private ChatSnapshot latestSnapshot=new ChatSnapshot(Collections.emptyList(),"",false);
     private final ChatSessionState stateFlow=new ChatSessionState(latestSnapshot);
 
@@ -583,6 +586,11 @@ public final class ChatSession {
         return submit(question,attachments,false,"",tokens);
     }
 
+    /** Queues the untrusted scene slice for exactly the next submitted turn. */
+    public synchronized void setPendingSceneSlice(String slice) {
+        pendingSceneSlice=slice==null?"":slice;
+    }
+
     public synchronized boolean submit(String text,String media,String kind,boolean useSearch,String endpoint,int maxTokens) {
         List<Attachment> attachments=media==null || media.isEmpty()?Collections.emptyList()
                 :Collections.singletonList(new Attachment(media,"voice recording".equalsIgnoreCase(kind)
@@ -674,6 +682,7 @@ public final class ChatSession {
                 false,null,primaryImage.isEmpty()?null:primaryImage,null,turnRefs));
         List<Message> history=new ArrayList<>(messages);
         Turn turn=new Turn(++epoch,model.getAsLong(),useSearch,question,turnMedia,new ArrayList<>(activeDocuments),turnImagePaths,currentReasoningLevel());active=turn;
+        activeSceneSlice=pendingSceneSlice;pendingSceneSlice="";
         StringBuilder note=new StringBuilder();
         if(!submittedImages.isEmpty()) note.append("[+").append(submittedImages.size())
                 .append(submittedImages.size()==1?" photo]":" photos]");
@@ -1010,7 +1019,7 @@ public final class ChatSession {
                     for(LfmToolCatalog.ToolSpec spec:LfmToolCatalog.coreTools(caps)) {
                         activeTools.put(spec.name,spec);
                     }
-                    boolean turnTainted=docContext;
+                    boolean turnTainted=docContext || !activeSceneSlice.isEmpty();
                     List<PromptAssembler.TraceStep> toolTrace=new ArrayList<>();
                     int errorRetries=0;
                     int webSearchCalls=0;
@@ -2171,7 +2180,7 @@ public final class ChatSession {
                 historyItems,summarizedMessageCount,previousStart,
                 toolTrace==null?Collections.emptyList():toolTrace,ledger,mediaCount,level.promptPrefix(),
                 new PromptAssembler.Budget(inferenceSettings().contextTokens,
-                        Math.max(0,reservedOutput))));
+                        Math.max(0,reservedOutput)),activeSceneSlice));
         PromptAssembler.Report report=result instanceof PromptAssembler.Result.Ok
                 ? ((PromptAssembler.Result.Ok)result).getReport()
                 : ((PromptAssembler.Result.Overflow)result).getReport();

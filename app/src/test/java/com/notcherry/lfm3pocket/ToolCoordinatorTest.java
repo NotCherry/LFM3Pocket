@@ -49,6 +49,20 @@ public class ToolCoordinatorTest {
         assertTrue(c.propose(request("toggle_flashlight","{\"on\":false}"),ToolCoordinator.Source.USER_ACTION).result.succeeded);
         assertEquals(1,effects.get());
     }
+    @Test public void imageProposalsOnlyEnterTaintedAndNeedConsent(){
+        AtomicInteger effects=new AtomicInteger();
+        ToolCoordinator c=new ToolCoordinator(r->{effects.incrementAndGet();return new AndroidActionExecutor.ActionResult(true,"DONE","");},r->true,()->0);
+        ToolRegistry.Request note=request("note_create","{\"title\":\"t\",\"content\":\"c\"}");
+        assertEquals("UNTRUSTED_SOURCE",c.propose(note,ToolCoordinator.Source.IMAGE).status);
+        ToolCoordinator.Outcome p=c.proposeTainted(note,ToolCoordinator.Source.IMAGE);
+        assertEquals("PENDING_CONFIRMATION",p.status);
+        assertEquals(ToolCoordinator.Source.IMAGE,p.proposal.source);
+        assertTrue(p.proposal.tainted);
+        assertEquals(ToolCoordinator.Risk.CONFIRM,p.proposal.risk);
+        assertEquals(0,effects.get());
+        assertTrue(c.approve(p.proposal.id).result.succeeded);
+        assertEquals(1,effects.get());
+    }
     @Test public void handlerFailureNeverBecomesSuccessAndDisplayEscapesControlCharacters(){
         ToolCoordinator c=new ToolCoordinator(r->{throw new SecurityException("Denied");},r->true,()->0);
         ToolCoordinator.Outcome p=c.propose(request("copy_text","{\"text\":\"a\\n\\u202Ehidden\"}"),ToolCoordinator.Source.MODEL_PROPOSAL);
