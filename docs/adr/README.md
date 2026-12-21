@@ -103,6 +103,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0069](0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode | Accepted (OFF by default; explicit consent + JSON preview dialog) |
 | [0070](0070-kotlin-first.md) | Kotlin-first for new code; staged Java migration | Accepted |
 | [0071](0071-optional-cactus-mirage-vision.md) | Optional Cactus Mirage vision support model | Accepted |
+| [0072](0072-paddleocr-quality-text-preprocessor.md) | PaddleOCR quality text preprocessor (runtime spike criteria) | Proposed (draft; runtime not chosen, no measurements yet) |
 
 ## Numbering gaps
 
