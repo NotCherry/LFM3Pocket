@@ -51,7 +51,7 @@ Violating any of these will break CI or cause production/release-only regression
 Before any UI change read `docs/design-standards.md` (taste and hard rules,
 decided 2026-12-18) and `docs/DESIGN.md` (tokens). Non-negotiables: zero
 emoji, class through removal, typography and spacing over borders and
-chips, 28dp margin on an 8pt grid, one gold action per screen, app
+chips, 16dp margin on an 8pt grid, one gold action per screen, app
 language on every surface, human sentences instead of raw parameters.
 A UI PR states how it satisfies the checklist in
 `docs/design-standards.md`; breaking a rule on purpose requires naming

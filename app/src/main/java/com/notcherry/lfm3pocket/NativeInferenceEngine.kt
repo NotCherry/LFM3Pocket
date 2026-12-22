@@ -217,7 +217,10 @@ class NativeInferenceEngine internal constructor(
                 },
             )
         } catch (_: OutOfMemoryError) {
-            "Could not process this image on this phone (out of memory). Try a smaller photo."
+            // Graceful OOM: the turn ends with this message, busy state
+            // clears in ChatSession, the app does not crash.
+            "Ran out of memory while generating. Close other apps or use a " +
+                "smaller model, then try again. Your chat is saved."
         } catch (error: Throwable) {
             val message = error.message
             // Java String.isBlank() uses Character.isWhitespace; Kotlin isBlank() also

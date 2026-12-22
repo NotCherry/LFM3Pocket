@@ -358,7 +358,7 @@ class CameraChatActivity : ComponentActivity() {
 
         val overlay = LinearLayout(this)
         overlay.orientation = LinearLayout.VERTICAL
-        overlay.setPadding(dp(28), dp(16), dp(28), dp(16))
+        overlay.setPadding(dp(16), dp(16), dp(16), dp(16))
         StillwaterUi.applySystemAndImeInsets(this, overlay, 0, 0, 0, 0)
 
         val top = LinearLayout(this)

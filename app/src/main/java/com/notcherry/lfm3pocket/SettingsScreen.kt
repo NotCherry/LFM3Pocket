@@ -51,18 +51,11 @@ import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 fun SettingsScreen(
     packageName: String,
     modelSummary: String,
-    contextTokens: String,
-    threads: String,
-    maxTokens: String,
     searchEndpoint: String,
     searchEnabled: Boolean,
     error: String?,
-    onContextChange: (String) -> Unit,
-    onThreadsChange: (String) -> Unit,
-    onTokensChange: (String) -> Unit,
     onEndpointChange: (String) -> Unit,
     onSearchEnabledChange: (Boolean) -> Unit,
-    onSaveInference: () -> Unit,
     onSaveSearch: () -> Unit,
     modifier: Modifier = Modifier,
     interfaceScale: Float = InterfaceSize.DEFAULT,
@@ -70,10 +63,7 @@ fun SettingsScreen(
 ) {
     val tag = { name: String -> "$packageName:id/$name" }
     // Instant save: edits persist through the callbacks, no Save button.
-    var firstInference by remember { mutableStateOf(true) }
-    LaunchedEffect(contextTokens, threads, maxTokens) {
-        if (firstInference) firstInference = false else onSaveInference()
-    }
+    // Context/threads/response are automatic; no limit fields to save.
     var firstSearch by remember { mutableStateOf(true) }
     LaunchedEffect(searchEndpoint, searchEnabled) {
         if (firstSearch) firstSearch = false else onSaveSearch()
@@ -184,25 +174,10 @@ fun SettingsScreen(
             Text(stringResource(R.string.model_section), style = type.title, color = atlas.ink)
             Text(modelSummary, style = type.bodySmall, color = atlas.inkMuted)
             Text(stringResource(R.string.inference_heading), style = type.title, color = atlas.ink)
-            StepperField(
-                stringResource(R.string.context_label),
-                stringResource(R.string.context_hint),
-                contextTokens, onContextChange,
-                InferenceSettings.CONTEXT_STEP_TOKENS, InferenceSettings.MIN_CONTEXT_TOKENS,
-                InferenceSettings.MAX_CONTEXT_TOKENS, fieldColors,
-                Modifier.fillMaxWidth().testTag(tag("settings_context")),
-            )
-            StepperField(
-                stringResource(R.string.decode_threads_label),
-                stringResource(R.string.decode_threads_hint),
-                threads, onThreadsChange, 1, 1, 8, fieldColors,
-                Modifier.fillMaxWidth().testTag(tag("settings_threads")),
-            )
-            StepperField(
-                stringResource(R.string.response_tokens_label),
-                stringResource(R.string.response_tokens_hint),
-                maxTokens, onTokensChange, 1, 1, 2048, fieldColors,
-                Modifier.fillMaxWidth().testTag(tag("settings_tokens")),
+            Text(
+                stringResource(R.string.inference_automatic_hint),
+                style = type.bodySmall,
+                color = atlas.inkMuted,
             )
             Text(stringResource(R.string.benchmark_heading), style = type.title, color = atlas.ink)
             Text(
@@ -240,8 +215,7 @@ fun SettingsScreen(
             }
         }
         // Batch 5: instant save with confirmation, no sticky save bar.
-        // Edits call the save callbacks directly (see StepperField wiring
-        // through onContextChange etc. in the host); this line is the receipt.
+        // Edits call the save callbacks directly; this line is the receipt.
         Text(
             stringResource(R.string.settings_saved_confirmation),
             style = type.bodySmall,
@@ -277,45 +251,3 @@ private fun InterfacePresetChip(
     }
 }
 
-@Composable
-private fun StepperField(
-    title: String,
-    hint: String,
-    value: String,
-    onChange: (String) -> Unit,
-    step: Int,
-    min: Int,
-    max: Int,
-    colors: androidx.compose.material3.TextFieldColors,
-    modifier: Modifier = Modifier,
-) {
-    val atlas = MaterialTheme.atlasColors
-    val type = MaterialTheme.atlasTypography
-    Text(title, style = type.body, color = atlas.ink)
-    Text(hint, style = type.bodySmall, color = atlas.inkMuted)
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-        TextButton(
-            onClick = { onChange(nudge(value, -step, min, max)) },
-            modifier = Modifier.minimumInteractiveComponentSize(),
-            colors = StillwaterControls.textButtonColors(),
-        ) { Text("–") }
-        OutlinedTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            colors = colors,
-            modifier = modifier.weight(1f),
-        )
-        TextButton(
-            onClick = { onChange(nudge(value, step, min, max)) },
-            modifier = Modifier.minimumInteractiveComponentSize(),
-            colors = StillwaterControls.textButtonColors(),
-        ) { Text("+") }
-    }
-}
-
-private fun nudge(value: String, delta: Int, min: Int, max: Int): String {
-    val current = value.toIntOrNull() ?: min
-    return (current + delta).coerceIn(min, max).toString()
-}

@@ -53,8 +53,10 @@ class ComposeTextReadableTest {
         // Instant save (#555): one Saved receipt instead of Save buttons.
         assertDisplayedWithoutOverflow("Saved")
         assertDisplayedWithoutOverflow("Interface size")
-        assertScrollableDisplayedWithoutOverflow("Context")
-        assertScrollableDisplayedWithoutOverflow("Decode threads")
+        assertScrollableDisplayedWithoutOverflow(
+            "Context, threads and response length are automatic. Replies run until " +
+                "the model finishes or the context fills; Stop ends them anytime.",
+        )
         assertScrollableDisplayedWithoutOverflow("Model")
     }
 
@@ -68,15 +70,21 @@ class ComposeTextReadableTest {
         assertDisplayedWithoutOverflow("Ustawienia")
         assertDisplayedWithoutOverflow("Zapisano")
         assertDisplayedWithoutOverflow("Rozmiar interfejsu")
-        assertScrollableDisplayedWithoutOverflow("Kontekst")
-        assertScrollableDisplayedWithoutOverflow("Wątki dekodowania")
+        assertScrollableDisplayedWithoutOverflow(
+            "Kontekst, wątki i długość odpowiedzi ustawiają się automatycznie. " +
+                "Odpowiedź trwa, aż model skończy albo kontekst się zapełni; " +
+                "Stop przerywa ją w każdej chwili.",
+        )
         assertScrollableDisplayedWithoutOverflow("Model")
     }
 
     @Test fun settingsScreenReadableAtSmallFont() {
         renderSettings(fontScale = 0.85f, widthDp = 411, heightDp = 800, locale = Locale.ENGLISH)
         assertDisplayedWithoutOverflow("Settings")
-        assertScrollableDisplayedWithoutOverflow("Response tokens")
+        assertScrollableDisplayedWithoutOverflow(
+            "Context, threads and response length are automatic. Replies run until " +
+                "the model finishes or the context fills; Stop ends them anytime.",
+        )
         assertDisplayedWithoutOverflow("Compact")
     }
 
@@ -203,27 +211,17 @@ class ComposeTextReadableTest {
                 LocalConfiguration provides configuration,
             ) {
                 PocketTheme {
-                    var contextTokens by remember { mutableStateOf("4096") }
-                    var threads by remember { mutableStateOf("4") }
-                    var maxTokens by remember { mutableStateOf("512") }
                     var endpoint by remember { mutableStateOf("") }
                     var search by remember { mutableStateOf(false) }
                     var size by remember(interfaceScale) { mutableFloatStateOf(interfaceScale) }
                     SettingsScreen(
                         packageName = packageName,
                         modelSummary = "Model: None selected",
-                        contextTokens = contextTokens,
-                        threads = threads,
-                        maxTokens = maxTokens,
                         searchEndpoint = endpoint,
                         searchEnabled = search,
                         error = null,
-                        onContextChange = { contextTokens = it },
-                        onThreadsChange = { threads = it },
-                        onTokensChange = { maxTokens = it },
                         onEndpointChange = { endpoint = it },
                         onSearchEnabledChange = { search = it },
-                        onSaveInference = {},
                         onSaveSearch = {},
                         modifier = Modifier.fillMaxSize(),
                         interfaceScale = size,

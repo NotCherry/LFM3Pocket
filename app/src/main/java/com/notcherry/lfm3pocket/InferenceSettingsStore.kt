@@ -1,5 +1,6 @@
 package com.notcherry.lfm3pocket
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
@@ -14,7 +15,8 @@ private val Context.inferencePreferences by preferencesDataStore(
 
 /** One application-scoped DataStore instance; UI operations are asynchronous and atomic. */
 class InferenceSettingsStore(context: Context) {
-    private val store=context.applicationContext.inferencePreferences
+    private val context: Context = context.applicationContext
+    private val store=this.context.inferencePreferences
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val contextKey=intPreferencesKey("context")
     private val threadsKey=intPreferencesKey("threads")
@@ -28,32 +30,23 @@ class InferenceSettingsStore(context: Context) {
         scope.launch {
             try {
                 val p=store.data.first()
-                val threads = if (p[threadsInitializedKey] == true) {
-                    p[threadsKey] ?: InferenceSettings.DEFAULT.threads
-                } else {
-                    // First launch: detect big/mid cores (or PocketPal 80% fallback).
-                    CpuTopology.recommendedDecodeThreads()
-                }
+                // Context/threads/response are automatic (no limit settings);
+                // persisted values from older versions are ignored on load.
+                val am = context.getSystemService(ActivityManager::class.java)
+                val totalRam = am?.let {
+                    val info = ActivityManager.MemoryInfo()
+                    it.getMemoryInfo(info)
+                    info.totalMem
+                } ?: 0L
                 val gpuBackend = p[gpuBackendKey]?.let { GpuBackend.fromWire(it) }
                     ?: GpuBackend.fromLegacyToggle(p[gpuOffloadKey] ?: InferenceSettings.DEFAULT.gpuOffload)
-                val settings=try {
-                    InferenceSettings(
-                        p[contextKey]?:InferenceSettings.DEFAULT.contextTokens,
-                        threads,
-                        p[maxKey]?:InferenceSettings.DEFAULT.maxTokens,
-                        p[promptLookupKey]?:InferenceSettings.DEFAULT.promptLookup,
-                        ReasoningLevel.fromWire(p[reasoningLevelKey]),
-                        gpuBackend,
-                    )
-                } catch(e: IllegalArgumentException) { InferenceSettings.DEFAULT }
-                if (p[threadsInitializedKey] != true) {
-                    store.edit { prefs ->
-                        prefs[threadsKey] = settings.threads
-                        prefs[threadsInitializedKey] = true
-                        if (prefs[contextKey] == null) prefs[contextKey] = settings.contextTokens
-                        if (prefs[maxKey] == null) prefs[maxKey] = settings.maxTokens
-                    }
-                }
+                val settings = InferenceSettings.automatic(
+                    totalRam,
+                    CpuTopology.recommendedDecodeThreads(),
+                    p[promptLookupKey] ?: InferenceSettings.DEFAULT.promptLookup,
+                    ReasoningLevel.fromWire(p[reasoningLevelKey]),
+                    gpuBackend,
+                )
                 success.accept(settings)
             } catch(e: Exception) {
                 if(e is CancellationException)throw e

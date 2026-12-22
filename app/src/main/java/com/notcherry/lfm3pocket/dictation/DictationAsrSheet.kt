@@ -108,7 +108,7 @@ internal fun DictationAsrSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = space.space2),
+                .padding(horizontal = space.screen, vertical = space.space2),
         ) {
             Text(
                 text = stringResource(R.string.dictation_sheet_asr_title),

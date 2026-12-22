@@ -69,7 +69,7 @@ internal fun ChatToolCard(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    // Design standards: 28dp margin on the 8pt grid, serif question, sans facts,
+    // Design standards: 16dp margin on the 8pt grid, serif question, sans facts,
     // no duplicated "Android action" heading — the question is the heading.
     // Only the details/result body scrolls. Dismiss, risk, status and
     // Approve/Reject are pinned outside any scroll so the decision and its

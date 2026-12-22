@@ -70,6 +70,17 @@ class PromptAssemblerTest {
     }
 
     @Test
+    fun unlimitedResponseReserveIsClampedSoPromptKeepsRoom() {
+        // Response budget == whole context (no limit setting): the prompt
+        // reserve is a floor of answer room, clamped, not the full budget.
+        val budget = PromptAssembler.Budget(nCtx = 8192, requestedReservedOutput = 8192)
+        assertEquals(PromptAssembler.MAX_RESERVED_OUTPUT_TOKENS, budget.reservedOutput)
+        assertEquals(8192 - 512 - 256, budget.usable)
+        val result = ok(PromptAssembler.assemble(inputs(nCtx = 8192, reserved = 8192)))
+        assertEquals(512, result.report.reservedOutput)
+    }
+
+    @Test
     fun normalPromptIsByteIdenticalToPreAssemblerLayout() {
         val result = ok(
             PromptAssembler.assemble(

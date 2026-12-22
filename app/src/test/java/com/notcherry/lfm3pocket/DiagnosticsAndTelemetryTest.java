@@ -229,7 +229,7 @@ public final class DiagnosticsAndTelemetryTest {
         InferenceSettings opencl = new InferenceSettings(4096, 4, 512, false, ReasoningLevel.AUTO, GpuBackend.OPENCL);
         assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto, gpuOffload=true, gpuBackend=opencl",
                 CrashLogSettingsSection.formatInferenceLimits(opencl, 8));
-        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=512, promptLookup=false, reasoning=auto, gpuOffload=false, gpuBackend=off",
+        assertEquals("ctx=4096, threads=4, batchThreads(recommended)=6, maxTokens=4096, promptLookup=false, reasoning=auto, gpuOffload=false, gpuBackend=off",
                 CrashLogSettingsSection.formatInferenceLimits(null, 8));
     }
 

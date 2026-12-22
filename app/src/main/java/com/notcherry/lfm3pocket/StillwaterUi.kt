@@ -377,7 +377,7 @@ internal object StillwaterUi {
     internal fun settingsCard(parent: LinearLayout, kickerText: String?): LinearLayout {
         val context = parent.context
         val density = context.resources.displayMetrics.density
-        val pad = Math.round(18 * density)
+        val pad = Math.round(14 * density)
         val card = LinearLayout(context)
         card.orientation = LinearLayout.VERTICAL
         card.background = box(context, RAISED, BORDER_SUBTLE, 16f)

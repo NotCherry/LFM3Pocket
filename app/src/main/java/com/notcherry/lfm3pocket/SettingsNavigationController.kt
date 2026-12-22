@@ -204,7 +204,7 @@ internal class SettingsNavigationController(private val ui: SettingsUiFactory) {
 
         val container = LinearLayout(ui.settingsActivity())
         container.orientation = LinearLayout.VERTICAL
-        // The content column already carries the single 28dp margin
+        // The content column already carries the single 16dp margin
         // (#560); adding horizontal padding here would double it.
         container.setPadding(0, ui.dp(8), 0, ui.dp(4))
         searchContainer = container

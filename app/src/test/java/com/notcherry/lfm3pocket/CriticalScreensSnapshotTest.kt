@@ -1,7 +1,10 @@
 package com.notcherry.lfm3pocket
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.accessibility.AccessibilityRenderExtension
@@ -299,6 +302,88 @@ class CriticalScreensSnapshotTest {
                     onNewChat = {},
                     onScrollToMessageConsumed = {},
                 )
+            }
+        }
+    }
+
+    @Test
+    fun historyNarrow() {
+        // Defect 2026-12-22: 28dp margins squished content on the sides
+        // and the stock undo snackbar covered much of the list. Narrow
+        // 320dp width (no extra test padding — the screen margin is the
+        // only one) at fontScale 1.0 and 2.0, plus the compact one-line
+        // undo bar with a long title that used to wrap over lines.
+        val now = System.currentTimeMillis()
+        val conversations = listOf(
+            HistoryPreview(
+                id = "today",
+                title = "Train to Gdańsk and the very long contract review thread",
+                preview = "The train costs 189 zł and leaves at 06:12 from platform two.",
+                updatedAt = now,
+            ),
+            HistoryPreview(
+                id = "earlier",
+                title = "Meeting notes",
+                preview = "Decisions and action items for the team.",
+                updatedAt = now - 9 * 86_400_000L,
+            ),
+        )
+        for ((name, locale, font) in listOf(
+            Triple("history_narrow_en", "en", 1.0f),
+            Triple("history_narrow_pl_font2", "pl", 2.0f),
+        )) {
+            paparazzi.unsafeUpdateConfig(
+                deviceConfig = DeviceConfig.PIXEL_5.copy(locale = locale, fontScale = font),
+            )
+            paparazzi.snapshot(name = name) {
+                PocketTheme {
+                    Box(Modifier.width(320.dp).height(640.dp)) {
+                        HistoryScreen(
+                            packageName = "dev.notcherry.hanami",
+                            conversations = conversations,
+                            selected = null,
+                            loading = false,
+                            error = null,
+                            searchQuery = "",
+                            searchResults = emptyList(),
+                            searchLoading = false,
+                            scrollToMessageId = null,
+                            onSearchQueryChange = {},
+                            onOpen = {},
+                            onOpenSearchHit = {},
+                            onContinueChat = {},
+                            onDeleteConversation = {},
+                            onDeleteAll = {},
+                            onBack = {},
+                            onNewChat = {},
+                            onScrollToMessageConsumed = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun historyUndoBarNarrow() {
+        for ((name, locale, font) in listOf(
+            Triple("history_undo_narrow_en", "en", 1.0f),
+            Triple("history_undo_narrow_pl_font2", "pl", 2.0f),
+        )) {
+            paparazzi.unsafeUpdateConfig(
+                deviceConfig = DeviceConfig.PIXEL_5.copy(locale = locale, fontScale = font),
+            )
+            paparazzi.snapshot(name = name) {
+                PocketTheme {
+                    Box(Modifier.width(320.dp).padding(16.dp)) {
+                        HistoryUndoSnackbar(
+                            message = "Deleted Train to Gdańsk and the very long " +
+                                "contract review thread with all the details",
+                            actionLabel = if (locale == "pl") "Cofnij" else "Undo",
+                            onAction = {},
+                        )
+                    }
+                }
             }
         }
     }

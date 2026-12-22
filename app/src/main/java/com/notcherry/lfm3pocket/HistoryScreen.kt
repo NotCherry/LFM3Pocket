@@ -544,9 +544,15 @@ internal fun HistoryScreen(
         hostState = snackbarHostState,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .padding(horizontal = space.screen, vertical = space.space3)
+            .padding(horizontal = space.screen, vertical = space.space2)
             .testTag(tag("history_undo_snackbar")),
-    )
+    ) { data ->
+        HistoryUndoSnackbar(
+            message = data.visuals.message,
+            actionLabel = data.visuals.actionLabel,
+            onAction = { data.performAction() },
+        )
+    }
     }
     HistoryDeleteDialogs(
         packageName = packageName,
@@ -557,6 +563,53 @@ internal fun HistoryScreen(
             confirmDeleteAll = false
         },
     )
+}
+
+/**
+ * Compact undo bar for swipe-delete. The stock Material snackbar wrapped
+ * the (long) conversation title over several lines and covered a big
+ * slice of the list for the whole undo window (Dawid, 2026-12-22).
+ * One ellipsized line, 48dp tall, Undo always reachable — also at
+ * fontScale 2.0, where the message shrinks instead of the action.
+ */
+@Composable
+internal fun HistoryUndoSnackbar(
+    message: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
+            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+            .padding(start = space.space3, end = space.space1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            message,
+            style = type.bodySmall,
+            color = atlas.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!actionLabel.isNullOrBlank()) {
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.minimumInteractiveComponentSize(),
+                contentPadding = PaddingValues(horizontal = space.space2, vertical = space.space1),
+                colors = ButtonDefaults.textButtonColors(contentColor = atlas.ink),
+            ) {
+                Text(actionLabel, style = type.bodySmall, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
 }
 
 /**

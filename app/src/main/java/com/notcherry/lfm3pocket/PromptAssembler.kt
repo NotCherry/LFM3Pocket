@@ -50,10 +50,21 @@ internal object PromptAssembler {
     /** Projector tokens per attached medium are not in the text; reserve a
      *  conservative estimate so media cannot silently eat the budget. */
     const val MEDIA_TOKEN_ESTIMATE = 256
+    const val MAX_RESERVED_OUTPUT_TOKENS = 512
     private const val DOCS_PERCENT_OF_USABLE = 40
 
-    /** usable = n_ctx - reserved output - safety margin for estimator error. */
-    data class Budget(val nCtx: Int, val reservedOutput: Int) {
+    /**
+     * usable = n_ctx - reserved output - safety margin for estimator error.
+     * The reserve is a floor of guaranteed answer room, not a response
+     * cap: callers pass the (now unlimited) response budget, so it is
+     * clamped to [MAX_RESERVED_OUTPUT_TOKENS] — otherwise an unlimited
+     * response would reserve the whole context and starve the prompt.
+     * The answer may still grow past the reserve into whatever context
+     * the prompt did not use.
+     */
+    data class Budget(val nCtx: Int, val requestedReservedOutput: Int) {
+        val reservedOutput: Int = requestedReservedOutput
+            .coerceIn(0, MAX_RESERVED_OUTPUT_TOKENS)
         val safetyMargin: Int = when {
             nCtx <= 8192 -> 256
             nCtx <= 32768 -> 512
