@@ -22,7 +22,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Worker(c
     ): Result {
         val cancel = ModelDownloadCancelToken()
         val title = app.getString(R.string.model_download_notification_title)
-        ModelDownloadProgressRelay.setListener { k, label, percent ->
+        ModelDownloadProgressRelay.setListener(kind) { k, label, percent ->
             if (k != null) {
                 ModelDownloadNotifications.showProgress(app, k, title, label, percent)
             }
@@ -42,7 +42,7 @@ class ModelDownloadWorker(context: Context, params: WorkerParameters) : Worker(c
                 ModelDownloadOutcomes.workManagerResult(outcome)
             }
         } finally {
-            ModelDownloadProgressRelay.setListener(null)
+            ModelDownloadProgressRelay.setListener(kind, null)
             ModelDownloadNotifications.dismiss(app, kind)
         }
     }

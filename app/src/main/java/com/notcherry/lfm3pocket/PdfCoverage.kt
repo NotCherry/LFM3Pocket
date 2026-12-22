@@ -1,7 +1,9 @@
 package com.notcherry.lfm3pocket
 
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
 
@@ -42,6 +44,7 @@ data class PdfCoverage(
  */
 object PdfCoverageAnalyzer {
     private const val MAX_INFLATED_BYTES = 2 * 1024 * 1024
+    private const val INFLATE_CHUNK_BYTES = 16 * 1024
     private val OBJECT = Regex("""(\d+)\s+\d+\s+obj\b(.*?)\bendobj""", RegexOption.DOT_MATCHES_ALL)
     private val PAGE_TYPE = Regex("""/Type\s*/Page(?![A-Za-z])""")
     private val PAGES_TYPE = Regex("""/Type\s*/Pages(?![A-Za-z])""")
@@ -53,39 +56,51 @@ object PdfCoverageAnalyzer {
 
     private class PdfObject(val dict: String, val stream: ByteArray?)
 
-    fun analyze(file: File?): PdfCoverage {
+    fun analyze(file: File?, cancelled: AtomicBoolean? = null): PdfCoverage {
         val len = file?.length() ?: 0L
         return if (file == null || !file.isFile || len !in 16..DocumentAttachmentReader.MAX_PDF_BYTES) {
             PdfCoverage(0, emptyList(), emptyList(), false)
         } else {
-            analyze(file.readBytes())
+            analyze(file.readBytes(), cancelled)
         }
     }
 
-    fun analyze(data: ByteArray): PdfCoverage {
-        val latin = String(data, StandardCharsets.ISO_8859_1)
-        val objects = HashMap<Int, PdfObject>()
-        if (data.size >= 16 && latin.startsWith("%PDF-") && !latin.contains("/Encrypt")) {
-            for (match in OBJECT.findAll(latin)) {
-                val id = match.groupValues[1].toIntOrNull() ?: continue
-                objects[id] = parseObject(match.groupValues[2])
-            }
-        }
-        val pageIds = orderedPageIds(objects)
+    fun analyze(data: ByteArray, cancelled: AtomicBoolean? = null): PdfCoverage {
+        val objects = parseObjects(data, String(data, StandardCharsets.ISO_8859_1), cancelled)
+        val pageIds = if (cancelled?.get() == true) emptyList() else orderedPageIds(objects)
         val withText = ArrayList<Int>()
         val skipped = ArrayList<Int>()
-        pageIds.forEachIndexed { index, pageId ->
+        for ((index, pageId) in pageIds.withIndex()) {
+            if (cancelled?.get() == true) break
             val page = objects[pageId]
             val hasText = page != null && contentRefs(page.dict).any { ref ->
                 objects[ref]?.let { streamHasText(it) } == true
             }
             if (hasText) withText.add(index + 1) else skipped.add(index + 1)
         }
-        return if (pageIds.isEmpty()) {
+        return if (cancelled?.get() == true || pageIds.isEmpty()) {
             PdfCoverage(0, emptyList(), emptyList(), false)
         } else {
             PdfCoverage(pageIds.size, withText, skipped, true)
         }
+    }
+
+    private fun parseObjects(
+        data: ByteArray,
+        latin: String,
+        cancelled: AtomicBoolean?,
+    ): HashMap<Int, PdfObject> {
+        val objects = HashMap<Int, PdfObject>()
+        if (cancelled?.get() == true) return objects
+        if (data.size >= 16 && latin.startsWith("%PDF-") && !latin.contains("/Encrypt")) {
+            for (match in OBJECT.findAll(latin)) {
+                if (cancelled?.get() == true) break
+                match.groupValues[1].toIntOrNull()?.let { id ->
+                    objects[id] = parseObject(match.groupValues[2])
+                }
+            }
+        }
+        return objects
     }
 
     private fun parseObject(body: String): PdfObject {
@@ -93,6 +108,7 @@ object PdfCoverageAnalyzer {
         var result = PdfObject(body, null)
         if (streamAt >= 0) {
             val dict = body.substring(0, streamAt)
+            if (isImageDict(dict)) return PdfObject(dict, null)
             var start = streamAt + "stream".length
             if (start < body.length && body[start] == '\r') start++
             if (start < body.length && body[start] == '\n') start++
@@ -148,26 +164,43 @@ object PdfCoverageAnalyzer {
     }
 
     private fun streamHasText(obj: PdfObject): Boolean {
-        val image = obj.dict.contains("/Subtype /Image") || obj.dict.contains("/Subtype/Image") ||
-            obj.dict.contains("/DCTDecode") || obj.dict.contains("/JPXDecode") ||
-            obj.dict.contains("/CCITTFaxDecode")
+        if (isImageDict(obj.dict)) return false
         val decoded = obj.stream?.let { stream ->
             if (obj.dict.contains("/FlateDecode")) inflate(stream) else stream
         }
         val text = decoded?.let { String(it, StandardCharsets.ISO_8859_1) }.orEmpty()
-        return !image && text.contains("BT") &&
+        return text.contains("BT") &&
             (text.contains(" Tj") || text.contains(" TJ") || text.contains(" '") || text.contains(" \""))
     }
 
-    private fun inflate(data: ByteArray): ByteArray? =
-        try {
-            val inflater = Inflater()
+    private fun inflate(data: ByteArray): ByteArray? {
+        val inflater = Inflater()
+        return try {
             inflater.setInput(data)
-            val out = ByteArray(MAX_INFLATED_BYTES)
-            val count = inflater.inflate(out)
-            inflater.end()
-            if (count <= 0) null else out.copyOf(count)
-        } catch (ignored: DataFormatException) {
+            drainInflater(inflater, MAX_INFLATED_BYTES, INFLATE_CHUNK_BYTES)
+        } catch (_: DataFormatException) {
             null
+        } finally {
+            inflater.end()
         }
+    }
+}
+
+private fun isImageDict(dict: String): Boolean =
+    dict.contains("/Subtype /Image") || dict.contains("/Subtype/Image") ||
+        dict.contains("/DCTDecode") || dict.contains("/JPXDecode") ||
+        dict.contains("/CCITTFaxDecode")
+
+private fun drainInflater(inflater: Inflater, maxBytes: Int, chunkBytes: Int): ByteArray? {
+    val buffer = ByteArray(chunkBytes)
+    val out = ByteArrayOutputStream()
+    while (!inflater.finished() && out.size() < maxBytes) {
+        val count = inflater.inflate(buffer, 0, minOf(buffer.size, maxBytes - out.size()))
+        if (count > 0) {
+            out.write(buffer, 0, count)
+        } else if (inflater.needsInput() || inflater.needsDictionary()) {
+            break
+        }
+    }
+    return if (out.size() == 0) null else out.toByteArray()
 }

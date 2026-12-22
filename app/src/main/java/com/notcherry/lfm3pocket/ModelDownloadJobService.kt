@@ -41,7 +41,7 @@ class ModelDownloadJobService : JobService() {
         )
         activeJob = params
         activeKind = kind
-        ModelDownloadProgressRelay.setListener { k, label, percent ->
+        ModelDownloadProgressRelay.setListener(kind) { k, label, percent ->
             updateJobNotification(k, title, label, percent)
         }
         EXECUTOR.execute { runJob(kind, params) }
@@ -70,7 +70,7 @@ class ModelDownloadJobService : JobService() {
             val outcome = ModelDownloadCoordinator.run(task, cancel)
             finishJob(params, outcome)
         } finally {
-            ModelDownloadProgressRelay.setListener(null)
+            ModelDownloadProgressRelay.setListener(kind, null)
             ModelDownloadNotifications.dismiss(applicationContext, kind)
             activeJob = null
             activeKind = null

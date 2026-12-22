@@ -19,6 +19,9 @@ object ModelDownloadCoordinator {
     fun isActiveOrQueued(kind: ModelDownloadKind?): Boolean = isQueued(kind) || isDownloading(kind)
 
     @JvmStatic
+    fun isAnyActiveOrQueued(): Boolean = IN_FLIGHT.get() || QUEUED.isNotEmpty()
+
+    @JvmStatic
     fun activeKind(): ModelDownloadKind? = ACTIVE.get()
 
     @JvmStatic

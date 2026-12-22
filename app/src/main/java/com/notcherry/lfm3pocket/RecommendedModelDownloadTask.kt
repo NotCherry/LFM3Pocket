@@ -201,8 +201,13 @@ class RecommendedModelDownloadTask internal constructor(
             mutableState.value = RecommendedDownloadState.Completed(chosen.id, modelId, chosen.displayName)
             progress?.onDone(modelFile)
         } catch (cancelled: ModelDownloadCancelledException) {
+            mutableState.value = RecommendedDownloadState.Idle
             throw cancelled
         } catch (failed: Exception) {
+            if (cancel?.isCancelled == true) {
+                mutableState.value = RecommendedDownloadState.Idle
+                throw ModelDownloadCancelledException()
+            }
             mutableState.value = RecommendedDownloadState.Failed(
                 chosen.id,
                 chosen.displayName,
@@ -265,7 +270,16 @@ class RecommendedModelDownloadTask internal constructor(
 
     override fun notifyUiDone(modelFile: File) = Unit
 
-    override fun notifyUiError(message: String) = Unit
+    override fun notifyUiError(message: String) {
+        if (mutableState.value is RecommendedDownloadState.Failed) return
+        val chosen = variant()
+        mutableState.value = RecommendedDownloadState.Failed(
+            chosen.id,
+            chosen.displayName,
+            DownloadErrorKind.UNKNOWN,
+            existingPartialBytes(modelsDir, chosen) > 0L,
+        )
+    }
 
     override fun notifyUiCancelled() {
         mutableState.value = RecommendedDownloadState.Idle
@@ -286,6 +300,12 @@ class RecommendedModelDownloadTask internal constructor(
             if (current is RecommendedDownloadState.Failed ||
                 current is RecommendedDownloadState.Completed
             ) {
+                mutableState.value = RecommendedDownloadState.Idle
+            }
+        }
+
+        fun clearQueuedState() {
+            if (mutableState.value is RecommendedDownloadState.Queued) {
                 mutableState.value = RecommendedDownloadState.Idle
             }
         }

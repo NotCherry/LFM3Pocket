@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,7 @@ import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -104,6 +106,7 @@ internal object RecommendedModelStarter {
 
     fun cancel(context: Context) {
         ModelDownloadManager.getInstance(context).cancel(ModelDownloadKind.RECOMMENDED_LFM3)
+        RecommendedModelDownloadTask.clearQueuedState()
     }
 
     fun discardPartials(context: Context, variant: RecommendedModelVariant) {
@@ -149,6 +152,7 @@ fun RecommendedModelCard(
     var refreshTick by remember { mutableIntStateOf(0) }
     var fit by remember { mutableStateOf<FitSnapshot?>(null) }
     var inlineNotice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(refreshTick, downloadState is RecommendedDownloadState.Idle) {
         fit = withContext(Dispatchers.IO) { sampleFit(context) }
@@ -180,8 +184,10 @@ fun RecommendedModelCard(
             },
             onCancel = { RecommendedModelStarter.cancel(context) },
             onDiscard = { variant ->
-                RecommendedModelStarter.discardPartials(context, variant)
-                refreshTick++
+                scope.launch {
+                    withContext(Dispatchers.IO) { RecommendedModelStarter.discardPartials(context, variant) }
+                    refreshTick++
+                }
             },
             onOpenSettings = onOpenSettings,
         )
