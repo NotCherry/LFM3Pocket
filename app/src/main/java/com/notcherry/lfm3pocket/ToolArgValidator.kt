@@ -42,9 +42,12 @@ internal class ToolArgValidator(private val nowEpochSec: LongSupplier) {
             }
             Tool.REMINDER -> {
                 keys(args, "when_epoch_sec", "when", "title", "body")
-                if (args.containsKey("when") && !args.containsKey("when_epoch_sec")) {
-                    args["when_epoch_sec"] = parseIsoToEpochSec(args.remove("when"), "when", false)
-                    if (!args.containsKey("body")) args["body"] = ""
+                if (args.containsKey("when")) {
+                    val rawWhen = args.remove("when")
+                    if (!args.containsKey("when_epoch_sec")) {
+                        args["when_epoch_sec"] = parseIsoToEpochSec(rawWhen, "when", false)
+                        if (!args.containsKey("body")) args["body"] = ""
+                    }
                 }
                 if (!args.containsKey("when_epoch_sec") ||
                     !args.containsKey("title") ||
@@ -115,13 +118,19 @@ internal class ToolArgValidator(private val nowEpochSec: LongSupplier) {
                     "window_end",
                     "limit",
                 )
-                if (args.containsKey("window_start") && !args.containsKey("window_start_epoch_sec")) {
-                    args["window_start_epoch_sec"] =
-                        parseIsoToEpochSec(args.remove("window_start"), "window_start", false)
+                if (args.containsKey("window_start")) {
+                    val rawStart = args.remove("window_start")
+                    if (!args.containsKey("window_start_epoch_sec")) {
+                        args["window_start_epoch_sec"] =
+                            parseIsoToEpochSec(rawStart, "window_start", false)
+                    }
                 }
-                if (args.containsKey("window_end") && !args.containsKey("window_end_epoch_sec")) {
-                    args["window_end_epoch_sec"] =
-                        parseIsoToEpochSec(args.remove("window_end"), "window_end", true)
+                if (args.containsKey("window_end")) {
+                    val rawEnd = args.remove("window_end")
+                    if (!args.containsKey("window_end_epoch_sec")) {
+                        args["window_end_epoch_sec"] =
+                            parseIsoToEpochSec(rawEnd, "window_end", true)
+                    }
                 }
                 if (!args.containsKey("limit")) args["limit"] = 20L
                 epochSec(args, "window_start_epoch_sec")
@@ -134,11 +143,17 @@ internal class ToolArgValidator(private val nowEpochSec: LongSupplier) {
                 keys(args, "event_id", "title", "start_epoch_sec", "end_epoch_sec", "start", "end")
                 eventId(args, "event_id")
                 textBounded(args, "title", 1, 200, true)
-                if (args.containsKey("start") && !args.containsKey("start_epoch_sec")) {
-                    args["start_epoch_sec"] = parseIsoToEpochSec(args.remove("start"), "start", false)
+                if (args.containsKey("start")) {
+                    val rawStart = args.remove("start")
+                    if (!args.containsKey("start_epoch_sec")) {
+                        args["start_epoch_sec"] = parseIsoToEpochSec(rawStart, "start", false)
+                    }
                 }
-                if (args.containsKey("end") && !args.containsKey("end_epoch_sec")) {
-                    args["end_epoch_sec"] = parseIsoToEpochSec(args.remove("end"), "end", false)
+                if (args.containsKey("end")) {
+                    val rawEnd = args.remove("end")
+                    if (!args.containsKey("end_epoch_sec")) {
+                        args["end_epoch_sec"] = parseIsoToEpochSec(rawEnd, "end", false)
+                    }
                 }
                 epochSec(args, "start_epoch_sec")
                 epochSec(args, "end_epoch_sec")
@@ -264,16 +279,21 @@ internal class ToolArgValidator(private val nowEpochSec: LongSupplier) {
         )
         textBounded(args, "title", 1, 200, true)
         var dateOnlyStart = false
-        if (args.containsKey("start") && !args.containsKey("start_epoch_sec")) {
+        if (args.containsKey("start")) {
             val rawStart = args.remove("start")
-            dateOnlyStart = isDateOnlyIso(rawStart)
-            args["start_epoch_sec"] = parseIsoToEpochSec(rawStart, "start", false)
+            if (!args.containsKey("start_epoch_sec")) {
+                dateOnlyStart = isDateOnlyIso(rawStart)
+                args["start_epoch_sec"] = parseIsoToEpochSec(rawStart, "start", false)
+            }
         }
         if (!args.containsKey("all_day")) args["all_day"] = dateOnlyStart
         if (args["all_day"] !is Boolean) bad("all_day must be boolean")
         val allDay = args["all_day"] as Boolean
-        if (args.containsKey("end") && !args.containsKey("end_epoch_sec")) {
-            args["end_epoch_sec"] = parseIsoToEpochSec(args.remove("end"), "end", allDay)
+        if (args.containsKey("end")) {
+            val rawEnd = args.remove("end")
+            if (!args.containsKey("end_epoch_sec")) {
+                args["end_epoch_sec"] = parseIsoToEpochSec(rawEnd, "end", allDay)
+            }
         }
         if (!args.containsKey("end_epoch_sec") &&
             args.containsKey("start_epoch_sec") &&
