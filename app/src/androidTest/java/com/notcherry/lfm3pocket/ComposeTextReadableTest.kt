@@ -53,8 +53,7 @@ class ComposeTextReadableTest {
         // Instant save (#555): one Saved receipt instead of Save buttons.
         assertDisplayedWithoutOverflow("Saved")
         assertDisplayedWithoutOverflow("Interface size")
-        assertScrollableDisplayedWithoutOverflow("Context")
-        assertScrollableDisplayedWithoutOverflow("Decode threads")
+        assertScrollableDisplayedWithoutOverflow("Context, threads and response length are automatic. Replies run until the model finishes or the context fills; Stop ends them anytime.")
         assertScrollableDisplayedWithoutOverflow("Model")
     }
 
@@ -68,15 +67,14 @@ class ComposeTextReadableTest {
         assertDisplayedWithoutOverflow("Ustawienia")
         assertDisplayedWithoutOverflow("Zapisano")
         assertDisplayedWithoutOverflow("Rozmiar interfejsu")
-        assertScrollableDisplayedWithoutOverflow("Kontekst")
-        assertScrollableDisplayedWithoutOverflow("Wątki dekodowania")
+        assertScrollableDisplayedWithoutOverflow("Kontekst, wątki i długość odpowiedzi ustawiają się automatycznie. Odpowiedź trwa, aż model skończy albo kontekst się zapełni; Stop przerywa ją w każdej chwili.")
         assertScrollableDisplayedWithoutOverflow("Model")
     }
 
     @Test fun settingsScreenReadableAtSmallFont() {
         renderSettings(fontScale = 0.85f, widthDp = 411, heightDp = 800, locale = Locale.ENGLISH)
         assertDisplayedWithoutOverflow("Settings")
-        assertScrollableDisplayedWithoutOverflow("Response tokens")
+        assertScrollableDisplayedWithoutOverflow("Context, threads and response length are automatic. Replies run until the model finishes or the context fills; Stop ends them anytime.")
         assertDisplayedWithoutOverflow("Compact")
     }
 
