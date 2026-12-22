@@ -30,7 +30,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -73,45 +76,7 @@ internal fun ColumnScope.DictationLiveMode(
             .padding(horizontal = space.space4, vertical = space.space3),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = TranscriptExporter.formatMmSs(state.liveElapsedMs),
-            style = type.title,
-            color = atlas.ink,
-        )
-        Spacer(Modifier.height(space.space1))
-        Text(
-            text = if (state.liveSpeechActive) {
-                stringResource(R.string.dictation_vad_speech)
-            } else {
-                stringResource(R.string.dictation_vad_idle)
-            },
-            style = type.bodySmall,
-            color = if (state.liveSpeechActive) atlas.ok else atlas.inkMuted,
-        )
-        Spacer(Modifier.height(space.space2))
-
-        val activeColor = atlas.accent
-        val idleColor = atlas.border
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .background(atlas.codeBg, MaterialTheme.shapes.medium)
-                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(space.space2),
-        ) {
-            val bars = state.liveBars
-            val barW = size.width / bars.size.coerceAtLeast(1)
-            bars.forEachIndexed { i, v ->
-                val barH = (v * size.height).coerceAtLeast(4f)
-                val top = (size.height - barH) / 2f
-                drawRect(
-                    color = if (v > 0.22f) activeColor else idleColor,
-                    topLeft = Offset(i * barW + 1f, top),
-                    size = Size((barW - 2f).coerceAtLeast(2f), barH),
-                )
-            }
-        }
+        LiveMeterPanel(controller.liveMeter)
 
         Spacer(Modifier.height(space.space2))
 
@@ -340,6 +305,53 @@ internal fun ColumnScope.DictationLiveMode(
                     style = type.body,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveMeterPanel(meterFlow: StateFlow<DictationSessionController.LiveMeterState>) {
+    val meter by meterFlow.collectAsState()
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    Text(
+        text = TranscriptExporter.formatMmSs(meter.elapsedMs),
+        style = type.title,
+        color = atlas.ink,
+    )
+    Spacer(Modifier.height(space.space1))
+    Text(
+        text = if (meter.speechActive) {
+            stringResource(R.string.dictation_vad_speech)
+        } else {
+            stringResource(R.string.dictation_vad_idle)
+        },
+        style = type.bodySmall,
+        color = if (meter.speechActive) atlas.ok else atlas.inkMuted,
+    )
+    Spacer(Modifier.height(space.space2))
+
+    val activeColor = atlas.accent
+    val idleColor = atlas.border
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp)
+            .background(atlas.codeBg, MaterialTheme.shapes.medium)
+            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+            .padding(space.space2),
+    ) {
+        val bars = meter.bars
+        val barW = size.width / bars.size.coerceAtLeast(1)
+        bars.forEachIndexed { i, v ->
+            val barH = (v * size.height).coerceAtLeast(4f)
+            val top = (size.height - barH) / 2f
+            drawRect(
+                color = if (v > 0.22f) activeColor else idleColor,
+                topLeft = Offset(i * barW + 1f, top),
+                size = Size((barW - 2f).coerceAtLeast(2f), barH),
+            )
         }
     }
 }

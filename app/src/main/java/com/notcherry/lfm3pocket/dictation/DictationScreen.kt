@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,7 +66,7 @@ fun DictationScreen(
 
     val controller = remember(context) { DictationSessionController.get(context) }
     val state by controller.state.collectAsState()
-    val player = remember { DictationAudioPlayer() }
+    val player = remember(context) { DictationAudioPlayer(context.applicationContext) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     var mode by remember {
@@ -170,7 +170,7 @@ fun DictationScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(atlas.surface)
-            .systemBarsPadding()
+            .statusBarsPadding()
             .semantics { testTagsAsResourceId = true },
     ) {
         // Voice is a top-level tab: the list opens with the eyebrow +
@@ -379,7 +379,7 @@ fun DictationScreen(
                 TextButton(
                     onClick = {
                         deleteConfirmSessionId = null
-                        player.pause()
+                        player.close()
                         isPlaying = false
                         controller.deleteSession(targetId) {
                             mainHandler.post { mode = DictationViewMode.LIST }

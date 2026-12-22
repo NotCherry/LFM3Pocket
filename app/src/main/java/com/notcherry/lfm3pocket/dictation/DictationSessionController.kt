@@ -45,6 +45,27 @@ class DictationSessionController private constructor(
             }
     }
 
+    data class LiveMeterState(
+        val elapsedMs: Long = 0L,
+        val speechActive: Boolean = false,
+        val bars: FloatArray = FloatArray(56) { 0.08f },
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is LiveMeterState) return false
+            return elapsedMs == other.elapsedMs &&
+                speechActive == other.speechActive &&
+                bars.contentEquals(other.bars)
+        }
+
+        override fun hashCode(): Int {
+            var result = elapsedMs.hashCode()
+            result = 31 * result + speechActive.hashCode()
+            result = 31 * result + bars.contentHashCode()
+            return result
+        }
+    }
+
     data class UiState(
         val sessions: List<MeetingSessionEntity> = emptyList(),
         val activeBundle: MeetingSessionBundle? = null,
@@ -54,9 +75,6 @@ class DictationSessionController private constructor(
         val isImporting: Boolean = false,
         val isTranscribing: Boolean = false,
         val asrStatus: DictationAsrStatus = DictationAsrStatus(),
-        val liveElapsedMs: Long = 0L,
-        val liveSpeechActive: Boolean = false,
-        val liveBars: List<Float> = List(56) { 0.08f },
         val liveCaptionsEnabled: Boolean = true,
         val liveLanguage: LiveLanguageHint = LiveLanguageHint.AUTO,
         val liveSnapshot: LiveTranscriptSnapshot = LiveTranscriptSnapshot(),
@@ -73,9 +91,6 @@ class DictationSessionController private constructor(
                 isImporting == other.isImporting &&
                 isTranscribing == other.isTranscribing &&
                 asrStatus == other.asrStatus &&
-                liveElapsedMs == other.liveElapsedMs &&
-                liveSpeechActive == other.liveSpeechActive &&
-                liveBars == other.liveBars &&
                 liveCaptionsEnabled == other.liveCaptionsEnabled &&
                 liveLanguage == other.liveLanguage &&
                 liveSnapshot == other.liveSnapshot &&
@@ -91,9 +106,6 @@ class DictationSessionController private constructor(
             result = 31 * result + isImporting.hashCode()
             result = 31 * result + isTranscribing.hashCode()
             result = 31 * result + asrStatus.hashCode()
-            result = 31 * result + liveElapsedMs.hashCode()
-            result = 31 * result + liveSpeechActive.hashCode()
-            result = 31 * result + liveBars.hashCode()
             result = 31 * result + liveCaptionsEnabled.hashCode()
             result = 31 * result + liveLanguage.hashCode()
             result = 31 * result + liveSnapshot.hashCode()
@@ -121,6 +133,8 @@ class DictationSessionController private constructor(
         ),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private val _liveMeter = MutableStateFlow(LiveMeterState())
+    val liveMeter: StateFlow<LiveMeterState> = _liveMeter.asStateFlow()
 
     private val downloads = DictationDownloads(
         appContext = appContext,
@@ -144,6 +158,7 @@ class DictationSessionController private constructor(
         liveCoordinator = liveCoordinator,
         dictationPrefs = dictationPrefs,
         _state = _state,
+        _liveMeter = _liveMeter,
         activeDownloadingTsttVariant = { downloads.activeDownloadingTsttVariant },
         transcribeSession = { sessionId -> sessions.transcribeSession(sessionId) },
     )
@@ -211,16 +226,14 @@ class DictationSessionController private constructor(
                 val bars = bundle?.let {
                     WavWaveformAndSegmentEngine.extractWaveformBars(File(it.session.wavPath), 72)
                 }
+                val currentActiveId = _state.value.activeBundle?.session?.id
+                val refreshedBundle = bundle ?: currentActiveId
+                    ?.takeIf { id -> list.any { it.id == id } }
+                    ?.let { repository.loadBundle(it) }
                 _state.update { prev ->
                     prev.copy(
                         sessions = list,
-                        activeBundle = bundle ?: prev.activeBundle?.let { existing ->
-                            if (list.any { it.id == existing.session.id }) {
-                                repository.loadBundle(existing.session.id)
-                            } else {
-                                null
-                            }
-                        },
+                        activeBundle = refreshedBundle,
                         waveformBars = bars ?: prev.waveformBars,
                     )
                 }

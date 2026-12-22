@@ -224,15 +224,31 @@ internal fun DictationActionSheet(
                         includeOverlapTags = includeOverlaps,
                         includeHeader = true,
                     )
-                    val previewText = remember(bundle, selectedFormat, includeSpeakers, includeOverlaps) {
-                        TranscriptExporter.export(
+                    val allTurns = remember(bundle) { bundle.alignedTurns() }
+                    val speakerNames = remember(bundle) { bundle.speakerNameMap() }
+                    val previewText = remember(
+                        allTurns,
+                        speakerNames,
+                        selectedFormat,
+                        includeSpeakers,
+                        includeOverlaps,
+                    ) {
+                        val exported = TranscriptExporter.export(
                             title = bundle.session.title,
-                            turns = bundle.alignedTurns(),
-                            speakerNames = bundle.speakerNameMap(),
+                            turns = allTurns.take(25),
+                            speakerNames = speakerNames,
                             format = selectedFormat,
                             options = options,
                         )
+                        if (allTurns.size > 25) "$exported\n…" else exported
                     }
+                    fun buildFullExport(): String = TranscriptExporter.export(
+                        title = bundle.session.title,
+                        turns = allTurns,
+                        speakerNames = speakerNames,
+                        format = selectedFormat,
+                        options = options,
+                    )
 
                     Text(
                         text = stringResource(R.string.dictation_sheet_export_title),
@@ -320,7 +336,7 @@ internal fun DictationActionSheet(
                         horizontalArrangement = Arrangement.spacedBy(space.space2),
                     ) {
                         Button(
-                            onClick = { onExportFile(selectedFormat, options, previewText) },
+                            onClick = { onExportFile(selectedFormat, options, buildFullExport()) },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = MaterialTheme.shapes.medium,
                             colors = StillwaterControls.buttonColors(),
@@ -332,7 +348,7 @@ internal fun DictationActionSheet(
                         }
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(previewText))
+                                clipboard.setText(AnnotatedString(buildFullExport()))
                                 onDismiss()
                             },
                             modifier = Modifier.heightIn(min = 48.dp),

@@ -13,6 +13,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Upsert
 import com.notcherry.lfm3pocket.dictation.AlignedTurn
 import com.notcherry.lfm3pocket.dictation.DictationFileHandoff
 import java.io.File
@@ -130,7 +131,7 @@ interface MeetingTranscriptDao {
     @Query("SELECT * FROM meeting_sessions WHERE id = :id LIMIT 1")
     fun getSession(id: String): MeetingSessionEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Upsert
     fun upsertSession(session: MeetingSessionEntity)
 
     @Query("DELETE FROM meeting_sessions WHERE id = :id")
