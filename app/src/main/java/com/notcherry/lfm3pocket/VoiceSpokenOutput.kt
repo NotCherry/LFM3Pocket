@@ -73,11 +73,11 @@ class VoiceSpokenOutput(private val host: Host) : AutoCloseable {
         speechGeneration.incrementAndGet()
         speakQueue.clear()
         pendingComplete = null
-        host.engine().stop()
+        val wasBusy = busy.getAndSet(false)
+        if (wasBusy) host.engine().stop()
         host.playback().stop()
         val tts = systemTts
         tts?.stopSpeaking()
-        val wasBusy = busy.getAndSet(false)
         host.onSpeechUi(false, "")
         if (wasBusy) host.onPlaybackPolicy(false)
     }

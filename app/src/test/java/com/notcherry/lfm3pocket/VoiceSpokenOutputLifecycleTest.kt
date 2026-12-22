@@ -30,14 +30,14 @@ class VoiceSpokenOutputLifecycleTest {
         val spoken = VoiceSpokenOutput(host)
 
         spoken.stop()
-        assertEquals(1, host.engineStops.get())
+        assertEquals(0, host.engineStops.get())
         assertEquals(0, host.policyEvents.size)
 
         spoken.speakExact("Hello", Locale.US, null)
         assertTrue(spoken.isBusy())
         spoken.stop()
         assertFalse(spoken.isBusy())
-        assertEquals(2, host.engineStops.get())
+        assertEquals(1, host.engineStops.get())
         assertEquals(listOf(false), host.policyEvents)
     }
 
