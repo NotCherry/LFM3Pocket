@@ -521,6 +521,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         if (imageSettingsStore != null) imageSettingsStore.close();
         if (appearanceSettings != null) appearanceSettings.dispose();
         if (crashLogSettingsSection != null) crashLogSettingsSection.dispose();
+        if (searchSettingsSection != null) searchSettingsSection.dispose();
         mainHandler.removeCallbacksAndMessages(null);
         if (modelImportCoordinator != null) modelImportCoordinator.cancelOnDestroy();
         if (voiceCoordinator != null) voiceCoordinator.onDestroy();

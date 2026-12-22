@@ -67,15 +67,18 @@ class CrashLogSettingsSection(
         val viewCrashLog = ui.button(ui.getString(R.string.settings_crash_log_view))
         viewCrashLog.id = R.id.settings_crash_log_view
         StillwaterUi.outlined(viewCrashLog)
-        viewCrashLog.setOnClickListener { crashLogText.setText(buildDiagnosticsReport()) }
+        viewCrashLog.setOnClickListener {
+            loadReportAsync(viewCrashLog) { _, report -> crashLogText.setText(report) }
+        }
 
         val copyCrashLog = ui.button(ui.getString(R.string.settings_diag_copy_log))
         copyCrashLog.id = R.id.settings_diag_copy_log
         StillwaterUi.outlined(copyCrashLog)
         copyCrashLog.setOnClickListener {
-            val report = buildDiagnosticsReport()
-            copyToClipboard("Hanami diagnostics report", report)
-            deps.chatStatus.accept(ui.getString(R.string.settings_diag_copied))
+            loadReportAsync(copyCrashLog) { _, report ->
+                copyToClipboard("Hanami diagnostics report", report)
+                deps.chatStatus.accept(ui.getString(R.string.settings_diag_copied))
+            }
         }
         StillwaterReadable.addFlexibleButtonRow(
             card, ui.settingsActivity(), 48,
@@ -86,18 +89,19 @@ class CrashLogSettingsSection(
         exportCrashLog.id = R.id.settings_crash_log_export
         StillwaterUi.outlined(exportCrashLog)
         exportCrashLog.setOnClickListener {
-            val body = buildDiagnosticsReport()
-            val share = Intent(Intent.ACTION_SEND)
-            share.setType("text/plain")
-            share.putExtra(Intent.EXTRA_SUBJECT, "Hanami diagnostics report")
-            share.putExtra(Intent.EXTRA_TEXT, body)
-            ui.settingsActivity().startActivity(
-                Intent.createChooser(
-                    share,
-                    ui.getString(R.string.settings_crash_log_export)
+            loadReportAsync(exportCrashLog) { act, body ->
+                val share = Intent(Intent.ACTION_SEND)
+                share.setType("text/plain")
+                share.putExtra(Intent.EXTRA_SUBJECT, "Hanami diagnostics report")
+                share.putExtra(Intent.EXTRA_TEXT, body)
+                act.startActivity(
+                    Intent.createChooser(
+                        share,
+                        ui.getString(R.string.settings_crash_log_export)
+                    )
                 )
-            )
-            deps.chatStatus.accept(ui.getString(R.string.settings_crash_log_exported))
+                deps.chatStatus.accept(ui.getString(R.string.settings_crash_log_exported))
+            }
         }
         StillwaterReadable.addFlexibleFullWidth(card, exportCrashLog, 48)
 
@@ -182,7 +186,7 @@ class CrashLogSettingsSection(
         StillwaterReadable.addFlexibleFullWidth(card, clearCrashLog, 48)
 
         val section = DeveloperModeSettingsSection(
-            ui, deps.deviceInfo, deps.runOnUiThread, deps.chatStatus
+            ui, deps.deviceInfo, deps.ioWorker, deps.runOnUiThread, deps.chatStatus
         )
         developerModeSection = section
         section.mount(configuration, ink, inkMuted)
@@ -193,6 +197,23 @@ class CrashLogSettingsSection(
         if (server != null) {
             server.stop()
             lanServer = null
+        }
+    }
+
+    private fun loadReportAsync(trigger: Button, onReady: (Activity, String) -> Unit) {
+        trigger.setEnabled(false)
+        deps.ioWorker.execute {
+            val report = try {
+                buildDiagnosticsReport()
+            } catch (_: Throwable) {
+                "Diagnostics unavailable."
+            }
+            deps.runOnUiThread.accept {
+                val act = ui.settingsActivity()
+                if (act.isFinishing || act.isDestroyed) return@accept
+                trigger.setEnabled(true)
+                onReady(act, report)
+            }
         }
     }
 
@@ -213,61 +234,76 @@ class CrashLogSettingsSection(
     }
 
     private fun confirmAndUploadPaste(triggerButton: Button) {
-        val report = buildDiagnosticsReport()
-        val info = deps.deviceInfo?.get()
-        val preview =
-            if (report.length > 1400) {
-                report.substring(0, 1400) + "\n…(truncated preview)"
-            } else {
-                report
+        triggerButton.setEnabled(false)
+        deps.ioWorker.execute {
+            val report = try {
+                buildDiagnosticsReport()
+            } catch (_: Throwable) {
+                "Diagnostics unavailable."
             }
-        val builder = AlertDialog.Builder(ui.settingsActivity())
-            .setTitle(R.string.settings_diag_paste_confirm_title)
-            .setMessage(
-                ui.settingsActivity()
-                    .getString(R.string.settings_diag_paste_confirm_body, preview)
-            )
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.settings_diag_paste_confirm_ok, { _, _ ->
-                triggerButton.setEnabled(false)
-                deps.chatStatus.accept(ui.getString(R.string.settings_diag_paste_uploading))
-                deps.ioWorker.execute {
-                    var pasteUrl: String? = null
-                    var failure: String? = null
-                    try {
-                        pasteUrl = DiagnosticsPasteUploader.upload(report)
-                    } catch (e: Throwable) {
-                        failure = if (e.message == null) e.toString() else e.message
+            val info = try {
+                deps.deviceInfo?.get()
+            } catch (_: Throwable) {
+                null
+            }
+            deps.runOnUiThread.accept {
+                val act = ui.settingsActivity()
+                if (act.isFinishing || act.isDestroyed) return@accept
+                triggerButton.setEnabled(true)
+                val preview =
+                    if (report.length > 1400) {
+                        report.substring(0, 1400) + "\n…(truncated preview)"
+                    } else {
+                        report
                     }
-                    val uploadedUrl = pasteUrl
-                    val uploadError = failure
-                    deps.runOnUiThread.accept {
-                        triggerButton.setEnabled(true)
-                        if (uploadError != null || uploadedUrl == null) {
-                            deps.chatStatus.accept(
-                                ui.settingsActivity().getString(
-                                    R.string.settings_diag_paste_failed,
-                                    if (uploadError == null) "unknown error" else uploadError
-                                )
-                            )
-                        } else {
-                            copyToClipboard("Hanami diagnostics URL", uploadedUrl)
-                            val issueUrl = GitHubIssueUrlBuilder.buildUrl(
-                                GitHubIssueUrlBuilder.IssueKind.BUG_WITH_PASTE,
-                                info,
-                                uploadedUrl
-                            )
-                            openBrowserUrl(ui.settingsActivity(), issueUrl, deps.chatStatus)
-                            deps.chatStatus.accept(
-                                ui.settingsActivity().getString(
-                                    R.string.settings_diag_paste_uploaded, uploadedUrl
-                                )
-                            )
+                val builder = AlertDialog.Builder(act)
+                    .setTitle(R.string.settings_diag_paste_confirm_title)
+                    .setMessage(act.getString(R.string.settings_diag_paste_confirm_body, preview))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.settings_diag_paste_confirm_ok, { _, _ ->
+                        triggerButton.setEnabled(false)
+                        deps.chatStatus.accept(ui.getString(R.string.settings_diag_paste_uploading))
+                        deps.ioWorker.execute {
+                            var pasteUrl: String? = null
+                            var failure: String? = null
+                            try {
+                                pasteUrl = DiagnosticsPasteUploader.upload(report)
+                            } catch (e: Throwable) {
+                                failure = if (e.message == null) e.toString() else e.message
+                            }
+                            val uploadedUrl = pasteUrl
+                            val uploadError = failure
+                            deps.runOnUiThread.accept {
+                                val uiAct = ui.settingsActivity()
+                                if (uiAct.isFinishing || uiAct.isDestroyed) return@accept
+                                triggerButton.setEnabled(true)
+                                if (uploadError != null || uploadedUrl == null) {
+                                    deps.chatStatus.accept(
+                                        uiAct.getString(
+                                            R.string.settings_diag_paste_failed,
+                                            if (uploadError == null) "unknown error" else uploadError
+                                        )
+                                    )
+                                } else {
+                                    copyToClipboard("Hanami diagnostics URL", uploadedUrl)
+                                    val issueUrl = GitHubIssueUrlBuilder.buildUrl(
+                                        GitHubIssueUrlBuilder.IssueKind.BUG_WITH_PASTE,
+                                        info,
+                                        uploadedUrl
+                                    )
+                                    openBrowserUrl(uiAct, issueUrl, deps.chatStatus)
+                                    deps.chatStatus.accept(
+                                        uiAct.getString(
+                                            R.string.settings_diag_paste_uploaded, uploadedUrl
+                                        )
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
-            })
-        StillwaterUi.showDialog(builder)
+                    })
+                StillwaterUi.showDialog(builder)
+            }
+        }
     }
 
     private fun toggleLanViewer() {
@@ -280,7 +316,8 @@ class CrashLogSettingsSection(
             deps.chatStatus.accept(ui.getString(R.string.settings_diag_lan_stopped))
             return
         }
-        try {
+        lanToggleButton.setEnabled(false)
+        deps.ioWorker.execute {
             val server = LanDiagnosticsServer(
                 { buildDiagnosticsReport() },
                 {
@@ -288,17 +325,36 @@ class CrashLogSettingsSection(
                     if (diag == null) "" else diag.toNdjson()
                 }
             )
-            val url = server.start()
-            lanServer = server
-            lanToggleButton.setText(ui.getString(R.string.settings_diag_lan_stop))
-            lanUrlText.setText(
-                ui.settingsActivity().getString(R.string.settings_diag_lan_hint, url)
-            )
-            lanUrlText.visibility = View.VISIBLE
-            copyToClipboard("Hanami Wi-Fi log URL", url)
-            deps.chatStatus.accept(ui.getString(R.string.settings_diag_lan_copied))
-        } catch (e: Throwable) {
-            deps.chatStatus.accept(ui.getString(R.string.status_wifi_log_viewer_failed, e.message))
+            var startedUrl: String? = null
+            var failure: Throwable? = null
+            try {
+                startedUrl = server.start()
+            } catch (e: Throwable) {
+                server.stop()
+                failure = e
+            }
+            val finalUrl = startedUrl
+            val finalError = failure
+            deps.runOnUiThread.accept {
+                val act = ui.settingsActivity()
+                if (act.isFinishing || act.isDestroyed) {
+                    server.stop()
+                    return@accept
+                }
+                lanToggleButton.setEnabled(true)
+                if (finalError != null || finalUrl == null) {
+                    deps.chatStatus.accept(
+                        ui.getString(R.string.status_wifi_log_viewer_failed, finalError?.message)
+                    )
+                } else {
+                    lanServer = server
+                    lanToggleButton.setText(ui.getString(R.string.settings_diag_lan_stop))
+                    lanUrlText.setText(act.getString(R.string.settings_diag_lan_hint, finalUrl))
+                    lanUrlText.visibility = View.VISIBLE
+                    copyToClipboard("Hanami Wi-Fi log URL", finalUrl)
+                    deps.chatStatus.accept(ui.getString(R.string.settings_diag_lan_copied))
+                }
+            }
         }
     }
 

@@ -1294,10 +1294,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         if (isGenerating()) return;
         ensureSession();
         int maxTokens = pendingMax > 0 ? pendingMax : InferenceSettings.DEFAULT.maxTokens;
-        boolean searchEnabled = SearchEndpointPolicy.enabled(
-                preferences.raw().getBoolean("search_enabled", false),
-                preferences.raw().getString("search_endpoint", ""));
-        String endpoint = searchEnabled ? preferences.raw().getString("search_endpoint", "") : "";
+        SearchConfig searchConfig = SearchConfig.fromPreferences(preferences.raw());
+        boolean searchEnabled = searchConfig.isReady();
+        String endpoint = searchEnabled ? searchConfig.endpoint : "";
         noteSubmission(text.trim(), maxTokens);
         if (!session.submit(text.trim(), java.util.Collections.emptyList(), searchEnabled, endpoint, maxTokens)) {
             // Still answering or handle raced to zero.

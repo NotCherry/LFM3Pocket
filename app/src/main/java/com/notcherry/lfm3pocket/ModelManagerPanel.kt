@@ -80,7 +80,7 @@ class ModelManagerPanel @JvmOverloads constructor(
         val activeModelKey: String = "",
     )
 
-    private var settingsSummary by mutableStateOf("Loading inference settings...")
+    private var settingsSummary by mutableStateOf(context.getString(R.string.inference_settings_loading))
     private var selection by mutableStateOf(Selection())
     private var libraryState by mutableStateOf(LibraryState())
     private var callbacks: LibraryCallbacks? = null
