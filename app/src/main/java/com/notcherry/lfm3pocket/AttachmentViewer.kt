@@ -93,7 +93,6 @@ object AttachmentViewer {
             val out = File(dir, base)
             FileOutputStream(out).use { fos ->
                 fos.write(text.toByteArray(StandardCharsets.UTF_8))
-                fos.fd.sync()
             }
             out
         } catch (ignored: IOException) {

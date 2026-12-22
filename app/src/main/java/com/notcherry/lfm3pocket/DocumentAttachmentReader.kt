@@ -88,7 +88,8 @@ internal object DocumentAttachmentReader {
                 return Result.error(name, "This PDF is too large to attach.")
             }
             try {
-                val extracted = PdfTextExtractor.extract(file, MAX_EXTRACTED_CHARS, cancelled)
+                val pdfBytes = file.readBytes()
+                val extracted = PdfTextExtractor.extract(pdfBytes, MAX_EXTRACTED_CHARS, cancelled)
                 if (cancelled != null && cancelled.get()) {
                     return Result.error(name, "Document import cancelled.")
                 }
@@ -99,7 +100,10 @@ internal object DocumentAttachmentReader {
                             "or encrypted). Attach a text file or render pages as images for vision.",
                     )
                 }
-                val coverage = PdfCoverageAnalyzer.analyze(file)
+                val coverage = PdfCoverageAnalyzer.analyze(pdfBytes, cancelled)
+                if (cancelled != null && cancelled.get()) {
+                    return Result.error(name, "Document import cancelled.")
+                }
                 val withCoverage = coverage.promptLine() + "\n" + extracted.trim { it <= ' ' }
                 return Result.ok(name, withCoverage, coverage)
             } catch (_: IOException) {

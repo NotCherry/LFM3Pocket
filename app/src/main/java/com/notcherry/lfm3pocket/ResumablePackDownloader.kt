@@ -67,8 +67,10 @@ object ResumablePackDownloader {
             cancel?.throwIfCancelled()
             cancel?.bindHttpConnection(connection)
             cancel?.throwIfCancelled()
-            connection.connect()
-            val code = connection.responseCode
+            val code = runCancelAware(cancel) {
+                connection.connect()
+                connection.responseCode
+            }
             if (code == HTTP_RANGE_NOT_SATISFIABLE && resumeOffset > 0L) return false
             check(code in 200..299) { "${spec.errorName}: HTTP $code" }
             val contentRange = connection.getHeaderField("Content-Range")
@@ -80,7 +82,8 @@ object ResumablePackDownloader {
             val effectiveOffset = if (rangeAccepted) resumeOffset else 0L
             val total = resolveTotalBytes(connection, spec, effectiveOffset, rangeAccepted)
             spec.target.parentFile?.mkdirs()
-            connection.inputStream.use { input ->
+            val stream = runCancelAware(cancel) { connection.inputStream }
+            stream.use { input ->
                 streamAndVerify(input, spec, total, effectiveOffset, progress, clock, cancel)
             }
             return true
@@ -231,3 +234,10 @@ object ResumablePackDownloader {
             for (value in hash) append(String.format(Locale.US, "%02x", value))
         }
 }
+
+private inline fun <T> runCancelAware(cancel: ModelDownloadCancelToken?, block: () -> T): T =
+    try {
+        block()
+    } catch (io: IOException) {
+        throw if (cancel?.isCancelled == true) ModelDownloadCancelledException() else io
+    }

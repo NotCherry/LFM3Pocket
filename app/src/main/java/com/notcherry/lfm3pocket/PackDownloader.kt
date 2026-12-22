@@ -254,6 +254,7 @@ object PackDownloader {
     /** HTTP stream for one verified-pack artifact (dictation timeout policy). */
     fun openVerifiedHttpStream(
         artifact: VerifiedPackArtifact,
+        cancel: ModelDownloadCancelToken? = null,
     ): Pair<InputStream, () -> Unit> {
         val conn = (URL(artifact.downloadUrl).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
@@ -261,12 +262,20 @@ object PackDownloader {
             readTimeout = VERIFIED_READ_TIMEOUT_MS
             requestMethod = "GET"
         }
-        val code = conn.responseCode
-        if (code !in 200..299) {
+        try {
+            cancel?.throwIfCancelled()
+            cancel?.bindHttpConnection(conn)
+            cancel?.throwIfCancelled()
+            val code = conn.responseCode
+            check(code in 200..299) { "HTTP $code downloading ${artifact.fileName}" }
+            return conn.inputStream to { conn.disconnect() }
+        } catch (io: IOException) {
             conn.disconnect()
-            throw IOException("HTTP $code downloading ${artifact.fileName}")
+            throw if (cancel?.isCancelled == true) ModelDownloadCancelledException() else io
+        } catch (t: Throwable) {
+            conn.disconnect()
+            throw t
         }
-        return conn.inputStream to { conn.disconnect() }
     }
 
     /**

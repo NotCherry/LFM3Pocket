@@ -87,7 +87,7 @@ class ModelDownloadManager(
         if (!ModelDownloadPolicies.hasSufficientSpace(usableSpace, filesPath, task.expectedBytes())) {
             return StartResult.INSUFFICIENT_SPACE
         }
-        if (ModelDownloadCoordinator.isActiveOrQueued(kind)) {
+        if (ModelDownloadCoordinator.isAnyActiveOrQueued()) {
             return StartResult.ALREADY_RUNNING
         }
         ModelDownloadCoordinator.markQueued(kind)
