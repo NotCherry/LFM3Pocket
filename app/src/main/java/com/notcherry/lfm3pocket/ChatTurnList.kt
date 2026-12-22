@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -139,8 +140,15 @@ fun ChatTurnList(
     val scope = rememberCoroutineScope()
     val space = MaterialTheme.atlasSpacing
     val atlas = MaterialTheme.atlasColors
-    val isPinnedToBottom by remember(scroll) { derivedStateOf { scroll.maxValue - scroll.value <= 48 } }
-    AutoScrollTurns(scroll, turns, autoScroll, isPinnedToBottom)
+    var autoFollow by remember { mutableStateOf(true) }
+    val showJumpToBottom by remember(scroll) {
+        derivedStateOf {
+            !autoFollow &&
+                scroll.maxValue in 1 until Int.MAX_VALUE &&
+                scroll.maxValue - scroll.value > 48
+        }
+    }
+    AutoScrollTurns(scroll, turns, autoScroll, autoFollow) { autoFollow = it }
     val lastTurn = turns.lastOrNull()
     val showSpeakReply = speakReply.visible && lastTurn?.streaming == false && lastTurn.role != "user"
     Box(modifier.fillMaxWidth()) {
@@ -162,14 +170,20 @@ fun ChatTurnList(
                 if (showSpeakReply) SpeakReplyTextAction(speakReply, packageName)
             }
         }
-        if (!isPinnedToBottom && turns.isNotEmpty()) {
+        if (showJumpToBottom && turns.isNotEmpty()) {
             val jumpMod = Modifier.align(Alignment.BottomEnd).padding(bottom = space.space2)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.small)
                 .padding(horizontal = space.space3, vertical = space.space2)
             QuietChatAction(
-                "↓", stringResource(R.string.chat_scroll_to_bottom), "$packageName:id/chat_scroll_to_bottom",
-                { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }, jumpMod,
+                "↓",
+                stringResource(R.string.chat_scroll_to_bottom),
+                "$packageName:id/chat_scroll_to_bottom",
+                {
+                    autoFollow = true
+                    scope.launch { scroll.animateScrollTo(scroll.maxValue) }
+                },
+                jumpMod,
             )
         }
     }
@@ -180,8 +194,21 @@ private fun AutoScrollTurns(
     scroll: ScrollState,
     turns: List<ChatSnapshot.Turn>,
     autoScroll: Boolean,
-    isPinnedToBottom: Boolean,
+    autoFollow: Boolean,
+    onAutoFollowChange: (Boolean) -> Unit,
 ) {
+    LaunchedEffect(scroll) {
+        snapshotFlow { Triple(scroll.isScrollInProgress, scroll.value, scroll.maxValue) }
+            .collect { (scrolling, value, max) ->
+                if (max in 1 until Int.MAX_VALUE) {
+                    if (max - value <= 48) {
+                        onAutoFollowChange(true)
+                    } else if (scrolling) {
+                        onAutoFollowChange(false)
+                    }
+                }
+            }
+    }
     var previousTurnCount by remember { mutableIntStateOf(turns.size) }
     LaunchedEffect(
         turns.size,
@@ -192,8 +219,11 @@ private fun AutoScrollTurns(
     ) {
         val addedTurn = turns.size > previousTurnCount
         previousTurnCount = turns.size
+        if (addedTurn) {
+            onAutoFollowChange(true)
+        }
         val enabled = autoScroll && turns.isNotEmpty()
-        if (enabled && (addedTurn || isPinnedToBottom)) {
+        if (enabled && (addedTurn || autoFollow)) {
             scroll.scrollTo(scroll.maxValue)
         }
     }
