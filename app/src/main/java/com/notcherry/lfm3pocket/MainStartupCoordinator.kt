@@ -99,6 +99,7 @@ internal class MainStartupCoordinator(
                     if (resumeId != host.historyConversationId) return@Runnable
                     if (resumeId != host.runtime.conversationId()) return@Runnable
                     if (host.runtime.isGenerating) return@Runnable
+                    if (host.runtime.hasTranscript()) return@Runnable
                     host.runtime.restoreOpenConversation()
                 }
             host.pendingResumeRestores.add(task)

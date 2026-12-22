@@ -43,6 +43,9 @@ class LocalDiagnostics(private val clock: LongSupplier) {
     fun record(kind: Kind, durationMs: Long, detail: String?) {
         val at = clock.asLong
         synchronized(lock) {
+            if (events.size >= MAX_EVENTS) {
+                events.removeAt(0)
+            }
             events.add(Event(kind, at, maxOf(0L, durationMs), detail))
         }
     }
@@ -92,6 +95,8 @@ class LocalDiagnostics(private val clock: LongSupplier) {
     }
 
     companion object {
+        const val MAX_EVENTS = 500
+
         private fun jsonString(value: String): String {
             val escaped = StringBuilder("\"")
             for (c in value) {

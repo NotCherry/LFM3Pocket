@@ -1401,31 +1401,34 @@ public final class ChatSession {
                     +"\n<|im_end|>\n<|im_start|>assistant\n"
                     +(turn.reasoningLevel==null ? "" : turn.reasoningLevel.promptPrefix());
             StringBuilder retryText=new StringBuilder();
-            try {
-                engine.resetStop();
-                String retryError=engine.generate(turn.handle,retryPrompt,null,maxTokens,
-                        piece -> { if(piece!=null) retryText.append(piece); });
-                String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(
-                        ThinkingSanitizer.clean(retryText.toString(),turn.prefillsOpenThink()).answer.trim());
-                if(retryError==null && !retryAnswer.isEmpty()
-                        && !retryAnswer.contains("<tool_call>")
-                        && !LanguageGuard.INSTANCE.isMismatch(retryAnswer,replyTag)) {
-                    if(groundedTurn) {
-                        GateResult retryGate=GroundedCitations.INSTANCE
-                                .gate(retryAnswer,groundedFragments);
-                        if(retryGate.getDecision()!=GateDecision.NOT_FOUND) {
-                            answer=retryGate.getAnswer();
-                            overrideVisibleAnswer=answer;
+            if (!turn.cancelled) {
+                try {
+                    engine.resetStop();
+                    if (turn.cancelled) engine.stop();
+                    String retryError=turn.cancelled ? null : engine.generate(turn.handle,retryPrompt,null,maxTokens,
+                            piece -> { if(piece!=null) retryText.append(piece); });
+                    String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(
+                            ThinkingSanitizer.clean(retryText.toString(),turn.prefillsOpenThink()).answer.trim());
+                    if(!turn.cancelled && retryError==null && !retryAnswer.isEmpty()
+                            && !retryAnswer.contains("<tool_call>")
+                            && !LanguageGuard.INSTANCE.isMismatch(retryAnswer,replyTag)) {
+                        if(groundedTurn) {
+                            GateResult retryGate=GroundedCitations.INSTANCE
+                                    .gate(retryAnswer,groundedFragments);
+                            if(retryGate.getDecision()!=GateDecision.NOT_FOUND) {
+                                answer=retryGate.getAnswer();
+                                overrideVisibleAnswer=answer;
+                                languageRetryApplied=true;
+                            }
+                        } else {
+                            answer=retryAnswer;
+                            overrideVisibleAnswer=retryAnswer;
                             languageRetryApplied=true;
                         }
-                    } else {
-                        answer=retryAnswer;
-                        overrideVisibleAnswer=retryAnswer;
-                        languageRetryApplied=true;
                     }
+                } catch(Throwable ignored) {
+                    // Guard retry is best-effort; the original answer stands.
                 }
-            } catch(Throwable ignored) {
-                // Guard retry is best-effort; the original answer stands.
             }
         }
         if(overrideVisibleAnswer==null && gateRewroteAnswer) {

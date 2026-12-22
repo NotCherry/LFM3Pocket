@@ -61,7 +61,6 @@ open class Lfm3PocketApplication : Application() {
         LocalTelemetryHub.init(this)
         OptInTelemetryController.init(this)
         CrashLog.install(this)
-        CrashLog.captureExitInfo(this)
         HanamiNotifications.ensureChannels(this)
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
@@ -99,14 +98,21 @@ open class Lfm3PocketApplication : Application() {
                 override fun onActivityDestroyed(activity: Activity) {}
             },
         )
-        // No activity/import worker exists yet: discard remnants of a killed import.
-        val partials =
-            File(filesDir, "models")
-                .listFiles { _, name -> name.endsWith(".partial") }
-        if (partials != null) {
-            for (partial in partials) partial.delete()
+        // No activity/import worker exists yet: discard remnants of a killed import off the main thread.
+        toolIoExecutor().execute {
+            try {
+                CrashLog.captureExitInfo(this)
+                val partials =
+                    File(filesDir, "models")
+                        .listFiles { _, name -> name.endsWith(".partial") }
+                if (partials != null) {
+                    for (partial in partials) partial.delete()
+                }
+                HistoryMediaCleanup.deleteTemporaryAttachments(this)
+            } catch (_: Throwable) {
+                // Startup housekeeping must never crash the process.
+            }
         }
-        HistoryMediaCleanup.deleteTemporaryAttachments(this)
         // ModelRuntime schedules Room history recovery on its serialized worker
         // before accepting turns; do not race it from an independent startup executor.
     }
@@ -128,10 +134,12 @@ open class Lfm3PocketApplication : Application() {
         diagnosticsState.record(LocalDiagnostics.Kind.MEMORY, 0L, "trim=$level,usedMb=$usedMb")
         LocalTelemetryHub.recordTrimMemory(level, usedMb)
         modelRuntimeInstance?.onTrimMemory(level)
-        try {
-            diagnosticsState.writeTo(File(filesDir, "diagnostics.ndjson"))
-        } catch (_: Exception) {
-            // Diagnostics must never break the process under memory pressure.
+        toolIoExecutor().execute {
+            try {
+                diagnosticsState.writeTo(File(filesDir, "diagnostics.ndjson"))
+            } catch (_: Throwable) {
+                // Diagnostics must never break the process under memory pressure.
+            }
         }
     }
 
