@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleOwner
 import java.nio.ByteBuffer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /** Keyframe that passed [FrameGate], already converted to packed RGB. */
 data class MirageKeyframe(
@@ -44,6 +45,12 @@ class MirageCameraSession(
     // CameraX analyzer API requires an Executor; single thread keeps the gate
     // state machine single-threaded by construction.
     private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val startGeneration = AtomicLong(0L)
+    private val gateLock = Any()
+    private var lumaScratch = ByteArray(0)
+
+    @Volatile
+    private var closed = false
     private var provider: ProcessCameraProvider? = null
     private var analysis: ImageAnalysis? = null
     private var camera: Camera? = null
@@ -58,11 +65,15 @@ class MirageCameraSession(
         previewView: PreviewView?,
         frontCamera: Boolean = false,
     ) {
+        if (closed) return
+        val gen = startGeneration.incrementAndGet()
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(
             {
+                if (closed || gen != startGeneration.get()) return@addListener
                 try {
                     val cameraProvider = future.get()
+                    if (closed || gen != startGeneration.get()) return@addListener
                     provider = cameraProvider
                     val preview = Preview.Builder().build()
                     previewView?.let { preview.setSurfaceProvider(it.surfaceProvider) }
@@ -115,15 +126,17 @@ class MirageCameraSession(
 
     /** Stops analysis immediately; safe to call repeatedly. */
     fun stop() {
+        startGeneration.incrementAndGet()
         running = false
         analysis?.clearAnalyzer()
         provider?.unbindAll()
         analysis = null
         camera = null
-        gate.reset()
+        synchronized(gateLock) { gate.reset() }
     }
 
     fun close() {
+        closed = true
         stop()
         analysisExecutor.shutdown()
     }
@@ -138,11 +151,21 @@ class MirageCameraSession(
             val width = proxy.width
             val height = proxy.height
             val rotation = proxy.imageInfo.rotationDegrees
-            val yPlane = copyPlane(proxy.planes[0])
-            val decision = gate.evaluate(YuvToRgb.lumaFrame(yPlane, width, height), clockMs())
+            val lumaSize = width * height
+            if (lumaScratch.size != lumaSize) lumaScratch = ByteArray(lumaSize)
+            val yProxy = proxy.planes[0]
+            val lumaFrame = YuvToRgb.extractLuma(
+                yProxy.buffer,
+                yProxy.rowStride,
+                yProxy.pixelStride,
+                width,
+                height,
+                lumaScratch,
+            )
+            val decision = synchronized(gateLock) { gate.evaluate(lumaFrame, clockMs()) }
             if (decision is FrameGateDecision.Emit) {
                 val rgb = YuvToRgb.convert(
-                    yPlane,
+                    YuvPlane(lumaScratch, width, 1),
                     copyPlane(proxy.planes[1]),
                     copyPlane(proxy.planes[2]),
                     width,

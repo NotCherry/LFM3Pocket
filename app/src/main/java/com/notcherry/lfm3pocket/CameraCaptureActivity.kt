@@ -311,9 +311,12 @@ class CameraCaptureActivity : ComponentActivity() {
         captureButton.isEnabled = imageCapture != null
     }
 
-    override fun onStop() {
-        cameraProvider?.unbindAll()
-        super.onStop()
+    override fun onStart() {
+        super.onStart()
+        val hasCamera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (imageCapture == null && hasCamera) {
+            bindCamera()
+        }
     }
 
     override fun onDestroy() {

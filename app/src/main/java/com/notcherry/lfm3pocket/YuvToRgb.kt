@@ -1,5 +1,7 @@
 package com.notcherry.lfm3pocket
 
+import java.nio.ByteBuffer
+
 /** One YUV_420_888 plane with its strides, copied out of an ImageProxy. */
 data class YuvPlane(val bytes: ByteArray, val rowStride: Int, val pixelStride: Int) {
     init {
@@ -53,6 +55,39 @@ object YuvToRgb {
         return LumaFrame(width, height, out)
     }
 
+    @Suppress("LongParameterList") // Planes + strides + dimensions mirror ImageProxy.
+    fun extractLuma(
+        buffer: ByteBuffer,
+        rowStride: Int,
+        pixelStride: Int,
+        width: Int,
+        height: Int,
+        dest: ByteArray,
+    ): LumaFrame {
+        require(rowStride > 0 && pixelStride > 0)
+        val size = width * height
+        require(dest.size == size)
+        val dup = buffer.duplicate()
+        val basePos = dup.position()
+        if (pixelStride == 1 && rowStride == width) {
+            dup.get(dest, 0, size)
+        } else if (pixelStride == 1) {
+            for (row in 0 until height) {
+                dup.position(basePos + row * rowStride)
+                dup.get(dest, row * width, width)
+            }
+        } else {
+            for (row in 0 until height) {
+                val srcRow = basePos + row * rowStride
+                val dstRow = row * width
+                for (col in 0 until width) {
+                    dest[dstRow + col] = dup.get(srcRow + col * pixelStride)
+                }
+            }
+        }
+        return LumaFrame(width, height, dest)
+    }
+
     @Suppress("LongParameterList") // Planes + dimensions + rotation mirror ImageProxy.
     fun convert(
         yPlane: YuvPlane,
@@ -77,11 +112,25 @@ object YuvToRgb {
                 val r = clamp((yy + 409 * vv + 128) shr 8)
                 val g = clamp((yy - 100 * uv - 208 * vv + 128) shr 8)
                 val b = clamp((yy + 516 * uv + 128) shr 8)
-                val (ox, oy) = when (rotationDegrees) {
-                    90 -> (height - 1 - y) to x
-                    180 -> (width - 1 - x) to (height - 1 - y)
-                    270 -> y to (width - 1 - x)
-                    else -> x to y
+                val ox: Int
+                val oy: Int
+                when (rotationDegrees) {
+                    90 -> {
+                        ox = height - 1 - y
+                        oy = x
+                    }
+                    180 -> {
+                        ox = width - 1 - x
+                        oy = height - 1 - y
+                    }
+                    270 -> {
+                        ox = y
+                        oy = width - 1 - x
+                    }
+                    else -> {
+                        ox = x
+                        oy = y
+                    }
                 }
                 val i = (oy * outW + ox) * 3
                 out[i] = r.toByte()
