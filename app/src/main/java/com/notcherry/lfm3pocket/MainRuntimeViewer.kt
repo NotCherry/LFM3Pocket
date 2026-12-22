@@ -9,6 +9,7 @@ internal class MainRuntimeViewer(
     private val host: MainActivity,
 ) : ModelRuntime.Ui {
     private var lastRunning: Boolean? = null
+    private var lastMessage: String? = null
 
     override fun onChat(
         transcript: String,
@@ -19,8 +20,9 @@ internal class MainRuntimeViewer(
         host.generating = running
         host.chatPanel.render(transcript, message)
         host.chatShellSection.clearChatStatusForTurn()
-        if (lastRunning != running) {
+        if (lastRunning != running || lastMessage != message) {
             lastRunning = running
+            lastMessage = message
             host.updateControls()
         }
     }
