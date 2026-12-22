@@ -112,7 +112,7 @@ class ChatSessionTextTest {
     @Test
     fun safeFailureMessageOutOfMemory() {
         assertEquals(
-            "Could not process this image on this phone (out of memory). Try a smaller photo.",
+            "Ran out of memory. Close other apps or use a smaller model, then try again. Your chat is saved.",
             ChatSessionText.safeFailureMessage(OutOfMemoryError("heap")),
         )
     }

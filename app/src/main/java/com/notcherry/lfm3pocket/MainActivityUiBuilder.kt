@@ -34,7 +34,7 @@ internal class MainActivityUiBuilder(
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(surface)
         // One skeleton (docs/design-standards.md): the content column
-        // carries the single 28dp screen margin; the bottom navigation
+        // carries the single 16dp screen margin; the bottom navigation
         // sits full-bleed below it and owns the navigation-bar inset,
         // so its bounds are identical on chat/settings and on the
         // Compose hosts (Home/Tasks/History/Voice).
@@ -54,7 +54,7 @@ internal class MainActivityUiBuilder(
         )
         val content = LinearLayout(host)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(host.dp(28), 0, host.dp(28), host.dp(8))
+        content.setPadding(host.dp(16), 0, host.dp(16), host.dp(8))
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
         host.chatShellSection =
@@ -608,7 +608,6 @@ internal class MainActivityUiBuilder(
         setSettingsOpen(true)
         host.settingsNavigation?.showSection(host.getString(R.string.inference_heading))
         syncInlineSettingsFields()
-        if (host.inferenceSettingsSection != null) host.inferenceSettingsSection.focusContextField()
     }
 
     fun showSearchSettings() {

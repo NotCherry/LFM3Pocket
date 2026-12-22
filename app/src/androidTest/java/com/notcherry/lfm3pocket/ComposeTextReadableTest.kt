@@ -203,27 +203,17 @@ class ComposeTextReadableTest {
                 LocalConfiguration provides configuration,
             ) {
                 PocketTheme {
-                    var contextTokens by remember { mutableStateOf("4096") }
-                    var threads by remember { mutableStateOf("4") }
-                    var maxTokens by remember { mutableStateOf("512") }
                     var endpoint by remember { mutableStateOf("") }
                     var search by remember { mutableStateOf(false) }
                     var size by remember(interfaceScale) { mutableFloatStateOf(interfaceScale) }
                     SettingsScreen(
                         packageName = packageName,
                         modelSummary = "Model: None selected",
-                        contextTokens = contextTokens,
-                        threads = threads,
-                        maxTokens = maxTokens,
                         searchEndpoint = endpoint,
                         searchEnabled = search,
                         error = null,
-                        onContextChange = { contextTokens = it },
-                        onThreadsChange = { threads = it },
-                        onTokensChange = { maxTokens = it },
                         onEndpointChange = { endpoint = it },
                         onSearchEnabledChange = { search = it },
-                        onSaveInference = {},
                         onSaveSearch = {},
                         modifier = Modifier.fillMaxSize(),
                         interfaceScale = size,

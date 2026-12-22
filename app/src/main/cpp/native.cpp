@@ -458,7 +458,7 @@ bool ensure_text_session(ModelHandle * state, int context_tokens, int threads, i
     state->ctx = init_context_with_cpu_fallback(
             state, context_tokens, threads, n_rs_seq, false, ctx_params);
     if (!state->ctx) {
-        error = "Unable to allocate context; insufficient RAM?";
+        error = "Ran out of memory allocating the context. Close other apps or use a smaller model, then try again. Your chat is saved.";
         return false;
     }
     attach_persistent_threadpools(
@@ -1275,8 +1275,8 @@ static jstring run_generate_utf8(
     if (!handle) return make_string(env, "Model has not been loaded");
     if (!prompt || !sink) return make_string(env, "Missing prompt or callback");
     if (!hanami::is_valid_context_tokens(context_tokens) ||
-        threads < 1 || threads > 8 || max_tokens < 1 || max_tokens > 2048 || max_tokens >= context_tokens)
-        return make_string(env, "Invalid inference resource limits");
+        threads < 1 || threads > 8 || max_tokens < 1 || max_tokens > context_tokens)
+        return make_string(env, "Invalid inference settings");
     auto state = find_model(handle);
     if (!state || !state->model) return make_string(env, "Model handle is retired or invalid");
     std::unique_lock<std::mutex> decode_lock(state->decode_mutex, std::try_to_lock);
@@ -1333,7 +1333,7 @@ static jstring run_generate_utf8(
         state->ctx = init_context_with_cpu_fallback(
                 state.get(), context_tokens, threads, 0, false, ctx_params);
         if (!state->ctx) {
-            error = "Unable to allocate context; insufficient RAM?";
+            error = "Ran out of memory allocating the context. Close other apps or use a smaller model, then try again. Your chat is saved.";
         } else {
             model = state->model;
             vocab = llama_model_get_vocab(model);
@@ -1858,8 +1858,17 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateUtf8(
         JNIEnv * env, jclass, jlong handle, jbyteArray prompt, jobjectArray media_paths,
         jint max_tokens, jint context_tokens, jint threads, jboolean prompt_lookup,
         jint reasoning_budget, jboolean thinking_prefilled, jobject sink) {
-    return run_generate_utf8(env, handle, prompt, media_paths, max_tokens, context_tokens,
-            threads, prompt_lookup, reasoning_budget, thinking_prefilled, {}, {}, sink);
+    // Graceful OOM: a C++ allocation failure must surface as an error
+    // string, never abort the process across the JNI boundary.
+    try {
+        return run_generate_utf8(env, handle, prompt, media_paths, max_tokens, context_tokens,
+                threads, prompt_lookup, reasoning_budget, thinking_prefilled, {}, {}, sink);
+    } catch (const std::bad_alloc &) {
+        return make_string(env, "Ran out of memory while generating. Close other apps or use a "
+                                "smaller model, then try again. Your chat is saved.");
+    } catch (...) {
+        return make_string(env, "Generation failed unexpectedly. Your chat is saved; try again.");
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -1868,10 +1877,17 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateWithGrammarUtf8(
         jint max_tokens, jint context_tokens, jint threads, jboolean prompt_lookup,
         jint reasoning_budget, jboolean thinking_prefilled,
         jstring grammar, jstring grammar_trigger, jobject sink) {
-    std::string grammar_str = jstring_utf8_or_empty(env, grammar);
-    std::string trigger_str = jstring_utf8_or_empty(env, grammar_trigger);
-    return run_generate_utf8(env, handle, prompt, media_paths, max_tokens, context_tokens,
-            threads, prompt_lookup, reasoning_budget, thinking_prefilled, grammar_str, trigger_str, sink);
+    try {
+        std::string grammar_str = jstring_utf8_or_empty(env, grammar);
+        std::string trigger_str = jstring_utf8_or_empty(env, grammar_trigger);
+        return run_generate_utf8(env, handle, prompt, media_paths, max_tokens, context_tokens,
+                threads, prompt_lookup, reasoning_budget, thinking_prefilled, grammar_str, trigger_str, sink);
+    } catch (const std::bad_alloc &) {
+        return make_string(env, "Ran out of memory while generating. Close other apps or use a "
+                                "smaller model, then try again. Your chat is saved.");
+    } catch (...) {
+        return make_string(env, "Generation failed unexpectedly. Your chat is saved; try again.");
+    }
 }
 
 extern "C" JNIEXPORT jstring JNICALL

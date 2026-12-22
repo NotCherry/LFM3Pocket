@@ -75,6 +75,7 @@
     <string name="save">Save</string>
     <string name="starting">Starting…</string>
     <string name="inference_heading">INFERENCE</string>
+    <string name="inference_automatic_hint">Context, threads and response length are automatic. Replies run until the model finishes or the context fills; Stop ends them anytime.</string>
     <string name="searxng_heading">SEARXNG</string>
     <string name="appearance_heading">APPEARANCE</string>
     <string name="interface_size_label">Interface size</string>
@@ -85,12 +86,6 @@
     <string name="interface_size_percent">%1$d%%</string>
     <string name="background_heading">BACKGROUND</string>
     <string name="tools_heading">TOOLS</string>
-    <string name="context_label">Context</string>
-    <string name="context_hint">512–131072, step 256</string>
-    <string name="decode_threads_label">Decode threads</string>
-    <string name="decode_threads_hint">1–8, default from big/mid CPU cores</string>
-    <string name="response_tokens_label">Response tokens</string>
-    <string name="response_tokens_hint">1–2048, below context</string>
     <string name="prompt_lookup_label">Lossless speculative decode (Adaptive Suffix + Draft)</string>
     <string name="prompt_lookup_hint">Accelerates generation without changing output quality. Built-in multi-tier Adaptive Suffix uses ~2 MB RAM with no extra model download and stacks automatically with an optional DSpark, DFlash, or Draft GGUF model. The target model still verifies every token.</string>
     <string name="draft_model_label">Draft model (DSpark / DFlash / Draft GGUF, optional)</string>

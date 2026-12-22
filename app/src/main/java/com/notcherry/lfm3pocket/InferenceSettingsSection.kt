@@ -17,13 +17,8 @@ package com.notcherry.lfm3pocket
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.text.Editable
-import android.text.TextWatcher
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.ExecutorService
@@ -34,7 +29,8 @@ import java.util.function.Function
 import java.util.function.Predicate
 import java.util.function.Supplier
 
-/** Settings scroll section for inference limits, prompt lookup, Vulkan GPU offload, and inline benchmark. */
+/** Settings scroll section for prompt lookup, Vulkan GPU offload, reasoning, and inline benchmark.
+ *  Context/threads/response length are automatic — no limit fields here. */
 class InferenceSettingsSection(
     private val host: MainActivitySettingsHost, private val store: InferenceSettingsStore,
     private val currentSettings: Supplier<InferenceSettings>,
@@ -61,9 +57,6 @@ class InferenceSettingsSection(
 
     private var benchmarkRunning = false
     private var bindingFields = false
-    private var settingsContextField: EditText? = null
-    private var settingsThreadsField: EditText? = null
-    private var settingsTokensField: EditText? = null
     private var promptLookupBox: CheckBox? = null
     private var draftModelStatus: TextView? = null
     private var draftPickButton: Button? = null
@@ -82,8 +75,6 @@ class InferenceSettingsSection(
     private var reasoningHighButton: Button? = null
     private var settingsInlineError: TextView? = null
     private var settingsSavedLabel: TextView? = null
-    private val saveHandler = Handler(Looper.getMainLooper())
-    private val pendingSave = Runnable { saveInline() }
     private var settingsBenchResult: TextView? = null
     private var settingsBuildInfo: TextView? = null
     private var promptLookupToggle: PromptLookupToggle? = null
@@ -98,36 +89,9 @@ class InferenceSettingsSection(
         val inferenceCard = StillwaterUi.settingsCard(
             configuration, host.getString(R.string.inference_heading),
         )
-        settingsContextField = host.addSettingInput(
-            inferenceCard, host.getString(R.string.context_label),
-            host.getString(R.string.context_hint), initial.contextTokens, R.id.settings_context,
-            InferenceSettings.CONTEXT_STEP_TOKENS, InferenceSettings.MIN_CONTEXT_TOKENS,
-            InferenceSettings.MAX_CONTEXT_TOKENS,
+        StillwaterUi.settingsHelp(
+            inferenceCard, host.getString(R.string.inference_automatic_hint),
         )
-        settingsThreadsField = host.addSettingInput(
-            inferenceCard, host.getString(R.string.decode_threads_label),
-            host.getString(R.string.decode_threads_hint), initial.threads, R.id.settings_threads, 1, 1, 8,
-        )
-        settingsTokensField = host.addSettingInput(
-            inferenceCard, host.getString(R.string.response_tokens_label),
-            host.getString(R.string.response_tokens_hint), initial.maxTokens, R.id.settings_tokens, 1, 1, 2048,
-        )
-        // Batch 5: instant save. Typing and steppers both land in the field
-        // text, so one debounced watcher covers every edit; there is no
-        // sticky Save bar. Invalid values stay unsaved with the reason inline.
-        val instantSaveWatcher = object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                if (bindingFields) return
-                settingsSavedLabel?.text = ""
-                saveHandler.removeCallbacks(pendingSave)
-                saveHandler.postDelayed(pendingSave, INSTANT_SAVE_DELAY_MS)
-            }
-        }
-        settingsContextField?.addTextChangedListener(instantSaveWatcher)
-        settingsThreadsField?.addTextChangedListener(instantSaveWatcher)
-        settingsTokensField?.addTextChangedListener(instantSaveWatcher)
         StillwaterUi.settingsDivider(inferenceCard)
 
         val lookupBox = CheckBox(host.settingsActivity())
@@ -286,14 +250,10 @@ class InferenceSettingsSection(
     }
 
     fun syncFields() {
-        val contextField = settingsContextField
-        if (contextField == null || !settingsLoaded.getAsBoolean()) return
+        if (!settingsLoaded.getAsBoolean()) return
         val settings = currentSettings.get()
         bindingFields = true
         try {
-            contextField.setText(settings.contextTokens.toString())
-            settingsThreadsField?.setText(settings.threads.toString())
-            settingsTokensField?.setText(settings.maxTokens.toString())
             promptLookupBox?.isChecked = settings.promptLookup
             selectedGpuBackend = normalizeDisplayGpuBackend(
                 settings.gpuBackend, gpuVulkanButton != null, gpuOpenClButton != null,
@@ -308,34 +268,22 @@ class InferenceSettingsSection(
         }
     }
 
-    fun focusContextField() {
-        settingsContextField?.requestFocus()
-    }
-
-    fun saveInline() {
-        if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean() || settingsContextField == null) return
+    /** Persist [next] (automatic sizing + toggles) with bundled image settings. */
+    private fun saveSettings(next: InferenceSettings) {
         settingsInlineError?.text = ""
-        try {
-            val next = readFieldsFromUi()
-            val nextImages = bundledImages.readForBundledSave()
-            store.save(next, {
-                if (host.isHostFinishing()) return@save
-                onSettingsSaved.accept(next)
-                configureEngine.accept(next)
-                bundledImages.persistBundledQuiet(nextImages)
-                updateControls.run()
-                settingsSavedLabel?.text = host.getString(R.string.settings_saved_confirmation)
-            }, { failure ->
-                if (host.isHostFinishing()) return@save
-                settingsSavedLabel?.text = ""
-                settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
-            })
-        } catch (invalid: NumberFormatException) {
-            settingsInlineError?.text = host.getString(R.string.settings_enter_whole_numbers)
-        } catch (invalid: IllegalArgumentException) {
+        val nextImages = bundledImages.readForBundledSave()
+        store.save(next, {
+            if (host.isHostFinishing()) return@save
+            onSettingsSaved.accept(next)
+            configureEngine.accept(next)
+            bundledImages.persistBundledQuiet(nextImages)
+            updateControls.run()
+            settingsSavedLabel?.text = host.getString(R.string.settings_saved_confirmation)
+        }, { failure ->
+            if (host.isHostFinishing()) return@save
             settingsSavedLabel?.text = ""
-            settingsInlineError?.text = invalid.message ?: ""
-        }
+            settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
+        })
     }
 
     /** Serialized auto-save controller for boolean InferenceSettings checkboxes (JVM-testable). */
@@ -510,25 +458,9 @@ class InferenceSettingsSection(
             if (activityBusy.getAsBoolean() || !settingsLoaded.getAsBoolean()) return@setOnClickListener
             selectedReasoningLevel = level
             highlightReasoning(level)
-            val current = currentSettings.get()
-            val toSave = try {
-                readFieldsFromUi()
-            } catch (ignored: RuntimeException) {
-                InferenceSettings(
-                    current.contextTokens, current.threads, current.maxTokens,
-                    current.promptLookup, level, current.gpuBackend,
-                )
-            }
-            store.save(toSave, {
-                if (host.isHostFinishing()) return@save
-                onSettingsSaved.accept(toSave)
-                configureEngine.accept(toSave)
-                updateControls.run()
-                chatStatus.accept(toSave.summary())
-            }, { failure ->
-                if (host.isHostFinishing()) return@save
-                settingsInlineError?.text = host.getString(R.string.status_settings_not_saved, failure)
-            })
+            val toSave = readFieldsFromUi()
+            saveSettings(toSave)
+            chatStatus.accept(toSave.summary())
         }
         return choice
     }
@@ -540,12 +472,13 @@ class InferenceSettingsSection(
         )
     }
 
+    /** Automatic sizing from current settings; only the toggles come from the UI. */
     private fun readFieldsFromUi(): InferenceSettings {
-        val backend = if (gpuOffButton == null) currentSettings.get().gpuBackend else selectedGpuBackend
+        val current = currentSettings.get()
+        val backend = if (gpuOffButton == null) current.gpuBackend else selectedGpuBackend
         return InferenceSettings(
-            parseSettingsField(settingsContextField), parseSettingsField(settingsThreadsField),
-            parseSettingsField(settingsTokensField),
-            promptLookupBox?.isChecked ?: true, selectedReasoningLevel, backend,
+            current.contextTokens, current.threads, current.maxTokens,
+            promptLookupBox?.isChecked ?: current.promptLookup, selectedReasoningLevel, backend,
         )
     }
 
@@ -560,14 +493,7 @@ class InferenceSettingsSection(
             settingsBenchResult?.text = host.getString(R.string.benchmark_need_model)
             return
         }
-        var limits = currentSettings.get()
-        try {
-            if (settingsLoaded.getAsBoolean() && settingsContextField != null) {
-                limits = readFieldsFromUi()
-            }
-        } catch (ignored: RuntimeException) {
-            limits = currentSettings.get()
-        }
+        val limits = if (settingsLoaded.getAsBoolean()) readFieldsFromUi() else currentSettings.get()
         val benchLimits = limits
         benchmarkRunning = true
         settingsBenchResult?.text = host.getString(R.string.benchmark_running)
@@ -600,7 +526,6 @@ class InferenceSettingsSection(
     }
 
     companion object {
-        private const val INSTANT_SAVE_DELAY_MS = 700L
 
         @JvmStatic
         fun normalizeDisplayGpuBackend(

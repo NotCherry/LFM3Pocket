@@ -417,7 +417,7 @@ class ChatPanel @JvmOverloads constructor(
                 LaunchedEffect(snapshot.traceLines.isEmpty()) {
                     if (snapshot.traceLines.isEmpty()) traceExpanded = false
                 }
-                // The host content column carries the 28dp screen margin;
+                // The host content column carries the 16dp screen margin;
                 // the composer pill aligns to it with no extra inset.
                 Column(
                     Modifier

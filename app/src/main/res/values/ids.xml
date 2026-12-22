@@ -14,9 +14,6 @@
     <item name="voice_speak" type="id" />
     <item name="import_model" type="id"/>
     <item name="import_projector" type="id"/>
-    <item name="settings_context" type="id"/>
-    <item name="settings_threads" type="id"/>
-    <item name="settings_tokens" type="id"/>
     <item name="settings_prompt_lookup" type="id"/>
     <item name="settings_draft_status" type="id"/>
     <item name="settings_draft_pick" type="id"/>

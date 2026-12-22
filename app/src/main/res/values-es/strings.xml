@@ -74,6 +74,7 @@
     <string name="save">Guardar</string>
     <string name="starting">Iniciando…</string>
     <string name="inference_heading">INFERENCIA</string>
+    <string name="inference_automatic_hint">El contexto, los hilos y la longitud de la respuesta son automáticos. Las respuestas continúan hasta que el modelo termina o el contexto se llena; Detener las interrumpe en cualquier momento.</string>
     <string name="searxng_heading">SEARXNG</string>
     <string name="appearance_heading">APARIENCIA</string>
     <string name="interface_size_label">Tamaño de la interfaz</string>
@@ -84,12 +85,6 @@
     <string name="interface_size_percent">%1$d%%</string>
     <string name="background_heading">SEGUNDO PLANO</string>
     <string name="tools_heading">HERRAMIENTAS</string>
-    <string name="context_label">Contexto</string>
-    <string name="context_hint">512–131072, paso 256</string>
-    <string name="decode_threads_label">Hilos de decodificación</string>
-    <string name="decode_threads_hint">1–8, por defecto según núcleos grandes/medios de CPU</string>
-    <string name="response_tokens_label">Tokens de respuesta</string>
-    <string name="response_tokens_hint">1–2048, por debajo del contexto</string>
     <string name="prompt_lookup_label">Decodificación especulativa sin pérdida (Adaptive Suffix + Draft)</string>
     <string name="prompt_lookup_hint">Acelera la generación sin cambiar la calidad de salida. El Adaptive Suffix multinivel integrado usa ~2 MB de RAM sin descargar otro modelo y se combina automáticamente con un modelo GGUF DSpark, DFlash o Draft opcional. El modelo principal sigue verificando cada token.</string>
     <string name="draft_model_label">Modelo draft (DSpark / DFlash / Draft GGUF, opcional)</string>

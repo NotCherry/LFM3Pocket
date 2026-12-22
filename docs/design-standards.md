@@ -15,7 +15,7 @@ no emoji, typography and spacing do the work, one focus per screen.
 | Focus | One screen, one decision. Tasks without a composer, chat without a cockpit, consent without a form. |
 | Simplicity by removal | Emoji, icon tiles, chips, cards-in-cards, and duplicated headings are deleted, not redesigned. Every removal is a feature. |
 | Typography is the interface | Hierarchy comes from size, weight, and spacing — never from a border or a fill. Serif for the brand, questions, and answers; sans for work. Numbering (01–06) is the only list ornament. Calligraphy over decoration. |
-| Spacing | 28dp screen margin, 8pt grid. Sections are divided by air and a hairline, not by a card frame. A screen should read like a page of a well-set book that happens to be an app. |
+| Spacing | 16dp screen margin, 8pt grid. Sections are divided by air and a hairline, not by a card frame. A screen should read like a page of a well-set book that happens to be an app. |
 | Gold means something | The accent appears only for: the one primary action on a screen, the active navigation mark, and the source rule of a citation. Nowhere else. |
 | Identity, refined | Serif + gold + warm black stay, but tuned: muted gold, ivory instead of white, warm black instead of pure black. |
 | Icons only when functional | Thin line icons for attach / voice / send in the composer. Navigation is text with a hairline under the active tab. No icon tiles, no glyph soup. |
@@ -33,7 +33,7 @@ no emoji, typography and spacing do the work, one focus per screen.
    (consent, a resolved denial). If removing the border does not hurt
    understanding, remove the border.
 3. **No chips for decoration.** Status is one quiet line, not a pill cluster.
-4. **28dp margin, 8pt grid.** No ad-hoc spacing; use `AtlasSpacing` tokens.
+4. **16dp margin, 8pt grid.** No ad-hoc spacing; use `AtlasSpacing` tokens. (Was 28dp until 2026-12-22: on a phone it squished content, 46dp per side once card padding stacked on it.)
 5. **One gold action per screen.** If two things are gold, one of them is wrong.
 6. **App language everywhere.** Hardcoded English status text in a Polish UI
    (or any locale mismatch) does not merge. Strings go through resources

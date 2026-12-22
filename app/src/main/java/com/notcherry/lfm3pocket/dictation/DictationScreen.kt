@@ -176,7 +176,7 @@ fun DictationScreen(
         // Voice is a top-level tab: the list opens with the eyebrow +
         // serif hero in DictationListMode (mockup dictation panel), not
         // an old Back / Dictation / Models app bar (#567). Only the
-        // pushed LIVE / DETAIL modes keep a back row, on the same 28dp
+        // pushed LIVE / DETAIL modes keep a back row, on the same 16dp
         // screen margin as every other panel — Back text starts at
         // space.screen, not space3 + button padding (81px on the POCO).
         if (mode != DictationViewMode.LIST) {

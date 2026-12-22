@@ -76,6 +76,7 @@
     <string name="save">Zapisz</string>
     <string name="starting">Uruchamianie…</string>
     <string name="inference_heading">INFERENCJA</string>
+    <string name="inference_automatic_hint">Kontekst, wątki i długość odpowiedzi ustawiają się automatycznie. Odpowiedź trwa, aż model skończy albo kontekst się zapełni; Stop przerywa ją w każdej chwili.</string>
     <string name="searxng_heading">SEARXNG</string>
     <string name="appearance_heading">WYGLĄD</string>
     <string name="interface_size_label">Rozmiar interfejsu</string>
@@ -86,12 +87,6 @@
     <string name="interface_size_percent">%1$d%%</string>
     <string name="background_heading">TŁO</string>
     <string name="tools_heading">NARZĘDZIA</string>
-    <string name="context_label">Kontekst</string>
-    <string name="context_hint">512–131072, krok 256</string>
-    <string name="decode_threads_label">Wątki dekodowania</string>
-    <string name="decode_threads_hint">1–8, domyślnie z dużych/średnich rdzeni CPU</string>
-    <string name="response_tokens_label">Tokeny odpowiedzi</string>
-    <string name="response_tokens_hint">1–2048, poniżej kontekstu</string>
     <string name="prompt_lookup_label">Bezstratne dekodowanie spekulatywne (Suffix + Draft)</string>
     <string name="prompt_lookup_hint">Przyspiesza generowanie bez zmiany jakości odpowiedzi. Wbudowany adaptacyjny dopasowywacz sufiksów zajmuje ~2 MB RAM bez pobierania drugiego modelu i łączy się automatycznie z opcjonalnym modelem DSpark, DFlash lub Draft GGUF. Każdy token weryfikuje model docelowy.</string>
     <string name="draft_model_label">Model draft (DSpark / DFlash / Draft GGUF, opcjonalnie)</string>

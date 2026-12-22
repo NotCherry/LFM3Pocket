@@ -19,8 +19,10 @@ data class AtlasSpacing(
     val space8: Dp = 32.dp,
     val space10: Dp = 40.dp,
     val space12: Dp = 48.dp,
-    /** Screen horizontal margin on phone (docs/design-standards.md: 28dp, one margin everywhere). */
-    val screen: Dp = 28.dp,
+    /** Screen horizontal margin on phone (docs/design-standards.md: 16dp, one margin everywhere).
+     *  Was 28dp; on a phone that plus inner card padding squished content
+     *  to ~46dp per side in Settings (Dawid, 2026-12-22). */
+    val screen: Dp = 16.dp,
     /** Chat turn vertical padding. */
     val turnY: Dp = 12.dp,
     /** Composer inner padding. */

@@ -57,7 +57,7 @@ internal object ChatSessionText {
     @JvmStatic
     fun safeFailureMessage(error: Throwable): String {
         if (error is OutOfMemoryError) {
-            return "Could not process this image on this phone (out of memory). Try a smaller photo."
+            return "Ran out of memory. Close other apps or use a smaller model, then try again. Your chat is saved."
         }
         val message = error.message
         // Java String.isBlank(): Character.isWhitespace only (NBSP is not blank).

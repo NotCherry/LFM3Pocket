@@ -9,7 +9,6 @@
 package com.notcherry.lfm3pocket
 
 import android.widget.Button
-import android.widget.EditText
 import java.io.File
 import java.util.function.BiFunction
 import java.util.function.BooleanSupplier
@@ -43,8 +42,7 @@ internal class InferenceBooleanToggle(
             return
         }
         inlineError.accept("")
-        // Build from currentSettings only so toggling a checkbox never silently commits
-        // unconfirmed edits in the ctx/threads/tokens inputs. Do not early-return when
+        // Build from currentSettings (automatic sizing) only. Do not early-return when
         // readFlag(current) == checked because an earlier async save may still be in
         // flight (rapid off->on->off); DataStore serializes edits so the last save wins.
         val current = currentSettings.get()
@@ -173,10 +171,6 @@ internal fun formatDraftStatusText(
     return name ?: ""
 }
 
-internal fun parseSettingsField(field: EditText?): Int {
-    val text = field?.text?.toString() ?: throw IllegalStateException("Settings fields are not mounted.")
-    return text.toInt()
-}
 
 internal fun highlightGpuButtons(
     offButton: Button?,
