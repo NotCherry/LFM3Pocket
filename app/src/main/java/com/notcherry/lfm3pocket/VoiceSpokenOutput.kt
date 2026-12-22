@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Confirm read-backs use the exact [ToolCoordinator.describe] bytes (no paraphrase).
  */
 @Suppress("TooManyFunctions") // Mechanical conversion; preserves existing Java API.
-class VoiceSpokenOutput(private val host: Host) {
+class VoiceSpokenOutput(private val host: Host) : AutoCloseable {
     interface Host {
         fun modelHandle(): Long
         fun engine(): InferenceEngine
@@ -36,6 +36,8 @@ class VoiceSpokenOutput(private val host: Host) {
     )
 
     private var systemTts: LabeledSystemTts? = null
+    private val tinyVocaLock = Any()
+    private var cachedTinyVoca: TinyVocaOnnxRuntime? = null
     private val busy = AtomicBoolean()
     private val speechGeneration = AtomicLong()
     private val speakQueue = ConcurrentLinkedQueue<QueuedSpeak>()
@@ -71,11 +73,20 @@ class VoiceSpokenOutput(private val host: Host) {
         speechGeneration.incrementAndGet()
         speakQueue.clear()
         pendingComplete = null
+        val wasBusy = busy.getAndSet(false)
+        if (wasBusy) host.engine().stop()
         host.playback().stop()
         val tts = systemTts
         tts?.stopSpeaking()
-        busy.set(false)
         host.onSpeechUi(false, "")
+        if (wasBusy) host.onPlaybackPolicy(false)
+    }
+
+    override fun close() {
+        stop()
+        systemTts?.shutdown()
+        systemTts = null
+        resetCachedTinyVoca()
     }
 
     /** Called when Omni PCM playback reaches idle — runs any deferred `onComplete`. */
@@ -126,7 +137,7 @@ class VoiceSpokenOutput(private val host: Host) {
         utteranceGeneration: Long,
     ) {
         if (utteranceGeneration != speechGeneration.get()) {
-            postToMain(Runnable { utteranceFailedCleanup() })
+            postToMain(Runnable { utteranceFailedCleanup(utteranceGeneration) })
             return
         }
         var backend = SpeechReplyBackend.OMNI
@@ -142,14 +153,18 @@ class VoiceSpokenOutput(private val host: Host) {
             return
         }
         if (backend == SpeechReplyBackend.SYSTEM_TTS) {
-            postToMain(Runnable { fallbackSystem(spoken, language, null, onComplete) })
+            postToMain(Runnable { fallbackSystem(spoken, language, null, onComplete, utteranceGeneration) })
             return
         }
         if (host.modelHandle() == 0L) {
-            postToMain(Runnable { fallbackSystem(spoken, language, "No local Omni model loaded", onComplete) })
+            postToMain(
+                Runnable {
+                    fallbackSystem(spoken, language, "No local Omni model loaded", onComplete, utteranceGeneration)
+                },
+            )
             return
         }
-        generateOmni(spoken, language, voice, onComplete)
+        generateOmni(spoken, language, voice, onComplete, utteranceGeneration)
     }
 
     @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch.
@@ -164,38 +179,79 @@ class VoiceSpokenOutput(private val host: Host) {
         var error: String? = null
         var cancelled = false
         try {
-            TinyVocaOnnxRuntime.open(host.app()).use { synth ->
-                sampleRate = synth.sampleRateHz()
-                audio = synth.synthesizePcm16(
-                    spoken,
-                    "F2",
-                    TinyVocaOnnxRuntime.SpeechCancellation {
-                        utteranceGeneration != speechGeneration.get()
-                    },
-                )
-            }
+            val synth = acquireTinyVoca(host.app())
+            sampleRate = synth.sampleRateHz()
+            audio = synth.synthesizePcm16(
+                spoken,
+                "F2",
+                TinyVocaOnnxRuntime.SpeechCancellation {
+                    utteranceGeneration != speechGeneration.get()
+                },
+            )
         } catch (_: SpeechSynthesisCancelled) {
             cancelled = true
         } catch (thrown: Throwable) {
+            resetCachedTinyVoca()
             error = thrown.message ?: thrown.toString()
         }
         if (cancelled || utteranceGeneration != speechGeneration.get()) {
-            postToMain(Runnable { utteranceFailedCleanup() })
+            postToMain(Runnable { utteranceFailedCleanup(utteranceGeneration) })
             return
         }
         val pcm = audio
         val format = intArrayOf(sampleRate, 1, 16)
         val fail = error
-        postToMain(Runnable { finishPcm("tiny_voca", fail, pcm, format, spoken, language, onComplete) })
+        postToMain(
+            Runnable {
+                finishPcm("tiny_voca", fail, pcm, format, spoken, language, onComplete, utteranceGeneration)
+            },
+        )
+    }
+
+    private fun acquireTinyVoca(context: Context?): TinyVocaOnnxRuntime =
+        synchronized(tinyVocaLock) {
+            val existing = cachedTinyVoca
+            if (existing != null && context != null && TinyVocaPackStore(context).isReady()) {
+                return existing
+            }
+            resetCachedTinyVoca()
+            TinyVocaOnnxRuntime.open(context).also { cachedTinyVoca = it }
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun resetCachedTinyVoca() {
+        synchronized(tinyVocaLock) {
+            val existing = cachedTinyVoca
+            cachedTinyVoca = null
+            try {
+                existing?.close()
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     @Suppress("TooGenericExceptionCaught") // Mechanical conversion; preserves Java catch.
-    private fun generateOmni(spoken: String, language: String, voice: String, onComplete: Runnable?) {
+    private fun generateOmni(
+        spoken: String,
+        language: String,
+        voice: String,
+        onComplete: Runnable?,
+        utteranceGeneration: Long,
+    ) {
+        if (utteranceGeneration != speechGeneration.get()) {
+            postToMain(Runnable { utteranceFailedCleanup(utteranceGeneration) })
+            return
+        }
         val pcm = ByteArrayOutputStream()
         val format = intArrayOf(24_000, 1, 16)
         var error: String?
         try {
             host.engine().resetStop()
+            if (utteranceGeneration != speechGeneration.get()) {
+                host.engine().stop()
+                postToMain(Runnable { utteranceFailedCleanup(utteranceGeneration) })
+                return
+            }
             error = host.engine().generateSpeech(
                 host.modelHandle(),
                 SpeechPrompt.tts(spoken, language, voice),
@@ -221,7 +277,11 @@ class VoiceSpokenOutput(private val host: Host) {
         }
         val audio = pcm.toByteArray()
         val fail = error
-        postToMain(Runnable { finishPcm("omni", fail, audio, format, spoken, language, onComplete) })
+        postToMain(
+            Runnable {
+                finishPcm("omni", fail, audio, format, spoken, language, onComplete, utteranceGeneration)
+            },
+        )
     }
 
     private fun postToMain(runnable: Runnable) {
@@ -242,9 +302,10 @@ class VoiceSpokenOutput(private val host: Host) {
         spoken: String,
         language: String,
         onComplete: Runnable?,
+        utteranceGeneration: Long,
     ) {
-        if (activeUtteranceGeneration != speechGeneration.get()) {
-            utteranceFailedCleanup()
+        if (utteranceGeneration != speechGeneration.get()) {
+            utteranceFailedCleanup(utteranceGeneration)
             return
         }
         var failure = fail
@@ -255,7 +316,7 @@ class VoiceSpokenOutput(private val host: Host) {
                 host.onSpeechUi(false, "Playing reply")
                 if (onComplete != null) {
                     pendingComplete = onComplete
-                    pendingCompleteGeneration = activeUtteranceGeneration
+                    pendingCompleteGeneration = utteranceGeneration
                 } else {
                     pendingComplete = null
                 }
@@ -263,23 +324,26 @@ class VoiceSpokenOutput(private val host: Host) {
             }
             failure = "Could not start " + path + " speech playback"
         }
-        fallbackSystem(spoken, language, failure, onComplete)
+        fallbackSystem(spoken, language, failure, onComplete, utteranceGeneration)
     }
 
+    @Suppress("LongParameterList")
     private fun fallbackSystem(
         spoken: String,
         language: String,
         omniFailure: String?,
         onComplete: Runnable?,
+        utteranceGeneration: Long,
     ) {
-        if (activeUtteranceGeneration != speechGeneration.get()) {
-            utteranceFailedCleanup()
+        if (utteranceGeneration != speechGeneration.get()) {
+            utteranceFailedCleanup(utteranceGeneration)
             return
         }
         lastPath = "system_tts"
         val tts = tts()
         if (tts == null) {
-            finishUtterance(onComplete)
+            host.onPlaybackPolicy(false)
+            finishUtteranceFromBackground(onComplete, utteranceGeneration)
             return
         }
         val status = if (omniFailure == null) {
@@ -287,22 +351,29 @@ class VoiceSpokenOutput(private val host: Host) {
         } else {
             "Omni speech unavailable — System voice (labelled TTS): " + omniFailure
         }
-        val utteranceGeneration = activeUtteranceGeneration
         tts.speak(
             spoken,
             language,
             object : LabeledSystemTts.Callback {
                 override fun onStarted() {
-                    host.onSpeechUi(true, status)
+                    if (utteranceGeneration == speechGeneration.get()) {
+                        host.onSpeechUi(true, status)
+                    }
                 }
 
                 override fun onFinished(path: String) {
-                    host.onSpeechUi(false, path)
+                    if (utteranceGeneration == activeUtteranceGeneration) {
+                        host.onSpeechUi(false, path)
+                        host.onPlaybackPolicy(false)
+                    }
                     finishUtteranceFromBackground(onComplete, utteranceGeneration)
                 }
 
                 override fun onError(message: String) {
-                    host.onSpeechUi(false, message)
+                    if (utteranceGeneration == activeUtteranceGeneration) {
+                        host.onSpeechUi(false, message)
+                        host.onPlaybackPolicy(false)
+                    }
                     finishUtteranceFromBackground(onComplete, utteranceGeneration)
                 }
             },
@@ -317,12 +388,10 @@ class VoiceSpokenOutput(private val host: Host) {
         return systemTts
     }
 
-    private fun finishUtterance(onComplete: Runnable?) {
-        finishUtteranceFromBackground(onComplete, activeUtteranceGeneration)
-    }
-
     private fun finishUtteranceFromBackground(onComplete: Runnable?, utteranceGeneration: Long) {
-        busy.set(false)
+        if (utteranceGeneration == activeUtteranceGeneration) {
+            busy.set(false)
+        }
         val complete = onComplete
         if (complete != null && utteranceGeneration == speechGeneration.get()) {
             val gen = utteranceGeneration
@@ -334,10 +403,13 @@ class VoiceSpokenOutput(private val host: Host) {
             )
             return
         }
-        drainQueue()
+        if (utteranceGeneration == activeUtteranceGeneration) {
+            drainQueue()
+        }
     }
 
-    private fun utteranceFailedCleanup() {
+    private fun utteranceFailedCleanup(utteranceGeneration: Long) {
+        if (utteranceGeneration != activeUtteranceGeneration) return
         pendingComplete = null
         busy.set(false)
         drainQueue()
