@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.R
+import com.notcherry.lfm3pocket.SpeechInputMode
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
@@ -119,6 +120,56 @@ internal fun ColumnScope.DictationDetailMode(
                     .background(atlas.surfaceRaised)
                     .padding(horizontal = space.space3, vertical = space.space1),
             )
+        }
+
+        // Model choice sits next to Transcribe, not buried in a sheet:
+        // the active model is named here and one tap changes it.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = space.space3, vertical = space.space1),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val activeModelName = when {
+                state.asrStatus.nemotronActive ->
+                    stringResource(R.string.dictation_model_name_nemotron)
+                state.asrStatus.parakeetV3Active ->
+                    stringResource(R.string.dictation_model_name_parakeet)
+                state.asrStatus.activeBackend == SpeechInputMode.TSTT_STT ->
+                    stringResource(R.string.dictation_model_name_tstt)
+                state.asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT ->
+                    stringResource(R.string.dictation_model_name_whistle)
+                else -> stringResource(R.string.dictation_model_name_none)
+            }
+            Text(
+                text = stringResource(R.string.dictation_model_selector_label, activeModelName),
+                style = type.bodySmall,
+                color = atlas.inkSoft,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.asrStatus.diarizationAvailable) {
+                Text(
+                    text = stringResource(R.string.dictation_diarization_on_badge),
+                    style = type.bodySmall,
+                    color = atlas.ok,
+                    modifier = Modifier.padding(end = space.space2),
+                )
+            }
+            OutlinedButton(
+                onClick = { onShowAsrSheet() },
+                enabled = !state.isTranscribing,
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag("${context.packageName}:id/dictation_model_selector"),
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(1.dp, atlas.borderStrong),
+                colors = StillwaterControls.outlinedColors(),
+            ) {
+                Text(
+                    stringResource(R.string.dictation_model_change_button),
+                    style = type.bodySmall,
+                )
+            }
         }
 
         Row(
@@ -392,7 +443,7 @@ internal fun ColumnScope.DictationDetailMode(
             }
         }
 
-        if (state.asrStatus.hasReadyBackend && !state.asrStatus.diarizationReady && !bundle.isAudioOnly) {
+        if (state.asrStatus.hasReadyBackend && !state.asrStatus.diarizationAvailable && !bundle.isAudioOnly) {
             Text(
                 text = stringResource(R.string.dictation_diarization_missing_hint),
                 style = type.bodySmall,

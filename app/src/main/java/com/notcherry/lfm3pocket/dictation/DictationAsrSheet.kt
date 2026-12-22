@@ -76,7 +76,8 @@ internal fun DictationAsrSheet(
     var showRemoveDiarizationConfirm by remember { mutableStateOf(false) }
     var showRemoveLiveAsrConfirm by remember { mutableStateOf(false) }
     var showRemoveLiveDiarConfirm by remember { mutableStateOf(false) }
-    var showAllModels by remember { mutableStateOf(false) }
+    // Model choice is the point of this sheet: show the catalog, do not bury it.
+    var showAllModels by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val languageTag = AppLanguage.effectiveLocale(context).toLanguageTag()
     val recommended = DictationRecommendedPack.forLanguage(languageTag)
@@ -124,6 +125,7 @@ internal fun DictationAsrSheet(
             Spacer(Modifier.height(space.space2))
 
             val statusLabel = when {
+                asrStatus.nemotronActive -> stringResource(R.string.dictation_asr_ready_nemotron)
                 asrStatus.parakeetV3Active -> stringResource(R.string.dictation_asr_ready_parakeet_v3)
                 asrStatus.activeBackend == SpeechInputMode.TSTT_STT -> stringResource(
                     R.string.dictation_asr_ready_tstt,
@@ -207,7 +209,8 @@ internal fun DictationAsrSheet(
                 title = stringResource(R.string.dictation_live_asr_title),
                 description = stringResource(R.string.dictation_live_asr_desc),
                 isReady = asrStatus.nemotronLiveAsrReady,
-                isActive = asrStatus.nemotronLiveAsrReady,
+                isActive = asrStatus.nemotronActive,
+                testTag = "dictation_model_nemotron",
                 isDownloading = asrStatus.nemotronLiveAsrDownloading,
                 onDownload = {
                     handleStart(
@@ -215,7 +218,7 @@ internal fun DictationAsrSheet(
                     ) { onDownloadNemotronLiveAsr(true) }
                 },
                 onCancel = onCancelNemotronLiveAsr,
-                onSelect = {},
+                onSelect = { onSelectEngine(DictationAsrChoice.NEMOTRON) },
                 onRemove = if (asrStatus.nemotronLiveAsrReady) ({ showRemoveLiveAsrConfirm = true }) else null,
             )
             Spacer(Modifier.height(space.space2))
@@ -223,7 +226,9 @@ internal fun DictationAsrSheet(
                 title = stringResource(R.string.dictation_live_diar_title),
                 description = stringResource(R.string.dictation_live_diar_desc),
                 isReady = asrStatus.nemotronLiveDiarReady,
-                isActive = asrStatus.nemotronLiveDiarReady,
+                isActive = false,
+                isAddon = true,
+                testTag = "dictation_model_nemotron_diar",
                 isDownloading = asrStatus.nemotronLiveDiarDownloading,
                 onDownload = {
                     handleStart(
@@ -239,7 +244,9 @@ internal fun DictationAsrSheet(
                 title = stringResource(R.string.dictation_diarization_title),
                 description = stringResource(R.string.dictation_diarization_desc),
                 isReady = asrStatus.diarizationReady,
-                isActive = asrStatus.diarizationReady,
+                isActive = false,
+                isAddon = true,
+                testTag = "dictation_model_diarization",
                 isDownloading = asrStatus.diarizationDownloading,
                 onDownload = {
                     handleStart(
@@ -458,7 +465,7 @@ internal fun DictationAsrSheet(
     }
 }
 
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 private fun AsrModelCard(
     title: String,
@@ -470,6 +477,8 @@ private fun AsrModelCard(
     onCancel: () -> Unit,
     onSelect: () -> Unit,
     onRemove: (() -> Unit)? = null,
+    isAddon: Boolean = false,
+    testTag: String? = null,
 ) {
     val atlas = MaterialTheme.atlasColors
     val typeRoles = MaterialTheme.atlasTypography
@@ -478,6 +487,7 @@ private fun AsrModelCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .padding(vertical = space.space2),
     ) {
         Row(
@@ -491,9 +501,15 @@ private fun AsrModelCard(
                 color = atlas.ink,
                 modifier = Modifier.weight(1f),
             )
-            if (isActive) {
+            if (isActive || (isAddon && isReady)) {
                 Text(
-                    text = stringResource(R.string.dictation_asr_active_badge),
+                    text = stringResource(
+                        if (isActive) {
+                            R.string.dictation_asr_active_badge
+                        } else {
+                            R.string.dictation_asr_ready_badge
+                        },
+                    ),
                     style = typeRoles.label,
                     color = atlas.ok,
                 )
@@ -531,10 +547,14 @@ private fun AsrModelCard(
                     Text(stringResource(R.string.dictation_asr_download), style = typeRoles.bodySmall)
                 }
             }
-            if (isReady && !isActive) {
+            if (isReady && !isActive && !isAddon) {
                 OutlinedButton(
                     onClick = onSelect,
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .then(
+                            if (testTag != null) Modifier.testTag("${testTag}_use") else Modifier,
+                        ),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.borderStrong),
                     colors = StillwaterControls.outlinedColors(),

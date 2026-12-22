@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Offline transcription & neural diarization engine for Dictation Studio supporting:
  * - Optional neural speaker diarization (`pyannote-segmentation-3.0` + `3D-Speaker CAM++`, ADR 0066)
+ * - NVIDIA Nemotron 3.5 streaming ASR fed from the saved WAV (+ optional Sortformer diarizer)
  * - NVIDIA Parakeet TDT 0.6B v3 INT8 via ONNX Runtime with word-level timestamps (ADR 0065)
  * - Hanami's pinned English STT backends (`tstt` Tiny/Parakeet-110M and Cactus Whistle; ADR 0063)
  * without mutating Chat's global `speech_input_mode`.
@@ -35,6 +36,7 @@ class OfflineSttDictationEngine(
     companion object {
         private const val PREFS_NAME = "dictation_prefs"
         private const val KEY_ASR_CHOICE = "dictation_asr_choice"
+        private const val NEMOTRON_CHUNK_MS = 560L
 
         fun readChoice(context: Context): DictationAsrChoice {
             val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -75,38 +77,99 @@ class OfflineSttDictationEngine(
         internal data class ResolvedAsrBackend(
             val parakeetV3Active: Boolean,
             val speechBackend: SpeechInputMode?,
-        )
+            val nemotronActive: Boolean = false,
+        ) {
+            val hasReadyBackend: Boolean
+                get() = parakeetV3Active || nemotronActive || speechBackend != null
+        }
 
+        /**
+         * The selected model wins; if it was removed, fall back to any other
+         * downloaded model instead of dead-ending Transcribe. Nemotron is a
+         * first-class saved-recording backend (the streaming engine is fed
+         * from the WAV file), not live-captions-only.
+         */
         internal fun resolveActiveBackend(
             choice: DictationAsrChoice,
             parakeetV3Ready: Boolean,
             tsttReady: Boolean,
             whistleReady: Boolean,
-        ): ResolvedAsrBackend = when (choice) {
-            DictationAsrChoice.PARAKEET_V3 -> when {
-                parakeetV3Ready -> ResolvedAsrBackend(true, null)
-                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
-                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
-                else -> ResolvedAsrBackend(false, null)
+            nemotronReady: Boolean = false,
+        ): ResolvedAsrBackend {
+            val parakeet = ResolvedAsrBackend(parakeetV3Active = true, speechBackend = null)
+            val nemotron = ResolvedAsrBackend(
+                parakeetV3Active = false,
+                speechBackend = null,
+                nemotronActive = true,
+            )
+            val tstt = ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
+            val whistle = ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
+            val ready = mapOf(
+                DictationAsrChoice.PARAKEET_V3 to (parakeetV3Ready to parakeet),
+                DictationAsrChoice.NEMOTRON to (nemotronReady to nemotron),
+                DictationAsrChoice.TSTT to (tsttReady to tstt),
+                DictationAsrChoice.WHISTLE to (whistleReady to whistle),
+            )
+            val priority = when (choice) {
+                DictationAsrChoice.NEMOTRON -> listOf(
+                    DictationAsrChoice.NEMOTRON,
+                    DictationAsrChoice.PARAKEET_V3,
+                    DictationAsrChoice.TSTT,
+                    DictationAsrChoice.WHISTLE,
+                )
+                DictationAsrChoice.TSTT -> listOf(
+                    DictationAsrChoice.TSTT,
+                    DictationAsrChoice.PARAKEET_V3,
+                    DictationAsrChoice.NEMOTRON,
+                    DictationAsrChoice.WHISTLE,
+                )
+                DictationAsrChoice.WHISTLE -> listOf(
+                    DictationAsrChoice.WHISTLE,
+                    DictationAsrChoice.PARAKEET_V3,
+                    DictationAsrChoice.NEMOTRON,
+                    DictationAsrChoice.TSTT,
+                )
+                DictationAsrChoice.AUTO, DictationAsrChoice.PARAKEET_V3 -> listOf(
+                    DictationAsrChoice.PARAKEET_V3,
+                    DictationAsrChoice.NEMOTRON,
+                    DictationAsrChoice.TSTT,
+                    DictationAsrChoice.WHISTLE,
+                )
             }
-            DictationAsrChoice.TSTT -> when {
-                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
-                parakeetV3Ready -> ResolvedAsrBackend(true, null)
-                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
-                else -> ResolvedAsrBackend(false, null)
+            return priority.firstNotNullOfOrNull { candidate ->
+                ready[candidate]?.takeIf { it.first }?.second
+            } ?: ResolvedAsrBackend(false, null)
+        }
+
+        /**
+         * Groups timed words into single-speaker turns, splitting on pauses
+         * longer than [pauseGapMs]. Used when no diarization pack is present.
+         */
+        internal fun groupWordsIntoTurns(
+            words: List<TimedWord>,
+            speakerId: String = "speaker_1",
+            pauseGapMs: Long = 1_200L,
+        ): List<AlignedTurn> {
+            val clean = words.filter { it.text.isNotBlank() }
+                .sortedWith(compareBy<TimedWord>({ it.startMs }, { it.endMs }))
+            if (clean.isEmpty()) return emptyList()
+            val turns = ArrayList<AlignedTurn>()
+            var turnStart = clean.first().startMs
+            var turnEnd = clean.first().endMs
+            val text = StringBuilder(clean.first().text.trim())
+            for (word in clean.drop(1)) {
+                if (word.startMs - turnEnd > pauseGapMs) {
+                    turns.add(AlignedTurn(speakerId, turnStart, turnEnd, text.toString()))
+                    turnStart = word.startMs
+                    text.setLength(0)
+                    text.append(word.text.trim())
+                } else {
+                    text.append(' ').append(word.text.trim())
+                }
+                turnEnd = maxOf(turnEnd, word.endMs)
             }
-            DictationAsrChoice.WHISTLE -> when {
-                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
-                parakeetV3Ready -> ResolvedAsrBackend(true, null)
-                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
-                else -> ResolvedAsrBackend(false, null)
-            }
-            DictationAsrChoice.AUTO -> when {
-                parakeetV3Ready -> ResolvedAsrBackend(true, null)
-                tsttReady -> ResolvedAsrBackend(false, SpeechInputMode.TSTT_STT)
-                whistleReady -> ResolvedAsrBackend(false, SpeechInputMode.CACTUS_WHISTLE_STT)
-                else -> ResolvedAsrBackend(false, null)
-            }
+            turns.add(AlignedTurn(speakerId, turnStart, turnEnd, text.toString()))
+            return turns
         }
 
         fun inspectStatus(
@@ -135,6 +198,7 @@ class OfflineSttDictationEngine(
                 parakeetV3Ready = parakeetV3Ready,
                 tsttReady = tsttReady,
                 whistleReady = whistleReady,
+                nemotronReady = nemotronLiveAsrReady,
             )
             val tsttDownloading = TsttModelDownloader.isDownloading()
             return DictationAsrStatus(
@@ -142,6 +206,7 @@ class OfflineSttDictationEngine(
                 activeBackend = resolved.speechBackend,
                 parakeetV3Ready = parakeetV3Ready,
                 parakeetV3Active = resolved.parakeetV3Active,
+                nemotronActive = resolved.nemotronActive,
                 parakeetV3Downloading = ParakeetTdtV3DownloadTask.isDownloading(),
                 diarizationReady = diarizationReady,
                 diarizationDownloading = SpeakerDiarizationDownloadTask.isDownloading(),
@@ -266,7 +331,44 @@ class OfflineSttDictationEngine(
             }
         }
 
+        // A downloaded Nemotron diarization pack must also work for saved
+        // recordings, not only as a live preview. When the pyannote pack is
+        // absent (or failed) and ASR is not Nemotron itself, stream the WAV
+        // through the Sortformer diarizer before opening the ASR model.
+        // With Nemotron ASR the diarizer shares the mel pass below instead.
+        var nemotronDiarSegments: List<DiarizationSegment>? = null
+        if (diarization == null && !status.nemotronActive &&
+            VerifiedOnnxPackStore.forNemotronStreamingDiarizer(context).isReady()
+        ) {
+            onStageChanged?.invoke(TranscribeStage.DIARIZING)
+            try {
+                val segments = runNemotronDiarizerOverWav(wavFile, durationMs)
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                if (segments.isNotEmpty()) nemotronDiarSegments = segments
+            } catch (t: Throwable) {
+                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                Log.w("OfflineSttDictation", "Nemotron diarization failed; single-speaker mode", t)
+                if (diarizationWarning == null) {
+                    diarizationWarning = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                }
+            }
+        }
+        val diarSegments: List<DiarizationSegment>? = diarization?.segments ?: nemotronDiarSegments
+
         onStageChanged?.invoke(TranscribeStage.TRANSCRIBING)
+
+        if (status.nemotronActive) {
+            return transcribeWithNemotron(
+                wavFile = wavFile,
+                durationMs = durationMs,
+                defaultSpeakerName = defaultSpeakerName,
+                existingTurns = existingTurns,
+                diarization = diarization,
+                speakerNameFormatter = speakerNameFormatter,
+                diarizationWarning = diarizationWarning,
+                onStageChanged = onStageChanged,
+            )
+        }
 
         val vadWindows = DictationAudioPreprocessor.detectSpeechWindowsAdaptive(wavFile)
         val windows = if (diarization != null) {
@@ -289,6 +391,7 @@ class OfflineSttDictationEngine(
                 defaultSpeakerName = defaultSpeakerName,
                 existingTurns = existingTurns,
                 diarization = diarization,
+                diarSegments = diarSegments,
                 speakerNameFormatter = speakerNameFormatter,
                 diarizationWarning = diarizationWarning,
             )
@@ -303,9 +406,9 @@ class OfflineSttDictationEngine(
             else -> ""
         }
 
-        val speakerWindows: List<Pair<Pair<Long, Long>, String?>> = if (diarization != null) {
+        val speakerWindows: List<Pair<Pair<Long, Long>, String?>> = if (diarSegments != null) {
             NeuralSpeakerDiarizer.buildSpeakerPureAsrWindows(
-                segments = diarization.segments,
+                segments = diarSegments,
                 totalDurationMs = durationMs,
                 maxChunkMs = maxChunkMs,
             ).map { (it.startMs to it.endMs) to it.speakerId }
@@ -382,12 +485,161 @@ class OfflineSttDictationEngine(
         )
     }
 
+
+    /** Streams a saved WAV through the shared 128-bin log-mel front-end in 560 ms slices. */
+    private fun forEachMelChunk(
+        wavFile: File,
+        durationMs: Long,
+        action: (StreamingMelExtractor.MelChunk) -> Unit,
+    ) {
+        val hpf = DictationAudioPreprocessor.StreamingHighPassFilter()
+        val mel = StreamingMelExtractor()
+        var cursorMs = 0L
+        while (cursorMs < durationMs && !cancelled.get()) {
+            val endMs = minOf(durationMs, cursorMs + NEMOTRON_CHUNK_MS)
+            val pcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, cursorMs, endMs)
+            if (pcm.isEmpty()) break
+            hpf.processInPlace(pcm)
+            val chunk = mel.acceptSamples(pcm)
+            if (chunk.frameCount > 0) action(chunk)
+            cursorMs = endMs
+        }
+    }
+
+    private fun runNemotronDiarizerOverWav(
+        wavFile: File,
+        durationMs: Long,
+    ): List<DiarizationSegment> {
+        val store = VerifiedOnnxPackStore.forNemotronStreamingDiarizer(context)
+        val segments = ArrayList<DiarizationSegment>()
+        NemotronStreamingDiarizer.open(store).use { diarizer ->
+            forEachMelChunk(wavFile, durationMs) { chunk ->
+                segments.addAll(diarizer.acceptMelChunk(chunk, cancelled))
+            }
+            if (!cancelled.get()) segments.addAll(diarizer.flush())
+        }
+        return segments
+    }
+
+    /**
+     * Transcribes a saved recording with Nemotron by feeding the WAV file
+     * through the same streaming pipeline used for live captions. Speaker
+     * separation comes from the pyannote pack when present, otherwise from
+     * the Nemotron diarizer sharing this mel pass.
+     */
+    @Suppress(
+        "LongParameterList",
+        "TooGenericExceptionCaught",
+        "LongMethod",
+        "CyclomaticComplexMethod",
+        "NestedBlockDepth",
+        "ReturnCount",
+    )
+    private fun transcribeWithNemotron(
+        wavFile: File,
+        durationMs: Long,
+        defaultSpeakerName: String,
+        existingTurns: List<AlignedTurn>,
+        diarization: NeuralSpeakerDiarizer.DiarizationResult?,
+        speakerNameFormatter: ((Int) -> String)?,
+        diarizationWarning: String?,
+        onStageChanged: ((TranscribeStage) -> Unit)?,
+    ): OfflineTranscribeOutcome {
+        val store = VerifiedOnnxPackStore.forNemotronStreamingAsr(context)
+        if (!store.isReady()) {
+            return OfflineTranscribeOutcome.Unavailable("Nemotron ASR model pack is not installed")
+        }
+        val hint = LiveLanguageHint.fromWire(
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString("dictation_live_language", LiveLanguageHint.AUTO.wireName),
+        )
+        var warning = diarizationWarning
+        val words = ArrayList<TimedWord>()
+        val segments = ArrayList<DiarizationSegment>()
+        if (diarization != null) segments.addAll(diarization.segments)
+        var diarizer: NemotronStreamingDiarizer? = null
+        try {
+            if (diarization == null) {
+                val diarStore = VerifiedOnnxPackStore.forNemotronStreamingDiarizer(context)
+                if (diarStore.isReady()) {
+                    onStageChanged?.invoke(TranscribeStage.DIARIZING)
+                    try {
+                        diarizer = NemotronStreamingDiarizer.open(diarStore)
+                    } catch (t: Throwable) {
+                        Log.w("OfflineSttDictation", "Nemotron diarizer unavailable", t)
+                        if (warning == null) {
+                            warning = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
+                        }
+                    }
+                }
+            }
+            onStageChanged?.invoke(TranscribeStage.TRANSCRIBING)
+            NemotronStreamingAsrEngine.open(context, store).use { engine ->
+                forEachMelChunk(wavFile, durationMs) { chunk ->
+                    words.addAll(engine.acceptMelChunk(chunk, hint, cancelled))
+                    diarizer?.let { segments.addAll(it.acceptMelChunk(chunk, cancelled)) }
+                }
+                if (!cancelled.get()) {
+                    words.addAll(engine.flush(hint, cancelled))
+                    diarizer?.let { segments.addAll(it.flush()) }
+                }
+            }
+        } catch (t: Throwable) {
+            if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+            return OfflineTranscribeOutcome.Error(t.message ?: t.javaClass.simpleName)
+        } finally {
+            try {
+                diarizer?.close()
+            } catch (_: Throwable) {
+            }
+        }
+        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+        if (words.none { it.text.isNotBlank() }) return OfflineTranscribeOutcome.NoSpeech
+
+        val turns = if (segments.isNotEmpty()) {
+            resolveUnknownSpeakers(
+                turns = TranscriptAligner.align(words = words, segments = segments),
+                diarizationSegments = segments,
+            )
+        } else {
+            groupWordsIntoTurns(
+                words = words,
+                speakerId = alignSpeakerForWindow(0L, durationMs, existingTurns),
+            )
+        }
+        if (turns.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+        return OfflineTranscribeOutcome.Success(
+            DictationTranscriptionEngine.Result(
+                turns = turns,
+                speakerNames = buildSpeakerNames(
+                    turns = turns,
+                    matchedProfiles = diarization?.matchedProfiles ?: emptyMap(),
+                    defaultSpeakerName = defaultSpeakerName,
+                    speakerNameFormatter = speakerNameFormatter,
+                ),
+                centroids = diarization?.centroids ?: emptyMap(),
+                languageHint = hint.wireName,
+                matchedProfiles = diarization?.matchedProfiles?.mapValues { it.value.profileId }
+                    ?: emptyMap(),
+                diarizationWarning = warning,
+            ),
+        )
+    }
+
+    @Suppress(
+        "LongParameterList",
+        "LongMethod",
+        "CyclomaticComplexMethod",
+        "NestedBlockDepth",
+        "ReturnCount",
+    )
     private fun transcribeWithParakeetV3(
         wavFile: File,
         windows: List<Pair<Long, Long>>,
         defaultSpeakerName: String,
         existingTurns: List<AlignedTurn>,
         diarization: NeuralSpeakerDiarizer.DiarizationResult?,
+        diarSegments: List<DiarizationSegment>? = diarization?.segments,
         speakerNameFormatter: ((Int) -> String)?,
         diarizationWarning: String?,
     ): OfflineTranscribeOutcome {
@@ -404,7 +656,7 @@ class OfflineSttDictationEngine(
                     val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
                     if (rawPcm.isEmpty()) continue
                     val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
-                    if (diarization != null) {
+                    if (diarSegments != null) {
                         val words = engine.transcribeChunkWithTimestamps(pcm, startMs, cancelled)
                         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                         allTimedWords.addAll(words)
@@ -433,19 +685,19 @@ class OfflineSttDictationEngine(
 
         if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
 
-        if (diarization != null) {
+        if (diarSegments != null) {
             if (allTimedWords.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
             val aligned = resolveUnknownSpeakers(
                 turns = TranscriptAligner.align(
                     words = allTimedWords,
-                    segments = diarization.segments,
+                    segments = diarSegments,
                 ),
-                diarizationSegments = diarization.segments,
+                diarizationSegments = diarSegments,
             )
             if (aligned.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
             val speakerNames = buildSpeakerNames(
                 turns = aligned,
-                matchedProfiles = diarization.matchedProfiles,
+                matchedProfiles = diarization?.matchedProfiles ?: emptyMap(),
                 defaultSpeakerName = defaultSpeakerName,
                 speakerNameFormatter = speakerNameFormatter,
             )
@@ -453,9 +705,10 @@ class OfflineSttDictationEngine(
                 DictationTranscriptionEngine.Result(
                     turns = aligned,
                     speakerNames = speakerNames,
-                    centroids = diarization.centroids,
+                    centroids = diarization?.centroids ?: emptyMap(),
                     languageHint = "multi",
-                    matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
+                    matchedProfiles = diarization?.matchedProfiles
+                        ?.mapValues { it.value.profileId } ?: emptyMap(),
                     diarizationWarning = diarizationWarning,
                 ),
             )

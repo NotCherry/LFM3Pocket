@@ -254,6 +254,8 @@ internal class DictationDownloads(
         }
 
         override fun onDone(modelFile: File) {
+            // Downloading a model is choosing it: make it the Transcribe backend.
+            OfflineSttDictationEngine.writeChoice(appContext, DictationAsrChoice.NEMOTRON)
             val updatedStatus = OfflineSttDictationEngine.inspectStatus(appContext, null, activeDownloadingTsttVariant)
             _state.update {
                 it.copy(

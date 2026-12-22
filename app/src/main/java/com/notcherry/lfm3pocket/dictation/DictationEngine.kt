@@ -231,6 +231,7 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
 
 enum class DictationAsrChoice(val wireName: String) {
     AUTO("auto"),
+    NEMOTRON("nemotron"),
     PARAKEET_V3("parakeet_v3"),
     TSTT("tstt"),
     WHISTLE("whistle");
@@ -246,6 +247,7 @@ data class DictationAsrStatus(
     val activeBackend: SpeechInputMode? = null,
     val parakeetV3Ready: Boolean = false,
     val parakeetV3Active: Boolean = false,
+    val nemotronActive: Boolean = false,
     val parakeetV3Downloading: Boolean = false,
     val diarizationReady: Boolean = false,
     val diarizationDownloading: Boolean = false,
@@ -263,7 +265,10 @@ data class DictationAsrStatus(
     val whistleDownloading: Boolean = false,
     val downloadProgressText: String? = null,
 ) {
-    val hasReadyBackend: Boolean get() = parakeetV3Active || activeBackend != null
+    val hasReadyBackend: Boolean get() = parakeetV3Active || nemotronActive || activeBackend != null
+
+    /** Any downloaded speaker-separation pack usable for saved recordings. */
+    val diarizationAvailable: Boolean get() = diarizationReady || nemotronLiveDiarReady
 }
 
 enum class TranscribeStage {
