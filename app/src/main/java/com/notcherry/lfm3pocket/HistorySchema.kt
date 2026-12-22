@@ -59,6 +59,14 @@ data class HistorySearchHit(
     val snippet: String,
 )
 
+data class HistoryConversationPreviewRow(
+    val id: String,
+    val title: String,
+    val updatedAt: Long,
+    val lastMessageRole: String?,
+    val lastMessageText: String?,
+)
+
 @Entity(tableName="tool_outcomes",foreignKeys=[ForeignKey(entity=HistoryMessage::class,
     parentColumns=["id"],childColumns=["messageId"],onDelete=ForeignKey.CASCADE)],
     indices=[Index("messageId"),Index(value=["requestId"],unique=true)])
@@ -122,7 +130,33 @@ interface HistoryDao {
     @Insert fun insertToolOutcome(value:HistoryToolOutcome)
     @Query("SELECT * FROM tool_outcomes WHERE requestId=:id LIMIT 1") fun toolOutcome(id:String):HistoryToolOutcome?
     @Query("SELECT * FROM conversations ORDER BY updatedAt DESC,id ASC") fun conversations():List<HistoryConversation>
+    @Query(
+        """
+        SELECT c.id AS id,
+               c.title AS title,
+               c.updatedAt AS updatedAt,
+               m.role AS lastMessageRole,
+               m.text AS lastMessageText
+        FROM conversations AS c
+        LEFT JOIN messages AS m
+          ON m.conversationId = c.id
+         AND m.sequence = (
+             SELECT MAX(m2.sequence) FROM messages AS m2 WHERE m2.conversationId = c.id
+         )
+        ORDER BY c.updatedAt DESC, c.id ASC
+        """,
+    )
+    fun conversationPreviews(): List<HistoryConversationPreviewRow>
     @Query("SELECT * FROM messages WHERE conversationId=:id ORDER BY sequence ASC") fun messages(id:String):List<HistoryMessage>
+    @Query(
+        """
+        SELECT m.* FROM messages AS m
+        LEFT JOIN request_ledger AS l ON l.sourceMessageId = m.id
+        WHERE m.conversationId = :id AND m.role = 'user' AND l.id IS NULL
+        ORDER BY m.sequence ASC
+        """,
+    )
+    fun unbackfilledUserMessages(id: String): List<HistoryMessage>
     @Query("DELETE FROM conversations WHERE id=:id") fun deleteConversation(id:String):Int
     @Query("DELETE FROM conversations") fun deleteAllConversations():Int
     @Query("SELECT tool_outcomes.* FROM tool_outcomes INNER JOIN messages ON messages.id=tool_outcomes.messageId WHERE messages.conversationId=:id ORDER BY completedAt ASC,tool_outcomes.id ASC")

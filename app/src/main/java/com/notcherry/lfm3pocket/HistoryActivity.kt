@@ -208,12 +208,14 @@ class HistoryActivity : ComponentActivity() {
         loading = true
         worker.execute {
             try {
-                val rows = dao.conversations().map { conversation ->
-                    val last = dao.messages(conversation.id).lastOrNull()
-                    val snippet = if (last != null) cleanHistoryPreviewText(last.role, last.text) else ""
-                    val title = cleanHistoryPreviewText("user", conversation.title)
-                        .ifBlank { conversation.title }
-                    HistoryPreview(conversation.id, title, snippet, conversation.updatedAt)
+                val rows = dao.conversationPreviews().map { row ->
+                    val snippet = if (row.lastMessageRole != null && row.lastMessageText != null) {
+                        cleanHistoryPreviewText(row.lastMessageRole, row.lastMessageText)
+                    } else {
+                        ""
+                    }
+                    val title = cleanHistoryPreviewText("user", row.title).ifBlank { row.title }
+                    HistoryPreview(row.id, title, snippet, row.updatedAt)
                 }
                 main.post { conversations = rows; loading = false; error = cleanupError }
             } catch (failure: Exception) {
@@ -300,6 +302,7 @@ class HistoryActivity : ComponentActivity() {
     private fun continueConversationInChat(conversation: HistoryConversation) {
         startActivity(
             Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_HISTORY_CONVERSATION_ID, conversation.id)
                 .putExtra(MainActivity.EXTRA_HISTORY_TITLE, conversation.title),
         )
@@ -342,6 +345,7 @@ class HistoryActivity : ComponentActivity() {
     private fun startNewChat() {
         startActivity(
             Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_HISTORY_CONVERSATION_ID, UUID.randomUUID().toString())
                 .putExtra(MainActivity.EXTRA_HISTORY_TITLE, getString(R.string.new_conversation_title)),
         )
@@ -350,9 +354,9 @@ class HistoryActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cancelSearchDebounce()
+        super.onDestroy()
         worker.shutdown()
         searchWorker.shutdown()
-        super.onDestroy()
     }
 }
 
@@ -365,17 +369,20 @@ internal fun historySearchSnippetAnnotated(rawSnippet: String, base: SpanStyle, 
         .replace(CITE_LABEL, " ")
     val start = HistoryFtsQuery.SNIPPET_HIGHLIGHT_START
     val end = HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
-    var i = 0
+    var runStart = 0
     var inHighlight = false
-    while (i < snippet.length) {
-        when (val ch = snippet[i]) {
-            start -> inHighlight = true
-            end -> inHighlight = false
-            else -> {
-                if (inHighlight) withStyle(highlight) { append(ch) } else withStyle(base) { append(ch) }
+    for (i in snippet.indices) {
+        val ch = snippet[i]
+        if (ch == start || ch == end) {
+            if (i > runStart) {
+                withStyle(if (inHighlight) highlight else base) { append(snippet, runStart, i) }
             }
+            inHighlight = ch == start
+            runStart = i + 1
         }
-        i++
+    }
+    if (runStart < snippet.length) {
+        withStyle(if (inHighlight) highlight else base) { append(snippet, runStart, snippet.length) }
     }
 }
 
