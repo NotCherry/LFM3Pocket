@@ -32,6 +32,7 @@ internal class DictationRecording(
     private val liveCoordinator: LiveDictationCoordinator,
     private val dictationPrefs: SharedPreferences,
     private val _state: MutableStateFlow<DictationSessionController.UiState>,
+    private val _liveMeter: MutableStateFlow<DictationSessionController.LiveMeterState>,
     private val activeDownloadingTsttVariant: () -> TsttModelManifest.Variant?,
     private val transcribeSession: (String) -> Unit,
 ) {
@@ -56,11 +57,9 @@ internal class DictationRecording(
         activeRecordingFile = wavFile
         DictationRecordingService.start(appContext)
         val snapshot = _state.value
+        _liveMeter.value = DictationSessionController.LiveMeterState()
         _state.update {
             it.copy(
-                liveElapsedMs = 0L,
-                liveSpeechActive = false,
-                liveBars = List(56) { 0.08f },
                 liveSnapshot = LiveTranscriptSnapshot(),
                 statusMessage = null,
             )
@@ -72,20 +71,26 @@ internal class DictationRecording(
         } else {
             false
         }
+        val ring = FloatArray(56) { 0.08f }
+        var lastEmitMs = -80L
+        var peakRms = 0f
+        var anySpeech = false
         val started = recorder.start(
             outputFile = wavFile,
             onLevel = { rms, elapsed, speech ->
-                _state.update { prev ->
-                    val nextBars = if (prev.liveBars.size >= 56) {
-                        prev.liveBars.drop(1) + rms
-                    } else {
-                        prev.liveBars + rms
-                    }
-                    prev.copy(
-                        liveElapsedMs = elapsed,
-                        liveSpeechActive = speech,
-                        liveBars = nextBars,
+                peakRms = maxOf(peakRms, rms)
+                anySpeech = anySpeech || speech
+                if (elapsed - lastEmitMs >= 80L || lastEmitMs < 0L) {
+                    System.arraycopy(ring, 1, ring, 0, ring.size - 1)
+                    ring[ring.lastIndex] = peakRms
+                    _liveMeter.value = DictationSessionController.LiveMeterState(
+                        elapsedMs = elapsed,
+                        speechActive = anySpeech,
+                        bars = ring.copyOf(),
                     )
+                    lastEmitMs = elapsed
+                    peakRms = 0f
+                    anySpeech = false
                 }
             },
             onError = { err ->

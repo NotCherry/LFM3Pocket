@@ -22,6 +22,7 @@ class DictationAudioRecorder {
         private const val CHANNELS = 1
         private const val BITS_PER_SAMPLE = 16
         const val HEADER_BYTES = 44
+        private const val WRITE_BUFFER_BYTES = 16_384
         private const val CHECKPOINT_INTERVAL_SAMPLES = SAMPLE_RATE * 10
 
         internal fun buildWavHeader(pcmBytes: Long): ByteArray {
@@ -125,6 +126,8 @@ class DictationAudioRecorder {
 
                 val shortBuf = ShortArray(512) // 32 ms frame @ 16 kHz (matches Silero VAD v5)
                 val byteBuf = ByteArray(shortBuf.size * 2)
+                val writeBuf = ByteArray(WRITE_BUFFER_BYTES)
+                var writeBufPos = 0
                 var samplesSinceFlush = 0L
 
                 while (recording.get()) {
@@ -150,11 +153,25 @@ class DictationAudioRecorder {
                         byteBuf[i * 2] = (s and 0xFF).toByte()
                         byteBuf[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
                     }
-                    raf.write(byteBuf, 0, read * 2)
+                    val bytesToWrite = read * 2
+                    if (writeBufPos + bytesToWrite > writeBuf.size) {
+                        raf.write(writeBuf, 0, writeBufPos)
+                        writeBufPos = 0
+                    }
+                    if (bytesToWrite <= writeBuf.size) {
+                        System.arraycopy(byteBuf, 0, writeBuf, writeBufPos, bytesToWrite)
+                        writeBufPos += bytesToWrite
+                    } else {
+                        raf.write(byteBuf, 0, bytesToWrite)
+                    }
                     totalSamples += read
                     samplesSinceFlush += read
 
                     if (samplesSinceFlush >= CHECKPOINT_INTERVAL_SAMPLES) {
+                        if (writeBufPos > 0) {
+                            raf.write(writeBuf, 0, writeBufPos)
+                            writeBufPos = 0
+                        }
                         patchWavHeader(raf, totalSamples * 2L)
                         samplesSinceFlush = 0L
                     }
@@ -163,6 +180,10 @@ class DictationAudioRecorder {
                     val normalized = (rms * 5.5f).coerceIn(0.05f, 1.0f)
                     val elapsedMs = (totalSamples * 1000L) / SAMPLE_RATE
                     onLevel(normalized, elapsedMs, rms >= 0.015f)
+                }
+                if (writeBufPos > 0) {
+                    raf.write(writeBuf, 0, writeBufPos)
+                    writeBufPos = 0
                 }
                 patchWavHeader(raf, totalSamples * 2L)
                 if (!hadError && totalSamples > 0L) {
