@@ -291,18 +291,23 @@ class HistoryRepository(private val database: HistoryDatabase) {
             val dao = database.history()
             if (dao.toolOutcome(execution.requestId) != null) return@Callable false
             ensureConversation(dao, conversationId, title, execution.completedAt)
-            val target = dao.latestAssistant(conversationId) ?: run {
+            val targetId = dao.latestAssistant(conversationId)?.id ?: run {
                 val sequence = (dao.lastSequence(conversationId) ?: -1L) + 1L
                 val id = UUID.randomUUID().toString()
-                dao.insertMessage(HistoryMessage(id, conversationId, sequence, "tool", execution.resultText,
-                    null, execution.completedAt))
-                dao.messages(conversationId).last()
+                dao.insertMessage(
+                    HistoryMessage(
+                        id, conversationId, sequence, "tool", execution.resultText, null, execution.completedAt,
+                    ),
+                )
+                id
             }
-            dao.insertToolOutcome(HistoryToolOutcome(
-                UUID.randomUUID().toString(), target.id, execution.requestId, execution.tool,
-                execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
-                execution.completedAt,
-            ))
+            dao.insertToolOutcome(
+                HistoryToolOutcome(
+                    UUID.randomUUID().toString(), targetId, execution.requestId, execution.tool,
+                    execution.argumentsJson, execution.succeeded, execution.status, execution.resultText,
+                    execution.completedAt,
+                ),
+            )
             true
         })
 
@@ -346,12 +351,14 @@ class HistoryRepository(private val database: HistoryDatabase) {
     }
 
     private fun backfillLedger(dao: HistoryDao, conversationId: String) {
-        val existing = dao.ledgerEntries(conversationId).map { it.sourceMessageId }.toSet()
-        for (message in dao.messages(conversationId)) {
-            if (message.role != "user" || message.id in existing) continue
-            createLedgerEntry(dao, conversationId, message.id,
+        for (message in dao.unbackfilledUserMessages(conversationId)) {
+            createLedgerEntry(
+                dao,
+                conversationId,
+                message.id,
                 ledgerSourceText(message.text, message.speechTranscript, message.mediaRef),
-                message.createdAt)
+                message.createdAt,
+            )
         }
     }
 

@@ -1,5 +1,6 @@
 package com.notcherry.lfm3pocket
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +42,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,13 +128,21 @@ internal fun HistoryScreen(
         }
         pendingDelete = row
     }
+    BackHandler(enabled = selected != null) { onBack() }
+    DisposableEffect(Unit) {
+        onDispose { pendingDelete?.let { onDeleteConversation(it.id) } }
+    }
     val visibleConversations = conversations.filter { it.id != pendingDelete?.id }
+    val groupedConversations = remember(visibleConversations) {
+        val now = System.currentTimeMillis()
+        visibleConversations.groupBy { historyGroup(it.updatedAt, now) }
+    }
     Box(modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
             .background(atlas.surface)
-            .systemBarsPadding()
+            .statusBarsPadding()
             .padding(horizontal = space.screen, vertical = space.space2)
             .semantics { testTagsAsResourceId = true },
     ) {
@@ -216,6 +226,24 @@ internal fun HistoryScreen(
                         style = type.body,
                         color = atlas.inkDisabled,
                     )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        TextButton(
+                            onClick = { onSearchQueryChange("") },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag(tag("history_search_clear")),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = atlas.inkSoft,
+                                disabledContentColor = atlas.inkDisabled,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.clear_conversation), style = type.bodySmall)
+                        }
+                    }
+                } else {
+                    null
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = atlas.ink,
@@ -322,10 +350,8 @@ internal fun HistoryScreen(
                     )
                 }
                 else -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    val now = System.currentTimeMillis()
-                    val grouped = visibleConversations.groupBy { historyGroup(it.updatedAt, now) }
                     HistoryGroup.entries.forEach { group ->
-                        val rows = grouped[group].orEmpty()
+                        val rows = groupedConversations[group].orEmpty()
                         if (rows.isNotEmpty()) {
                             item(key = "group_$group") {
                                 Text(
@@ -397,6 +423,9 @@ internal fun HistoryScreen(
                 listState.scrollToItem(index.coerceAtMost((selected.messages.size - 1).coerceAtLeast(0)))
                 onScrollToMessageConsumed()
             }
+            val outcomesByMessage = remember(selected.outcomes) {
+                selected.outcomes.groupBy { it.messageId }
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -410,9 +439,8 @@ internal fun HistoryScreen(
                             .fillMaxWidth()
                             .testTag(tag("history_message_${message.id}")),
                     ) {
-                    val messageCalls = selected.outcomes
-                        .filter { it.messageId == message.id }
-                        .map { outcome ->
+                    val messageCalls = remember(message.id, outcomesByMessage) {
+                        outcomesByMessage[message.id].orEmpty().map { outcome ->
                             ChatSnapshot.ToolCall(
                                 outcome.requestId,
                                 outcome.tool,
@@ -427,6 +455,7 @@ internal fun HistoryScreen(
                                 0L,
                             )
                         }
+                    }
                     when (message.role) {
                         "tool" -> {
                             Column(
@@ -464,22 +493,24 @@ internal fun HistoryScreen(
                             }
                         }
                         else -> {
-                            val cleaned = if (message.role == "assistant") {
-                                ThinkingSanitizer.clean(message.text)
-                            } else {
-                                null
+                            val turn = remember(message.id, message.text, message.reasoning, messageCalls) {
+                                val cleaned = if (message.role == "assistant") {
+                                    ThinkingSanitizer.clean(message.text)
+                                } else {
+                                    null
+                                }
+                                ChatSnapshot.Turn(
+                                    message.role,
+                                    cleaned?.answer ?: message.text,
+                                    message.reasoning?.takeIf { it.isNotBlank() } ?: cleaned?.reasoning,
+                                    emptyList(),
+                                    false,
+                                    false,
+                                    null,
+                                    emptyList(),
+                                    if (message.role == "assistant") messageCalls else emptyList(),
+                                )
                             }
-                            val turn = ChatSnapshot.Turn(
-                                message.role,
-                                cleaned?.answer ?: message.text,
-                                message.reasoning?.takeIf { it.isNotBlank() } ?: cleaned?.reasoning,
-                                emptyList(),
-                                false,
-                                false,
-                                null,
-                                emptyList(),
-                                if (message.role == "assistant") messageCalls else emptyList(),
-                            )
                             ChatTurn(
                                 turn = turn,
                                 packageName = packageName,

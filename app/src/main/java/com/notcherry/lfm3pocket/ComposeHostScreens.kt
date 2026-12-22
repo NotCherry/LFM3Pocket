@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -201,7 +204,7 @@ private fun StillwaterTasks(
         modifier = Modifier
             .fillMaxSize()
             .background(atlas.surface)
-            .systemBarsPadding()
+            .statusBarsPadding()
             .semantics { testTagsAsResourceId = true }
             .padding(horizontal = space.screen, vertical = space.space5)
             .verticalScroll(rememberScrollState()),
@@ -509,7 +512,7 @@ private fun StillwaterHome(
         Modifier
             .fillMaxSize()
             .background(atlas.surface)
-            .systemBarsPadding()
+            .statusBarsPadding()
             .semantics { testTagsAsResourceId = true }
             .padding(horizontal = space.screen, vertical = space.space5)
             .verticalScroll(rememberScrollState()),
@@ -617,7 +620,7 @@ private fun StillwaterHome(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         val activity = context as? android.app.Activity
                         if (activity != null && librarySnapshot.models.isNotEmpty()) {
                             ModelQuickSwitcherDialog.showModelSwitcher(
@@ -649,6 +652,7 @@ private fun StillwaterHome(
                             onOpenSettings()
                         }
                     }
+                    .semantics { contentDescription = modelName }
                     .testTag("${context.packageName}:id/home_import_model"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
