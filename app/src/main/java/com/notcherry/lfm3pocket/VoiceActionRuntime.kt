@@ -557,6 +557,7 @@ class VoiceActionRuntime internal constructor(
 
     override fun close() {
         cancelAll("Closed")
+        spoken.close()
         listen.close()
         listenTimeout.shutdownNow()
     }
