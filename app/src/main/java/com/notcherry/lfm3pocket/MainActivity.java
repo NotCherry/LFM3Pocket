@@ -477,18 +477,20 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         toolOutcomePresenter.present(request, outcome);
     }
 
-    void send(String text) {
-        if (isBusy() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) return;
+    boolean send(String text) {
+        if (isBusy() || modelHandle() == 0L || runtime.isUnloading() || !settingsLoaded) return false;
         if (!runtime.acceptsTurn()) {
             setChatStatus(getString(R.string.status_phone_too_warm));
-            return;
+            return false;
         }
         runtime.noteSubmission(text, inferenceSettings.maxTokens);
         session = runtime.session();
         List<ChatSession.Attachment> attachments = attachmentCoordinator.buildPendingAttachments();
         if (session.submit(text, attachments, searchEnabled, searchEndpoint, inferenceSettings.maxTokens)) {
             attachmentCoordinator.clearPendingAfterSubmit();
+            return true;
         }
+        return false;
     }
 
     @Override protected void onNewIntent(Intent intent) {

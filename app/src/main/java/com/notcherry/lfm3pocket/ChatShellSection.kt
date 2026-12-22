@@ -13,6 +13,7 @@ import android.widget.TextView
 import java.util.Locale
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
+import java.util.function.Predicate
 import java.util.function.Supplier
 import kotlin.math.max
 
@@ -26,7 +27,7 @@ internal class ChatShellSection(
     // Mechanical conversion: dependency bundle keeps the Java constructor shape.
     @Suppress("LongParameterList")
     class ChatPanelDeps(
-        val send: Consumer<String>,
+        val send: Predicate<String>,
         val stopActiveWork: Runnable,
         val onNewChat: Runnable,
         val onRetryTurn: Consumer<String>,
@@ -50,7 +51,10 @@ internal class ChatShellSection(
             onRetryTurn: Consumer<String>,
             requestCompact: Runnable,
         ) : this(
-            send,
+            Predicate { text ->
+                send.accept(text)
+                true
+            },
             stopActiveWork,
             onNewChat,
             onRetryTurn,

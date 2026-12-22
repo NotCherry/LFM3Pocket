@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -225,7 +226,9 @@ internal fun ChatPanelStrips(
             }
             TextButton(
                 onClick = { clearActiveDocuments.run() },
-                modifier = Modifier.testTag(tag("active_documents_clear")),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag(tag("active_documents_clear")),
                 contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
                 colors = StillwaterControls.dangerTextColors(),
             ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
@@ -254,8 +257,9 @@ internal fun ChatPanelStrips(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     bitmap?.let { bmp ->
+                        val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                         Image(
-                            bmp.asImageBitmap(),
+                            imageBitmap,
                             contentDescription = stringResource(R.string.attached_image_preview_cd),
                             modifier = Modifier
                                 .size(if (pendingImages.size > 1) 44.dp else 56.dp)
@@ -349,7 +353,9 @@ internal fun ChatPanelStrips(
             }
             TextButton(
                 onClick = { clearActiveImages.run() },
-                modifier = Modifier.testTag(tag("active_images_clear")),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag(tag("active_images_clear")),
                 contentPadding = PaddingValues(horizontal = space.space2, vertical = 2.dp),
                 colors = StillwaterControls.dangerTextColors(),
             ) { Text(stringResource(R.string.remove_short), style = type.bodySmall) }
