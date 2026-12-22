@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -135,31 +135,20 @@ fun ChatTurnList(
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
     speakReply: SpeakReplyAction = SpeakReplyAction(),
 ) {
-    val listState = rememberLazyListState()
+    val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val space = MaterialTheme.atlasSpacing
-    val isPinnedToBottom by remember(listState) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
-            last >= (info.totalItemsCount - 2).coerceAtLeast(0)
-        }
-    }
-    AutoScrollTurns(listState, turns, autoScroll, isPinnedToBottom)
+    val atlas = MaterialTheme.atlasColors
+    val isPinnedToBottom by remember(scroll) { derivedStateOf { scroll.maxValue - scroll.value <= 48 } }
+    AutoScrollTurns(scroll, turns, autoScroll, isPinnedToBottom)
     val lastTurn = turns.lastOrNull()
     val showSpeakReply = speakReply.visible && lastTurn?.streaming == false && lastTurn.role != "user"
-    val atlas = MaterialTheme.atlasColors
     Box(modifier.fillMaxWidth()) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
             if (turns.isEmpty()) {
-                item(key = "empty") {
-                    EmptyConversation(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings, recipes)
-                }
+                EmptyConversation(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings, recipes)
             } else {
-                itemsIndexed(
-                    items = turns,
-                    key = { i, t -> t.turnId?.takeIf { it.isNotBlank() }?.let { "${t.role}-$it" } ?: "${t.role}-$i" },
-                ) { index, turn ->
+                turns.forEachIndexed { index, turn ->
                     ChatTurn(
                         turn, packageName,
                         Modifier.fillMaxWidth().padding(vertical = space.turnY),
@@ -170,9 +159,7 @@ fun ChatTurnList(
                         HorizontalDivider(color = atlas.border.copy(alpha = 0.5f), thickness = 1.dp)
                     }
                 }
-                if (showSpeakReply) {
-                    item(key = "speak_reply") { SpeakReplyTextAction(speakReply, packageName) }
-                }
+                if (showSpeakReply) SpeakReplyTextAction(speakReply, packageName)
             }
         }
         if (!isPinnedToBottom && turns.isNotEmpty()) {
@@ -180,10 +167,9 @@ fun ChatTurnList(
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.small)
                 .padding(horizontal = space.space3, vertical = space.space2)
-            val end = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
             QuietChatAction(
                 "↓", stringResource(R.string.chat_scroll_to_bottom), "$packageName:id/chat_scroll_to_bottom",
-                { scope.launch { listState.animateScrollToItem(end) } }, jumpMod,
+                { scope.launch { scroll.animateScrollTo(scroll.maxValue) } }, jumpMod,
             )
         }
     }
@@ -191,7 +177,7 @@ fun ChatTurnList(
 
 @Composable
 private fun AutoScrollTurns(
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    scroll: ScrollState,
     turns: List<ChatSnapshot.Turn>,
     autoScroll: Boolean,
     isPinnedToBottom: Boolean,
@@ -208,7 +194,7 @@ private fun AutoScrollTurns(
         previousTurnCount = turns.size
         val enabled = autoScroll && turns.isNotEmpty()
         if (enabled && (addedTurn || isPinnedToBottom)) {
-            listState.scrollToItem(turns.lastIndex)
+            scroll.scrollTo(scroll.maxValue)
         }
     }
 }

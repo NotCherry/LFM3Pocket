@@ -8,9 +8,6 @@ package com.notcherry.lfm3pocket
 internal class MainRuntimeViewer(
     private val host: MainActivity,
 ) : ModelRuntime.Ui {
-    private var lastRunning: Boolean? = null
-    private var lastMessage: String? = null
-
     override fun onChat(
         transcript: String,
         message: String,
@@ -20,11 +17,7 @@ internal class MainRuntimeViewer(
         host.generating = running
         host.chatPanel.render(transcript, message)
         host.chatShellSection.clearChatStatusForTurn()
-        if (lastRunning != running || lastMessage != message) {
-            lastRunning = running
-            lastMessage = message
-            host.updateControls()
-        }
+        host.updateControls()
     }
 
     override fun onSnapshot(snapshot: ChatSnapshot) {

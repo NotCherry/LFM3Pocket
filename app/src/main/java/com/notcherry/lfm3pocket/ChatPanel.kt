@@ -178,9 +178,7 @@ class ChatPanel @JvmOverloads constructor(
 
     fun renderSnapshot(next: ChatSnapshot) {
         snapshot = next
-        if (lastPublishedFlatTranscript == null) {
-            publishFlatTranscript(FlatTranscriptFormatter.formatSnapshot(next))
-        }
+        publishFlatTranscript(FlatTranscriptFormatter.formatSnapshot(next))
         liveStatus = next.status
     }
 
