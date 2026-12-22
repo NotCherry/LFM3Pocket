@@ -731,6 +731,16 @@ Yo transcribo.</string>
     <string name="dictation_import_cancel">Cancelar importación</string>
     <string name="dictation_import_cancelled">Importación de audio cancelada.</string>
     <string name="dictation_import_asr_busy">Audio guardado. Ya hay otra transcripción en curso — toca Transcribir cuando termine.</string>
+    <string name="dictation_asr_ready_nemotron">ASR activo: Nemotron 3.5 (subtítulos en vivo y grabaciones guardadas)</string>
+    <string name="dictation_asr_ready_badge">Listo</string>
+    <string name="dictation_model_selector_label">Modelo: %1$s</string>
+    <string name="dictation_model_change_button">Cambiar</string>
+    <string name="dictation_model_name_nemotron">Nemotron 3.5</string>
+    <string name="dictation_model_name_parakeet">Parakeet TDT v3</string>
+    <string name="dictation_model_name_tstt">tstt (inglés)</string>
+    <string name="dictation_model_name_whistle">Whistle (inglés)</string>
+    <string name="dictation_model_name_none">ninguno descargado</string>
+    <string name="dictation_diarization_on_badge">Hablantes: activado</string>
     <string name="dictation_asr_ready_parakeet_v3">ASR activo: Parakeet TDT v3 (25 idiomas UE, incluido polaco)</string>
     <string name="dictation_asr_parakeet_v3_title">Parakeet TDT 0.6B v3 — 25 UE, incluido polaco (~671 MB)</string>
     <string name="dictation_asr_parakeet_v3_desc">ASR multilingüe sin conexión (25 idiomas UE, incluidos polaco, inglés, alemán, francés y español) con puntuación y mayúsculas mediante ONNX Runtime.</string>
