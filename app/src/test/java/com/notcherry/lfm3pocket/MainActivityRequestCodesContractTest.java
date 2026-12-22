@@ -36,7 +36,10 @@ public final class MainActivityRequestCodesContractTest {
         }
         assertTrue("Expected PICK_DOCUMENT constant", seen.containsValue("PICK_DOCUMENT"));
         assertTrue("Expected OPEN_MMPROJ_URI constant", seen.containsValue("OPEN_MMPROJ_URI"));
-        assertTrue("Expected REQUEST_ASSISTANT_ROLE constant", seen.containsValue("REQUEST_ASSISTANT_ROLE"));
+        // ROLE_ASSISTANT is requestable="false": no role-request code may
+        // come back (the button opens system settings instead).
+        assertFalse("REQUEST_ASSISTANT_ROLE must stay removed",
+                seen.containsValue("REQUEST_ASSISTANT_ROLE"));
 
         assertTrue("MainActivity must delegate onActivityResult to the result router",
                 source.contains("resultRouter.onActivityResult(code, result, data)"));
