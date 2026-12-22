@@ -66,11 +66,16 @@ object ImagePreprocessor {
             if (settings.enabled) settings.maxSidePixels() else Int.MAX_VALUE,
             settings.enabled && settings.cropToSquare,
         )
-        val decoded = decodeSampled(source, bounds, target, orientation)
+        val decoded = decodeSampled(source, bounds, oriented, target, orientation)
             ?: throw IOException("Selected file is not a readable image.")
 
-        val orientedBitmap = applyOrientation(decoded, orientation)
-        if (orientedBitmap !== decoded) decoded.recycle()
+        val orientedBitmap =
+            if (shouldApplyExifTransform(decoded.alreadyOriented)) {
+                applyOrientation(decoded.bitmap, orientation)
+            } else {
+                decoded.bitmap
+            }
+        if (orientedBitmap !== decoded.bitmap) decoded.bitmap.recycle()
 
         val output = scaleAndCrop(orientedBitmap, target, settings.cropToSquare)
         if (output !== orientedBitmap) orientedBitmap.recycle()
@@ -102,6 +107,10 @@ object ImagePreprocessor {
 
     private class Bounds(val width: Int, val height: Int)
 
+    private class DecodedImage(val bitmap: Bitmap, val alreadyOriented: Boolean)
+
+    internal fun shouldApplyExifTransform(decodedByImageDecoder: Boolean): Boolean = !decodedByImageDecoder
+
     @Throws(IOException::class)
     private fun readBounds(source: File): Bounds {
         val options = BitmapFactory.Options()
@@ -131,11 +140,31 @@ object ImagePreprocessor {
     private fun decodeSampled(
         source: File,
         bounds: Bounds,
+        oriented: ImageGeometry.Size,
         target: ImageGeometry.Size,
         orientation: Int,
-    ): Bitmap? {
-        // Decode against the encoded (pre-rotation) pixel grid, but aim for enough pixels
-        // to cover the oriented target after rotation/crop.
+    ): DecodedImage? {
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                // ImageDecoder auto-applies EXIF orientation to both info.size and the output Bitmap.
+                val decoderW = maxOf(target.width, minOf(oriented.width, target.width * 2))
+                val decoderH = maxOf(target.height, minOf(oriented.height, target.height * 2))
+                val decoderSource = ImageDecoder.createSource(source)
+                val bitmap = ImageDecoder.decodeBitmap(decoderSource) { decoder, info, _ ->
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
+                    val size: Size = info.size
+                    val sample = ImageGeometry.sampleSize(size.width, size.height, decoderW, decoderH)
+                    val outW = maxOf(1, size.width / sample)
+                    val outH = maxOf(1, size.height / sample)
+                    decoder.setTargetSize(outW, outH)
+                }
+                return DecodedImage(bitmap, alreadyOriented = true)
+            } catch (_: IOException) {
+                // Fall through to BitmapFactory.
+            }
+        }
+
+        // BitmapFactory decodes against the pre-rotation pixel grid, so swap target axes when EXIF rotates 90/270.
         var decodeTargetW = target.width
         var decodeTargetH = target.height
         if (ImageGeometry.swapsAxes(orientation)) {
@@ -146,31 +175,13 @@ object ImagePreprocessor {
         decodeTargetW = maxOf(decodeTargetW, minOf(bounds.width, decodeTargetW * 2))
         decodeTargetH = maxOf(decodeTargetH, minOf(bounds.height, decodeTargetH * 2))
 
-        if (Build.VERSION.SDK_INT >= 28) {
-            try {
-                val decoderSource = ImageDecoder.createSource(source)
-                val finalW = decodeTargetW
-                val finalH = decodeTargetH
-                return ImageDecoder.decodeBitmap(decoderSource) { decoder, info, _ ->
-                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE)
-                    val size: Size = info.size
-                    val sample = ImageGeometry.sampleSize(size.width, size.height, finalW, finalH)
-                    val outW = maxOf(1, size.width / sample)
-                    val outH = maxOf(1, size.height / sample)
-                    decoder.setTargetSize(outW, outH)
-                }
-            } catch (_: IOException) {
-                // Fall through to BitmapFactory.
-            }
-        }
-
         val sample = ImageGeometry.sampleSize(bounds.width, bounds.height, decodeTargetW, decodeTargetH)
         val options = BitmapFactory.Options()
         options.inSampleSize = sample
         options.inPreferredConfig = Bitmap.Config.ARGB_8888
         val bitmap = BitmapFactory.decodeFile(source.absolutePath, options)
             ?: throw IOException("Selected file is not a readable image.")
-        return bitmap
+        return DecodedImage(bitmap, alreadyOriented = false)
     }
 
     private fun applyOrientation(source: Bitmap, orientation: Int): Bitmap {

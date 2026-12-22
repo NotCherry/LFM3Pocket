@@ -238,6 +238,7 @@ open class Lfm3PocketApplication : Application() {
                 request !is ToolRegistry.FsListRequest &&
                 request !is ToolRegistry.FsSearchRequest &&
                 request !is ToolRegistry.FsReadRequest &&
+                request !is ToolRegistry.FsWriteRequest &&
                 request !is ToolRegistry.NoteCreateRequest &&
                 request !is ToolRegistry.FsAppendRequest &&
                 request !is ToolRegistry.FsEditRequest &&
