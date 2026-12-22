@@ -34,7 +34,7 @@ class ReflexSettingsSection(
         refresh()
     }
 
-    private fun refresh() {
+    fun refresh() {
         val container = body ?: return
         container.removeAllViews()
         val policies = store.refreshCandidates(System.currentTimeMillis())

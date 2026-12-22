@@ -122,8 +122,12 @@ object ReflexCompiler {
      */
     fun install(policy: ReflexPolicy, userAccepted: Boolean): ReflexPolicy {
         check(userAccepted) { "Installing a reflex requires explicit user acceptance" }
-        check(policy.state == ReflexState.CANDIDATE || policy.state == ReflexState.SHADOW) {
-            "Only a candidate or shadow reflex can be installed"
+        check(
+            policy.state == ReflexState.CANDIDATE ||
+                policy.state == ReflexState.SHADOW ||
+                policy.state == ReflexState.ROLLED_BACK,
+        ) {
+            "Only a candidate, shadow, or rolled-back reflex can be installed"
         }
         check(policy.heldOutTotal > 0 && policy.heldOutAccuracy >= INSTALL_MIN_ACCURACY) {
             "Held-out accuracy below install threshold"

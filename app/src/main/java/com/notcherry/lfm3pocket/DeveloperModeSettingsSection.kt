@@ -16,6 +16,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ExecutorService
 import java.util.function.Consumer
 import java.util.function.Supplier
 
@@ -29,6 +30,7 @@ import java.util.function.Supplier
 internal class DeveloperModeSettingsSection(
     private val ui: SettingsUiFactory,
     private val deviceInfo: Supplier<DiagnosticsReportBuilder.DeviceInfo>?,
+    private val ioWorker: ExecutorService,
     private val runOnUiThread: Consumer<Runnable>,
     private val chatStatus: Consumer<CharSequence>,
 ) {
@@ -82,18 +84,19 @@ internal class DeveloperModeSettingsSection(
         sendSnapshot.setOnClickListener {
             sendSnapshot.isEnabled = false
             chatStatus.accept(ui.getString(R.string.settings_dev_relay_sending))
-            OptInTelemetryController.sendSnapshotNowAsync(
-                activity,
-                deviceInfo?.get(),
-                CrashLog.read(activity),
-            ) { ok, detail ->
-                runOnUiThread.accept(Runnable {
-                    refreshStatus()
-                    chatStatus.accept(
-                        if (ok) ui.getString(R.string.settings_dev_relay_sent, detail)
-                        else ui.getString(R.string.settings_dev_relay_failed, detail),
-                    )
-                })
+            ioWorker.execute {
+                val info = runCatching { deviceInfo?.get() }.getOrNull()
+                val crash = runCatching { CrashLog.read(activity) }.getOrDefault("")
+                OptInTelemetryController.sendSnapshotNowAsync(activity, info, crash) { ok, detail ->
+                    runOnUiThread.accept(Runnable {
+                        if (activity.isFinishing || activity.isDestroyed) return@Runnable
+                        refreshStatus()
+                        chatStatus.accept(
+                            if (ok) ui.getString(R.string.settings_dev_relay_sent, detail)
+                            else ui.getString(R.string.settings_dev_relay_failed, detail),
+                        )
+                    })
+                }
             }
         }
         sendSnapshotBtn = sendSnapshot
@@ -213,6 +216,7 @@ internal class DeveloperModeSettingsSection(
             crashLogSupplier = { CrashLog.read(activity) },
         ) { relayUrl, fullJson ->
             runOnUiThread.accept(Runnable {
+                if (activity.isFinishing || activity.isDestroyed) return@Runnable
                 toggle.isEnabled = true
                 val targetLabel = relayUrl.ifBlank { ui.getString(R.string.settings_dev_status_unconfigured) }
                 val scroll = ScrollView(activity)

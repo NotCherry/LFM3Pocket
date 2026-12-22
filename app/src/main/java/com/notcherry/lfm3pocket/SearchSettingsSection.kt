@@ -213,8 +213,12 @@ class SearchSettingsSection(
         }
     }
 
+    fun dispose() {
+        saveHandler.removeCallbacks(pendingSave)
+    }
+
     fun saveInline() {
-        if (searchEndpointField == null) return
+        if (host.isHostFinishing() || searchEndpointField == null) return
         val rawEndpoint = readEndpoint()
         val rawApiKey = readApiKey()
         if (selectedProvider == SearchProvider.SEARXNG && !SearchEndpointPolicy.accepts(rawEndpoint)) {

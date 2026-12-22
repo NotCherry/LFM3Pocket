@@ -1,5 +1,7 @@
 package com.notcherry.lfm3pocket
 
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -114,6 +116,21 @@ class ImageSettingsSection(
             95,
         )
         imageQualityField = quality
+        quality.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (bindingImageSettings) return
+                val parsed = s?.toString()?.trim { it <= ' ' }?.toIntOrNull() ?: return
+                val current = currentSettings.get()
+                if (parsed in 40..95 && parsed != current.jpegQuality) {
+                    persist(
+                        ImageSettings(current.enabled, current.maxSide, current.cropToSquare, parsed),
+                        true,
+                    )
+                }
+            }
+        })
         quality.setOnFocusChangeListener { _, hasFocus ->
             if (!hasFocus && !bindingImageSettings) {
                 try {

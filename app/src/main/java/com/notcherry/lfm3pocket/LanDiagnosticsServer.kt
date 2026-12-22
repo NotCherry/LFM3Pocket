@@ -103,6 +103,7 @@ class LanDiagnosticsServer(
             } catch (_: IOException) {
             }
         }
+        executor.shutdownNow()
     }
 
     fun displayUrl(): String {

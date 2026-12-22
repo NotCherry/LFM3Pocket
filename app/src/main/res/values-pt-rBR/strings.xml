@@ -987,4 +987,5 @@ Eu transcrevo.</string>
     <string name="tool_title_search_workspace">Buscar no espaço de trabalho</string>
     <string name="tool_title_timer">Temporizador</string>
     <string name="tool_title_alarm">Alarme</string>
+    <string name="inference_settings_loading">Carregando configurações de inferência…</string>
 </resources>

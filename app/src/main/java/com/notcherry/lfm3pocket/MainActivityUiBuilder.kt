@@ -23,6 +23,7 @@ internal class MainActivityUiBuilder(
     private val host: MainActivity,
 ) {
     private var bottomNavigation: BottomNavigationView? = null
+    private var reflexSettingsSection: ReflexSettingsSection? = null
 
     @Suppress("LongMethod") // Verbatim view construction from MainActivity.
     fun buildUi() {
@@ -387,7 +388,9 @@ internal class MainActivityUiBuilder(
                 ),
             )
         host.crashLogSettingsSection.mount(advancedGroup, ink, inkMuted)
-        ReflexSettingsSection(host, app.reflexStore()).mount(advancedGroup, ink, inkMuted)
+        val reflex = ReflexSettingsSection(host, app.reflexStore())
+        reflexSettingsSection = reflex
+        reflex.mount(advancedGroup, ink, inkMuted)
 
         val configurationScroll = ScrollView(host)
         configurationScroll.id = R.id.model_configuration_scroll
@@ -570,17 +573,22 @@ internal class MainActivityUiBuilder(
 
         if (host.modelImportSection != null) {
             val description = host.currentChatStatus().toString()
+            val importFailedPrefix = host.getString(R.string.status_import_failed, "").trimEnd()
+            val isImportError =
+                description.startsWith("Model error") ||
+                    description.startsWith("Import failed") ||
+                    (importFailedPrefix.isNotEmpty() && description.startsWith(importFailedPrefix))
             host.modelImportSection.paintModelManager(
                 if (host.settingsLoaded) {
                     host.inferenceSettings.summary()
                 } else {
-                    "Loading inference settings..."
+                    host.getString(R.string.inference_settings_loading)
                 },
                 modelState.modelLabel,
                 modelState.projectorLabel,
                 busyNow,
                 modelReady,
-                description.startsWith("Model error") || description.startsWith("Import failed"),
+                isImportError,
                 modelLoading,
                 modelUnloading,
                 modelState.snapshot,
@@ -592,10 +600,12 @@ internal class MainActivityUiBuilder(
 
     fun syncInlineSettingsFields() {
         if (host.inferenceSettingsSection != null) host.inferenceSettingsSection.syncFields()
+        host.imageSettingsSection?.syncFields()
         if (host.searchSettingsSection != null) host.searchSettingsSection.syncFields()
         if (host.integrationsSettingsSection != null) host.integrationsSettingsSection.syncFields()
         if (host.workspaceSettingsSection != null) host.workspaceSettingsSection.refreshStatus()
         if (host.externalToolsSection != null) host.externalToolsSection.refreshStatus()
+        reflexSettingsSection?.refresh()
     }
 
     fun syncBackgroundControls() {

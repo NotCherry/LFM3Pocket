@@ -40,12 +40,16 @@ class ReflexObserver(
 
     private fun scoreShadowPolicies(actualNext: ReflexEvent) {
         if (recent.isEmpty()) return
-        val prefix = recent.toList()
+        val recentList = recent.toList()
         for (policy in store.policies()) {
             if (policy.state != ReflexState.SHADOW) continue
-            val verdict = ReflexCompiler.shadowVerdict(policy, prefix, actualNext)
-            if (!verdict.exception) {
-                store.updatePolicy(ReflexCompiler.recordShadow(policy, verdict))
+            val maxLen = minOf(recentList.size, policy.steps.size - 1)
+            for (len in maxLen downTo 1) {
+                val verdict = ReflexCompiler.shadowVerdict(policy, recentList.takeLast(len), actualNext)
+                if (!verdict.exception) {
+                    store.updatePolicy(ReflexCompiler.recordShadow(policy, verdict))
+                    break
+                }
             }
         }
     }
