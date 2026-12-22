@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 import java.util.function.Function
 import java.util.function.IntSupplier
+import java.util.function.Predicate
 import java.util.function.Supplier
 
 /**
@@ -76,7 +77,7 @@ internal class MainActivityUiBuilder(
                         )
                     },
                     ChatShellSection.ChatPanelDeps(
-                        Consumer { text -> host.send(text) },
+                        Predicate { text -> host.send(text) },
                         Runnable { host.stopActiveWork() },
                         Runnable { host.onChatPanelNewChat() },
                         Consumer { turnId -> host.onChatPanelRetryTurn(turnId) },

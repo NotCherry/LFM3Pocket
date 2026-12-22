@@ -36,6 +36,7 @@ import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import java.io.File
 import java.util.function.Consumer
+import java.util.function.Predicate
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,7 +48,7 @@ import kotlinx.coroutines.withContext
 @Suppress("LongParameterList") // Host wiring bundle; each callback is one existing host action.
 class ChatPanel @JvmOverloads constructor(
     context: Context,
-    private val send: Consumer<String>,
+    private val send: Predicate<String>,
     private val stop: Runnable,
     private val clear: Runnable,
     private val retryInterrupted: Consumer<String> = Consumer { },
@@ -458,7 +459,7 @@ class ChatPanel @JvmOverloads constructor(
                                 val text = input
                                 focus.clearFocus()
                                 keyboard?.hide()
-                                send.accept(text)
+                                if (send.test(text)) input = ""
                             },
                             onStop = { stop.run() },
                             onCompact = { compact.run() },

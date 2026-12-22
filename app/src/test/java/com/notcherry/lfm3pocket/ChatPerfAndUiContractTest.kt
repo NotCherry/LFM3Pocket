@@ -30,8 +30,8 @@ class ChatPerfAndUiContractTest {
         assertTrue("MainActivity must stay <= 600 lines (got ${lines.size})", lines.size <= 600)
         val mainSrc = lines.joinToString("\n")
         assertTrue(
-            "MainActivity.send must clear composer input only when submit succeeds",
-            mainSrc.contains("chatPanel.clearComposerInput();"),
+            "MainActivity.send must return boolean indicating whether submit succeeded",
+            mainSrc.contains("boolean send(String text)"),
         )
 
         val panelSrc =
@@ -39,7 +39,10 @@ class ChatPerfAndUiContractTest {
         val onSendIdx = panelSrc.indexOf("onSend = {")
         assertTrue("onSend handler missing", onSendIdx >= 0)
         val onSendBlock = panelSrc.substring(onSendIdx, panelSrc.indexOf("},", onSendIdx))
-        assertFalse("onSend must not clear input before submit accepts", onSendBlock.contains("input = \"\""))
+        assertTrue(
+            "onSend must only clear input when send.test(text) succeeds",
+            onSendBlock.contains("if (send.test(text)) input = \"\""),
+        )
     }
 
     @Test
