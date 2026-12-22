@@ -106,10 +106,17 @@ std::u16string decode_utf8_prefix(std::string & pending) {
             if ((x & 0xC0) != 0x80) { valid = false; break; }
             cp = (cp << 6) | (x & 0x3F);
         }
-        if (!valid) { decoded.push_back(u'\uFFFD'); ++i; continue; }
+        if (!valid || (width == 3 && cp < 0x800) || (width == 4 && cp < 0x10000)
+            || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) {
+            decoded.push_back(u'\uFFFD');
+            ++i;
+            continue;
+        }
         i += width;
-        if (cp <= 0xFFFF) decoded.push_back(static_cast<char16_t>(cp));
-        else {
+        if (cp <= 0xFFFF) {
+            decoded.push_back(static_cast<char16_t>(cp));
+        } else {
+            cp -= 0x10000;
             decoded.push_back(static_cast<char16_t>(0xD800 + (cp >> 10)));
             decoded.push_back(static_cast<char16_t>(0xDC00 + (cp & 0x3FF)));
         }

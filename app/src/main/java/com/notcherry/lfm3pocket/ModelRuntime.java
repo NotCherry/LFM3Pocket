@@ -12,7 +12,9 @@ import android.os.SystemClock;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -77,7 +79,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private final PlaybackController playback;
     private final AndroidPlaybackFocus playbackFocus;
     private HistoryRepository history;
-    private ChatSession session;
+    private volatile ChatSession session;
     private final List<ToolCoordinator.Outcome> chatSessionRecordedOutcomes = new ArrayList<>();
     private Ui ui;
     /**
@@ -91,6 +93,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private ModelRuntimeService service;
     private PowerManager.WakeLock wakeLock;
     private RuntimePolicy.Effects last;
+    private RuntimeNotice lastRenderedNotice;
+    private String lastRenderedConversationId;
+    private String lastRenderedHistoryTitle;
     private volatile long handle;
     private volatile InferenceSettings activeSettings = InferenceSettings.DEFAULT;
     private volatile String loadedPath = "";
@@ -289,11 +294,11 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             conversationEpoch.incrementAndGet();
         }
         if (title != null && !title.isBlank()) historyTitle = title;
-        // commit: the next screen and instrumentation read this file immediately.
+        // apply: same-process readers see updated in-memory values immediately without blocking main on fsync.
         preferences.raw().edit()
                 .putString("history_conversation_id", conversationId)
                 .putString("history_title", historyTitle)
-                .commit();
+                .apply();
     }
 
     public ChatSession session() {
@@ -712,7 +717,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         String stagedProjUri = null;
         try {
             ModelFileSource.validatePair(modelSource, projectorSource);
-            if (engine instanceof NativeInferenceEngine
+            InferenceEngine rawEngine = engine instanceof CountingEngine
+                    ? ((CountingEngine) engine).delegate : engine;
+            if (rawEngine instanceof NativeInferenceEngine
                     && !NativeInferenceEngine.supportsPhoneNativeKernels()) {
                 error = NativeInferenceEngine.unsupportedCpuMessage();
             } else {
@@ -1215,6 +1222,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     public void serviceReady(ModelRuntimeService started) {
         service = started;
         serviceStartRequested = false;
+        clearLastRenderedNotice();
         publish(last);
     }
 
@@ -1222,6 +1230,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         if (service == stopped) {
             service = null;
             serviceStartRequested = false;
+            clearLastRenderedNotice();
         }
     }
 
@@ -1909,11 +1918,11 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         if (count <= 0) return;
         pendingTokens.addAndGet(count);
         if (tokenFlushPosted.compareAndSet(false, true)) {
-            main.post(() -> {
+            main.postDelayed(() -> {
                 tokenFlushPosted.set(false);
                 int n = pendingTokens.getAndSet(0);
                 if (n > 0) dispatchPolicy(() -> policy.onTokens(n, SystemClock.elapsedRealtime()));
-            });
+            }, 500L);
         }
     }
 
@@ -1942,11 +1951,20 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         else if (!policy.generating()) releaseWake();
         if (!effects.wantService) {
             serviceStartRequested = false;
+            clearLastRenderedNotice();
             releaseWake();
             if (service != null) service.stopNow();
             return;
         }
         if (service != null) {
+            if (sameRenderedNotice(lastRenderedNotice, effects.notice)
+                    && Objects.equals(lastRenderedConversationId, conversationId)
+                    && Objects.equals(lastRenderedHistoryTitle, historyTitle)) {
+                return;
+            }
+            lastRenderedNotice = effects.notice;
+            lastRenderedConversationId = conversationId;
+            lastRenderedHistoryTitle = historyTitle;
             service.render(RuntimeNotifications.build(app, effects.notice, conversationId, historyTitle),
                     effects.notice);
             return;
@@ -1955,6 +1973,27 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             Intent intent = new Intent(app, ModelRuntimeService.class);
             serviceStartRequested = RuntimeServiceStarter.start(app, intent);
         }
+    }
+
+    private void clearLastRenderedNotice() {
+        lastRenderedNotice = null;
+        lastRenderedConversationId = null;
+        lastRenderedHistoryTitle = null;
+    }
+
+    static boolean sameRenderedNotice(RuntimeNotice a, RuntimeNotice b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        return a.kind == b.kind
+                && Objects.equals(a.title, b.title)
+                && Objects.equals(a.text, b.text)
+                && a.publicLockScreen == b.publicLockScreen
+                && a.progress == b.progress
+                && a.progressMax == b.progressMax
+                && Objects.equals(a.proposalId, b.proposalId)
+                && a.mediaPlayback == b.mediaPlayback
+                && a.microphoneCapture == b.microphoneCapture
+                && Arrays.equals(a.actions, b.actions);
     }
 
     private RuntimeNotice policyNotice() {

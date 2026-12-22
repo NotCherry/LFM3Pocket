@@ -1,6 +1,7 @@
 package com.notcherry.lfm3pocket
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.RemoteInput
 import android.app.Service
 import android.content.Intent
@@ -12,6 +13,7 @@ import java.util.function.IntConsumer
 /** Foreground holder for [ModelRuntime]. The process keeps the model mapped while this runs. */
 class ModelRuntimeService : Service() {
     private var promoted = false
+    private var promotedFgsType = -1
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -93,7 +95,19 @@ class ModelRuntimeService : Service() {
     // which would break the Java caller in ModelRuntime.
     @JvmName("render")
     internal fun render(notification: Notification, notice: RuntimeNotice?) {
-        if (!promote(notification, notice ?: RuntimeNotice.hidden()) && !promoted) {
+        val target = notice ?: RuntimeNotice.hidden()
+        if (promoted && requestedFgsType(this, target) == promotedFgsType) {
+            try {
+                val manager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager
+                if (manager != null) {
+                    manager.notify(RuntimeNotifications.NOTIFICATION_ID, notification)
+                    return
+                }
+            } catch (_: SecurityException) {
+                // Fall back to promote() if posting directly is rejected.
+            }
+        }
+        if (!promote(notification, target) && !promoted) {
             stopSelf()
         }
     }
@@ -103,23 +117,17 @@ class ModelRuntimeService : Service() {
         if (promoted) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             promoted = false
+            promotedFgsType = -1
         }
         stopSelf()
     }
 
     private fun promote(notification: Notification, notice: RuntimeNotice?): Boolean {
         val ok: Boolean
+        val requestedType = requestedFgsType(this, notice)
         if (Build.VERSION.SDK_INT >= 34 &&
             AndroidPermissionGate.requiresExplicitForegroundServiceType(Build.VERSION.SDK_INT)
         ) {
-            val mediaPlayback = notice != null && notice.mediaPlayback
-            val micCapture = notice != null && notice.microphoneCapture
-            val requestedType = AndroidPermissionGate.computeRuntimeFgsTypeMask(
-                Build.VERSION.SDK_INT,
-                mediaPlayback,
-                micCapture,
-                AndroidPermissionGate.hasRecordAudioPermission(this),
-            )
             ok = promoteWithFallback(
                 Build.VERSION.SDK_INT,
                 requestedType,
@@ -146,6 +154,7 @@ class ModelRuntimeService : Service() {
         }
         if (ok) {
             promoted = true
+            promotedFgsType = requestedType
         } else {
             recordPromotionRefused()
         }
@@ -166,6 +175,22 @@ class ModelRuntimeService : Service() {
     }
 
     companion object {
+        private fun requestedFgsType(context: android.content.Context, notice: RuntimeNotice?): Int {
+            if (Build.VERSION.SDK_INT < 34 ||
+                !AndroidPermissionGate.requiresExplicitForegroundServiceType(Build.VERSION.SDK_INT)
+            ) {
+                return 0
+            }
+            val mediaPlayback = notice != null && notice.mediaPlayback
+            val micCapture = notice != null && notice.microphoneCapture
+            return AndroidPermissionGate.computeRuntimeFgsTypeMask(
+                Build.VERSION.SDK_INT,
+                mediaPlayback,
+                micCapture,
+                AndroidPermissionGate.hasRecordAudioPermission(context),
+            )
+        }
+
         internal const val ACTION_STOP = "com.notcherry.lfm3pocket.action.STOP_TURN"
         internal const val ACTION_UNLOAD = "com.notcherry.lfm3pocket.action.UNLOAD_MODEL"
         internal const val ACTION_APPROVE = "com.notcherry.lfm3pocket.action.APPROVE_TOOL"

@@ -2324,115 +2324,123 @@ Java_com_notcherry_lfm3pocket_NativeBridge_generateSpeechUtf8(
     bool format_sent = false;
     int frames = 0;
     size_t total_samples = 0;
-    if (error.empty() && !state->cancelled.load()) {
-        llama_token sampled = LLAMA_TOKEN_NULL;
-        if (mtmd_helper_gen_audio_next_is_text(gen)) {
-            sampled = llama_sampler_sample(sampler, ctx, -1);
-            llama_sampler_accept(sampler, sampled);
-        }
-        const float * h_state = llama_get_embeddings_ith(ctx, -1);
-        bool stop = false;
-        while (error.empty() && !state->cancelled.load() && !stop && frames < max_frames) {
-            const float * h_next = nullptr;
-            if (mtmd_helper_gen_audio_step_gen(gen, sampled, h_state, &h_next, &stop) != 0) {
-                error = "Model failed while generating speech audio";
-                break;
-            }
-            if (!h_next) break;
-            ++frames;
-            h_state = h_next;
-
-            int32_t sample_rate = 0;
-            const char * data = nullptr;
-            size_t data_len = 0;
-            int64_t n_samples = 0;
-            if (mtmd_helper_gen_audio_get_output(gen, &sample_rate, &data, &data_len, &n_samples) != 0) {
-                error = "Speech audio decode failed";
-                break;
-            }
-            if (data_len > 0 && data) {
-                if (!format_sent) {
-                    const int rate = sample_rate > 0 ? sample_rate
-                            : (audio_info.sample_rate > 0 ? audio_info.sample_rate : 24000);
-                    env->CallVoidMethod(sink, on_format, rate, 1, 16);
-                    if (env->ExceptionCheck()) {
-                        env->ExceptionClear();
-                        error = "Java audio format callback failed";
-                        break;
-                    }
-                    format_sent = true;
-                }
-                if (n_samples > 0 && data_len == static_cast<size_t>(n_samples) * sizeof(float)) {
-                    auto pcm = float_pcm_to_i16(reinterpret_cast<const float *>(data),
-                            static_cast<size_t>(n_samples));
-                    if (!deliver_pcm(env, sink, on_pcm, pcm.data(), pcm.size())) {
-                        error = "Java audio callback failed";
-                        break;
-                    }
-                    total_samples += pcm.size();
-                } else if (data_len > 0 && (data_len % 2) == 0) {
-                    if (!deliver_pcm(env, sink, on_pcm,
-                            reinterpret_cast<const int16_t *>(data), data_len / 2)) {
-                        error = "Java audio callback failed";
-                        break;
-                    }
-                    total_samples += data_len / 2;
-                }
-            }
-
+    try {
+        if (error.empty() && !state->cancelled.load()) {
+            llama_token sampled = LLAMA_TOKEN_NULL;
             if (mtmd_helper_gen_audio_next_is_text(gen)) {
                 sampled = llama_sampler_sample(sampler, ctx, -1);
                 llama_sampler_accept(sampler, sampled);
-            } else {
-                sampled = LLAMA_TOKEN_NULL;
             }
-        }
-    }
+            const float * h_state = llama_get_embeddings_ith(ctx, -1);
+            bool stop = false;
+            while (error.empty() && !state->cancelled.load() && !stop && frames < max_frames) {
+                const float * h_next = nullptr;
+                if (mtmd_helper_gen_audio_step_gen(gen, sampled, h_state, &h_next, &stop) != 0) {
+                    error = "Model failed while generating speech audio";
+                    break;
+                }
+                if (!h_next) break;
+                ++frames;
+                h_state = h_next;
 
-    if (error.empty() && !state->cancelled.load()) {
-        if (mtmd_helper_gen_audio_flush(gen) == 0) {
-            int32_t sample_rate = 0;
-            const char * data = nullptr;
-            size_t data_len = 0;
-            int64_t n_samples = 0;
-            if (mtmd_helper_gen_audio_get_output(gen, &sample_rate, &data, &data_len, &n_samples) == 0
-                    && data_len > 0 && data) {
-                if (!format_sent) {
-                    const int rate = sample_rate > 0 ? sample_rate
-                            : (audio_info.sample_rate > 0 ? audio_info.sample_rate : 24000);
-                    env->CallVoidMethod(sink, on_format, rate, 1, 16);
-                    if (env->ExceptionCheck()) {
-                        env->ExceptionClear();
-                        error = "Java audio format callback failed";
-                    } else {
+                int32_t sample_rate = 0;
+                const char * data = nullptr;
+                size_t data_len = 0;
+                int64_t n_samples = 0;
+                if (mtmd_helper_gen_audio_get_output(gen, &sample_rate, &data, &data_len, &n_samples) != 0) {
+                    error = "Speech audio decode failed";
+                    break;
+                }
+                if (data_len > 0 && data) {
+                    if (!format_sent) {
+                        const int rate = sample_rate > 0 ? sample_rate
+                                : (audio_info.sample_rate > 0 ? audio_info.sample_rate : 24000);
+                        env->CallVoidMethod(sink, on_format, rate, 1, 16);
+                        if (env->ExceptionCheck()) {
+                            env->ExceptionClear();
+                            error = "Java audio format callback failed";
+                            break;
+                        }
                         format_sent = true;
                     }
-                }
-                if (error.empty()) {
                     if (n_samples > 0 && data_len == static_cast<size_t>(n_samples) * sizeof(float)) {
                         auto pcm = float_pcm_to_i16(reinterpret_cast<const float *>(data),
                                 static_cast<size_t>(n_samples));
-                        if (!deliver_pcm(env, sink, on_pcm, pcm.data(), pcm.size()))
+                        if (!deliver_pcm(env, sink, on_pcm, pcm.data(), pcm.size())) {
                             error = "Java audio callback failed";
-                        else total_samples += pcm.size();
-                    } else if ((data_len % 2) == 0) {
+                            break;
+                        }
+                        total_samples += pcm.size();
+                    } else if (data_len > 0 && (data_len % 2) == 0) {
                         if (!deliver_pcm(env, sink, on_pcm,
-                                reinterpret_cast<const int16_t *>(data), data_len / 2))
+                                reinterpret_cast<const int16_t *>(data), data_len / 2)) {
                             error = "Java audio callback failed";
-                        else total_samples += data_len / 2;
+                            break;
+                        }
+                        total_samples += data_len / 2;
                     }
+                }
+
+                if (mtmd_helper_gen_audio_next_is_text(gen)) {
+                    sampled = llama_sampler_sample(sampler, ctx, -1);
+                    llama_sampler_accept(sampler, sampled);
+                } else {
+                    sampled = LLAMA_TOKEN_NULL;
                 }
             }
         }
-        if (error.empty() && total_samples == 0 && !state->cancelled.load())
-            error = "Speech generation produced no audio";
-        if (error.empty() && format_sent && !state->cancelled.load()) {
-            env->CallVoidMethod(sink, on_complete);
-            if (env->ExceptionCheck()) {
-                env->ExceptionClear();
-                error = "Java audio completion callback failed";
+
+        if (error.empty() && !state->cancelled.load()) {
+            if (mtmd_helper_gen_audio_flush(gen) == 0) {
+                int32_t sample_rate = 0;
+                const char * data = nullptr;
+                size_t data_len = 0;
+                int64_t n_samples = 0;
+                if (mtmd_helper_gen_audio_get_output(gen, &sample_rate, &data, &data_len, &n_samples) == 0
+                        && data_len > 0 && data) {
+                    if (!format_sent) {
+                        const int rate = sample_rate > 0 ? sample_rate
+                                : (audio_info.sample_rate > 0 ? audio_info.sample_rate : 24000);
+                        env->CallVoidMethod(sink, on_format, rate, 1, 16);
+                        if (env->ExceptionCheck()) {
+                            env->ExceptionClear();
+                            error = "Java audio format callback failed";
+                        } else {
+                            format_sent = true;
+                        }
+                    }
+                    if (error.empty()) {
+                        if (n_samples > 0 && data_len == static_cast<size_t>(n_samples) * sizeof(float)) {
+                            auto pcm = float_pcm_to_i16(reinterpret_cast<const float *>(data),
+                                    static_cast<size_t>(n_samples));
+                            if (!deliver_pcm(env, sink, on_pcm, pcm.data(), pcm.size()))
+                                error = "Java audio callback failed";
+                            else total_samples += pcm.size();
+                        } else if ((data_len % 2) == 0) {
+                            if (!deliver_pcm(env, sink, on_pcm,
+                                    reinterpret_cast<const int16_t *>(data), data_len / 2))
+                                error = "Java audio callback failed";
+                            else total_samples += data_len / 2;
+                        }
+                    }
+                }
+            }
+            if (error.empty() && total_samples == 0 && !state->cancelled.load())
+                error = "Speech generation produced no audio";
+            if (error.empty() && format_sent && !state->cancelled.load()) {
+                env->CallVoidMethod(sink, on_complete);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    error = "Java audio completion callback failed";
+                }
             }
         }
+    } catch (const std::bad_alloc &) {
+        error = "Out of memory during speech generation";
+    } catch (const std::exception & e) {
+        error = std::string("Speech generation failed: ") + e.what();
+    } catch (...) {
+        error = "Speech generation failed with unknown native error";
     }
 
     if (sampler) llama_sampler_free(sampler);
