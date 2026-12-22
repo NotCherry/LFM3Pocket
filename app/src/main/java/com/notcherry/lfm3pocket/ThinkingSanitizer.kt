@@ -9,6 +9,8 @@ import java.util.regex.Pattern
 object ThinkingSanitizer {
     private val CLOSED_THINK: Pattern = Pattern.compile("(?s)<think>(.*?)</think>")
     private val IM_START: Pattern = Pattern.compile("<\\|im_start\\|>\\w*")
+    private val TRAILING_SPACE_BEFORE_NEWLINE = Regex("[ \\t]+\\n")
+    private val EXCESS_BLANK_LINES = Regex("\\n{3,}")
     private const val THINK_OPEN = "<think>"
     private const val THINK_CLOSE = "</think>"
 
@@ -91,5 +93,7 @@ object ThinkingSanitizer {
     }
 
     private fun collapseBlankLines(value: String): String =
-        value.replace(Regex("[ \\t]+\\n"), "\n").replace(Regex("\\n{3,}"), "\n\n")
+        value
+            .replace(TRAILING_SPACE_BEFORE_NEWLINE, "\n")
+            .replace(EXCESS_BLANK_LINES, "\n\n")
 }

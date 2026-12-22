@@ -524,6 +524,7 @@ internal class MainActivityUiBuilder(
         if (host.modelImportSection != null) host.modelImportSection.paintImportButtons(busyNow)
         host.photoButton.isEnabled = !busyNow
         host.cameraButton.isEnabled = !busyNow
+        if (host.cameraChatButton != null) host.cameraChatButton.isEnabled = !busyNow
         if (host.documentButton != null) host.documentButton.isEnabled = !busyNow
         host.voiceCoordinator.paintVoiceControls(
             host.voiceUiStatus,

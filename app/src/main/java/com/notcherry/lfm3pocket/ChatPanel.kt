@@ -140,7 +140,11 @@ class ChatPanel @JvmOverloads constructor(
         addView(composeView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
+    private var lastPublishedFlatTranscript: String? = null
+
     private fun publishFlatTranscript(text: String) {
+        if (text == lastPublishedFlatTranscript) return
+        lastPublishedFlatTranscript = text
         // The empty marker is UI copy, not wire format: render it in the app
         // language so a Polish chat never shows "No conversation yet." above
         // "Brak rozmowy." (#566). English keeps the exact E2E contract text.
@@ -174,7 +178,9 @@ class ChatPanel @JvmOverloads constructor(
 
     fun renderSnapshot(next: ChatSnapshot) {
         snapshot = next
-        publishFlatTranscript(FlatTranscriptFormatter.formatSnapshot(next))
+        if (lastPublishedFlatTranscript == null) {
+            publishFlatTranscript(FlatTranscriptFormatter.formatSnapshot(next))
+        }
         liveStatus = next.status
     }
 
@@ -452,7 +458,6 @@ class ChatPanel @JvmOverloads constructor(
                             onInputChange = { input = it },
                             onSend = {
                                 val text = input
-                                input = ""
                                 focus.clearFocus()
                                 keyboard?.hide()
                                 send.accept(text)

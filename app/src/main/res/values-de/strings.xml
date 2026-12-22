@@ -987,4 +987,5 @@ Ich transkribiere.</string>
     <string name="tool_title_search_workspace">Arbeitsbereich durchsuchen</string>
     <string name="tool_title_timer">Timer</string>
     <string name="tool_title_alarm">Wecker</string>
+    <string name="chat_scroll_to_bottom">Zur neuesten Nachricht scrollen</string>
 </resources>

@@ -487,6 +487,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         session = runtime.session();
         List<ChatSession.Attachment> attachments = attachmentCoordinator.buildPendingAttachments();
         if (session.submit(text, attachments, searchEnabled, searchEndpoint, inferenceSettings.maxTokens)) {
+            if (chatPanel != null) chatPanel.clearComposerInput();
             attachmentCoordinator.clearPendingAfterSubmit();
         }
     }

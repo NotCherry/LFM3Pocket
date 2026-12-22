@@ -57,10 +57,12 @@ internal fun localizedToolTitle(wireName: String?, title: String): String = when
     else -> title
 }
 
+private val TIMER_SUMMARY_REGEX = Regex("^(\\d+)s(?: · (.*))?$")
+
 /** Human timer duration for a stored "300s" / "300s · label" compact summary. */
 @Composable
 private fun localizedTimerSummary(summary: String): String {
-    val match = Regex("^(\\d+)s(?: · (.*))?$").matchEntire(summary)
+    val match = TIMER_SUMMARY_REGEX.matchEntire(summary)
     if (match == null) return summary
     val parts = ToolCoordinator.durationParts(match.groupValues[1].take(9).toInt())
     val plurals = intArrayOf(
@@ -172,7 +174,7 @@ private fun ToolCallStepRow(
         Modifier
             .fillMaxWidth()
             .clickable { expanded = !expanded }
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = space.space3, vertical = space.space2)
             .testTag("$packageName:id/tool_call_row"),
     ) {

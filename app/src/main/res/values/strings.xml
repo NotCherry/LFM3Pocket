@@ -989,4 +989,5 @@ I’ll transcribe.</string>
     <string name="tool_title_search_workspace">Search workspace</string>
     <string name="tool_title_timer">Timer</string>
     <string name="tool_title_alarm">Alarm</string>
+    <string name="chat_scroll_to_bottom">Scroll to latest message</string>
 </resources>

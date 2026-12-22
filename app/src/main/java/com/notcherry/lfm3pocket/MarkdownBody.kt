@@ -2,12 +2,13 @@ package com.notcherry.lfm3pocket
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
     val linkColor = atlas.accent
     val codeBg = atlas.codeBg
     val bodyColor = atlas.ink
+    val codeTextColor = atlas.inkSoft
     Column(modifier.fillMaxWidth()) {
         blocks.forEachIndexed { index, block ->
             val top = if (index == 0) 0.dp else 10.dp
@@ -51,16 +53,22 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                         2 -> MaterialTheme.typography.titleLarge
                         else -> MaterialTheme.typography.titleMedium
                     }
+                    val text = remember(block.inlines, linkColor, codeBg, codeTextColor) {
+                        annotatedInlines(block.inlines, linkColor, codeBg, codeTextColor)
+                    }
                     Text(
-                        text = annotatedInlines(block.inlines, linkColor, codeBg, atlas.inkSoft),
+                        text = text,
                         style = style,
                         color = bodyColor,
                         modifier = Modifier.padding(top = top),
                     )
                 }
                 is MdBlock.Paragraph -> {
+                    val text = remember(block.inlines, linkColor, codeBg, codeTextColor) {
+                        annotatedInlines(block.inlines, linkColor, codeBg, codeTextColor)
+                    }
                     Text(
-                        text = annotatedInlines(block.inlines, linkColor, codeBg, atlas.inkSoft),
+                        text = text,
                         style = type.body,
                         color = bodyColor,
                         modifier = Modifier.padding(top = top),
@@ -72,6 +80,9 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         block.items.forEach { item ->
+                            val itemText = remember(item, linkColor, codeBg, codeTextColor) {
+                                annotatedInlines(item, linkColor, codeBg, codeTextColor)
+                            }
                             Row(Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "•  ",
@@ -79,7 +90,7 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                                     color = atlas.accent,
                                 )
                                 Text(
-                                    text = annotatedInlines(item, linkColor, codeBg, atlas.inkSoft),
+                                    text = itemText,
                                     style = type.body,
                                     color = bodyColor,
                                     modifier = Modifier.weight(1f),
@@ -94,6 +105,9 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         block.items.forEachIndexed { i, item ->
+                            val itemText = remember(item, linkColor, codeBg, codeTextColor) {
+                                annotatedInlines(item, linkColor, codeBg, codeTextColor)
+                            }
                             Row(Modifier.fillMaxWidth()) {
                                 Text(
                                     text = "${i + 1}. ",
@@ -102,7 +116,7 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                                     modifier = Modifier.padding(top = 2.dp),
                                 )
                                 Text(
-                                    text = annotatedInlines(item, linkColor, codeBg, atlas.inkSoft),
+                                    text = itemText,
                                     style = type.body,
                                     color = bodyColor,
                                     modifier = Modifier.weight(1f),
@@ -112,22 +126,23 @@ fun MarkdownBody(markdown: String, modifier: Modifier = Modifier) {
                     }
                 }
                 is MdBlock.CodeFence -> {
-                    SelectionContainer {
-                        Text(
-                            text = block.code,
-                            color = atlas.inkSoft,
-                            style = type.mono.copy(
-                                fontSize = 14.sp,
-                                lineHeight = 21.sp,
-                            ),
-                            modifier = Modifier
-                                .padding(top = top)
-                                .fillMaxWidth()
-                                .background(codeBg, MaterialTheme.shapes.medium)
-                                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                        )
-                    }
+                    val codeScroll = rememberScrollState()
+                    Text(
+                        text = block.code,
+                        color = codeTextColor,
+                        style = type.mono.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                        ),
+                        softWrap = false,
+                        modifier = Modifier
+                            .padding(top = top)
+                            .fillMaxWidth()
+                            .background(codeBg, MaterialTheme.shapes.medium)
+                            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+                            .horizontalScroll(codeScroll)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
                 }
             }
         }

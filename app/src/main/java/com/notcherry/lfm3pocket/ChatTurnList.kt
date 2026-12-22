@@ -17,9 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -29,15 +30,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -129,8 +135,68 @@ fun ChatTurnList(
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
     speakReply: SpeakReplyAction = SpeakReplyAction(),
 ) {
-    val scroll = rememberScrollState()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val space = MaterialTheme.atlasSpacing
+    val isPinnedToBottom by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf true
+            last >= (info.totalItemsCount - 2).coerceAtLeast(0)
+        }
+    }
+    AutoScrollTurns(listState, turns, autoScroll, isPinnedToBottom)
+    val lastTurn = turns.lastOrNull()
+    val showSpeakReply = speakReply.visible && lastTurn?.streaming == false && lastTurn.role != "user"
+    val atlas = MaterialTheme.atlasColors
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+            if (turns.isEmpty()) {
+                item(key = "empty") {
+                    EmptyConversation(packageName, modelReady, modelLoading, selectedModelName, onOpenSettings, recipes)
+                }
+            } else {
+                itemsIndexed(
+                    items = turns,
+                    key = { i, t -> t.turnId?.takeIf { it.isNotBlank() }?.let { "${t.role}-$it" } ?: "${t.role}-$i" },
+                ) { index, turn ->
+                    ChatTurn(
+                        turn, packageName,
+                        Modifier.fillMaxWidth().padding(vertical = space.turnY),
+                        userMessageTag, assistantMessageTag,
+                        onRetryInterrupted = onRetryInterrupted, onOpenAttachment = onOpenAttachment,
+                    )
+                    if (index < turns.lastIndex) {
+                        HorizontalDivider(color = atlas.border.copy(alpha = 0.5f), thickness = 1.dp)
+                    }
+                }
+                if (showSpeakReply) {
+                    item(key = "speak_reply") { SpeakReplyTextAction(speakReply, packageName) }
+                }
+            }
+        }
+        if (!isPinnedToBottom && turns.isNotEmpty()) {
+            val jumpMod = Modifier.align(Alignment.BottomEnd).padding(bottom = space.space2)
+                .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
+                .border(1.dp, atlas.border, MaterialTheme.shapes.small)
+                .padding(horizontal = space.space3, vertical = space.space2)
+            val end = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+            QuietChatAction(
+                "↓", stringResource(R.string.chat_scroll_to_bottom), "$packageName:id/chat_scroll_to_bottom",
+                { scope.launch { listState.animateScrollToItem(end) } }, jumpMod,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AutoScrollTurns(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    turns: List<ChatSnapshot.Turn>,
+    autoScroll: Boolean,
+    isPinnedToBottom: Boolean,
+) {
+    var previousTurnCount by remember { mutableIntStateOf(turns.size) }
     LaunchedEffect(
         turns.size,
         turns.lastOrNull()?.text,
@@ -138,50 +204,37 @@ fun ChatTurnList(
         turns.lastOrNull()?.streaming,
         turns.lastOrNull()?.toolCalls?.size,
     ) {
-        if (autoScroll && turns.isNotEmpty()) scroll.scrollTo(scroll.maxValue)
-    }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(scroll),
-    ) {
-        if (turns.isEmpty()) {
-            EmptyConversation(
-                packageName = packageName,
-                modelReady = modelReady,
-                modelLoading = modelLoading,
-                selectedModelName = selectedModelName,
-                onOpenSettings = onOpenSettings,
-                recipes = recipes,
-            )
-        } else {
-            turns.forEachIndexed { index, turn ->
-                ChatTurn(
-                    turn = turn,
-                    packageName = packageName,
-                    userMessageTag = userMessageTag,
-                    assistantMessageTag = assistantMessageTag,
-                    onRetryInterrupted = onRetryInterrupted,
-                    onOpenAttachment = onOpenAttachment,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = space.turnY),
-                )
-                if (index < turns.lastIndex) {
-                    HorizontalDivider(
-                        color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
-                        thickness = 1.dp,
-                        modifier = Modifier,
-                    )
-                }
-            }
-            val lastTurn = turns.lastOrNull()
-            val showSpeakReply = speakReply.visible && lastTurn?.streaming == false &&
-                lastTurn.role != "user"
-            if (showSpeakReply) {
-                SpeakReplyTextAction(speakReply, packageName)
-            }
+        val addedTurn = turns.size > previousTurnCount
+        previousTurnCount = turns.size
+        val enabled = autoScroll && turns.isNotEmpty()
+        if (enabled && (addedTurn || isPinnedToBottom)) {
+            listState.scrollToItem(turns.lastIndex)
         }
+    }
+}
+
+@Composable
+private fun QuietChatAction(
+    text: String,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+            .semantics {
+                role = Role.Button
+                this.contentDescription = contentDescription
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, style = type.label, color = atlas.inkSoft)
     }
 }
 
@@ -258,6 +311,7 @@ fun ChatTurn(
                         val openable = ref.path.isNotEmpty() || ref.sourceUri.isNotEmpty() || ref.fallbackText.isNotEmpty()
                         Row(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
                                 .border(1.dp, if (openable) atlas.accent.copy(alpha = 0.6f) else atlas.borderStrong, MaterialTheme.shapes.small)
                                 .clickable { onOpenAttachment(ref) }
@@ -322,8 +376,6 @@ private fun AssistantAnswerColumn(
     onRetryInterrupted: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val atlas = MaterialTheme.atlasColors
-    val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     // Last line of defence: raw tool-call markup is protocol, never copy
     // (design-standards rule 7), even from a legacy restored row.
@@ -355,24 +407,23 @@ private fun AssistantAnswerColumn(
             Spacer(Modifier.height(space.space2))
             SourceLinks(turn.sources)
         }
+        if (!turn.streaming && visibleText.isNotBlank()) {
+            val clipboard = LocalClipboardManager.current
+            val copyLabel = stringResource(R.string.copy)
+            QuietChatAction(
+                copyLabel, copyLabel, "$packageName:id/chat_copy_answer",
+                { clipboard.setText(AnnotatedString(visibleText)) },
+                Modifier.padding(vertical = space.space2),
+            )
+        }
         if (turn.interrupted && !turn.turnId.isNullOrBlank()) {
             Spacer(Modifier.height(space.space2))
             val retryLabel = stringResource(R.string.chat_interrupted_retry)
-            // Quiet text action under the answer; gold stays with Send.
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable { onRetryInterrupted(turn.turnId!!) }
-                    .padding(vertical = space.space2)
-                    .testTag("$packageName:id/chat_retry_interrupted")
-                    .semantics { contentDescription = retryLabel },
-            ) {
-                Text(
-                    text = retryLabel,
-                    style = type.label,
-                    color = atlas.inkSoft,
-                )
-            }
+            QuietChatAction(
+                retryLabel, retryLabel, "$packageName:id/chat_retry_interrupted",
+                { onRetryInterrupted(turn.turnId!!) },
+                Modifier.padding(vertical = space.space2),
+            )
         }
     }
 }
