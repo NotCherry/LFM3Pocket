@@ -254,7 +254,6 @@ internal class MainActivityUiBuilder(
             host,
             DefaultAssistantSettingsSection.Deps(
                 Consumer { intent -> host.startActivity(intent) },
-                Consumer { intent -> host.startActivityForResult(intent, MainActivity.REQUEST_ASSISTANT_ROLE) },
                 Consumer { message -> host.setChatStatus(message) },
             ),
         ).mount(normalGroup, inkMuted)

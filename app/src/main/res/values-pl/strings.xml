@@ -37,7 +37,10 @@
     <string name="tiny_voca_status_no_phonemizer">Paczka tiny-voca zainstalowana, ale brak natywnego fonemizera w tej kompilacji (użyty zostanie głos systemowy)</string>
     <string name="tiny_voca_downloading">Pobieranie %1$s…</string>
     <string name="default_assistant_button">Ustaw jako domyślnego asystenta</string>
-    <string name="default_assistant_help">Otwiera systemowy selektor, aby gest asystenta (np. długie naciśnięcie zasilania) otwierał Hanami i uruchamiał sesję głosową. Akcje zaproponowane przez model nadal wymagają Twojego potwierdzenia.</string>
+    <string name="default_assistant_help">Android nie pozwala aplikacjom bezpośrednio prosić o rolę asystenta, więc ten przycisk otwiera ustawienia systemowe: wybierz tam Hanami jako aplikację asystenta. Wtedy gest asystenta (np. długie naciśnięcie zasilania) otwiera Hanami i uruchamia sesję głosową. Akcje zaproponowane przez model nadal wymagają Twojego potwierdzenia.</string>
+    <string name="default_assistant_button_active">Hanami jest domyślnym asystentem</string>
+    <string name="default_assistant_status_active">Aktywny: gest asystenta otwiera Hanami.</string>
+    <string name="default_assistant_status_inactive">Jeszcze nieaktywny: wybierz Hanami w ustawieniach systemowych.</string>
     <string name="importing_model">Importowanie modelu do prywatnej pamięci…</string>
     <string name="opening_external_model">Otwieranie modelu z pamięci…</string>
     <string name="loading_model">Ładowanie modelu…</string>

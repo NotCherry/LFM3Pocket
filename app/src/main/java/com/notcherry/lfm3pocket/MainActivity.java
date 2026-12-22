@@ -57,7 +57,6 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     static final int REQUEST_READ_CALENDAR = 51;
     static final int REQUEST_POST_NOTIFICATIONS_WHISTLE = 52;
     static final int PICK_DOCUMENT = 53;
-    static final int REQUEST_ASSISTANT_ROLE = 54;
     static final int PICK_WORKSPACE_TREE = 55;
     static final int REQUEST_READ_CONTACTS = 56;
     static final int PICK_DRAFT_MODEL = 57;

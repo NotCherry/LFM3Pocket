@@ -23,7 +23,9 @@ it defers and the next nightly retries).
 
 Launch, all five tabs foreground, settings search result state
 (`ledger` no-match is a documented known gap, reported as WARN, not a
-failure), composer in portrait with keyboard, New chat clears the
+failure), composer in portrait with keyboard, default-assistant role
+qualification (add-role-holder accepted + secure assistant set + system
+picker resolves, previous holder restored), New chat clears the
 composer, airplane-mode toggle + restore, Approve/Reject card
 (Reject = declined, no side effect; polled fast because the card
 expires in 60 s), EN 10-request recall (each turn exactly `OK`, final

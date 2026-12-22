@@ -38,7 +38,10 @@
     <string name="tiny_voca_status_no_phonemizer">tiny-voca pack installed, but native English phonemizer is missing in this build (will use system voice)</string>
     <string name="tiny_voca_downloading">Downloading %1$s…</string>
     <string name="default_assistant_button">Set as default assistant</string>
-    <string name="default_assistant_help">Opens the system picker so the assistant gesture (for example, long-press power) can open Hanami and start a voice session. Actions from the model still need your confirmation.</string>
+    <string name="default_assistant_help">Android does not let apps request the assistant role directly, so this opens system settings: choose Hanami as the assist app there. Then the assistant gesture (for example, long-press power) opens Hanami and starts a voice session. Actions from the model still need your confirmation.</string>
+    <string name="default_assistant_button_active">Hanami is your default assistant</string>
+    <string name="default_assistant_status_active">Active: the assistant gesture opens Hanami.</string>
+    <string name="default_assistant_status_inactive">Not active yet: pick Hanami in system settings.</string>
     <string name="importing_model">Importing model into private storage…</string>
     <string name="opening_external_model">Opening model from storage…</string>
     <string name="loading_model">Loading model…</string>

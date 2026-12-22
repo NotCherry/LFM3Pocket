@@ -454,6 +454,50 @@ class Gate:
             self.airplane_on = False
             time.sleep(2)
 
+    def flow_assistant_role(self):
+        # Deterministic default-assistant gate. ROLE_ASSISTANT is
+        # requestable="false", so the in-app button opens system settings;
+        # what the gate proves here is qualification: the role framework
+        # only accepts packages with a valid VoiceInteractionService
+        # (supportsAssist + session/recognition services) or ACTION_ASSIST.
+        role = "android.app.role.ASSISTANT"
+        def holders():
+            p = self.adb("shell", "cmd", "role", "get-role-holders", role,
+                         check=False)
+            return [l.strip() for l in p.stdout.splitlines() if l.strip()]
+        prev = holders()
+        try:
+            p = self.adb("shell", "cmd", "role", "add-role-holder", role,
+                         PKG, "0", check=False)
+            if p.returncode != 0 or holders() != [PKG]:
+                raise AppFail(
+                    f"add-role-holder ASSISTANT {PKG} rc={p.returncode} "
+                    f"holders={holders()} err={p.stderr.strip()[-200:]}")
+            secure = self.adb("shell", "settings", "get", "secure",
+                              "assistant", check=False).stdout.strip()
+            if "HanamiVoiceInteractionService" not in secure:
+                raise AppFail(f"secure assistant={secure!r}, expected "
+                              "HanamiVoiceInteractionService")
+            picker = self.adb(
+                "shell", "cmd", "package", "resolve-activity", "--brief",
+                "-a", "android.settings.VOICE_INPUT_SETTINGS",
+                check=False).stdout
+            if "/" not in picker:
+                raise AppFail("VOICE_INPUT_SETTINGS does not resolve; "
+                              "in-app button would have nowhere to go")
+            return ("qualified for ROLE_ASSISTANT, secure assistant set, "
+                    "system picker resolves")
+        finally:
+            if prev and prev != [PKG]:
+                self.adb("shell", "cmd", "role", "add-role-holder", role,
+                         prev[0], "0", check=False)
+            elif not prev:
+                self.adb("shell", "cmd", "role", "remove-role-holder",
+                         role, PKG, "0", check=False)
+            if holders() != prev:
+                self.say(f"WARN assistant holder not restored: "
+                         f"{holders()} != {prev}")
+
     def flow_approve_reject(self):
         self.tap_text("Chat", 30, exact=True)
         self.new_chat()
@@ -553,6 +597,7 @@ class Gate:
                 self.stage("settings_search", self.flow_settings_search)
                 self.stage("composer_newchat", self.flow_composer_newchat)
                 self.stage("airplane", self.flow_airplane)
+                self.stage("assistant_role", self.flow_assistant_role)
                 if self.a.fast:
                     self.say("--fast: skipping approve + recall")
                 else:

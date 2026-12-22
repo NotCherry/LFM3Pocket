@@ -37,7 +37,10 @@
     <string name="tiny_voca_status_no_phonemizer">Paquete tiny-voca instalado, pero falta el fonemizador de inglés nativo en esta versión (se usará la voz del sistema)</string>
     <string name="tiny_voca_downloading">Descargando %1$s…</string>
     <string name="default_assistant_button">Establecer como asistente predeterminado</string>
-    <string name="default_assistant_help">Abre el selector del sistema para que el gesto de asistente (por ejemplo, mantener presionado el botón de encendido) abra Hanami e inicie una sesión de voz. Las acciones del modelo siguen necesitando tu confirmación.</string>
+    <string name="default_assistant_help">Android no permite que las apps soliciten directamente el rol de asistente, así que esto abre los ajustes del sistema: elige allí Hanami como app de asistencia. Entonces el gesto de asistente (por ejemplo, mantener presionado el botón de encendido) abre Hanami e inicia una sesión de voz. Las acciones del modelo siguen necesitando tu confirmación.</string>
+    <string name="default_assistant_button_active">Hanami es tu asistente predeterminado</string>
+    <string name="default_assistant_status_active">Activo: el gesto de asistente abre Hanami.</string>
+    <string name="default_assistant_status_inactive">Aún no activo: elige Hanami en los ajustes del sistema.</string>
     <string name="importing_model">Importando modelo al almacenamiento privado…</string>
     <string name="opening_external_model">Abriendo modelo del almacenamiento…</string>
     <string name="loading_model">Cargando modelo…</string>
