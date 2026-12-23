@@ -203,7 +203,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
     @Test public void thinkingBlocksStayExcludedFromSubsequentTurnPrompts() {
         Queue worker = new Queue(), ui = new Queue();
         CapturingEngine engine = new CapturingEngine();
-        engine.replies.add("<think>private chain of thought</think>Clean visible answer");
+        String longReasoning = "r".repeat(ChatSession.MAX_RAW_TRACE_STEP_CHARS + 32);
+        engine.replies.add("<think>" + longReasoning + "</think>Clean visible answer");
         engine.replies.add("Second answer");
 
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
@@ -216,8 +217,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         worker.drain(); ui.drain();
 
         String p2 = engine.prompts.get(1);
-        assertFalse("Turn 2 prompt must not re-inject <think> tags", p2.contains("<think>"));
-        assertFalse("Turn 2 prompt must not re-inject private reasoning", p2.contains("private chain of thought"));
+        assertFalse("Turn 2 prompt must exclude oversized <think> tags to protect n_ctx", p2.contains("<think>"));
+        assertFalse("Turn 2 prompt must exclude oversized private reasoning", p2.contains(longReasoning));
         assertTrue("Turn 2 prompt must include cleaned answer", p2.contains("Clean visible answer"));
     }
 
