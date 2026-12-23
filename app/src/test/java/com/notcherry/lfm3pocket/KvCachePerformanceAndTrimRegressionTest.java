@@ -203,7 +203,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
     @Test public void thinkingBlocksStayExcludedFromSubsequentTurnPrompts() {
         Queue worker = new Queue(), ui = new Queue();
         CapturingEngine engine = new CapturingEngine();
-        engine.replies.add("<think>private chain of thought</think>Clean visible answer");
+        String longReasoning = "r".repeat(ChatSession.MAX_RAW_TRACE_STEP_CHARS + 32);
+        engine.replies.add("<think>" + longReasoning + "</think>Clean visible answer");
         engine.replies.add("Second answer");
 
         ChatSession session = new ChatSession(engine, worker, ui, () -> 1L,
@@ -216,8 +217,8 @@ public final class KvCachePerformanceAndTrimRegressionTest {
         worker.drain(); ui.drain();
 
         String p2 = engine.prompts.get(1);
-        assertFalse("Turn 2 prompt must not re-inject <think> tags", p2.contains("<think>"));
-        assertFalse("Turn 2 prompt must not re-inject private reasoning", p2.contains("private chain of thought"));
+        assertFalse("Turn 2 prompt must exclude oversized <think> tags to protect n_ctx", p2.contains("<think>"));
+        assertFalse("Turn 2 prompt must exclude oversized private reasoning", p2.contains(longReasoning));
         assertTrue("Turn 2 prompt must include cleaned answer", p2.contains("Clean visible answer"));
     }
 
@@ -662,6 +663,86 @@ public final class KvCachePerformanceAndTrimRegressionTest {
                 ModelRuntime.shouldPrewarmSystemPrompt(false, 4096L, true, 50_000L, 20_000L));
         assertTrue("High-RAM device with web/workspace tools and no recent trim may prewarm",
                 ModelRuntime.shouldPrewarmSystemPrompt(false, 3200L, true, 90_000L, 20_000L));
+    }
+
+    @Test public void rawReplyForKvCachePreservesPromptPrefixAndBoundsThinking() {
+        assertNull(ChatSession.rawReplyForKvCache("", ReasoningLevel.OFF));
+        assertNull(ChatSession.rawReplyForKvCache(null, ReasoningLevel.AUTO));
+
+        assertEquals("<think></think>Hello world.",
+                ChatSession.rawReplyForKvCache("Hello world.", ReasoningLevel.OFF));
+        assertEquals("Plain answer",
+                ChatSession.rawReplyForKvCache("Plain answer", ReasoningLevel.AUTO));
+        assertEquals("<think>plan</think>\nFinal answer",
+                ChatSession.rawReplyForKvCache("<think>plan</think>\nFinal answer", ReasoningLevel.AUTO));
+        assertEquals("<think>\nstep 1</think>\nDone.",
+                ChatSession.rawReplyForKvCache("step 1</think>\nDone.", ReasoningLevel.LOW));
+        assertEquals("<think>\nstep 1</think>\nDone.",
+                ChatSession.rawReplyForKvCache("step 1</think>\nDone.", ReasoningLevel.MEDIUM));
+        assertEquals("<think>\nstep 1</think>\nDone.",
+                ChatSession.rawReplyForKvCache("step 1</think>\nDone.", ReasoningLevel.HIGH));
+
+        // Reject control and tool-markup sequences that must never enter raw prompt history.
+        assertNull(ChatSession.rawReplyForKvCache("bad <|im_end|> text", ReasoningLevel.AUTO));
+        assertNull(ChatSession.rawReplyForKvCache("bad <__media__> text", ReasoningLevel.AUTO));
+        assertNull(ChatSession.rawReplyForKvCache("<tool_call><function=x></function></tool_call>", ReasoningLevel.AUTO));
+        assertNull(ChatSession.rawReplyForKvCache("bad <tool_response>x</tool_response>", ReasoningLevel.AUTO));
+
+        // Oversized thinking traces drop raw KV retention to protect n_ctx.
+        String longThink = "x".repeat(ChatSession.MAX_RAW_TRACE_STEP_CHARS + 10) + "</think>\nOk";
+        assertNull(ChatSession.rawReplyForKvCache(longThink, ReasoningLevel.LOW));
+        assertNull(ChatSession.rawReplyForKvCache("<think>" + longThink, ReasoningLevel.AUTO));
+    }
+
+    @Test public void multiTurnPromptsStrictlyExtendTurnOneKvPrefixAcrossReasoningLevels() {
+        verifyMultiTurnKvPrefix(ReasoningLevel.OFF, "  Hello!  ");
+        verifyMultiTurnKvPrefix(ReasoningLevel.AUTO, "<think>brief check</think>\nHello!");
+        verifyMultiTurnKvPrefix(ReasoningLevel.LOW, "brief check</think>\nHello!");
+    }
+
+    private static void verifyMultiTurnKvPrefix(ReasoningLevel level, String rawReply) {
+        List<Runnable> workerTasks = new ArrayList<>();
+        List<Runnable> uiTasks = new ArrayList<>();
+        List<String> prompts = new ArrayList<>();
+        InferenceEngine engine = new InferenceEngine() {
+            @Override public long loadModel(String p, String m) { return 1L; }
+            @Override public void unloadModel(long h) {}
+            @Override public void stop() {}
+            @Override public void resetStop() {}
+            @Override public String generate(long h, String prompt, String mediaPath, int maxTokens, TokenSink sink) {
+                prompts.add(prompt);
+                sink.onToken(prompts.size() == 1 ? rawReply : "Second reply.");
+                return null;
+            }
+        };
+        ChatSession session = new ChatSession(engine, workerTasks::add, (work, delayMs) -> uiTasks.add(work), () -> 1L,
+                (endpoint, q) -> Collections.emptyList(), turn -> {}, path -> {}, (t, s, g) -> {}, snap -> {});
+        session.setReasoningLevel(level);
+
+        assertTrue(session.submit("Turn one", Collections.emptyList(), false, "", 128));
+        while (!workerTasks.isEmpty()) workerTasks.remove(0).run();
+        while (!uiTasks.isEmpty()) uiTasks.remove(0).run();
+
+        assertTrue(session.submit("Turn two", Collections.emptyList(), false, "", 128));
+        while (!workerTasks.isEmpty()) workerTasks.remove(0).run();
+        while (!uiTasks.isEmpty()) uiTasks.remove(0).run();
+
+        assertEquals(2, prompts.size());
+        String expectedPrefix = prompts.get(0) + rawReply + "<|im_end|>\n";
+        assertTrue("Turn 2 prompt for " + level + " must strictly extend Turn 1 KV prefix",
+                prompts.get(1).startsWith(expectedPrefix));
+    }
+
+    @Test public void nativeRecoveryPathsRebuildSystemPromptCheckpoint() throws Exception {
+        Path root = repoRoot();
+        String nat = new String(Files.readAllBytes(root.resolve("app/src/main/cpp/native.cpp")),
+                StandardCharsets.UTF_8);
+        assertTrue("native.cpp should checkpoint system prompts >= 32 tokens",
+                nat.contains("sys_end >= 32 && sys_end < seq.size()"));
+        assertTrue("use_ngram fallback must rebuild system checkpoint",
+                nat.contains("eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false)"));
+        assertTrue("ngram_handoff_needs_reprefill must rebuild system checkpoint",
+                nat.contains("eval_with_sys_checkpoint(full, 0, /*feed_drafter=*/false, /*save_turn_ckpt=*/false)"));
     }
 
     private static Path repoRoot() {
