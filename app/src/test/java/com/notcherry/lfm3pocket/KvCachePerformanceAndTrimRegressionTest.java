@@ -708,15 +708,15 @@ public final class KvCachePerformanceAndTrimRegressionTest {
             @Override public void unloadModel(long h) {}
             @Override public void stop() {}
             @Override public void resetStop() {}
-            @Override public String generate(long h, String prompt, int maxTokens, TokenSink sink) {
+            @Override public String generate(long h, String prompt, String mediaPath, int maxTokens, TokenSink sink) {
                 prompts.add(prompt);
                 sink.onToken(prompts.size() == 1 ? rawReply : "Second reply.");
                 return null;
             }
         };
-        ChatSession session = new ChatSession(engine, workerTasks::add, uiTasks::add, () -> 1L,
+        ChatSession session = new ChatSession(engine, workerTasks::add, (work, delayMs) -> uiTasks.add(work), () -> 1L,
                 (endpoint, q) -> Collections.emptyList(), turn -> {}, path -> {}, (t, s, g) -> {}, snap -> {});
-        session.setReasoningLevelProvider(() -> level);
+        session.setReasoningLevel(level);
 
         assertTrue(session.submit("Turn one", Collections.emptyList(), false, "", 128));
         while (!workerTasks.isEmpty()) workerTasks.remove(0).run();
