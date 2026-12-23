@@ -1430,6 +1430,44 @@ static jstring run_generate_utf8(
     const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
             && !has_media;
 
+    auto eval_with_sys_checkpoint = [&](const std::vector<llama_token> & seq, size_t start_pos,
+                                        bool feed_drafter, bool save_turn_ckpt) -> bool {
+        const int seq_len = static_cast<int>(seq.size());
+        const bool is_hybrid_or_recr = state->model &&
+                (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model));
+        if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty() && vocab) {
+            const size_t sys_end = find_system_prompt_boundary(vocab, input, seq);
+            if (sys_end >= 32 && sys_end < seq.size()) {
+                if (!eval_tokens(state.get(), seq.data(), static_cast<int>(sys_end),
+                                 0, mrope, error, env, sink, progress_cb, seq_len,
+                                 feed_drafter)) {
+                    return false;
+                }
+                save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
+                if (!eval_tokens(state.get(), seq.data() + sys_end,
+                                 seq_len - static_cast<int>(sys_end),
+                                 static_cast<int>(sys_end), mrope, error,
+                                 env, sink, progress_cb, seq_len, feed_drafter)) {
+                    return false;
+                }
+                if (save_turn_ckpt) {
+                    save_partial_checkpoint(state.get(), seq.size(), false, env, sink, progress_cb);
+                }
+                return true;
+            }
+        }
+        if (!eval_tokens(state.get(), seq.data() + start_pos,
+                         seq_len - static_cast<int>(start_pos),
+                         static_cast<int>(start_pos), mrope, error,
+                         env, sink, progress_cb, seq_len, feed_drafter)) {
+            return false;
+        }
+        if (save_turn_ckpt) {
+            save_partial_checkpoint(state.get(), seq.size(), false, env, sink, progress_cb);
+        }
+        return true;
+    };
+
     if (error.empty() && !has_media) {
         if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
             // error set
@@ -1449,39 +1487,8 @@ static jstring run_generate_utf8(
                 state->neural_drafter->reset_kv();
             }
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
-                if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty()) {
-                    const size_t sys_end = find_system_prompt_boundary(vocab, input, tokens);
-                    if (sys_end >= 128 && sys_end < static_cast<size_t>(converted)) {
-                        if (!eval_tokens(state.get(), tokens.data(), static_cast<int>(sys_end),
-                                         0, mrope, error, env, sink, progress_cb, converted,
-                                         turn_may_speculate)) {
-                            return false;
-                        }
-                        save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
-                        if (!eval_tokens(state.get(), tokens.data() + sys_end,
-                                         converted - static_cast<int>(sys_end),
-                                         static_cast<int>(sys_end), mrope, error,
-                                         env, sink, progress_cb, converted,
-                                         turn_may_speculate)) {
-                            return false;
-                        }
-                        if (track_per_turn_checkpoints) {
-                            save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
-                        }
-                        return true;
-                    }
-                }
-                if (!eval_tokens(state.get(), tokens.data() + start_pos,
-                                 converted - static_cast<int>(start_pos),
-                                 static_cast<int>(start_pos), mrope, error,
-                                 env, sink, progress_cb, converted,
-                                 turn_may_speculate)) {
-                    return false;
-                }
-                if (track_per_turn_checkpoints) {
-                    save_partial_checkpoint(state.get(), static_cast<size_t>(converted), false, env, sink, progress_cb);
-                }
-                return true;
+                return eval_with_sys_checkpoint(
+                        tokens, start_pos, turn_may_speculate, track_per_turn_checkpoints);
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
@@ -1560,8 +1567,7 @@ static jstring run_generate_utf8(
             state->cached_tokens.clear();
             state->checkpoints.clear();
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
-            if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
-                             env, sink, progress_cb, converted, /*feed_drafter=*/true)) {
+            if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false)) {
                 state->release_session();
                 prompt_ready = false;
                 use_ngram = false;
@@ -1638,8 +1644,7 @@ static jstring run_generate_utf8(
         state->cached_tokens.clear();
         state->checkpoints.clear();
         if (static_cast<int>(full.size()) <= context_tokens) {
-            if (!eval_tokens(state.get(), full.data(), static_cast<int>(full.size()), 0, mrope,
-                             error, env, sink, progress_cb, static_cast<int>(full.size()))) {
+            if (!eval_with_sys_checkpoint(full, 0, /*feed_drafter=*/false, /*save_turn_ckpt=*/false)) {
                 state->release_session();
                 prompt_ready = false;
             } else {

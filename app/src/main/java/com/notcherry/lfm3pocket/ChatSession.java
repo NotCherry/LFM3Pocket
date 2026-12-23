@@ -1686,6 +1686,27 @@ public final class ChatSession {
     private static String formatSearchToolResponse(List<WebSearch.Source> found) {
         return ChatSessionText.formatSearchToolResponse(found);
     }
+    /**
+     * Preserves the exact assistant prefix evaluated in the KV cache ({@code level.promptPrefix()}
+     * plus raw generated output) so follow-up turns strictly extend {@code native.cpp}'s cached
+     * token prefix on hybrid LFM2/LFM3 models instead of rolling back or re-prefilling from 0.
+     * Bounds retained {@code <think>} replies by {@link #MAX_RAW_TRACE_STEP_CHARS} so long
+     * reasoning chains cannot crowd future turns out of context.
+     */
+    static String rawReplyForKvCache(String raw, ReasoningLevel reasoningLevel) {
+        if (raw == null || raw.isEmpty()) return null;
+        if (raw.contains("<|") || raw.contains("<__media__>")
+                || ModelToolBridge.containsToolMarkup(raw)
+                || raw.contains("<tool_response>") || raw.contains("</tool_response>")) {
+            return null;
+        }
+        ReasoningLevel level = reasoningLevel == null ? ReasoningLevel.AUTO : reasoningLevel;
+        String candidate = level.promptPrefix() + raw;
+        if (level.prefillsOpenThink() || ThinkingSanitizer.containsRawMarkers(raw)) {
+            if (candidate.length() > MAX_RAW_TRACE_STEP_CHARS) return null;
+        }
+        return candidate;
+    }
     private synchronized void finish(Turn turn,List<WebSearch.Source> sources,
                                      String failure,boolean searched,String searchFailure,String historyFailure,
                                      String overrideVisibleAnswer) {
@@ -1701,13 +1722,10 @@ public final class ChatSession {
                     overrideVisibleAnswer!=null ? overrideVisibleAnswer : cleaned.answer);
             if(failure!=null && answer.isEmpty())
                 answer="Could not finish this reply: "+failure;
-            // Preserve exact raw model output for clean replies (no <think>, no template/tool markup)
-            // so whitespace trimming does not break llama.cpp KV prefix matching on the next turn.
-            String rawForPrompt=(failure==null && overrideVisibleAnswer==null && cleaned.reasoning==null
-                    && !turn.prefillsOpenThink()
-                    && calls.isEmpty()
-                    && !raw.isEmpty() && !ThinkingSanitizer.containsRawMarkers(raw)
-                    && !ModelToolBridge.containsToolMarkup(raw)) ? raw : null;
+            // Preserve exact raw model output (including level.promptPrefix() and bounded <think>)
+            // so llama.cpp KV prefix matching hits on the next turn across all reasoning levels.
+            String rawForPrompt=(failure==null && overrideVisibleAnswer==null && calls.isEmpty())
+                    ? rawReplyForKvCache(raw,turn.reasoningLevel) : null;
             messages.add(new Message("assistant",answer,cleaned.reasoning,sources,false,null,null,
                     rawForPrompt,Collections.emptyList(),calls));
         }
