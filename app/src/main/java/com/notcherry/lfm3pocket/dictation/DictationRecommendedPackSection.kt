@@ -88,7 +88,7 @@ internal fun RecommendedPackSection(
             )
             if (isActive) {
                 Text(
-                    text = stringResource(R.string.dictation_asr_active_badge),
+                    text = stringResource(R.string.dictation_asr_selected_badge),
                     style = typeRoles.label,
                     color = atlas.ok,
                 )

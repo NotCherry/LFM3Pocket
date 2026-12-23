@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.accessibility.AccessibilityRenderExtension
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.notcherry.lfm3pocket.dictation.DictationAsrChoice
+import com.notcherry.lfm3pocket.dictation.DictationAsrSheetContent
 import com.notcherry.lfm3pocket.dictation.DictationAsrStatus
 import com.notcherry.lfm3pocket.dictation.RecommendedPackSection
 import com.notcherry.lfm3pocket.ui.theme.PocketTheme
@@ -460,6 +462,42 @@ class CriticalScreensSnapshotTest {
                 onDownload = {},
                 onCancel = {},
                 onSelect = {},
+            )
+        }
+    }
+
+    @Test
+    fun dictationModelSelectGrouping() {
+        // Dawid's state: Nemotron + tstt both downloaded. Live shows Ready,
+        // Saved shows exactly one Selected; no second "Active" anywhere.
+        snap("dictation_model_select_en", "en", 1.0f) {
+            DictationAsrSheetContent(
+                asrStatus = DictationAsrStatus(
+                    selectedChoice = DictationAsrChoice.TSTT,
+                    activeBackend = SpeechInputMode.TSTT_STT,
+                    nemotronLiveAsrReady = true,
+                    nemotronLiveDiarReady = true,
+                    tsttReady = true,
+                    tsttAccurateReady = true,
+                    activeTsttVariant = TsttModelManifest.Variant.ACCURATE,
+                ),
+                onSelectEngine = {},
+                onDownloadParakeetV3 = { ModelDownloadManager.StartResult.STARTED },
+                onCancelParakeetV3 = {},
+                onRemoveParakeetV3 = {},
+                onDownloadDiarization = { ModelDownloadManager.StartResult.STARTED },
+                onCancelDiarization = {},
+                onRemoveDiarization = {},
+                onDownloadNemotronLiveAsr = { ModelDownloadManager.StartResult.STARTED },
+                onCancelNemotronLiveAsr = {},
+                onRemoveNemotronLiveAsr = {},
+                onDownloadNemotronLiveDiar = { ModelDownloadManager.StartResult.STARTED },
+                onCancelNemotronLiveDiar = {},
+                onRemoveNemotronLiveDiar = {},
+                onDownloadTstt = { _, _ -> ModelDownloadManager.StartResult.STARTED },
+                onDownloadWhistle = { ModelDownloadManager.StartResult.STARTED },
+                onCancelDownload = {},
+                onNotice = {},
             )
         }
     }
