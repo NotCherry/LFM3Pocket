@@ -41,18 +41,7 @@ internal fun DictationActiveSetupCard(
     val liveText = stringResource(
         if (liveReady) R.string.dictation_setup_nemotron_ready else R.string.dictation_setup_not_installed,
     )
-    val (offlineText, offlineColor) = when {
-        asrStatus.parakeetV3Active ->
-            stringResource(R.string.dictation_setup_parakeet_ready) to atlas.ok
-        asrStatus.nemotronOfflineFallbackActive ->
-            stringResource(R.string.dictation_setup_nemotron_fallback) to atlas.warn
-        asrStatus.activeBackend == SpeechInputMode.TSTT_STT ->
-            stringResource(R.string.dictation_setup_tstt_ready) to atlas.ok
-        asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT ->
-            stringResource(R.string.dictation_setup_whistle_ready) to atlas.ok
-        else ->
-            stringResource(R.string.dictation_setup_not_installed) to atlas.inkMuted
-    }
+    val (offlineText, offlineColor) = offlineSetupStatus(asrStatus)
     val diarLiveActive = asrStatus.nemotronLiveDiarReady && asrStatus.nemotronLiveAsrReady
     val diarLiveText = stringResource(
         if (diarLiveActive) R.string.dictation_setup_beta_ready else R.string.dictation_setup_not_installed,
@@ -97,6 +86,23 @@ internal fun DictationActiveSetupCard(
             value = diarSavedText,
             valueColor = if (asrStatus.diarizationReady) atlas.ok else atlas.inkMuted,
         )
+    }
+}
+
+@Composable
+private fun offlineSetupStatus(asrStatus: DictationAsrStatus): Pair<String, Color> {
+    val atlas = MaterialTheme.atlasColors
+    return when {
+        asrStatus.parakeetV3Active ->
+            stringResource(R.string.dictation_setup_parakeet_ready) to atlas.ok
+        asrStatus.nemotronOfflineFallbackActive ->
+            stringResource(R.string.dictation_setup_nemotron_fallback) to atlas.warn
+        asrStatus.activeBackend == SpeechInputMode.TSTT_STT ->
+            stringResource(R.string.dictation_setup_tstt_ready) to atlas.ok
+        asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT ->
+            stringResource(R.string.dictation_setup_whistle_ready) to atlas.ok
+        else ->
+            stringResource(R.string.dictation_setup_not_installed) to atlas.inkMuted
     }
 }
 
