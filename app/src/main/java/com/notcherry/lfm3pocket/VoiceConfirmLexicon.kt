@@ -7,10 +7,12 @@ object VoiceConfirmLexicon {
     enum class Decision { APPROVE, REJECT, AMBIGUOUS }
 
     private val APPROVE = arrayOf(
-        "tak", "tak.", "potwierdzam", "yes", "yep", "confirm",
+        "tak", "potwierdzam", "zrob to", "zrób to", "wykonaj",
+        "yes", "yeah", "yep", "confirm", "do it", "go ahead", "run it", "proceed",
     )
     private val REJECT = arrayOf(
-        "nie", "nie.", "anuluj", "no", "cancel", "nope",
+        "nie", "anuluj", "przestań", "przestan",
+        "no", "cancel", "nope", "stop", "abort", "never mind",
     )
 
     @JvmStatic
