@@ -287,17 +287,19 @@ class OfflineSttDictationEngine(
         var diarizationWarning: String? = null
         var diarizationOutcome: DiarizationOutcome
         val diarizationStore = SpeakerDiarizationStore(context)
-        if (!diarizationStore.isReady()) {
-            diarizationOutcome = DiarizationOutcome.SkippedNotInstalled("speaker_diarization")
-            com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
-                context,
-                com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
-                0L,
-                "mode=offline,outcome=SKIPPED_NOT_INSTALLED",
-            )
-        } else {
-            val preflight = NeuralSpeakerDiarizer.preflightCheck(context)
-            if (preflight is NeuralSpeakerDiarizer.PreflightResult.LowMemory) {
+        val diarizationReady = diarizationStore.isReady()
+        val preflight = if (diarizationReady) NeuralSpeakerDiarizer.preflightCheck(context) else null
+        when {
+            !diarizationReady -> {
+                diarizationOutcome = DiarizationOutcome.SkippedNotInstalled("speaker_diarization")
+                com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                    context,
+                    com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
+                    0L,
+                    "mode=offline,outcome=SKIPPED_NOT_INSTALLED",
+                )
+            }
+            preflight is NeuralSpeakerDiarizer.PreflightResult.LowMemory -> {
                 diarizationOutcome = DiarizationOutcome.SkippedLowMemory(
                     availMb = preflight.availMb,
                     requiredMb = preflight.requiredMb,
@@ -310,7 +312,8 @@ class OfflineSttDictationEngine(
                     "mode=offline,stage=PREFLIGHT,outcome=SKIPPED_LOW_MEMORY," +
                         "availMb=${preflight.availMb},reqMb=${preflight.requiredMb}",
                 )
-            } else {
+            }
+            else -> {
                 onStageChanged?.invoke(TranscribeStage.DIARIZING)
                 val diarStartMs = System.currentTimeMillis()
                 try {
