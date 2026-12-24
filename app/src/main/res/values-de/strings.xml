@@ -765,7 +765,8 @@ Ich transkribiere.</string>
     <string name="dictation_diarization_remove_confirm_title">Diarisierungspaket entfernen?</string>
     <string name="dictation_diarization_remove_confirm_body">Das ~34-MB-Sprecherdiarisierungspaket löschen? Künftige Transkriptionen laufen bis zur Neuinstallation im Einzelsprecher-Modus.</string>
     <string name="dictation_diarization_missing_hint">Einzelsprecher-Modus — Multi-Speaker-Diarisierung (~34 MB) unter Modelle installieren, für automatische Sprechertrennung &amp; Stimmprofile.</string>
-    <string name="dictation_diarization_fallback_notice">Sprecherdiarisierung fehlgeschlagen — im Einzelsprecher-Modus transkribiert.</string>
+    <string name="dictation_diarization_fallback_notice">Sprecherdiarisierung fiel auf Einzelsprecher-Modus zurück: %1$s</string>
+    <string name="dictation_live_diarizer_unavailable">Live-Sprechertrennung konnte nicht gestartet werden — Einzelsprecher-Modus aktiv.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live-Streaming-ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Echtzeit-Streaming-Untertitel mit 560 ms während der Aufnahme (Polnisch, Englisch &amp; 38 weitere Sprachen) über cache-bewusste ONNX Runtime.</string>
     <string name="dictation_live_asr_download_done">Live-Streaming-ASR bereit. Untertitel erscheinen während der Aufnahme.</string>

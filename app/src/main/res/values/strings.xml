@@ -767,7 +767,13 @@ I’ll transcribe.</string>
     <string name="dictation_diarization_remove_confirm_title">Remove Diarization pack?</string>
     <string name="dictation_diarization_remove_confirm_body">Delete the ~34 MB speaker diarization pack? Future transcriptions will run in single-speaker mode until reinstalled.</string>
     <string name="dictation_diarization_missing_hint">Single-speaker mode — install Multi-Speaker Diarization (~34 MB) in Models for automatic speaker separation &amp; voiceprints.</string>
-    <string name="dictation_diarization_fallback_notice">Speaker diarization failed — transcribed in single-speaker mode.</string>
+    <string name="dictation_diarization_fallback_notice">Speaker diarization fell back to single-speaker mode: %1$s</string>
+    <string name="dictation_diar_reason_no_speakers">no distinct speaker turns detected</string>
+    <string name="dictation_diar_reason_low_memory">low free memory (%1$d MB free, ~%2$d MB needed)</string>
+    <string name="dictation_diar_reason_oom">ran out of memory during analysis</string>
+    <string name="dictation_diar_reason_error">analysis could not finish</string>
+    <string name="dictation_asr_ready_nemotron">Ready: Nemotron 3.5 (live captions &amp; offline fallback)</string>
+    <string name="dictation_live_diarizer_unavailable">Live speaker separation could not start — continuing with single-speaker live captions.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live Streaming ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Real-time 560 ms streaming captions while recording (Polish, English &amp; 38 more locales) via cache-aware ONNX Runtime.</string>
     <string name="dictation_live_asr_download_done">Live streaming ASR ready. Captions will appear while recording.</string>

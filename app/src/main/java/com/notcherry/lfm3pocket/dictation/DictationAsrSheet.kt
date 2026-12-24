@@ -125,6 +125,8 @@ internal fun DictationAsrSheet(
 
             val statusLabel = when {
                 asrStatus.parakeetV3Active -> stringResource(R.string.dictation_asr_ready_parakeet_v3)
+                asrStatus.nemotronOfflineFallbackActive || asrStatus.nemotronLiveAsrReady ->
+                    stringResource(R.string.dictation_asr_ready_nemotron)
                 asrStatus.activeBackend == SpeechInputMode.TSTT_STT -> stringResource(
                     R.string.dictation_asr_ready_tstt,
                     asrStatus.activeTsttVariant?.wireName ?: "custom",

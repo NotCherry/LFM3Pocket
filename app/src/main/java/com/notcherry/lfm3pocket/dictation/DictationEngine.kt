@@ -32,6 +32,7 @@ interface DictationTranscriptionEngine {
         val languageHint: String,
         val matchedProfiles: Map<String, String> = emptyMap(),
         val diarizationWarning: String? = null,
+        val diarizationOutcome: DiarizationOutcome? = null,
     )
 }
 
@@ -232,6 +233,7 @@ object WavWaveformAndSegmentEngine : DictationTranscriptionEngine {
 enum class DictationAsrChoice(val wireName: String) {
     AUTO("auto"),
     PARAKEET_V3("parakeet_v3"),
+    NEMOTRON_LIVE("nemotron_live"),
     TSTT("tstt"),
     WHISTLE("whistle");
 
@@ -241,12 +243,57 @@ enum class DictationAsrChoice(val wireName: String) {
     }
 }
 
+enum class VoiceModelRole {
+    LIVE_ASR,
+    OFFLINE_ASR,
+    LIVE_DIAR,
+    OFFLINE_DIAR,
+}
+
+data class SpeechResolution(
+    val requestedPackId: String,
+    val resolvedPackId: String?,
+    val role: VoiceModelRole,
+    val isFallback: Boolean,
+    val reasonCode: String,
+    val detail: String,
+)
+
+sealed interface DiarizationOutcome {
+    data class Success(
+        val result: NeuralSpeakerDiarizer.DiarizationResult,
+        val elapsedMs: Long,
+    ) : DiarizationOutcome
+
+    data class NoSpeakersDetected(
+        val reason: String,
+        val durationMs: Long,
+        val activeSpeechMs: Long,
+    ) : DiarizationOutcome
+
+    data class SkippedLowMemory(
+        val availMb: Long,
+        val requiredMb: Long,
+    ) : DiarizationOutcome
+
+    data class SkippedNotInstalled(val packId: String) : DiarizationOutcome
+
+    data class Failed(
+        val stage: String,
+        val errorCode: String,
+        val message: String,
+    ) : DiarizationOutcome
+}
+
 data class DictationAsrStatus(
     val selectedChoice: DictationAsrChoice = DictationAsrChoice.AUTO,
     val activeBackend: SpeechInputMode? = null,
     val parakeetV3Ready: Boolean = false,
     val parakeetV3Active: Boolean = false,
     val parakeetV3Downloading: Boolean = false,
+    val nemotronOfflineFallbackActive: Boolean = false,
+    val offlineResolution: SpeechResolution? = null,
+    val liveResolution: SpeechResolution? = null,
     val diarizationReady: Boolean = false,
     val diarizationDownloading: Boolean = false,
     val nemotronLiveAsrReady: Boolean = false,
@@ -263,7 +310,11 @@ data class DictationAsrStatus(
     val whistleDownloading: Boolean = false,
     val downloadProgressText: String? = null,
 ) {
-    val hasReadyBackend: Boolean get() = parakeetV3Active || activeBackend != null
+    val hasLiveAsrBackend: Boolean get() = nemotronLiveAsrReady
+    val hasOfflineAsrBackend: Boolean
+        get() = parakeetV3Active || nemotronOfflineFallbackActive || activeBackend != null
+    val hasAnyAsrBackend: Boolean get() = hasLiveAsrBackend || hasOfflineAsrBackend
+    val hasReadyBackend: Boolean get() = hasAnyAsrBackend
 }
 
 enum class TranscribeStage {

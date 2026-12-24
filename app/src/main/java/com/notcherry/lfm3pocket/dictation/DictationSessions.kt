@@ -238,11 +238,7 @@ internal class DictationSessions(
                                     it.asrStatus.downloadProgressText,
                                     activeDownloadingTsttVariant(),
                                 ),
-                                statusMessage = if (analyzed.diarizationWarning != null) {
-                                    appContext.getString(R.string.dictation_diarization_fallback_notice)
-                                } else {
-                                    null
-                                },
+                                statusMessage = formatDiarizationNotice(analyzed),
                             )
                         }
                     }
@@ -258,6 +254,33 @@ internal class DictationSessions(
             } finally {
                 if (transcribeCancel === cancel) transcribeCancel = null
             }
+        }
+    }
+
+    private fun formatDiarizationNotice(analyzed: DictationTranscriptionEngine.Result): String? {
+        val reason = when (val outcome = analyzed.diarizationOutcome) {
+            is DiarizationOutcome.NoSpeakersDetected -> appContext.getString(R.string.dictation_diar_reason_no_speakers)
+            is DiarizationOutcome.SkippedLowMemory -> appContext.getString(
+                R.string.dictation_diar_reason_low_memory,
+                outcome.availMb,
+                outcome.requiredMb,
+            )
+            is DiarizationOutcome.Failed -> if (outcome.errorCode == "OOM") {
+                appContext.getString(R.string.dictation_diar_reason_oom)
+            } else {
+                appContext.getString(R.string.dictation_diar_reason_error)
+            }
+            is DiarizationOutcome.Success, is DiarizationOutcome.SkippedNotInstalled, null -> null
+        }
+        return if (reason != null) {
+            appContext.getString(R.string.dictation_diarization_fallback_notice, reason)
+        } else if (analyzed.diarizationWarning != null) {
+            appContext.getString(
+                R.string.dictation_diarization_fallback_notice,
+                appContext.getString(R.string.dictation_diar_reason_error),
+            )
+        } else {
+            null
         }
     }
 
