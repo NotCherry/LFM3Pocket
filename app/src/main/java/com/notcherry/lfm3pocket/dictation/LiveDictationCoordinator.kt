@@ -271,7 +271,7 @@ class LiveDictationCoordinator(
                     context,
                     com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_MODEL,
                     0L,
-                    "mode=live,pack=nemotron_live_asr,stage=OPEN_OK,${asrEngine.diagnosticsSummary()}",
+                    "mode=live,pack=nemotron_live_asr,stage=OPEN_OK,${asrEngine.diagnosticsSummary}",
                 )
                 if (diarStore.isReady()) {
                     stage = "INIT_DIAR_OPEN"

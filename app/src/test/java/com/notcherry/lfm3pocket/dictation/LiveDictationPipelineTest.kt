@@ -201,7 +201,13 @@ class LiveDictationPipelineTest {
     fun validateIoNamesAcceptsUpstreamSherpaSchemaAndFailsFastOnMissingCacheOutput() {
         val valid = NemotronStreamingAsrEngine.validateIoNames(
             encInputs = setOf("audio_signal", "length", "cache_last_channel", "cache_last_time", "cache_last_channel_len", "prompt_index"),
-            encOutputs = setOf("outputs", "encoded_lengths", "cache_last_channel_next", "cache_last_time_next", "cache_last_channel_next_len"),
+            encOutputs = setOf(
+                "outputs",
+                "encoded_lengths",
+                "cache_last_channel_next",
+                "cache_last_time_next",
+                "cache_last_channel_next_len",
+            ),
             decInputs = setOf("targets", "target_length", "states.1", "states.2"),
             decOutputs = setOf("outputs", "prednet_lengths", "states_next.1", "states_next.2"),
             joinInputs = setOf("encoder_outputs", "decoder_outputs"),

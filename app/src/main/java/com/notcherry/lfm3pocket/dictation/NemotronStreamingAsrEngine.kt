@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * slicing, metadata-driven `prompt_index` language conditioning, and persistent RNN-T LSTM decoder
  * states across 560 ms streaming chunks.
  */
+@Suppress("LongParameterList")
 class NemotronStreamingAsrEngine internal constructor(
     private val env: OrtEnvironment,
     private val encoder: OrtSession,
@@ -207,8 +208,8 @@ class NemotronStreamingAsrEngine internal constructor(
     private var cacheChannelLen = 0L
 
     /** Compact shape/window summary for offline LocalDiagnostics breadcrumbs. */
-    fun diagnosticsSummary(): String =
-        "chunk=$chunkMelFrames,preEnc=$preEncodeCacheFrames," +
+    val diagnosticsSummary: String
+        get() = "chunk=$chunkMelFrames,preEnc=$preEncodeCacheFrames," +
             "ch=${encLayers}x${cacheChannelSize}x$encDim," +
             "tm=${cacheTimeLayers}x${cacheTimeDim}x$cacheTimeSize"
     private var preEncodeMel = FloatArray(preEncodeCacheFrames * StreamingMelExtractor.NUM_MEL_BINS)

@@ -31,35 +31,39 @@ internal object NemotronStreamingAsrFactory {
         val chunkMelFrames: Int,
     )
 
+    private fun metaInt(
+        meta: Map<String, String>,
+        primaryKey: String,
+        fallbackKey: String? = null,
+        default: Int,
+        minValue: Int = 1,
+    ): Int {
+        val primary = meta[primaryKey]?.toIntOrNull()?.takeIf { it >= minValue }
+        if (primary != null) return primary
+        val fallback = fallbackKey?.let { meta[it]?.toIntOrNull()?.takeIf { v -> v >= minValue } }
+        return fallback ?: default
+    }
+
     /**
      * Parses sherpa-onnx's exported encoder metadata (`window_size`, `chunk_shift`,
      * `cache_last_channel_dim1/2/3`, `cache_last_time_dim1/2/3`, `pred_rnn_layers`,
      * `pred_hidden`, `subsampling_factor`) with safe fallbacks for older key names.
      */
     internal fun parseEncoderConfig(meta: Map<String, String>): EncoderConfig {
-        val ch1 = meta["cache_last_channel_dim1"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: meta["num_encoder_layers"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: DEFAULT_ENC_LAYERS
-        val ch2 = meta["cache_last_channel_dim2"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: meta["cache_last_channel_size"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: DEFAULT_CACHE_CHANNEL
-        val ch3 = meta["cache_last_channel_dim3"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: meta["d_model"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: DEFAULT_ENC_DIM
-        val tm1 = meta["cache_last_time_dim1"]?.toIntOrNull()?.takeIf { it > 0 } ?: ch1
-        val tm2 = meta["cache_last_time_dim2"]?.toIntOrNull()?.takeIf { it > 0 } ?: ch3
-        val tm3 = meta["cache_last_time_dim3"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: meta["cache_last_time_size"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: DEFAULT_CACHE_TIME
-        val predLayers = meta["pred_rnn_layers"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_PRED_LAYERS
-        val predHidden = meta["pred_hidden"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_PRED_HIDDEN
-        val subsampling = meta["subsampling_factor"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_SUBSAMPLING
-        val chunkFrames = meta["chunk_shift"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: meta["chunk_size"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: NemotronStreamingAsrEngine.DEFAULT_CHUNK_MEL_FRAMES
+        val ch1 = metaInt(meta, "cache_last_channel_dim1", "num_encoder_layers", DEFAULT_ENC_LAYERS)
+        val ch2 = metaInt(meta, "cache_last_channel_dim2", "cache_last_channel_size", DEFAULT_CACHE_CHANNEL)
+        val ch3 = metaInt(meta, "cache_last_channel_dim3", "d_model", DEFAULT_ENC_DIM)
+        val tm1 = metaInt(meta, "cache_last_time_dim1", default = ch1)
+        val tm2 = metaInt(meta, "cache_last_time_dim2", default = ch3)
+        val tm3 = metaInt(meta, "cache_last_time_dim3", "cache_last_time_size", DEFAULT_CACHE_TIME)
+        val chunkFrames = metaInt(
+            meta,
+            "chunk_shift",
+            "chunk_size",
+            NemotronStreamingAsrEngine.DEFAULT_CHUNK_MEL_FRAMES,
+        )
         val windowSize = meta["window_size"]?.toIntOrNull()?.takeIf { it >= chunkFrames }
-        val preEncode = meta["pre_encode_cache_size"]?.toIntOrNull()?.takeIf { it >= 0 }
-            ?: windowSize?.let { it - chunkFrames }
+        val preEncodeDefault = windowSize?.let { it - chunkFrames }
             ?: NemotronStreamingAsrEngine.DEFAULT_PRE_ENCODE_FRAMES
         return EncoderConfig(
             encLayers = ch1,
@@ -70,10 +74,10 @@ internal object NemotronStreamingAsrFactory {
             cacheTimeDim1 = tm1,
             cacheTimeDim2 = tm2,
             cacheTimeDim3 = tm3,
-            predLayers = predLayers,
-            predHidden = predHidden,
-            subsamplingFactor = subsampling,
-            preEncodeCacheFrames = preEncode,
+            predLayers = metaInt(meta, "pred_rnn_layers", default = DEFAULT_PRED_LAYERS),
+            predHidden = metaInt(meta, "pred_hidden", default = DEFAULT_PRED_HIDDEN),
+            subsamplingFactor = metaInt(meta, "subsampling_factor", default = DEFAULT_SUBSAMPLING),
+            preEncodeCacheFrames = metaInt(meta, "pre_encode_cache_size", default = preEncodeDefault, minValue = 0),
             chunkMelFrames = chunkFrames,
         )
     }
