@@ -376,7 +376,13 @@ class LiveDictationCoordinator(
                     val flushedWords = asrEngine.flush(languageHint, cancelled)
                     val flushedSegs = diarEngine?.flush().orEmpty()
                     val finalNotice = if (diarizerUnavailable) LiveNotice.DIARIZER_UNAVAILABLE else LiveNotice.NONE
-                    val finalSnap = sync.ingest(flushedWords, flushedSegs, streamCursorMs, notice = finalNotice, finalizeAll = true)
+                    val finalSnap = sync.ingest(
+                        flushedWords,
+                        flushedSegs,
+                        streamCursorMs,
+                        notice = finalNotice,
+                        finalizeAll = true,
+                    )
                     lastFlushedCleanly = !cancelled.get()
                     emit(finalSnap)
                 }

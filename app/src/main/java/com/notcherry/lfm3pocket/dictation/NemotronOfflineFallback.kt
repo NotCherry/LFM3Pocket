@@ -7,73 +7,105 @@ import com.notcherry.lfm3pocket.dictation.OfflineSttDictationEngine.Companion.re
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
+internal data class OfflineTranscribeRequest(
+    val wavFile: File,
+    val windows: List<Pair<Long, Long>>,
+    val defaultSpeakerName: String,
+    val existingTurns: List<AlignedTurn>,
+    val diarization: NeuralSpeakerDiarizer.DiarizationResult?,
+    val diarizationOutcome: DiarizationOutcome?,
+    val speakerNameFormatter: ((Int) -> String)?,
+    val diarizationWarning: String?,
+)
+
 /**
  * Chunked offline adapter reusing an installed Nemotron 3.5 Live Streaming ASR pack so users
  * who downloaded Nemotron don't need a second ~671 MB Parakeet pack for post-recording notes.
  */
 internal object NemotronOfflineFallback {
 
+    @Suppress("TooGenericExceptionCaught") // Must catch Throwable (including OOM/JNI errors) to report cleanly.
     fun transcribe(
         context: Context,
-        wavFile: File,
-        windows: List<Pair<Long, Long>>,
-        defaultSpeakerName: String,
-        existingTurns: List<AlignedTurn>,
-        diarization: NeuralSpeakerDiarizer.DiarizationResult?,
-        diarizationOutcome: DiarizationOutcome?,
-        speakerNameFormatter: ((Int) -> String)?,
-        diarizationWarning: String?,
+        request: OfflineTranscribeRequest,
         cancelled: AtomicBoolean,
     ): OfflineTranscribeOutcome {
         val store = VerifiedOnnxPackStore.forNemotronStreamingAsr(context)
         if (!store.isReady()) {
             return OfflineTranscribeOutcome.Unavailable("Nemotron 3.5 Streaming ASR pack is not installed")
         }
-        val transcribedTurns = ArrayList<AlignedTurn>(windows.size)
+        val transcribedTurns = ArrayList<AlignedTurn>(request.windows.size)
         val allTimedWords = ArrayList<TimedWord>()
-        try {
+        val failure = try {
             NemotronStreamingAsrEngine.open(context, store).use { engine ->
-                var firstWindow = true
-                for ((startMs, endMs) in windows) {
-                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                    val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(wavFile, startMs, endMs)
-                    if (rawPcm.isEmpty()) continue
-                    if (!firstWindow) engine.reset()
-                    firstWindow = false
-                    val windowWords = decodeWindow(engine, rawPcm, cancelled) ?: return OfflineTranscribeOutcome.Cancelled
-                    if (diarization != null) {
-                        allTimedWords.addAll(clampAndShiftWords(windowWords, startMs, endMs))
-                    } else {
-                        val text = windowWords.joinToString(" ") { it.text.trim() }.trim()
-                        if (text.isNotEmpty()) {
-                            transcribedTurns.add(
-                                AlignedTurn(
-                                    speakerId = alignSpeakerForWindow(startMs, endMs, existingTurns),
-                                    startMs = startMs,
-                                    endMs = endMs.coerceAtLeast(startMs),
-                                    text = text,
-                                    isProvisional = false,
-                                ),
-                            )
-                        }
-                    }
-                }
+                decodeWindows(engine, request, transcribedTurns, allTimedWords, cancelled)
             }
         } catch (t: Throwable) {
-            if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-            return OfflineTranscribeOutcome.Error(t.message ?: t.javaClass.simpleName)
+            if (cancelled.get()) {
+                OfflineTranscribeOutcome.Cancelled
+            } else {
+                OfflineTranscribeOutcome.Error(t.message ?: t.javaClass.simpleName)
+            }
         }
+        return failure ?: if (cancelled.get()) {
+            OfflineTranscribeOutcome.Cancelled
+        } else {
+            buildOutcome(request, allTimedWords, transcribedTurns)
+        }
+    }
 
-        if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-        return buildOutcome(
-            diarization = diarization,
-            diarizationOutcome = diarizationOutcome,
-            diarizationWarning = diarizationWarning,
-            allTimedWords = allTimedWords,
-            transcribedTurns = transcribedTurns,
-            defaultSpeakerName = defaultSpeakerName,
-            speakerNameFormatter = speakerNameFormatter,
-        )
+    private fun decodeWindows(
+        engine: NemotronStreamingAsrEngine,
+        request: OfflineTranscribeRequest,
+        transcribedTurns: MutableList<AlignedTurn>,
+        allTimedWords: MutableList<TimedWord>,
+        cancelled: AtomicBoolean,
+    ): OfflineTranscribeOutcome? {
+        var firstWindow = true
+        var result: OfflineTranscribeOutcome? = null
+        for ((startMs, endMs) in request.windows) {
+            if (cancelled.get()) {
+                result = OfflineTranscribeOutcome.Cancelled
+                break
+            }
+            val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
+            if (rawPcm.isEmpty()) continue
+            if (!firstWindow) engine.reset()
+            firstWindow = false
+            val windowWords = decodeWindow(engine, rawPcm, cancelled)
+            if (windowWords == null) {
+                result = OfflineTranscribeOutcome.Cancelled
+                break
+            }
+            collectWindowWords(windowWords, startMs, endMs, request, transcribedTurns, allTimedWords)
+        }
+        return result
+    }
+
+    private fun collectWindowWords(
+        windowWords: List<TimedWord>,
+        startMs: Long,
+        endMs: Long,
+        request: OfflineTranscribeRequest,
+        transcribedTurns: MutableList<AlignedTurn>,
+        allTimedWords: MutableList<TimedWord>,
+    ) {
+        if (request.diarization != null) {
+            allTimedWords.addAll(clampAndShiftWords(windowWords, startMs, endMs))
+            return
+        }
+        val text = windowWords.joinToString(" ") { it.text.trim() }.trim()
+        if (text.isNotEmpty()) {
+            transcribedTurns.add(
+                AlignedTurn(
+                    speakerId = alignSpeakerForWindow(startMs, endMs, request.existingTurns),
+                    startMs = startMs,
+                    endMs = endMs.coerceAtLeast(startMs),
+                    text = text,
+                    isProvisional = false,
+                ),
+            )
+        }
     }
 
     private fun decodeWindow(
@@ -87,8 +119,12 @@ internal object NemotronOfflineFallback {
         hpf.processInPlace(rawPcm)
         val out = ArrayList<TimedWord>()
         var offset = 0
+        var wasCancelled = false
         while (offset < rawPcm.size) {
-            if (cancelled.get()) return null
+            if (cancelled.get()) {
+                wasCancelled = true
+                break
+            }
             val end = minOf(offset + chunkSamples, rawPcm.size)
             val melChunk = mel.acceptSamples(rawPcm.copyOfRange(offset, end))
             if (melChunk.frameCount > 0) {
@@ -96,9 +132,12 @@ internal object NemotronOfflineFallback {
             }
             offset = end
         }
-        if (cancelled.get()) return null
-        out.addAll(engine.flush(LiveLanguageHint.AUTO, cancelled))
-        return out
+        return if (wasCancelled || cancelled.get()) {
+            null
+        } else {
+            out.addAll(engine.flush(LiveLanguageHint.AUTO, cancelled))
+            out
+        }
     }
 
     /** Clamps shifted words to `[startMs, endMs]` so trailing 560 ms silence padding never overshoots. */
@@ -111,43 +150,68 @@ internal object NemotronOfflineFallback {
         }
     }
 
-    private fun buildOutcome(
-        diarization: NeuralSpeakerDiarizer.DiarizationResult?,
-        diarizationOutcome: DiarizationOutcome?,
-        diarizationWarning: String?,
+    internal fun buildOutcome(
+        request: OfflineTranscribeRequest,
         allTimedWords: List<TimedWord>,
         transcribedTurns: List<AlignedTurn>,
-        defaultSpeakerName: String,
-        speakerNameFormatter: ((Int) -> String)?,
     ): OfflineTranscribeOutcome {
-        if (diarization != null) {
-            if (allTimedWords.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
-            val aligned = resolveUnknownSpeakers(
-                turns = TranscriptAligner.align(words = allTimedWords, segments = diarization.segments),
-                diarizationSegments = diarization.segments,
-            )
-            if (aligned.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
-            return OfflineTranscribeOutcome.Success(
-                DictationTranscriptionEngine.Result(
-                    turns = aligned,
-                    speakerNames = buildSpeakerNames(aligned, diarization.matchedProfiles, defaultSpeakerName, speakerNameFormatter),
-                    centroids = diarization.centroids,
-                    languageHint = "multi",
-                    matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
-                    diarizationWarning = diarizationWarning,
-                    diarizationOutcome = diarizationOutcome,
-                ),
-            )
+        val diarization = request.diarization
+        return if (diarization != null) {
+            buildDiarizedOutcome(request, diarization, allTimedWords)
+        } else {
+            buildPlainOutcome(request, transcribedTurns)
         }
+    }
+
+    private fun buildDiarizedOutcome(
+        request: OfflineTranscribeRequest,
+        diarization: NeuralSpeakerDiarizer.DiarizationResult,
+        allTimedWords: List<TimedWord>,
+    ): OfflineTranscribeOutcome {
+        if (allTimedWords.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+        val aligned = resolveUnknownSpeakers(
+            turns = TranscriptAligner.align(words = allTimedWords, segments = diarization.segments),
+            diarizationSegments = diarization.segments,
+        )
+        if (aligned.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+        val names = buildSpeakerNames(
+            aligned,
+            diarization.matchedProfiles,
+            request.defaultSpeakerName,
+            request.speakerNameFormatter,
+        )
+        return OfflineTranscribeOutcome.Success(
+            DictationTranscriptionEngine.Result(
+                turns = aligned,
+                speakerNames = names,
+                centroids = diarization.centroids,
+                languageHint = "multi",
+                matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
+                diarizationWarning = request.diarizationWarning,
+                diarizationOutcome = request.diarizationOutcome,
+            ),
+        )
+    }
+
+    private fun buildPlainOutcome(
+        request: OfflineTranscribeRequest,
+        transcribedTurns: List<AlignedTurn>,
+    ): OfflineTranscribeOutcome {
         if (transcribedTurns.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+        val names = buildSpeakerNames(
+            transcribedTurns,
+            emptyMap(),
+            request.defaultSpeakerName,
+            request.speakerNameFormatter,
+        )
         return OfflineTranscribeOutcome.Success(
             DictationTranscriptionEngine.Result(
                 turns = transcribedTurns,
-                speakerNames = buildSpeakerNames(transcribedTurns, emptyMap(), defaultSpeakerName, speakerNameFormatter),
+                speakerNames = names,
                 centroids = emptyMap(),
                 languageHint = "multi",
-                diarizationWarning = diarizationWarning,
-                diarizationOutcome = diarizationOutcome,
+                diarizationWarning = request.diarizationWarning,
+                diarizationOutcome = request.diarizationOutcome,
             ),
         )
     }
