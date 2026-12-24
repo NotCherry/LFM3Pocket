@@ -10,10 +10,73 @@ internal object NemotronStreamingAsrFactory {
     private const val DEFAULT_ENC_LAYERS = 24
     private const val DEFAULT_ENC_DIM = 1024
     private const val DEFAULT_CACHE_CHANNEL = 56 // Multilingual Nemotron 3.5 att_context_size=[56, 6]
-    private const val DEFAULT_CACHE_TIME = 4
+    private const val DEFAULT_CACHE_TIME = 8 // FastConformer conv_context_size[0]
     private const val DEFAULT_PRED_LAYERS = 2
     private const val DEFAULT_PRED_HIDDEN = 640
     private const val DEFAULT_SUBSAMPLING = 8
+
+    internal data class EncoderConfig(
+        val encLayers: Int,
+        val encDim: Int,
+        val cacheChannelDim1: Int,
+        val cacheChannelDim2: Int,
+        val cacheChannelDim3: Int,
+        val cacheTimeDim1: Int,
+        val cacheTimeDim2: Int,
+        val cacheTimeDim3: Int,
+        val predLayers: Int,
+        val predHidden: Int,
+        val subsamplingFactor: Int,
+        val preEncodeCacheFrames: Int,
+        val chunkMelFrames: Int,
+    )
+
+    /**
+     * Parses sherpa-onnx's exported encoder metadata (`window_size`, `chunk_shift`,
+     * `cache_last_channel_dim1/2/3`, `cache_last_time_dim1/2/3`, `pred_rnn_layers`,
+     * `pred_hidden`, `subsampling_factor`) with safe fallbacks for older key names.
+     */
+    internal fun parseEncoderConfig(meta: Map<String, String>): EncoderConfig {
+        val ch1 = meta["cache_last_channel_dim1"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: meta["num_encoder_layers"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: DEFAULT_ENC_LAYERS
+        val ch2 = meta["cache_last_channel_dim2"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: meta["cache_last_channel_size"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: DEFAULT_CACHE_CHANNEL
+        val ch3 = meta["cache_last_channel_dim3"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: meta["d_model"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: DEFAULT_ENC_DIM
+        val tm1 = meta["cache_last_time_dim1"]?.toIntOrNull()?.takeIf { it > 0 } ?: ch1
+        val tm2 = meta["cache_last_time_dim2"]?.toIntOrNull()?.takeIf { it > 0 } ?: ch3
+        val tm3 = meta["cache_last_time_dim3"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: meta["cache_last_time_size"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: DEFAULT_CACHE_TIME
+        val predLayers = meta["pred_rnn_layers"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_PRED_LAYERS
+        val predHidden = meta["pred_hidden"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_PRED_HIDDEN
+        val subsampling = meta["subsampling_factor"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_SUBSAMPLING
+        val chunkFrames = meta["chunk_shift"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: meta["chunk_size"]?.toIntOrNull()?.takeIf { it > 0 }
+            ?: NemotronStreamingAsrEngine.DEFAULT_CHUNK_MEL_FRAMES
+        val windowSize = meta["window_size"]?.toIntOrNull()?.takeIf { it >= chunkFrames }
+        val preEncode = meta["pre_encode_cache_size"]?.toIntOrNull()?.takeIf { it >= 0 }
+            ?: windowSize?.let { it - chunkFrames }
+            ?: NemotronStreamingAsrEngine.DEFAULT_PRE_ENCODE_FRAMES
+        return EncoderConfig(
+            encLayers = ch1,
+            encDim = ch3,
+            cacheChannelDim1 = ch1,
+            cacheChannelDim2 = ch2,
+            cacheChannelDim3 = ch3,
+            cacheTimeDim1 = tm1,
+            cacheTimeDim2 = tm2,
+            cacheTimeDim3 = tm3,
+            predLayers = predLayers,
+            predHidden = predHidden,
+            subsamplingFactor = subsampling,
+            preEncodeCacheFrames = preEncode,
+            chunkMelFrames = chunkFrames,
+        )
+    }
 
     @Suppress("CyclomaticComplexMethod", "LongParameterList", "MaxLineLength")
     internal fun validateIoNames(
@@ -39,7 +102,12 @@ internal object NemotronStreamingAsrFactory {
         val encOutLen = encOutputs.firstOrNull { it == "encoded_lengths" || it == "out_lens" || (it.contains("len") && !it.contains("cache")) }
         val encOutCacheCh = req(encOutputs, "encoder cache_last_channel_next output") { it.contains("cache_last_channel") && !it.contains("len") }
         val encOutCacheTm = req(encOutputs, "encoder cache_last_time_next output") { it.contains("cache_last_time") }
-        val encOutCacheLen = req(encOutputs, "encoder cache_last_channel_len_next output") { it.contains("cache_last_channel_len") }
+        // Upstream sherpa-onnx exports `cache_last_channel_next_len`; also accept legacy `cache_last_channel_len_next`.
+        val encOutCacheLen = req(encOutputs, "encoder cache_last_channel_next_len output") {
+            it == "cache_last_channel_next_len" ||
+                it.contains("cache_last_channel_len") ||
+                (it.contains("cache_last_channel") && it.contains("len"))
+        }
 
         val decInTargets = req(decInputs, "decoder targets input") { it == "targets" || it == "y" }
         val decInLen = decInputs.firstOrNull { it.contains("length") }
@@ -120,15 +188,7 @@ internal object NemotronStreamingAsrFactory {
             )
 
             val meta = enc.metadata.customMetadata
-            val encLayers = meta["num_encoder_layers"]?.toIntOrNull() ?: DEFAULT_ENC_LAYERS
-            val encDim = meta["d_model"]?.toIntOrNull() ?: DEFAULT_ENC_DIM
-            val cacheCh = meta["cache_last_channel_size"]?.toIntOrNull() ?: DEFAULT_CACHE_CHANNEL
-            val cacheTm = meta["cache_last_time_size"]?.toIntOrNull() ?: DEFAULT_CACHE_TIME
-            val predLayers = meta["pred_rnn_layers"]?.toIntOrNull() ?: DEFAULT_PRED_LAYERS
-            val predHidden = meta["pred_hidden"]?.toIntOrNull() ?: DEFAULT_PRED_HIDDEN
-            val subsampling = meta["subsampling_factor"]?.toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_SUBSAMPLING
-            val preEncode = meta["pre_encode_cache_size"]?.toIntOrNull()?.takeIf { it >= 0 } ?: NemotronStreamingAsrEngine.DEFAULT_PRE_ENCODE_FRAMES
-            val chunkFrames = meta["chunk_size"]?.toIntOrNull()?.takeIf { it > 0 } ?: NemotronStreamingAsrEngine.DEFAULT_CHUNK_MEL_FRAMES
+            val cfg = parseEncoderConfig(meta)
             val promptTable = NemotronStreamingAsrEngine.PromptTable.fromMetadata(meta)
             if (ioNames.encInPrompt != null) {
                 // Fail fast in open() if prompt_index is required but metadata lacks auto_prompt_id
@@ -145,17 +205,19 @@ internal object NemotronStreamingAsrFactory {
                 decoder = dec,
                 joiner = joi,
                 idToToken = tokens,
-                encLayers = encLayers,
-                encDim = encDim,
-                cacheChannelSize = cacheCh,
-                cacheTimeSize = cacheTm,
-                predLayers = predLayers,
-                predHidden = predHidden,
-                subsamplingFactor = subsampling,
-                preEncodeCacheFrames = preEncode,
-                chunkMelFrames = chunkFrames,
+                encLayers = cfg.encLayers,
+                encDim = cfg.encDim,
+                cacheChannelSize = cfg.cacheChannelDim2,
+                cacheTimeSize = cfg.cacheTimeDim3,
+                predLayers = cfg.predLayers,
+                predHidden = cfg.predHidden,
+                subsamplingFactor = cfg.subsamplingFactor,
+                preEncodeCacheFrames = cfg.preEncodeCacheFrames,
+                chunkMelFrames = cfg.chunkMelFrames,
                 promptTable = promptTable,
                 ioNames = ioNames,
+                cacheTimeLayers = cfg.cacheTimeDim1,
+                cacheTimeDim = cfg.cacheTimeDim2,
             )
         } catch (t: Throwable) {
             try { joi?.close() } catch (_: Throwable) {}
