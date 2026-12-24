@@ -792,6 +792,11 @@ Ich transkribiere.</string>
     <string name="dictation_use_for_offline">Für offline nutzen</string>
     <string name="dictation_state_expanded">Ausgeklappt</string>
     <string name="dictation_state_collapsed">Eingeklappt</string>
+    <string name="dictation_diag_view_details">Einzelsprecher-Fallback verwendet — tippen für Details &amp; Diagnose</string>
+    <string name="dictation_diag_dialog_title">Sprach-Diagnose</string>
+    <string name="dictation_diag_dialog_hint">Nur offline — nichts wird hochgeladen. Kopiere diese Übersicht für Fehlerberichte.</string>
+    <string name="dictation_diag_copy">Diagnose kopieren</string>
+    <string name="dictation_diag_copied">Sprach-Diagnose offline kopiert.</string>
     <string name="dictation_live_diarizer_unavailable">Live-Sprechertrennung konnte nicht gestartet werden — Einzelsprecher-Modus aktiv.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live-Streaming-ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Echtzeit-Streaming-Untertitel mit 560 ms während der Aufnahme (Polnisch, Englisch &amp; 38 weitere Sprachen) über cache-bewusste ONNX Runtime.</string>

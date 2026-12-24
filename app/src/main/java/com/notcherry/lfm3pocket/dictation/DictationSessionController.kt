@@ -66,6 +66,14 @@ class DictationSessionController private constructor(
         }
     }
 
+    /** Lightweight session-scoped diarization summary (no FloatArray centroids retained in UI state). */
+    data class SessionDiarizationSummary(
+        val sessionId: String,
+        val isFallback: Boolean,
+        val code: String,
+        val detail: String,
+    )
+
     data class UiState(
         val sessions: List<MeetingSessionEntity> = emptyList(),
         val activeBundle: MeetingSessionBundle? = null,
@@ -78,6 +86,7 @@ class DictationSessionController private constructor(
         val liveCaptionsEnabled: Boolean = true,
         val liveLanguage: LiveLanguageHint = LiveLanguageHint.AUTO,
         val liveSnapshot: LiveTranscriptSnapshot = LiveTranscriptSnapshot(),
+        val lastDiarizationSummary: SessionDiarizationSummary? = null,
         val statusMessage: String? = null,
     ) {
         override fun equals(other: Any?): Boolean {
@@ -94,6 +103,7 @@ class DictationSessionController private constructor(
                 liveCaptionsEnabled == other.liveCaptionsEnabled &&
                 liveLanguage == other.liveLanguage &&
                 liveSnapshot == other.liveSnapshot &&
+                lastDiarizationSummary == other.lastDiarizationSummary &&
                 statusMessage == other.statusMessage
         }
 
@@ -109,6 +119,7 @@ class DictationSessionController private constructor(
             result = 31 * result + liveCaptionsEnabled.hashCode()
             result = 31 * result + liveLanguage.hashCode()
             result = 31 * result + liveSnapshot.hashCode()
+            result = 31 * result + (lastDiarizationSummary?.hashCode() ?: 0)
             result = 31 * result + (statusMessage?.hashCode() ?: 0)
             return result
         }

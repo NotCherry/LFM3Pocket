@@ -296,67 +296,83 @@ class OfflineSttDictationEngine(
                 "mode=offline,outcome=SKIPPED_NOT_INSTALLED",
             )
         } else {
-            onStageChanged?.invoke(TranscribeStage.DIARIZING)
-            val diarStartMs = System.currentTimeMillis()
-            try {
-                val res = NeuralSpeakerDiarizer.diarize(
-                    wavFile = wavFile,
-                    store = diarizationStore,
-                    enrolledProfiles = enrolledProfiles,
-                    cancelled = cancelled,
-                    context = context,
-                    maxAsrChunkMs = maxChunkMs,
+            val preflight = NeuralSpeakerDiarizer.preflightCheck(context)
+            if (preflight is NeuralSpeakerDiarizer.PreflightResult.LowMemory) {
+                diarizationOutcome = DiarizationOutcome.SkippedLowMemory(
+                    availMb = preflight.availMb,
+                    requiredMb = preflight.requiredMb,
                 )
-                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                val diarElapsed = System.currentTimeMillis() - diarStartMs
-                if (res.segments.isNotEmpty()) {
-                    diarization = res
-                    diarizationOutcome = DiarizationOutcome.Success(res, diarElapsed)
+                diarizationWarning = "low_memory_${preflight.availMb}mb"
+                com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                    context,
+                    com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
+                    0L,
+                    "mode=offline,stage=PREFLIGHT,outcome=SKIPPED_LOW_MEMORY," +
+                        "availMb=${preflight.availMb},reqMb=${preflight.requiredMb}",
+                )
+            } else {
+                onStageChanged?.invoke(TranscribeStage.DIARIZING)
+                val diarStartMs = System.currentTimeMillis()
+                try {
+                    val res = NeuralSpeakerDiarizer.diarize(
+                        wavFile = wavFile,
+                        store = diarizationStore,
+                        enrolledProfiles = enrolledProfiles,
+                        cancelled = cancelled,
+                        context = context,
+                        maxAsrChunkMs = maxChunkMs,
+                    )
+                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                    val diarElapsed = System.currentTimeMillis() - diarStartMs
+                    if (res.segments.isNotEmpty()) {
+                        diarization = res
+                        diarizationOutcome = DiarizationOutcome.Success(res, diarElapsed)
+                        com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                            context,
+                            com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
+                            diarElapsed,
+                            "mode=offline,outcome=SUCCESS,segments=${res.segments.size},speakers=${res.centroids.size}",
+                        )
+                    } else {
+                        diarizationWarning = "no_speakers_detected"
+                        diarizationOutcome = DiarizationOutcome.NoSpeakersDetected(
+                            reason = "empty_segments",
+                            durationMs = durationMs,
+                            activeSpeechMs = 0L,
+                        )
+                        com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                            context,
+                            com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
+                            diarElapsed,
+                            "mode=offline,outcome=NO_SPEAKERS_DETECTED,durMs=$durationMs",
+                        )
+                    }
+                } catch (oom: OutOfMemoryError) {
+                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                    Log.w("OfflineSttDictation", "Neural diarization ran out of memory; falling back to single-speaker mode", oom)
+                    diarization = null
+                    diarizationWarning = "OutOfMemoryError"
+                    diarizationOutcome = DiarizationOutcome.Failed("DIARIZING", "OOM", "OutOfMemoryError")
                     com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
                         context,
                         com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
-                        diarElapsed,
-                        "mode=offline,outcome=SUCCESS,segments=${res.segments.size},speakers=${res.centroids.size}",
+                        System.currentTimeMillis() - diarStartMs,
+                        "mode=offline,outcome=OOM",
                     )
-                } else {
-                    diarizationWarning = "no_speakers_detected"
-                    diarizationOutcome = DiarizationOutcome.NoSpeakersDetected(
-                        reason = "empty_segments",
-                        durationMs = durationMs,
-                        activeSpeechMs = 0L,
-                    )
+                } catch (e: Exception) {
+                    if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+                    Log.w("OfflineSttDictation", "Neural diarization failed; falling back to single-speaker mode", e)
+                    diarization = null
+                    val errName = com.notcherry.lfm3pocket.LocalDiagnostics.sanitizeToken(e.javaClass.simpleName)
+                    diarizationWarning = errName
+                    diarizationOutcome = DiarizationOutcome.Failed("DIARIZING", errName, e.message ?: errName)
                     com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
                         context,
                         com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
-                        diarElapsed,
-                        "mode=offline,outcome=NO_SPEAKERS_DETECTED,durMs=$durationMs",
+                        System.currentTimeMillis() - diarStartMs,
+                        "mode=offline,outcome=FAILED,err=$errName",
                     )
                 }
-            } catch (oom: OutOfMemoryError) {
-                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                Log.w("OfflineSttDictation", "Neural diarization ran out of memory; falling back to single-speaker mode", oom)
-                diarization = null
-                diarizationWarning = "OutOfMemoryError"
-                diarizationOutcome = DiarizationOutcome.Failed("DIARIZING", "OOM", "OutOfMemoryError")
-                com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
-                    context,
-                    com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
-                    System.currentTimeMillis() - diarStartMs,
-                    "mode=offline,outcome=OOM",
-                )
-            } catch (e: Exception) {
-                if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                Log.w("OfflineSttDictation", "Neural diarization failed; falling back to single-speaker mode", e)
-                diarization = null
-                val errName = com.notcherry.lfm3pocket.LocalDiagnostics.sanitizeToken(e.javaClass.simpleName)
-                diarizationWarning = errName
-                diarizationOutcome = DiarizationOutcome.Failed("DIARIZING", errName, e.message ?: errName)
-                com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
-                    context,
-                    com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
-                    System.currentTimeMillis() - diarStartMs,
-                    "mode=offline,outcome=FAILED,err=$errName",
-                )
             }
         }
 

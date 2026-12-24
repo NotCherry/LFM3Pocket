@@ -34,6 +34,36 @@ object NeuralSpeakerDiarizer {
     const val MIN_TURN_DURATION_MS = 150L
     const val BRIDGE_GAP_MS = 220L
     const val ASR_REGION_PAD_MS = 150L
+    const val MIN_REQUIRED_AVAIL_MB = 600L
+
+    sealed interface PreflightResult {
+        data object Ok : PreflightResult
+        data class LowMemory(val availMb: Long, val requiredMb: Long) : PreflightResult
+    }
+
+    /** Pure-Kotlin memory headroom check extracted for deterministic JVM unit tests. */
+    internal fun evaluateMemoryHeadroom(
+        availMb: Long,
+        lowMemory: Boolean,
+        requiredMb: Long = MIN_REQUIRED_AVAIL_MB,
+    ): PreflightResult = if (lowMemory || availMb < requiredMb) {
+        PreflightResult.LowMemory(availMb = availMb.coerceAtLeast(0L), requiredMb = requiredMb)
+    } else {
+        PreflightResult.Ok
+    }
+
+    /** Checks available device RAM before loading pyannote + CAM++ ONNX sessions. */
+    fun preflightCheck(
+        context: Context?,
+        requiredMb: Long = MIN_REQUIRED_AVAIL_MB,
+    ): PreflightResult {
+        val am = context?.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return PreflightResult.Ok
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        val availMb = memInfo.availMem / (1024L * 1024L)
+        return evaluateMemoryHeadroom(availMb = availMb, lowMemory = memInfo.lowMemory, requiredMb = requiredMb)
+    }
 
     data class DiarizationResult(
         val segments: List<DiarizationSegment>,

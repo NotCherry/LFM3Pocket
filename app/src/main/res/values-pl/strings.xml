@@ -807,6 +807,11 @@ Przepiszę.</string>
     <string name="dictation_use_for_offline">Użyj offline</string>
     <string name="dictation_state_expanded">Rozwinięto</string>
     <string name="dictation_state_collapsed">Zwinięto</string>
+    <string name="dictation_diag_view_details">Użyto trybu jednego mówcy — dotknij, aby zobaczyć szczegóły i diagnostykę</string>
+    <string name="dictation_diag_dialog_title">Diagnostyka uruchomienia głosu</string>
+    <string name="dictation_diag_dialog_hint">Tylko offline — nic nie jest wysyłane. Skopiuj podsumowanie przy zgłaszaniu błędu.</string>
+    <string name="dictation_diag_copy">Kopiuj diagnostykę</string>
+    <string name="dictation_diag_copied">Skopiowano diagnostykę głosu offline.</string>
     <string name="dictation_live_diarizer_unavailable">Nie udało się uruchomić rozdzielania mówców na żywo — kontynuuję z napisami jednego mówcy.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 ASR na żywo (~682 MB)</string>
     <string name="dictation_live_asr_desc">Napisy na żywo co 560 ms podczas nagrywania (polski, angielski i 38 innych języków) przez ONNX Runtime.</string>
