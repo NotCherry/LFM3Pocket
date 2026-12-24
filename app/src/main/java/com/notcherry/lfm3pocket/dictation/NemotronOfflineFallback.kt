@@ -69,27 +69,28 @@ internal object NemotronOfflineFallback {
                 break
             }
             val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
-            if (rawPcm.isEmpty()) continue
-            if (!firstWindow) engine.reset()
-            firstWindow = false
-            val windowWords = decodeWindow(engine, rawPcm, cancelled)
-            if (windowWords == null) {
-                result = OfflineTranscribeOutcome.Cancelled
-                break
+            if (rawPcm.isNotEmpty()) {
+                if (!firstWindow) engine.reset()
+                firstWindow = false
+                val windowWords = decodeWindow(engine, rawPcm, cancelled)
+                if (windowWords == null) {
+                    result = OfflineTranscribeOutcome.Cancelled
+                    break
+                }
+                collectWindowWords(windowWords, startMs to endMs, request, transcribedTurns, allTimedWords)
             }
-            collectWindowWords(windowWords, startMs, endMs, request, transcribedTurns, allTimedWords)
         }
         return result
     }
 
     private fun collectWindowWords(
         windowWords: List<TimedWord>,
-        startMs: Long,
-        endMs: Long,
+        range: Pair<Long, Long>,
         request: OfflineTranscribeRequest,
         transcribedTurns: MutableList<AlignedTurn>,
         allTimedWords: MutableList<TimedWord>,
     ) {
+        val (startMs, endMs) = range
         if (request.diarization != null) {
             allTimedWords.addAll(clampAndShiftWords(windowWords, startMs, endMs))
             return
@@ -167,30 +168,34 @@ internal object NemotronOfflineFallback {
         request: OfflineTranscribeRequest,
         diarization: NeuralSpeakerDiarizer.DiarizationResult,
         allTimedWords: List<TimedWord>,
-    ): OfflineTranscribeOutcome {
-        if (allTimedWords.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
+    ): OfflineTranscribeOutcome = if (allTimedWords.isEmpty()) {
+        OfflineTranscribeOutcome.NoSpeech
+    } else {
         val aligned = resolveUnknownSpeakers(
             turns = TranscriptAligner.align(words = allTimedWords, segments = diarization.segments),
             diarizationSegments = diarization.segments,
         )
-        if (aligned.isEmpty()) return OfflineTranscribeOutcome.NoSpeech
-        val names = buildSpeakerNames(
-            aligned,
-            diarization.matchedProfiles,
-            request.defaultSpeakerName,
-            request.speakerNameFormatter,
-        )
-        return OfflineTranscribeOutcome.Success(
-            DictationTranscriptionEngine.Result(
-                turns = aligned,
-                speakerNames = names,
-                centroids = diarization.centroids,
-                languageHint = "multi",
-                matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
-                diarizationWarning = request.diarizationWarning,
-                diarizationOutcome = request.diarizationOutcome,
-            ),
-        )
+        if (aligned.isEmpty()) {
+            OfflineTranscribeOutcome.NoSpeech
+        } else {
+            val names = buildSpeakerNames(
+                aligned,
+                diarization.matchedProfiles,
+                request.defaultSpeakerName,
+                request.speakerNameFormatter,
+            )
+            OfflineTranscribeOutcome.Success(
+                DictationTranscriptionEngine.Result(
+                    turns = aligned,
+                    speakerNames = names,
+                    centroids = diarization.centroids,
+                    languageHint = "multi",
+                    matchedProfiles = diarization.matchedProfiles.mapValues { it.value.profileId },
+                    diarizationWarning = request.diarizationWarning,
+                    diarizationOutcome = request.diarizationOutcome,
+                ),
+            )
+        }
     }
 
     private fun buildPlainOutcome(

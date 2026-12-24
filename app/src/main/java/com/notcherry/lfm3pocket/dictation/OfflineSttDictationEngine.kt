@@ -128,78 +128,6 @@ class OfflineSttDictationEngine(
             return buildResolvedBackend(choice, chosen)
         }
 
-        private fun backendMeta(chosen: DictationAsrChoice): Triple<String, String, String> = when (chosen) {
-            DictationAsrChoice.PARAKEET_V3 -> Triple(
-                "parakeet_v3",
-                "PREFERRED_NOT_INSTALLED_FALLBACK_PARAKEET",
-                "Parakeet TDT v3",
-            )
-            DictationAsrChoice.NEMOTRON_LIVE -> Triple(
-                "nemotron_live_asr",
-                "PREFERRED_NOT_INSTALLED_FALLBACK_NEMOTRON",
-                "Nemotron 3.5 chunked offline fallback",
-            )
-            DictationAsrChoice.TSTT -> Triple("tstt", "PREFERRED_NOT_INSTALLED_FALLBACK_TSTT", "tstt")
-            DictationAsrChoice.WHISTLE -> Triple(
-                "whistle",
-                "PREFERRED_NOT_INSTALLED_FALLBACK_WHISTLE",
-                "Cactus Whistle",
-            )
-            DictationAsrChoice.AUTO -> Triple("parakeet_v3", "AUTO_BEST_OFFLINE", "Parakeet TDT v3")
-        }
-
-        private fun buildResolvedBackend(
-            requested: DictationAsrChoice,
-            chosen: DictationAsrChoice?,
-        ): ResolvedAsrBackend {
-            val req = requested.wireName
-            if (chosen == null) {
-                return ResolvedAsrBackend(
-                    parakeetV3Active = false,
-                    speechBackend = null,
-                    offlineResolution = SpeechResolution(
-                        requestedPackId = req,
-                        resolvedPackId = null,
-                        role = VoiceModelRole.OFFLINE_ASR,
-                        isFallback = false,
-                        reasonCode = "NO_PACK_INSTALLED",
-                        detail = "No ASR pack installed",
-                    ),
-                )
-            }
-            val isAuto = requested == DictationAsrChoice.AUTO
-            val isFallback = if (isAuto) chosen == DictationAsrChoice.NEMOTRON_LIVE else chosen != requested
-            val (id, fallbackReason, label) = backendMeta(chosen)
-            val reason = when {
-                isAuto && chosen == DictationAsrChoice.NEMOTRON_LIVE -> "NEMOTRON_ONLY_READY"
-                isAuto -> "AUTO_BEST_OFFLINE"
-                chosen == requested -> "EXACT_MATCH"
-                else -> fallbackReason
-            }
-            val detail = when {
-                isAuto -> "Auto selected $label"
-                chosen == requested -> "$label selected"
-                else -> "${requested.wireName} not installed; falling back to $label"
-            }
-            return ResolvedAsrBackend(
-                parakeetV3Active = chosen == DictationAsrChoice.PARAKEET_V3,
-                speechBackend = when (chosen) {
-                    DictationAsrChoice.TSTT -> SpeechInputMode.TSTT_STT
-                    DictationAsrChoice.WHISTLE -> SpeechInputMode.CACTUS_WHISTLE_STT
-                    else -> null
-                },
-                nemotronOfflineFallbackActive = chosen == DictationAsrChoice.NEMOTRON_LIVE,
-                offlineResolution = SpeechResolution(
-                    requestedPackId = req,
-                    resolvedPackId = id,
-                    role = VoiceModelRole.OFFLINE_ASR,
-                    isFallback = isFallback,
-                    reasonCode = reason,
-                    detail = detail,
-                ),
-            )
-        }
-
         internal fun resolveActiveBackend(
             choice: DictationAsrChoice,
             parakeetV3Ready: Boolean,
@@ -212,20 +140,6 @@ class OfflineSttDictationEngine(
             tsttReady = tsttReady,
             whistleReady = whistleReady,
         ).copy(offlineResolution = null)
-
-        private fun liveResolutionFor(choice: DictationAsrChoice, ready: Boolean): SpeechResolution =
-            SpeechResolution(
-                requestedPackId = choice.wireName,
-                resolvedPackId = if (ready) "nemotron_live_asr" else null,
-                role = VoiceModelRole.LIVE_ASR,
-                isFallback = false,
-                reasonCode = if (ready) "READY" else "NOT_INSTALLED",
-                detail = if (ready) {
-                    "Nemotron 3.5 Streaming ready"
-                } else {
-                    "Nemotron 3.5 Streaming not installed"
-                },
-            )
 
         fun inspectStatus(
             context: Context,
@@ -642,23 +556,31 @@ class OfflineSttDictationEngine(
         transcribedTurns: MutableList<AlignedTurn>,
         allTimedWords: MutableList<TimedWord>,
     ): OfflineTranscribeOutcome? {
+        var result: OfflineTranscribeOutcome? = null
         for ((startMs, endMs) in request.windows) {
-            if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
+            if (cancelled.get()) {
+                result = OfflineTranscribeOutcome.Cancelled
+                break
+            }
             val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
-            if (rawPcm.isEmpty()) continue
-            val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
-            val aborted = decodeSingleParakeetWindow(
-                engine = engine,
-                pcm = pcm,
-                startMs = startMs,
-                endMs = endMs,
-                request = request,
-                transcribedTurns = transcribedTurns,
-                allTimedWords = allTimedWords,
-            )
-            if (aborted != null) return aborted
+            if (rawPcm.isNotEmpty()) {
+                val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
+                val aborted = decodeSingleParakeetWindow(
+                    engine = engine,
+                    pcm = pcm,
+                    startMs = startMs,
+                    endMs = endMs,
+                    request = request,
+                    transcribedTurns = transcribedTurns,
+                    allTimedWords = allTimedWords,
+                )
+                if (aborted != null) {
+                    result = aborted
+                    break
+                }
+            }
         }
-        return null
+        return result
     }
 
     @Suppress("LongParameterList")
@@ -709,3 +631,89 @@ class OfflineSttDictationEngine(
             )
         }
 }
+
+private fun backendMeta(chosen: DictationAsrChoice): Triple<String, String, String> = when (chosen) {
+    DictationAsrChoice.PARAKEET_V3 -> Triple(
+        "parakeet_v3",
+        "PREFERRED_NOT_INSTALLED_FALLBACK_PARAKEET",
+        "Parakeet TDT v3",
+    )
+    DictationAsrChoice.NEMOTRON_LIVE -> Triple(
+        "nemotron_live_asr",
+        "PREFERRED_NOT_INSTALLED_FALLBACK_NEMOTRON",
+        "Nemotron 3.5 chunked offline fallback",
+    )
+    DictationAsrChoice.TSTT -> Triple("tstt", "PREFERRED_NOT_INSTALLED_FALLBACK_TSTT", "tstt")
+    DictationAsrChoice.WHISTLE -> Triple(
+        "whistle",
+        "PREFERRED_NOT_INSTALLED_FALLBACK_WHISTLE",
+        "Cactus Whistle",
+    )
+    DictationAsrChoice.AUTO -> Triple("parakeet_v3", "AUTO_BEST_OFFLINE", "Parakeet TDT v3")
+}
+
+private fun buildResolvedBackend(
+    requested: DictationAsrChoice,
+    chosen: DictationAsrChoice?,
+): OfflineSttDictationEngine.Companion.ResolvedAsrBackend {
+    val req = requested.wireName
+    if (chosen == null) {
+        return OfflineSttDictationEngine.Companion.ResolvedAsrBackend(
+            parakeetV3Active = false,
+            speechBackend = null,
+            offlineResolution = SpeechResolution(
+                requestedPackId = req,
+                resolvedPackId = null,
+                role = VoiceModelRole.OFFLINE_ASR,
+                isFallback = false,
+                reasonCode = "NO_PACK_INSTALLED",
+                detail = "No ASR pack installed",
+            ),
+        )
+    }
+    val isAuto = requested == DictationAsrChoice.AUTO
+    val isFallback = if (isAuto) chosen == DictationAsrChoice.NEMOTRON_LIVE else chosen != requested
+    val (id, fallbackReason, label) = backendMeta(chosen)
+    val reason = when {
+        isAuto && chosen == DictationAsrChoice.NEMOTRON_LIVE -> "NEMOTRON_ONLY_READY"
+        isAuto -> "AUTO_BEST_OFFLINE"
+        chosen == requested -> "EXACT_MATCH"
+        else -> fallbackReason
+    }
+    val detail = when {
+        isAuto -> "Auto selected $label"
+        chosen == requested -> "$label selected"
+        else -> "${requested.wireName} not installed; falling back to $label"
+    }
+    return OfflineSttDictationEngine.Companion.ResolvedAsrBackend(
+        parakeetV3Active = chosen == DictationAsrChoice.PARAKEET_V3,
+        speechBackend = when (chosen) {
+            DictationAsrChoice.TSTT -> SpeechInputMode.TSTT_STT
+            DictationAsrChoice.WHISTLE -> SpeechInputMode.CACTUS_WHISTLE_STT
+            else -> null
+        },
+        nemotronOfflineFallbackActive = chosen == DictationAsrChoice.NEMOTRON_LIVE,
+        offlineResolution = SpeechResolution(
+            requestedPackId = req,
+            resolvedPackId = id,
+            role = VoiceModelRole.OFFLINE_ASR,
+            isFallback = isFallback,
+            reasonCode = reason,
+            detail = detail,
+        ),
+    )
+}
+
+private fun liveResolutionFor(choice: DictationAsrChoice, ready: Boolean): SpeechResolution =
+    SpeechResolution(
+        requestedPackId = choice.wireName,
+        resolvedPackId = if (ready) "nemotron_live_asr" else null,
+        role = VoiceModelRole.LIVE_ASR,
+        isFallback = false,
+        reasonCode = if (ready) "READY" else "NOT_INSTALLED",
+        detail = if (ready) {
+            "Nemotron 3.5 Streaming ready"
+        } else {
+            "Nemotron 3.5 Streaming not installed"
+        },
+    )
