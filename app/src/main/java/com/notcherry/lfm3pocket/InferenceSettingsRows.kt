@@ -14,6 +14,8 @@ import android.content.Context
 import android.widget.Button
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.function.BiFunction
@@ -247,8 +249,10 @@ internal class DraftDownloadUiController(
 ) {
     fun observeLifecycle() {
         val owner = host.settingsActivity() as? LifecycleOwner ?: return
-        owner.lifecycleScope.launch {
-            DraftModelDownloadTask.state.collect {
+        // Dispatch on non-immediate Main + drop initial StateFlow replay so mount() inside
+        // MainActivityUiBuilder.buildUi() never invokes updateControls() before views finish building.
+        owner.lifecycleScope.launch(Dispatchers.Main) {
+            DraftModelDownloadTask.state.drop(1).collect {
                 if (host.isHostFinishing()) return@collect
                 consumePendingResult()
                 updateControls.run()
