@@ -31,6 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.AppLanguage
 import com.notcherry.lfm3pocket.ModelDownloadKind
@@ -77,9 +81,14 @@ internal fun DictationAsrSheet(
     var showRemoveLiveAsrConfirm by remember { mutableStateOf(false) }
     var showRemoveLiveDiarConfirm by remember { mutableStateOf(false) }
     var showAllModels by remember { mutableStateOf(false) }
+    var showEnglishLite by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val languageTag = AppLanguage.effectiveLocale(context).toLanguageTag()
-    val recommended = DictationRecommendedPack.forLanguage(languageTag)
+    val neededRecommendation = DictationRecommendedPack.neededDownloadFor(languageTag, asrStatus)
+    val liveDiarPrereqId = ModelPackRegistry.byId(ModelPackRegistry.ID_DIAR_LIVE)?.requiresPackId
+    val liveDiarPrereqReady = liveDiarPrereqId == null || ModelPackRegistry.isInstalled(liveDiarPrereqId, asrStatus)
+    val expandedLabel = stringResource(R.string.dictation_state_expanded)
+    val collapsedLabel = stringResource(R.string.dictation_state_collapsed)
 
     val startedMsg = stringResource(R.string.dictation_asr_download_started)
     val spaceMsg = stringResource(R.string.dictation_asr_download_space_error)
@@ -122,56 +131,41 @@ internal fun DictationAsrSheet(
                 color = atlas.inkMuted,
             )
             Spacer(Modifier.height(space.space2))
-
-            val statusLabel = when {
-                asrStatus.parakeetV3Active -> stringResource(R.string.dictation_asr_ready_parakeet_v3)
-                asrStatus.nemotronOfflineFallbackActive || asrStatus.nemotronLiveAsrReady ->
-                    stringResource(R.string.dictation_asr_ready_nemotron)
-                asrStatus.activeBackend == SpeechInputMode.TSTT_STT -> stringResource(
-                    R.string.dictation_asr_ready_tstt,
-                    asrStatus.activeTsttVariant?.wireName ?: "custom",
-                )
-                asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT ->
-                    stringResource(R.string.dictation_asr_ready_whistle)
-                else -> stringResource(R.string.dictation_asr_not_installed)
-            }
-            Text(
-                text = statusLabel,
-                style = typeRoles.bodySmall,
-                color = if (asrStatus.hasReadyBackend) atlas.ok else atlas.warn,
-            )
+            DictationActiveSetupCard(asrStatus = asrStatus)
             Spacer(Modifier.height(space.space3))
 
-            RecommendedPackSection(
-                asrStatus = asrStatus,
-                languageTag = languageTag,
-                onDownload = {
-                    if (recommended == RecommendedDictationPack.PARAKEET_V3) {
-                        handleStart(onDownloadParakeetV3(false)) { onDownloadParakeetV3(true) }
-                    } else {
-                        handleStart(
-                            onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
-                        ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
-                    }
-                },
-                onCancel = {
-                    if (recommended == RecommendedDictationPack.PARAKEET_V3) {
-                        onCancelParakeetV3()
-                    } else {
-                        onCancelDownload(ModelDownloadKind.TSTT)
-                    }
-                },
-                onSelect = {
-                    onSelectEngine(
-                        if (recommended == RecommendedDictationPack.PARAKEET_V3) {
-                            DictationAsrChoice.PARAKEET_V3
+            if (neededRecommendation != null) {
+                RecommendedPackSection(
+                    asrStatus = asrStatus,
+                    languageTag = languageTag,
+                    onDownload = {
+                        if (neededRecommendation == RecommendedDictationPack.PARAKEET_V3) {
+                            handleStart(onDownloadParakeetV3(false)) { onDownloadParakeetV3(true) }
                         } else {
-                            DictationAsrChoice.TSTT
-                        },
-                    )
-                },
-            )
-            Spacer(Modifier.height(space.space3))
+                            handleStart(
+                                onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
+                            ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
+                        }
+                    },
+                    onCancel = {
+                        if (neededRecommendation == RecommendedDictationPack.PARAKEET_V3) {
+                            onCancelParakeetV3()
+                        } else {
+                            onCancelDownload(ModelDownloadKind.TSTT)
+                        }
+                    },
+                    onSelect = {
+                        onSelectEngine(
+                            if (neededRecommendation == RecommendedDictationPack.PARAKEET_V3) {
+                                DictationAsrChoice.PARAKEET_V3
+                            } else {
+                                DictationAsrChoice.TSTT
+                            },
+                        )
+                    },
+                )
+                Spacer(Modifier.height(space.space3))
+            }
             HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
 
             // The full catalog is one tap away, not the first decision.
@@ -179,6 +173,10 @@ internal fun DictationAsrSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showAllModels = !showAllModels }
+                    .semantics {
+                        role = Role.Button
+                        stateDescription = if (showAllModels) expandedLabel else collapsedLabel
+                    }
                     .heightIn(min = 48.dp)
                     .testTag("dictation_all_models")
                     .padding(vertical = space.space2),
@@ -204,124 +202,181 @@ internal fun DictationAsrSheet(
             }
 
             if (showAllModels) {
-
-            AsrModelCard(
-                title = stringResource(R.string.dictation_live_asr_title),
-                description = stringResource(R.string.dictation_live_asr_desc),
-                isReady = asrStatus.nemotronLiveAsrReady,
-                isActive = asrStatus.nemotronLiveAsrReady,
-                isDownloading = asrStatus.nemotronLiveAsrDownloading,
-                onDownload = {
-                    handleStart(
-                        onDownloadNemotronLiveAsr(false),
-                    ) { onDownloadNemotronLiveAsr(true) }
-                },
-                onCancel = onCancelNemotronLiveAsr,
-                onSelect = {},
-                onRemove = if (asrStatus.nemotronLiveAsrReady) ({ showRemoveLiveAsrConfirm = true }) else null,
-            )
-            Spacer(Modifier.height(space.space2))
-            AsrModelCard(
-                title = stringResource(R.string.dictation_live_diar_title),
-                description = stringResource(R.string.dictation_live_diar_desc),
-                isReady = asrStatus.nemotronLiveDiarReady,
-                isActive = asrStatus.nemotronLiveDiarReady,
-                isDownloading = asrStatus.nemotronLiveDiarDownloading,
-                onDownload = {
-                    handleStart(
-                        onDownloadNemotronLiveDiar(false),
-                    ) { onDownloadNemotronLiveDiar(true) }
-                },
-                onCancel = onCancelNemotronLiveDiar,
-                onSelect = {},
-                onRemove = if (asrStatus.nemotronLiveDiarReady) ({ showRemoveLiveDiarConfirm = true }) else null,
-            )
-            Spacer(Modifier.height(space.space2))
-            AsrModelCard(
-                title = stringResource(R.string.dictation_diarization_title),
-                description = stringResource(R.string.dictation_diarization_desc),
-                isReady = asrStatus.diarizationReady,
-                isActive = asrStatus.diarizationReady,
-                isDownloading = asrStatus.diarizationDownloading,
-                onDownload = {
-                    handleStart(
-                        onDownloadDiarization(false),
-                    ) { onDownloadDiarization(true) }
-                },
-                onCancel = onCancelDiarization,
-                onSelect = {},
-                onRemove = if (asrStatus.diarizationReady) ({ showRemoveDiarizationConfirm = true }) else null,
-            )
-            Spacer(Modifier.height(space.space2))
-            if (recommended != RecommendedDictationPack.PARAKEET_V3) AsrModelCard(
-                title = stringResource(R.string.dictation_asr_parakeet_v3_title),
-                description = stringResource(R.string.dictation_asr_parakeet_v3_desc),
-                isReady = asrStatus.parakeetV3Ready,
-                isActive = asrStatus.parakeetV3Active,
-                isDownloading = asrStatus.parakeetV3Downloading,
-                onDownload = {
-                    handleStart(
-                        onDownloadParakeetV3(false),
-                    ) { onDownloadParakeetV3(true) }
-                },
-                onCancel = onCancelParakeetV3,
-                onSelect = { onSelectEngine(DictationAsrChoice.PARAKEET_V3) },
-                onRemove = if (asrStatus.parakeetV3Ready) ({ showRemoveParakeetConfirm = true }) else null,
-            )
-            Spacer(Modifier.height(space.space2))
-            AsrModelCard(
-                title = stringResource(R.string.dictation_asr_tstt_tiny_title),
-                description = stringResource(R.string.dictation_asr_tstt_tiny_desc),
-                isReady = asrStatus.tsttTinyReady,
-                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttTinyReady,
-                isDownloading = asrStatus.tsttDownloading &&
-                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.TINY,
-                onDownload = {
-                    handleStart(
-                        onDownloadTstt(TsttModelManifest.Variant.TINY, false),
-                    ) { onDownloadTstt(TsttModelManifest.Variant.TINY, true) }
-                },
-                onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
-                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
-            )
-            Spacer(Modifier.height(space.space2))
-            if (recommended != RecommendedDictationPack.TSTT_ACCURATE) AsrModelCard(
-                title = stringResource(R.string.dictation_asr_tstt_accurate_title),
-                description = stringResource(R.string.dictation_asr_tstt_accurate_desc),
-                isReady = asrStatus.tsttAccurateReady,
-                isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT && asrStatus.tsttAccurateReady,
-                isDownloading = asrStatus.tsttDownloading &&
-                    asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.ACCURATE,
-                onDownload = {
-                    handleStart(
-                        onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
-                    ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
-                },
-                onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
-                onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
-            )
-            Spacer(Modifier.height(space.space2))
-            AsrModelCard(
-                title = stringResource(R.string.dictation_asr_whistle_title),
-                description = stringResource(R.string.dictation_asr_whistle_desc),
-                isReady = asrStatus.whistleReady,
-                isActive = asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT,
-                isDownloading = asrStatus.whistleDownloading,
-                onDownload = {
-                    handleStart(
-                        onDownloadWhistle(false),
-                    ) { onDownloadWhistle(true) }
-                },
-                onCancel = { onCancelDownload(ModelDownloadKind.CACTUS_WHISTLE) },
-                onSelect = { onSelectEngine(DictationAsrChoice.WHISTLE) },
-            )
-            Spacer(Modifier.height(space.space3))
-            Text(
-                text = stringResource(R.string.dictation_asr_attribution),
-                style = typeRoles.bodySmall,
-                color = atlas.inkMuted,
-            )
-            Spacer(Modifier.height(space.space5))
+                Text(
+                    text = stringResource(R.string.dictation_section_transcription),
+                    style = typeRoles.label,
+                    color = atlas.inkMuted,
+                )
+                Spacer(Modifier.height(space.space1))
+                AsrModelCard(
+                    title = stringResource(R.string.dictation_live_asr_title),
+                    description = stringResource(R.string.dictation_live_asr_desc),
+                    isReady = asrStatus.nemotronLiveAsrReady,
+                    isActive = asrStatus.nemotronOfflineFallbackActive,
+                    isDownloading = asrStatus.nemotronLiveAsrDownloading,
+                    activeBadgeLabel = when {
+                        asrStatus.nemotronOfflineFallbackActive -> stringResource(R.string.dictation_asr_active_badge)
+                        asrStatus.nemotronLiveAsrReady -> stringResource(R.string.dictation_badge_live_active)
+                        else -> null
+                    },
+                    selectLabel = stringResource(R.string.dictation_use_for_offline),
+                    onDownload = {
+                        handleStart(
+                            onDownloadNemotronLiveAsr(false),
+                        ) { onDownloadNemotronLiveAsr(true) }
+                    },
+                    onCancel = onCancelNemotronLiveAsr,
+                    onSelect = { onSelectEngine(DictationAsrChoice.NEMOTRON_LIVE) },
+                    onRemove = if (asrStatus.nemotronLiveAsrReady) ({ showRemoveLiveAsrConfirm = true }) else null,
+                )
+                Spacer(Modifier.height(space.space2))
+                if (neededRecommendation != RecommendedDictationPack.PARAKEET_V3) {
+                    AsrModelCard(
+                        title = stringResource(R.string.dictation_asr_parakeet_v3_title),
+                        description = stringResource(R.string.dictation_asr_parakeet_v3_desc),
+                        isReady = asrStatus.parakeetV3Ready,
+                        isActive = asrStatus.parakeetV3Active,
+                        isDownloading = asrStatus.parakeetV3Downloading,
+                        onDownload = {
+                            handleStart(
+                                onDownloadParakeetV3(false),
+                            ) { onDownloadParakeetV3(true) }
+                        },
+                        onCancel = onCancelParakeetV3,
+                        onSelect = { onSelectEngine(DictationAsrChoice.PARAKEET_V3) },
+                        onRemove = if (asrStatus.parakeetV3Ready) ({ showRemoveParakeetConfirm = true }) else null,
+                    )
+                    Spacer(Modifier.height(space.space2))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showEnglishLite = !showEnglishLite }
+                        .semantics {
+                            role = Role.Button
+                            stateDescription = if (showEnglishLite) expandedLabel else collapsedLabel
+                        }
+                        .testTag("dictation_english_lite")
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = space.space1),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.dictation_english_lite_heading),
+                        style = typeRoles.bodySmall,
+                        color = atlas.inkSoft,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (showEnglishLite) "\u2013" else "\u203a",
+                        style = typeRoles.title,
+                        color = atlas.inkMuted,
+                    )
+                }
+                if (showEnglishLite) {
+                    AsrModelCard(
+                        title = stringResource(R.string.dictation_asr_tstt_tiny_title),
+                        description = stringResource(R.string.dictation_asr_tstt_tiny_desc),
+                        isReady = asrStatus.tsttTinyReady,
+                        isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT &&
+                            asrStatus.activeTsttVariant == TsttModelManifest.Variant.TINY,
+                        isDownloading = asrStatus.tsttDownloading &&
+                            asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.TINY,
+                        onDownload = {
+                            handleStart(
+                                onDownloadTstt(TsttModelManifest.Variant.TINY, false),
+                            ) { onDownloadTstt(TsttModelManifest.Variant.TINY, true) }
+                        },
+                        onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
+                        onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
+                    )
+                    Spacer(Modifier.height(space.space2))
+                    if (neededRecommendation != RecommendedDictationPack.TSTT_ACCURATE) {
+                        AsrModelCard(
+                            title = stringResource(R.string.dictation_asr_tstt_accurate_title),
+                            description = stringResource(R.string.dictation_asr_tstt_accurate_desc),
+                            isReady = asrStatus.tsttAccurateReady,
+                            isActive = asrStatus.activeBackend == SpeechInputMode.TSTT_STT &&
+                                asrStatus.activeTsttVariant == TsttModelManifest.Variant.ACCURATE,
+                            isDownloading = asrStatus.tsttDownloading &&
+                                asrStatus.downloadingTsttVariant == TsttModelManifest.Variant.ACCURATE,
+                            onDownload = {
+                                handleStart(
+                                    onDownloadTstt(TsttModelManifest.Variant.ACCURATE, false),
+                                ) { onDownloadTstt(TsttModelManifest.Variant.ACCURATE, true) }
+                            },
+                            onCancel = { onCancelDownload(ModelDownloadKind.TSTT) },
+                            onSelect = { onSelectEngine(DictationAsrChoice.TSTT) },
+                        )
+                        Spacer(Modifier.height(space.space2))
+                    }
+                    AsrModelCard(
+                        title = stringResource(R.string.dictation_asr_whistle_title),
+                        description = stringResource(R.string.dictation_asr_whistle_desc),
+                        isReady = asrStatus.whistleReady,
+                        isActive = asrStatus.activeBackend == SpeechInputMode.CACTUS_WHISTLE_STT,
+                        isDownloading = asrStatus.whistleDownloading,
+                        onDownload = {
+                            handleStart(
+                                onDownloadWhistle(false),
+                            ) { onDownloadWhistle(true) }
+                        },
+                        onCancel = { onCancelDownload(ModelDownloadKind.CACTUS_WHISTLE) },
+                        onSelect = { onSelectEngine(DictationAsrChoice.WHISTLE) },
+                    )
+                }
+                Spacer(Modifier.height(space.space3))
+                HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+                Spacer(Modifier.height(space.space2))
+                Text(
+                    text = stringResource(R.string.dictation_section_speakers),
+                    style = typeRoles.label,
+                    color = atlas.inkMuted,
+                )
+                Spacer(Modifier.height(space.space1))
+                AsrModelCard(
+                    title = stringResource(R.string.dictation_diarization_title),
+                    description = stringResource(R.string.dictation_diarization_desc),
+                    isReady = asrStatus.diarizationReady,
+                    isActive = asrStatus.diarizationReady,
+                    isDownloading = asrStatus.diarizationDownloading,
+                    onDownload = {
+                        handleStart(
+                            onDownloadDiarization(false),
+                        ) { onDownloadDiarization(true) }
+                    },
+                    onCancel = onCancelDiarization,
+                    onSelect = null,
+                    onRemove = if (asrStatus.diarizationReady) ({ showRemoveDiarizationConfirm = true }) else null,
+                )
+                Spacer(Modifier.height(space.space2))
+                AsrModelCard(
+                    title = stringResource(R.string.dictation_live_diar_title),
+                    description = if (liveDiarPrereqReady) {
+                        stringResource(R.string.dictation_live_diar_desc)
+                    } else {
+                        stringResource(R.string.dictation_live_diar_requires_live)
+                    },
+                    isReady = asrStatus.nemotronLiveDiarReady,
+                    isActive = asrStatus.nemotronLiveDiarReady && liveDiarPrereqReady,
+                    isDownloading = asrStatus.nemotronLiveDiarDownloading,
+                    downloadEnabled = liveDiarPrereqReady,
+                    onDownload = {
+                        handleStart(
+                            onDownloadNemotronLiveDiar(false),
+                        ) { onDownloadNemotronLiveDiar(true) }
+                    },
+                    onCancel = onCancelNemotronLiveDiar,
+                    onSelect = null,
+                    onRemove = if (asrStatus.nemotronLiveDiarReady) ({ showRemoveLiveDiarConfirm = true }) else null,
+                )
+                Spacer(Modifier.height(space.space3))
+                Text(
+                    text = stringResource(R.string.dictation_asr_attribution),
+                    style = typeRoles.bodySmall,
+                    color = atlas.inkMuted,
+                )
+                Spacer(Modifier.height(space.space5))
             }
         }
     }
@@ -459,107 +514,3 @@ internal fun DictationAsrSheet(
         )
     }
 }
-
-@Suppress("LongMethod", "LongParameterList")
-@Composable
-private fun AsrModelCard(
-    title: String,
-    description: String,
-    isReady: Boolean,
-    isActive: Boolean,
-    isDownloading: Boolean,
-    onDownload: () -> Unit,
-    onCancel: () -> Unit,
-    onSelect: () -> Unit,
-    onRemove: (() -> Unit)? = null,
-) {
-    val atlas = MaterialTheme.atlasColors
-    val typeRoles = MaterialTheme.atlasTypography
-    val space = MaterialTheme.atlasSpacing
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = space.space2),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = typeRoles.body,
-                color = atlas.ink,
-                modifier = Modifier.weight(1f),
-            )
-            if (isActive) {
-                Text(
-                    text = stringResource(R.string.dictation_asr_active_badge),
-                    style = typeRoles.label,
-                    color = atlas.ok,
-                )
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = description,
-            style = typeRoles.bodySmall,
-            color = atlas.inkMuted,
-        )
-        Spacer(Modifier.height(space.space2))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(space.space2),
-        ) {
-            if (isDownloading) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, atlas.danger),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    Text(stringResource(R.string.dictation_asr_cancel_download), style = typeRoles.bodySmall)
-                }
-            } else if (!isReady) {
-                OutlinedButton(
-                    onClick = onDownload,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, atlas.borderStrong),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    Text(stringResource(R.string.dictation_asr_download), style = typeRoles.bodySmall)
-                }
-            }
-            if (isReady && !isActive) {
-                OutlinedButton(
-                    onClick = onSelect,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, atlas.borderStrong),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    Text(stringResource(R.string.dictation_asr_use_engine), style = typeRoles.bodySmall)
-                }
-            }
-            if (isReady && !isDownloading && onRemove != null) {
-                OutlinedButton(
-                    onClick = onRemove,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, atlas.border),
-                    colors = StillwaterControls.outlinedColors(),
-                ) {
-                    Text(
-                        stringResource(R.string.dictation_asr_remove),
-                        style = typeRoles.bodySmall,
-                        color = atlas.danger,
-                    )
-                }
-            }
-        }
-    }
-}
-

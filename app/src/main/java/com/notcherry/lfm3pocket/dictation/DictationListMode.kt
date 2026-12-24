@@ -93,7 +93,7 @@ internal fun ColumnScope.DictationListMode(
         )
         Spacer(Modifier.height(space.space6))
 
-        val needsPack = !state.asrStatus.hasReadyBackend && !state.isRecording
+        val needsPack = !state.asrStatus.hasAnyAsrBackend && !state.isRecording
         if (needsPack) {
             // Batch 5: one decision first. Recording still works without a
             // pack (audio is saved losslessly), so it stays available below
@@ -134,6 +134,9 @@ internal fun ColumnScope.DictationListMode(
                     style = type.body,
                 )
             }
+            Spacer(Modifier.height(space.space2))
+        } else if (!state.isRecording) {
+            DictationActiveSetupCard(asrStatus = state.asrStatus)
             Spacer(Modifier.height(space.space2))
         }
 
