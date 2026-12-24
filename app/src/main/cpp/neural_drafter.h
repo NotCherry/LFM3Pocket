@@ -24,11 +24,13 @@ enum class NeuralDraftKind {
     DSPARK = 1,
     DFLASH = 2,
     SIMPLE = 3,
+    DFLASH2 = 4,
 };
 
 // Standalone pure-llama.h neural speculative drafter supporting:
 //   - DSpark (Liquid AI / DeepSeek parallel block-diffusion + Markov/confidence head)
 //   - DFlash (parallel block-diffusion drafter)
+//   - DFlash2 (parallel block-diffusion drafter with selector lattice in embeddings_nextn)
 //   - Draft-Simple (any smaller same-vocab GGUF draft model)
 // Zero dependency on llama-common / cpp-httplib / jinja. 100% lossless because every
 // drafted token is verified by the target model's exact sampler chain.
@@ -68,15 +70,17 @@ public:
             return false;
         }
         const llama_dflash_variant dv = llama_model_dflash_variant(model_dft);
-        if (dv == LLAMA_DFLASH_VARIANT_DFLASH2 || dv == LLAMA_DFLASH_VARIANT_LILICORR) {
-            out_error = "Unsupported DFlash variant (use DSpark, DFlash, or standard draft GGUF)";
+        if (dv == LLAMA_DFLASH_VARIANT_LILICORR) {
+            out_error = "Unsupported DFlash variant (use DSpark, DFlash, DFlash2, or standard draft GGUF)";
             return false;
         }
         if (!are_vocabs_compatible(model_tgt, model_dft)) {
             out_error = "Draft model vocabulary does not match target model";
             return false;
         }
-        if (dv == LLAMA_DFLASH_VARIANT_DSPARK || dv == LLAMA_DFLASH_VARIANT_DFLASH) {
+        if (dv == LLAMA_DFLASH_VARIANT_DSPARK
+                || dv == LLAMA_DFLASH_VARIANT_DFLASH
+                || dv == LLAMA_DFLASH_VARIANT_DFLASH2) {
             const int32_t * lids = llama_model_target_layer_ids(model_dft);
             const uint32_t n_lids = llama_model_target_layer_ids_n(model_dft);
             const int32_t n_tgt_layers = llama_model_n_layer(model_tgt);
@@ -94,8 +98,28 @@ public:
                 out_error = "Invalid target embedding size";
                 return false;
             }
+            if (dv == LLAMA_DFLASH_VARIANT_DFLASH2
+                    && llama_model_dflash_selector_top_k(model_dft) <= 0) {
+                out_error = "DFlash2 draft model missing selector_top_k";
+                return false;
+            }
         }
         return true;
+    }
+
+    static int32_t recommended_rs_seq(const llama_model * model_dft) {
+        constexpr int32_t kDefaultRsSeq = 12;
+        if (!model_dft) return kDefaultRsSeq;
+        if (llama_model_dflash_variant(model_dft) == LLAMA_DFLASH_VARIANT_DFLASH2) {
+            int32_t bs = 16;
+            char buf[32] = {};
+            if (llama_model_meta_val_str(model_dft, "dflash.block_size", buf, sizeof(buf)) >= 0) {
+                const int parsed = std::atoi(buf);
+                if (parsed >= 2 && parsed <= 32) bs = parsed;
+            }
+            return std::clamp<int32_t>(bs - 1, kDefaultRsSeq, 16);
+        }
+        return kDefaultRsSeq;
     }
 
     // Truncates a draft sequence before any token ID outside the target vocabulary [0, n_vocab_tgt)
@@ -163,6 +187,8 @@ public:
             kind = NeuralDraftKind::DSPARK;
         } else if (dv == LLAMA_DFLASH_VARIANT_DFLASH) {
             kind = NeuralDraftKind::DFLASH;
+        } else if (dv == LLAMA_DFLASH_VARIANT_DFLASH2) {
+            kind = NeuralDraftKind::DFLASH2;
         }
 
         const llama_vocab * vt = llama_model_get_vocab(model_tgt);
@@ -206,11 +232,15 @@ public:
             return nullptr;
         }
 
-        if (kind == NeuralDraftKind::DSPARK || kind == NeuralDraftKind::DFLASH) {
+        if (kind == NeuralDraftKind::DSPARK
+                || kind == NeuralDraftKind::DFLASH
+                || kind == NeuralDraftKind::DFLASH2) {
             drafter->target_layer_ids_ = llama_model_target_layer_ids(model_dft);
             drafter->target_layer_ids_n_ = llama_model_target_layer_ids_n(model_dft);
             drafter->n_embd_tgt_ = llama_model_n_embd(model_tgt);
             drafter->n_embd_dec_ = llama_model_n_embd(model_dft);
+            const int32_t nextn_w = llama_model_n_embd_nextn(model_dft);
+            drafter->n_embd_nextn_ = nextn_w > 0 ? nextn_w : drafter->n_embd_dec_;
             drafter->n_embd_enc_ = static_cast<int32_t>(drafter->target_layer_ids_n_) * drafter->n_embd_tgt_;
             drafter->mask_token_id_ = llama_vocab_mask(llama_model_get_vocab(model_dft));
 
@@ -231,24 +261,31 @@ public:
                 if (llama_model_meta_val_str(model_dft, "dflash.has_markov_context", buf, sizeof(buf)) >= 0) {
                     drafter->has_markov_context_ = (std::strcmp(buf, "true") == 0);
                 }
-                // Match llama.cpp speculative.cpp:1418 — DSpark has a confidence head unless explicitly false.
+                // Match llama.cpp speculative.cpp — DSpark has a confidence head unless explicitly false.
                 drafter->has_confidence_head_ = true;
                 if (llama_model_meta_val_str(model_dft, "dflash.has_confidence_head", buf, sizeof(buf)) >= 0) {
                     drafter->has_confidence_head_ = (std::strcmp(buf, "true") == 0);
                 }
-                // Match rasyosef/LFM3-1.7B-DSpark llama.cpp recommendation (--spec-draft-n-max 4)
-                // plus confidence-head pruning (0.50) so mobile CPU verification batches stay small
-                // and only high-probability tokens pay verification cost.
+                // Match official LiquidAI/LFM3-1.7B-DSpark-GGUF (--spec-draft-n-max 9)
+                // while keeping confidence-head pruning (0.50) so mobile CPU verification batches
+                // stay small and only high-probability tokens pay verification cost.
                 drafter->conf_p_min_ = drafter->has_confidence_head_ ? 0.50f : 0.0f;
                 const int32_t block_cap = drafter->sample_from_anchor_
                         ? drafter->block_size_ : (drafter->block_size_ - 1);
-                drafter->max_draft_ = std::min<int32_t>(block_cap, 4);
+                drafter->max_draft_ = std::min<int32_t>(block_cap, 9);
+            } else if (kind == NeuralDraftKind::DFLASH2) {
+                drafter->selector_top_k_ = llama_model_dflash_selector_top_k(model_dft);
+                drafter->max_draft_ = drafter->block_size_ - 1;
+                // Lightweight softmax cutoff on mobile CPU so low-confidence tail tokens
+                // do not waste target verification compute.
+                drafter->conf_p_min_ = use_gpu ? 0.0f : 0.25f;
             } else {
                 drafter->max_draft_ = drafter->block_size_ - 1;
             }
 
             // Offload greedy draft argmax to the ggml backend (avoids copying 8x128k logits = 4 MB/step).
-            {
+            // DFlash2 reads its selector lattice from llama_get_embeddings_nextn and never consumes raw logits.
+            if (kind != NeuralDraftKind::DFLASH2) {
                 llama_sampler * chain = llama_sampler_chain_init(llama_sampler_chain_default_params());
                 if (chain) {
                     llama_sampler_chain_add(chain, llama_sampler_init_greedy());
@@ -286,7 +323,8 @@ public:
                 }
             }
 
-            const bool nextn_masked = !(kind == NeuralDraftKind::DSPARK && drafter->has_markov_context_);
+            const bool nextn_masked = (kind == NeuralDraftKind::DFLASH)
+                    || (kind == NeuralDraftKind::DSPARK && !drafter->has_markov_context_);
             llama_set_embeddings_nextn(ctx_dft, true, nextn_masked);
             llama_set_causal_attn(ctx_dft, drafter->causal_attn_);
         } else {
@@ -337,8 +375,12 @@ public:
     const std::string & label() const { return label_; }
     int32_t max_draft() const { return max_draft_; }
     bool is_dflash_family() const {
-        return kind_ == NeuralDraftKind::DSPARK || kind_ == NeuralDraftKind::DFLASH;
+        return kind_ == NeuralDraftKind::DSPARK
+                || kind_ == NeuralDraftKind::DFLASH
+                || kind_ == NeuralDraftKind::DFLASH2;
     }
+
+    llama_pos synced_kv_pos() const { return synced_kv_pos_; }
 
     void attach_threadpools(ggml_threadpool_t tp, ggml_threadpool_t tp_batch) {
         if (ctx_dft_) {
@@ -347,6 +389,7 @@ public:
     }
 
     void reset_kv() {
+        synced_kv_pos_ = 0;
         if (!ctx_dft_) return;
         llama_memory_t mem = llama_get_memory(ctx_dft_);
         if (mem) llama_memory_clear(mem, true);
@@ -355,6 +398,7 @@ public:
     }
 
     void trim_kv(llama_pos from_pos) {
+        synced_kv_pos_ = std::min(synced_kv_pos_, std::max<llama_pos>(0, from_pos));
         if (!ctx_dft_) return;
         llama_memory_t mem = llama_get_memory(ctx_dft_);
         if (mem) {
@@ -375,7 +419,7 @@ public:
 
     // Must be called immediately after a target llama_process() that decoded contiguous rows
     // [0..n_rows-1] at positions [start_pos .. start_pos + n_rows - 1].
-    // For DSpark/DFlash, injects target hidden states into ctx_dft KV cache.
+    // For DSpark/DFlash/DFlash2, injects target hidden states into ctx_dft KV cache.
     // For Draft-Simple, records the committed tokens so ctx_dft can sync lazily.
     bool on_target_decoded(const llama_token * tokens, llama_pos start_pos, int32_t n_rows) {
         if (!ctx_dft_ || n_rows <= 0) return true;
@@ -384,13 +428,15 @@ public:
                 if (start_pos >= 0 && static_cast<size_t>(start_pos) <= simple_tokens_.size()) {
                     simple_tokens_.resize(static_cast<size_t>(start_pos));
                     simple_tokens_.insert(simple_tokens_.end(), tokens, tokens + n_rows);
+                    synced_kv_pos_ = static_cast<llama_pos>(simple_tokens_.size());
                 }
             }
             return true;
         }
+        const bool contiguous = (start_pos >= 0 && start_pos <= synced_kv_pos_);
         // Drop any stale draft/noise K/V at >= start_pos before injecting real target features.
         trim_kv(start_pos);
-        // DSpark / DFlash: inject target hidden states into ctx_dft at [start_pos .. start_pos + n_rows - 1].
+        // DSpark / DFlash / DFlash2: inject target hidden states into ctx_dft at [start_pos .. start_pos + n_rows - 1].
         const int32_t n_ubatch = std::max<int32_t>(1, static_cast<int32_t>(llama_n_ubatch(ctx_dft_)));
         for (int32_t offset = 0; offset < n_rows; offset += n_ubatch) {
             const int32_t n_chunk = std::min(n_ubatch, n_rows - offset);
@@ -442,6 +488,9 @@ public:
                 store_markov_features(start_pos + offset, n_chunk);
             }
         }
+        if (contiguous) {
+            synced_kv_pos_ = start_pos + n_rows;
+        }
         return true;
     }
 
@@ -457,6 +506,8 @@ public:
             draft_dspark(id_last, pos0, max_draft, out_draft);
         } else if (kind_ == NeuralDraftKind::DFLASH) {
             draft_dflash(id_last, pos0, max_draft, out_draft);
+        } else if (kind_ == NeuralDraftKind::DFLASH2) {
+            draft_dflash2(id_last, pos0, max_draft, out_draft);
         } else if (kind_ == NeuralDraftKind::SIMPLE) {
             draft_simple(id_last, pos0, max_draft, out_draft);
         }
@@ -467,9 +518,10 @@ private:
     NeuralDrafter() = default;
 
     void store_markov_features(llama_pos chunk_start_pos, int32_t n_chunk) {
-        if (!has_markov_context_ || ctx_rows_ == 0) return;
+        if (!has_markov_context_ || ctx_rows_ == 0 || n_embd_nextn_ <= 0) return;
         const float * state = llama_get_embeddings_nextn(ctx_dft_);
         if (!state) return;
+        const size_t copy_elems = static_cast<size_t>(std::min(n_embd_dec_, n_embd_nextn_));
         const llama_pos last_pos = chunk_start_pos + n_chunk - 1;
         const llama_pos pos_min = std::max<llama_pos>(0, last_pos - block_size_);
         for (int32_t i = 0; i < n_chunk; ++i) {
@@ -477,8 +529,8 @@ private:
             if (p < pos_min) continue;
             const size_t slot = static_cast<size_t>(p) % ctx_rows_;
             std::memcpy(ctx_embd_.data() + slot * static_cast<size_t>(n_embd_dec_),
-                        state + static_cast<size_t>(i) * static_cast<size_t>(n_embd_dec_),
-                        static_cast<size_t>(n_embd_dec_) * sizeof(float));
+                        state + static_cast<size_t>(i) * static_cast<size_t>(n_embd_nextn_),
+                        copy_elems * sizeof(float));
             ctx_pos_[slot] = p;
         }
     }
@@ -537,13 +589,13 @@ private:
         }
 
         const int32_t i_beg = sample_from_anchor_ ? 0 : 1;
-        // Upstream llama.cpp (common/speculative.cpp:1598-1604, pinned b12927) stores DSpark
-        // per-slot confidence p in element 0 of each n_embd_dec-strided embeddings_nextn row.
-        const float * conf = (has_confidence_head_ && conf_p_min_ > 0.0f)
+        // Upstream llama.cpp stores DSpark per-slot confidence p in element 0 of each
+        // n_embd_nextn-strided embeddings_nextn row.
+        const float * conf = (has_confidence_head_ && conf_p_min_ > 0.0f && n_embd_nextn_ > 0)
                 ? llama_get_embeddings_nextn(ctx_dft_) : nullptr;
         try {
             for (int32_t i = i_beg; i < n_block_tokens; ++i) {
-                if (conf && conf[static_cast<size_t>(i) * static_cast<size_t>(n_embd_dec_)] < conf_p_min_) {
+                if (conf && conf[static_cast<size_t>(i) * static_cast<size_t>(n_embd_nextn_)] < conf_p_min_) {
                     break;
                 }
                 llama_token tok = backend_chain_
@@ -598,6 +650,66 @@ private:
                 }
                 if (tok == LLAMA_TOKEN_NULL) break;
                 out_draft.push_back(tok);
+            }
+        } catch (...) {
+            out_draft.clear();
+        }
+        trim_kv(pos0);
+    }
+
+    void draft_dflash2(llama_token id_last, llama_pos pos0, int32_t max_draft,
+                       std::vector<llama_token> & out_draft) {
+        const int32_t n_draft = std::min(max_draft, max_draft_);
+        const int32_t top_k = selector_top_k_;
+        if (n_draft <= 0 || top_k <= 0 || n_embd_nextn_ <= 0) return;
+        if (static_cast<int64_t>(top_k) * (static_cast<int64_t>(top_k) + 1) > n_embd_nextn_) {
+            return;
+        }
+        const int32_t n_block_tokens = n_draft + 1;
+        if (static_cast<uint64_t>(pos0) + static_cast<uint64_t>(n_block_tokens) > llama_n_ctx_seq(ctx_dft_)) {
+            return;
+        }
+        llama_batch_ext_clear(batch_);
+        for (int32_t i = 0; i < n_block_tokens; ++i) {
+            const llama_token tok = (i == 0) ? id_last : mask_token_id_;
+            const int32_t idx = llama_batch_ext_add_token(batch_, 0, tok);
+            const llama_pos pos_arr[4] = { pos0 + i, 0, 0, 0 };
+            llama_batch_ext_set_pos(batch_, idx, pos_arr);
+            llama_batch_ext_set_output_logits(batch_, idx, false);
+        }
+        const int32_t rc = llama_process(ctx_dft_, LLAMA_PROCESS_TYPE_DECODE, batch_);
+        if (rc != 0) {
+#if defined(__ANDROID__)
+            __android_log_print(ANDROID_LOG_WARN, "HanamiSpec",
+                    "draft_dflash2 llama_process failed rc=%d pos0=%d n_block=%d",
+                    rc, static_cast<int>(pos0), n_block_tokens);
+#endif
+            trim_kv(pos0);
+            return;
+        }
+        const float * lattice = llama_get_embeddings_nextn(ctx_dft_);
+        if (!lattice) {
+            trim_kv(pos0);
+            return;
+        }
+        try {
+            int32_t predecessor = 0;
+            for (int32_t i = 1; i < n_block_tokens; ++i) {
+                const float * row = lattice + static_cast<size_t>(i) * static_cast<size_t>(n_embd_nextn_);
+                const float * scores = row + top_k + static_cast<size_t>(predecessor) * static_cast<size_t>(top_k);
+                predecessor = static_cast<int32_t>(std::distance(
+                        scores, std::max_element(scores, scores + top_k)));
+                if (conf_p_min_ > 0.0f) {
+                    const float s_max = scores[predecessor];
+                    float sum = 0.0f;
+                    for (int32_t k = 0; k < top_k; ++k) {
+                        sum += std::exp(scores[k] - s_max);
+                    }
+                    if (!(sum > 0.0f) || (1.0f / sum) < conf_p_min_) {
+                        break;
+                    }
+                }
+                out_draft.push_back(static_cast<llama_token>(row[predecessor]));
             }
         } catch (...) {
             out_draft.clear();
@@ -682,14 +794,17 @@ private:
     size_t turn_calls_ = 0;
     bool turn_backoff_active_ = false;
 
-    // DSpark / DFlash metadata & buffers
+    // DSpark / DFlash / DFlash2 metadata & buffers
     const int32_t * target_layer_ids_ = nullptr;
     uint32_t target_layer_ids_n_ = 0;
     int32_t n_embd_tgt_ = 0;
     int32_t n_embd_dec_ = 0;
+    int32_t n_embd_nextn_ = 0;
     int32_t n_embd_enc_ = 0;
+    int32_t selector_top_k_ = 0;
     int32_t block_size_ = 8;
     int32_t max_draft_ = 8;
+    llama_pos synced_kv_pos_ = 0;
     llama_token mask_token_id_ = 0;
     bool causal_attn_ = false;
     bool sample_from_anchor_ = true;

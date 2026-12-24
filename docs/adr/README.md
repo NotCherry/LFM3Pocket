@@ -105,6 +105,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0071](0071-optional-cactus-mirage-vision.md) | Optional Cactus Mirage vision support model | Accepted |
 | [0072](0072-paddleocr-quality-text-preprocessor.md) | PaddleOCR quality text preprocessor (runtime spike criteria) | Proposed (draft; runtime not chosen, no measurements yet) |
 | [0073](0073-unified-voice-pack-registry-and-modes.md) | Unified voice pack registry, diagnostics & extensible voice modes | Accepted (adds `ModelPackRegistry`, Nemotron offline fallback, `LocalDiagnostics` breadcrumbs, diarization RAM pre-flight, opt-in hands-free voice confirmation policy) |
+| [0074](0074-lfm3-dflash2-drafters-and-one-tap-download.md) | Liquid AI LFM3 drafters (`DFlash2` & `DSpark`) and one-tap drafter download | Accepted |
 
 ## Numbering gaps
 

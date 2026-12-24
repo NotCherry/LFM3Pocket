@@ -123,6 +123,9 @@ class RuntimePreferences(context: Context?) {
     /** Display filename for the configured speculative draft GGUF. */
     fun draftModelName(): String = prefs.getString("draft_model_name", "") ?: ""
 
+    /** Selected curated draft preset id queued for background download, or empty if unset. */
+    fun pendingDraftPresetId(): String = prefs.getString("pending_draft_preset_id", "") ?: ""
+
     /** Target calendar for write tools; empty means no calendar picked (writes blocked). */
     fun calendarWriteId(): String = prefs.getString("calendar_write_id", "") ?: ""
 
@@ -224,6 +227,10 @@ class RuntimePreferences(context: Context?) {
 
     fun clearDraftModel() {
         prefs.edit().remove("draft_model_path").remove("draft_model_name").apply()
+    }
+
+    fun setPendingDraftPresetId(id: String?) {
+        prefs.edit().putString("pending_draft_preset_id", id?.trim() ?: "").apply()
     }
 
     fun setCalendarWriteTarget(id: String?, label: String?) {

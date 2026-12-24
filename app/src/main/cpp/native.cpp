@@ -1158,7 +1158,8 @@ Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
     if (converted < 16 || converted + 64 >= context_tokens) return JNI_FALSE;
     tokens.resize(static_cast<size_t>(converted));
 
-    const int wanted_rs_seq = (prompt_lookup == JNI_TRUE) ? hanami::kNgramMaxDraft : 0;
+    const int wanted_rs_seq = (prompt_lookup == JNI_TRUE)
+            ? hanami::spec::NeuralDrafter::recommended_rs_seq(state->draft_model) : 0;
     std::string error;
     if (!ensure_text_session(state.get(), context_tokens, threads, wanted_rs_seq, error)) {
         return JNI_FALSE;
@@ -1176,8 +1177,9 @@ Java_com_notcherry_lfm3pocket_NativeBridge_prewarmPrefixUtf8(
     state->checkpoints.clear();
 
     const bool mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
+    const bool feed_drafter = (prompt_lookup == JNI_TRUE && state->neural_drafter != nullptr);
     if (!eval_tokens(state.get(), tokens.data(), converted, 0, mrope, error,
-                     nullptr, nullptr, nullptr, converted)) {
+                     nullptr, nullptr, nullptr, converted, feed_drafter)) {
         if (state->cancelled.load()) {
             // Aborted because a real user turn or unload arrived: clear partial KV while
             // keeping the allocated context & persistent threadpools warm for the turn.
@@ -1424,11 +1426,13 @@ static jstring run_generate_utf8(
             ? extract_literal_trigger(grammar_trigger) : std::string();
     const bool deferred_literal_grammar = has_lazy_grammar && !literal_trigger.empty();
     const bool ngram_grammar_ok = !has_lazy_grammar || deferred_literal_grammar;
-    const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok) ? hanami::kNgramMaxDraft : 0;
+    const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok)
+            ? hanami::spec::NeuralDrafter::recommended_rs_seq(state->draft_model) : 0;
 
     const bool enforce_reasoning_budget = reasoning_budget > 0;
     const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
             && !has_media;
+    bool neural_desynced = false;
 
     auto eval_with_sys_checkpoint = [&](const std::vector<llama_token> & seq, size_t start_pos,
                                         bool feed_drafter, bool save_turn_ckpt) -> bool {
@@ -1488,7 +1492,8 @@ static jstring run_generate_utf8(
             }
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
                 return eval_with_sys_checkpoint(
-                        tokens, start_pos, turn_may_speculate, track_per_turn_checkpoints);
+                        tokens, start_pos, turn_may_speculate && !neural_desynced,
+                        track_per_turn_checkpoints);
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
@@ -1521,6 +1526,23 @@ static jstring run_generate_utf8(
                     shared = 0;
                 }
             }
+            if (turn_may_speculate && state->neural_drafter
+                    && state->neural_drafter->is_dflash_family()
+                    && state->neural_drafter->synced_kv_pos() < static_cast<llama_pos>(shared)) {
+                if (shared < 256) {
+                    llama_memory_t mem = llama_get_memory(state->ctx);
+                    if (mem) llama_memory_clear(mem, true);
+                    state->neural_drafter->reset_kv();
+                    state->cached_tokens.clear();
+                    state->checkpoints.clear();
+                    shared = 0;
+                } else {
+                    neural_desynced = true;
+                    report_progress(env, sink, progress_cb, "spec_draft_desync",
+                            static_cast<int>(state->neural_drafter->synced_kv_pos()),
+                            static_cast<int>(shared));
+                }
+            }
             position = static_cast<int>(shared);
             report_progress(env, sink, progress_cb, "kv_reuse", position, converted);
             if (position < converted) {
@@ -1536,6 +1558,7 @@ static jstring run_generate_utf8(
                             model = state->model;
                             vocab = llama_model_get_vocab(model);
                             mrope = state->multimodal && mtmd_decode_use_mrope(state->multimodal);
+                            neural_desynced = false;
                             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
                             if (!eval_with_checkpoints(0)) {
                                 state->release_session();
@@ -1566,6 +1589,7 @@ static jstring run_generate_utf8(
             if (state->neural_drafter) state->neural_drafter->reset_kv();
             state->cached_tokens.clear();
             state->checkpoints.clear();
+            neural_desynced = false;
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
             if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false)) {
                 state->release_session();
@@ -1591,8 +1615,10 @@ static jstring run_generate_utf8(
         if (!state->suffix_drafter) {
             state->suffix_drafter = std::make_unique<hanami::spec::AdaptiveSuffixDrafter>();
         }
+        hanami::spec::NeuralDrafter * active_neural_drafter =
+                neural_desynced ? nullptr : state->neural_drafter.get();
         ScopedVerifyThreadpool verify_tp_guard(
-                state->ctx, state->threadpool, state->threadpool_batch, state->neural_drafter.get());
+                state->ctx, state->threadpool, state->threadpool_batch, active_neural_drafter);
         std::vector<llama_token> prompt_in_kv = tokens;
         hanami::TokenDelivery delivery;
         delivery.env = env;
@@ -1609,7 +1635,7 @@ static jstring run_generate_utf8(
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
                 error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill,
-                &state->suffix_history, state->neural_drafter.get(), state->suffix_drafter.get(),
+                &state->suffix_history, active_neural_drafter, state->suffix_drafter.get(),
                 think_handoff_ptr)) {
             if (state->cancelled.load()) {
                 error.clear();
@@ -2055,8 +2081,11 @@ Java_com_notcherry_lfm3pocket_NativeBridge_runBenchmarkUtf8(
     if (state->cancelled.load()) return make_string(env, "Benchmark cancelled");
 
     llama_context_params spec_ctx_params{};
+    const int bench_rs_seq = std::max(
+            hanami::kNgramMaxDraft,
+            hanami::spec::NeuralDrafter::recommended_rs_seq(state->draft_model));
     bench.ctx = init_context_with_cpu_fallback(
-            state.get(), context_tokens, threads, hanami::kNgramMaxDraft, false, spec_ctx_params);
+            state.get(), context_tokens, threads, bench_rs_seq, false, spec_ctx_params);
     if (!bench.ctx) {
         return make_string(env, "Unable to re-allocate benchmark context");
     }

@@ -77,6 +77,17 @@ class ModelDownloadManager(
     fun startMirage(meteredConfirmed: Boolean): StartResult =
         start(ModelDownloadKind.MIRAGE, meteredConfirmed)
 
+    fun startDraftModel(
+        preset: DraftModelManifest.Preset,
+        meteredConfirmed: Boolean,
+    ): StartResult {
+        if (ModelDownloadCoordinator.isAnyActiveOrQueued()) {
+            return StartResult.ALREADY_RUNNING
+        }
+        RuntimePreferences(appContext).setPendingDraftPresetId(preset.id)
+        return start(ModelDownloadKind.DRAFT_MODEL, meteredConfirmed)
+    }
+
     fun start(kind: ModelDownloadKind, meteredConfirmed: Boolean): StartResult {
         val task = taskFor(appContext, kind)
             ?: throw IllegalArgumentException("Unsupported download kind: $kind")
@@ -214,6 +225,7 @@ class ModelDownloadManager(
                 ModelDownloadKind.NEMOTRON_STREAMING_DIAR -> NemotronStreamingDiarizerDownloadTask(context)
                 ModelDownloadKind.RECOMMENDED_LFM3 -> RecommendedModelDownloadTask(context)
                 ModelDownloadKind.MIRAGE -> CactusMirageModelDownloadTask(context)
+                ModelDownloadKind.DRAFT_MODEL -> DraftModelDownloadTask(context)
                 null -> null
             }
 
@@ -232,6 +244,7 @@ class ModelDownloadManager(
                 ModelDownloadKind.RECOMMENDED_LFM3 ->
                     ModelDownloadJobService.JOB_ID_RECOMMENDED_LFM3
                 ModelDownloadKind.MIRAGE -> ModelDownloadJobService.JOB_ID_MIRAGE
+                ModelDownloadKind.DRAFT_MODEL -> ModelDownloadJobService.JOB_ID_DRAFT_MODEL
             }
     }
 }
