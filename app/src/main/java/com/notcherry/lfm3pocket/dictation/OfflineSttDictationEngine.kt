@@ -557,27 +557,27 @@ class OfflineSttDictationEngine(
         allTimedWords: MutableList<TimedWord>,
     ): OfflineTranscribeOutcome? {
         var result: OfflineTranscribeOutcome? = null
-        for ((startMs, endMs) in request.windows) {
-            if (cancelled.get()) {
-                result = OfflineTranscribeOutcome.Cancelled
-                break
+        var index = 0
+        while (result == null && index < request.windows.size) {
+            val (startMs, endMs) = request.windows[index]
+            index += 1
+            val rawPcm = if (cancelled.get()) {
+                FloatArray(0)
+            } else {
+                WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
             }
-            val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
-            if (rawPcm.isNotEmpty()) {
-                val pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm)
-                val aborted = decodeSingleParakeetWindow(
+            result = when {
+                cancelled.get() -> OfflineTranscribeOutcome.Cancelled
+                rawPcm.isEmpty() -> null
+                else -> decodeSingleParakeetWindow(
                     engine = engine,
-                    pcm = pcm,
+                    pcm = DictationAudioPreprocessor.highPass80Hz(rawPcm),
                     startMs = startMs,
                     endMs = endMs,
                     request = request,
                     transcribedTurns = transcribedTurns,
                     allTimedWords = allTimedWords,
                 )
-                if (aborted != null) {
-                    result = aborted
-                    break
-                }
             }
         }
         return result

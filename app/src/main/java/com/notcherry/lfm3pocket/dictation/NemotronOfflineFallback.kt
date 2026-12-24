@@ -63,21 +63,28 @@ internal object NemotronOfflineFallback {
     ): OfflineTranscribeOutcome? {
         var firstWindow = true
         var result: OfflineTranscribeOutcome? = null
-        for ((startMs, endMs) in request.windows) {
-            if (cancelled.get()) {
-                result = OfflineTranscribeOutcome.Cancelled
-                break
+        var index = 0
+        while (result == null && index < request.windows.size) {
+            val (startMs, endMs) = request.windows[index]
+            index += 1
+            val rawPcm = if (cancelled.get()) {
+                FloatArray(0)
+            } else {
+                WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
             }
-            val rawPcm = WavWaveformAndSegmentEngine.readPcm16RangeAsFloat(request.wavFile, startMs, endMs)
-            if (rawPcm.isNotEmpty()) {
-                if (!firstWindow) engine.reset()
-                firstWindow = false
-                val windowWords = decodeWindow(engine, rawPcm, cancelled)
-                if (windowWords == null) {
-                    result = OfflineTranscribeOutcome.Cancelled
-                    break
+            when {
+                cancelled.get() -> result = OfflineTranscribeOutcome.Cancelled
+                rawPcm.isEmpty() -> Unit
+                else -> {
+                    if (!firstWindow) engine.reset()
+                    firstWindow = false
+                    val windowWords = decodeWindow(engine, rawPcm, cancelled)
+                    if (windowWords == null) {
+                        result = OfflineTranscribeOutcome.Cancelled
+                    } else {
+                        collectWindowWords(windowWords, startMs to endMs, request, transcribedTurns, allTimedWords)
+                    }
                 }
-                collectWindowWords(windowWords, startMs to endMs, request, transcribedTurns, allTimedWords)
             }
         }
         return result
