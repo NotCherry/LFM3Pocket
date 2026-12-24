@@ -765,7 +765,13 @@ Eu transcrevo.</string>
     <string name="dictation_diarization_remove_confirm_title">Remover pacote de diarização?</string>
     <string name="dictation_diarization_remove_confirm_body">Excluir o pacote de diarização de falantes de ~34 MB? Transcrições futuras rodam em modo de um falante até reinstalar.</string>
     <string name="dictation_diarization_missing_hint">Modo de um falante — instale a Diarização com vários falantes (~34 MB) em Modelos para separação automática de falantes e voiceprints.</string>
-    <string name="dictation_diarization_fallback_notice">A diarização de falantes falhou — transcrito em modo de um falante.</string>
+    <string name="dictation_diarization_fallback_notice">A diarização de falantes voltou para o modo de um único falante: %1$s</string>
+    <string name="dictation_diar_reason_no_speakers">nenhuma troca distinta de falantes detectada</string>
+    <string name="dictation_diar_reason_low_memory">pouca memória livre (%1$d MB livres, ~%2$d MB necessários)</string>
+    <string name="dictation_diar_reason_oom">falta de memória durante a análise</string>
+    <string name="dictation_diar_reason_error">não foi possível concluir a análise</string>
+    <string name="dictation_asr_ready_nemotron">Pronto: Nemotron 3.5 (legendas ao vivo e fallback offline)</string>
+    <string name="dictation_live_diarizer_unavailable">Não foi possível iniciar a separação de falantes ao vivo — continuando com um único falante.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live Streaming ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Legendas em streaming em tempo real de 560 ms durante a gravação (polonês, inglês e mais 38 locales) via ONNX Runtime com cache.</string>
     <string name="dictation_live_asr_download_done">ASR de streaming ao vivo pronto. Legendas aparecerão durante a gravação.</string>

@@ -1,5 +1,6 @@
 package com.notcherry.lfm3pocket
 
+import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -21,6 +22,9 @@ class LocalDiagnostics(private val clock: LongSupplier) {
         SPEECH,
         MEMORY,
         STRESS,
+        DICTATION_MODEL,
+        DICTATION_DIARIZE,
+        DICTATION_TRANSCRIBE,
     }
 
     class Event(
@@ -96,6 +100,27 @@ class LocalDiagnostics(private val clock: LongSupplier) {
 
     companion object {
         const val MAX_EVENTS = 500
+
+        /**
+         * Safely records a breadcrumb to [Lfm3PocketApplication.diagnostics] when running in the
+         * Android app process. No-op under bare JVM/mock contexts.
+         */
+        @JvmStatic
+        fun recordIfApp(context: Context?, kind: Kind, durationMs: Long, detail: String?) {
+            val app = context?.applicationContext as? Lfm3PocketApplication ?: return
+            app.diagnostics().record(kind, durationMs, detail)
+        }
+
+        /** Sanitizes dynamic detail values so paths/delimiters never leak or break key=value logs. */
+        @JvmStatic
+        fun sanitizeToken(raw: String?, maxLen: Int = 80): String {
+            if (raw.isNullOrBlank()) return "none"
+            val cleaned = raw
+                .replace(Regex("(/[^\\s,;]+)+"), "<path>")
+                .replace(Regex("[,=\\r\\n]+"), "_")
+                .trim()
+            return if (cleaned.length > maxLen) cleaned.substring(0, maxLen) else cleaned
+        }
 
         private fun jsonString(value: String): String {
             val escaped = StringBuilder("\"")

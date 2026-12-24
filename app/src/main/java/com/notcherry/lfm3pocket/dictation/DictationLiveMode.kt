@@ -141,6 +141,7 @@ internal fun ColumnScope.DictationLiveMode(
             LiveNotice.THERMAL_PAUSED -> R.string.dictation_live_thermal_paused
             LiveNotice.OUT_OF_MEMORY -> R.string.dictation_live_oom_notice
             LiveNotice.RUNTIME_ERROR -> R.string.dictation_live_error_notice
+            LiveNotice.DIARIZER_UNAVAILABLE -> R.string.dictation_live_diarizer_unavailable
             LiveNotice.NONE -> when (state.liveSnapshot.thermalMode) {
                 ThermalExecutionMode.THROTTLED -> R.string.dictation_live_thermal_throttled
                 ThermalExecutionMode.RECORD_ONLY -> R.string.dictation_live_thermal_paused
@@ -153,6 +154,7 @@ internal fun ColumnScope.DictationLiveMode(
                 text = stringResource(liveNoticeRes),
                 style = type.bodySmall,
                 color = if (state.liveSnapshot.notice == LiveNotice.THERMAL_THROTTLED ||
+                    state.liveSnapshot.notice == LiveNotice.DIARIZER_UNAVAILABLE ||
                     state.liveSnapshot.thermalMode == ThermalExecutionMode.THROTTLED
                 ) {
                     atlas.warn
