@@ -42,6 +42,7 @@ import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.R
@@ -392,7 +394,20 @@ internal fun ColumnScope.DictationDetailMode(
             }
         }
 
-        if (state.asrStatus.hasReadyBackend && !state.asrStatus.diarizationReady && !bundle.isAudioOnly) {
+        var showDiarDetails by remember(bundle.session.id) { mutableStateOf(false) }
+        val sessionDiar = state.lastDiarizationSummary?.takeIf { it.sessionId == bundle.session.id }
+        if (sessionDiar?.isFallback == true && !bundle.isAudioOnly) {
+            Text(
+                text = stringResource(R.string.dictation_diag_view_details),
+                style = type.bodySmall,
+                color = atlas.warn,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(role = Role.Button) { showDiarDetails = true }
+                    .padding(horizontal = space.space3, vertical = space.space2),
+            )
+        } else if (state.asrStatus.hasReadyBackend && !state.asrStatus.diarizationReady && !bundle.isAudioOnly) {
             Text(
                 text = stringResource(R.string.dictation_diarization_missing_hint),
                 style = type.bodySmall,
@@ -401,6 +416,13 @@ internal fun ColumnScope.DictationDetailMode(
                     .fillMaxWidth()
                     .clickable { onShowAsrSheet() }
                     .padding(horizontal = space.space3, vertical = space.space1),
+            )
+        }
+        if (showDiarDetails) {
+            DictationDiarizationDetailsDialog(
+                asrStatus = state.asrStatus,
+                summary = sessionDiar,
+                onDismiss = { showDiarDetails = false },
             )
         }
 

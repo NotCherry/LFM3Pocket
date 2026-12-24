@@ -238,6 +238,11 @@ internal class DictationSessions(
                                     it.asrStatus.downloadProgressText,
                                     activeDownloadingTsttVariant(),
                                 ),
+                                lastDiarizationSummary = if (it.activeBundle?.session?.id == sessionId) {
+                                    toDiarizationSummary(sessionId, analyzed.diarizationOutcome)
+                                } else {
+                                    it.lastDiarizationSummary
+                                },
                                 statusMessage = formatDiarizationNotice(analyzed),
                             )
                         }
@@ -255,6 +260,37 @@ internal class DictationSessions(
                 if (transcribeCancel === cancel) transcribeCancel = null
             }
         }
+    }
+
+    private fun toDiarizationSummary(
+        sessionId: String,
+        outcome: DiarizationOutcome?,
+    ): DictationSessionController.SessionDiarizationSummary? = when (outcome) {
+        is DiarizationOutcome.Success -> DictationSessionController.SessionDiarizationSummary(
+            sessionId = sessionId,
+            isFallback = false,
+            code = "SUCCESS",
+            detail = "elapsed=${outcome.elapsedMs}ms",
+        )
+        is DiarizationOutcome.NoSpeakersDetected -> DictationSessionController.SessionDiarizationSummary(
+            sessionId = sessionId,
+            isFallback = true,
+            code = "NO_SPEAKERS_DETECTED",
+            detail = "dur=${outcome.durationMs}ms",
+        )
+        is DiarizationOutcome.SkippedLowMemory -> DictationSessionController.SessionDiarizationSummary(
+            sessionId = sessionId,
+            isFallback = true,
+            code = "SKIPPED_LOW_MEMORY",
+            detail = "avail=${outcome.availMb}MB, req=${outcome.requiredMb}MB",
+        )
+        is DiarizationOutcome.Failed -> DictationSessionController.SessionDiarizationSummary(
+            sessionId = sessionId,
+            isFallback = true,
+            code = outcome.errorCode,
+            detail = "stage=${outcome.stage}",
+        )
+        is DiarizationOutcome.SkippedNotInstalled, null -> null
     }
 
     private fun formatDiarizationNotice(analyzed: DictationTranscriptionEngine.Result): String? {

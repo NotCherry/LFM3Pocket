@@ -794,6 +794,11 @@ I’ll transcribe.</string>
     <string name="dictation_use_for_offline">Use for offline</string>
     <string name="dictation_state_expanded">Expanded</string>
     <string name="dictation_state_collapsed">Collapsed</string>
+    <string name="dictation_diag_view_details">Single-speaker fallback used — tap to view details &amp; diagnostics</string>
+    <string name="dictation_diag_dialog_title">Voice run diagnostics</string>
+    <string name="dictation_diag_dialog_hint">Offline only — nothing is uploaded. Copy this summary when reporting an issue.</string>
+    <string name="dictation_diag_copy">Copy diagnostics</string>
+    <string name="dictation_diag_copied">Voice diagnostics copied offline.</string>
     <string name="dictation_live_diarizer_unavailable">Live speaker separation could not start — continuing with single-speaker live captions.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live Streaming ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Real-time 560 ms streaming captions while recording (Polish, English &amp; 38 more locales) via cache-aware ONNX Runtime.</string>

@@ -792,6 +792,11 @@ Eu transcrevo.</string>
     <string name="dictation_use_for_offline">Usar offline</string>
     <string name="dictation_state_expanded">Expandido</string>
     <string name="dictation_state_collapsed">Recolhido</string>
+    <string name="dictation_diag_view_details">Modo de um único falante usado — toque para ver detalhes e diagnóstico</string>
+    <string name="dictation_diag_dialog_title">Diagnóstico de voz</string>
+    <string name="dictation_diag_dialog_hint">Somente offline — nada é enviado. Copie este resumo ao relatar um erro.</string>
+    <string name="dictation_diag_copy">Copiar diagnóstico</string>
+    <string name="dictation_diag_copied">Diagnóstico de voz copiado offline.</string>
     <string name="dictation_live_diarizer_unavailable">Não foi possível iniciar a separação de falantes ao vivo — continuando com um único falante.</string>
     <string name="dictation_live_asr_title">Nemotron 3.5 Live Streaming ASR (~682 MB)</string>
     <string name="dictation_live_asr_desc">Legendas em streaming em tempo real de 560 ms durante a gravação (polonês, inglês e mais 38 locales) via ONNX Runtime com cache.</string>
