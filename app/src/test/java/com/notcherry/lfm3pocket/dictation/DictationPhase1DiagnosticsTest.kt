@@ -50,7 +50,7 @@ class DictationPhase1DiagnosticsTest {
             tsttReady = false,
             whistleReady = false,
         )
-        assertEquals(OfflineSttDictationEngine.ResolvedAsrBackend(true, null), legacy)
+        assertEquals(OfflineSttDictationEngine.Companion.ResolvedAsrBackend(true, null), legacy)
         assertNull(legacy.offlineResolution)
     }
 
