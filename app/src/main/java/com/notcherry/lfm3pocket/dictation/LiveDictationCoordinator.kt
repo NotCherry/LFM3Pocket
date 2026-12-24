@@ -261,11 +261,20 @@ class LiveDictationCoordinator(
             var diarEngine: NemotronStreamingDiarizer? = null
             var diarizerUnavailable = false
             var streamCursorMs = 0L
+            var stage = "INIT_THERMAL"
 
             try {
                 thermal.start()
+                stage = "INIT_ASR_OPEN"
                 asrEngine = NemotronStreamingAsrEngine.open(context, asrStore)
+                com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                    context,
+                    com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_MODEL,
+                    0L,
+                    "mode=live,pack=nemotron_live_asr,stage=OPEN_OK,${asrEngine.diagnosticsSummary}",
+                )
                 if (diarStore.isReady()) {
+                    stage = "INIT_DIAR_OPEN"
                     try {
                         diarEngine = NemotronStreamingDiarizer.open(diarStore)
                         com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
@@ -289,6 +298,7 @@ class LiveDictationCoordinator(
                     }
                 }
 
+                stage = "STREAM_LOOP"
                 val chunkBuf = FloatArray(CHUNK_SAMPLES_560MS)
                 while (!cancelled.get()) {
                     val mode = thermal.currentMode
@@ -349,6 +359,7 @@ class LiveDictationCoordinator(
 
                 // Finalize any trailing audio & lookahead word when recording stops cleanly
                 if (!cancelled.get() && !lastHadFatalOrThermalStop && asrEngine != null) {
+                    stage = "FLUSH"
                     val tailAvail = sessionRing.availableToRead()
                     if (tailAvail > 0) {
                         val tail = FloatArray(tailAvail)
@@ -394,20 +405,21 @@ class LiveDictationCoordinator(
                         context,
                         com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_TRANSCRIBE,
                         lastStreamCursorMs,
-                        "mode=live,outcome=OOM,pack=nemotron_live_asr",
+                        "mode=live,stage=$stage,outcome=OOM,pack=nemotron_live_asr",
                     )
                     emit(lastSnapshot.copy(notice = LiveNotice.OUT_OF_MEMORY))
                 }
             } catch (e: Exception) {
                 lastHadFatalOrThermalStop = true
-                Log.w(TAG, "Live dictation error; raw WAV recording preserved", e)
+                Log.w(TAG, "Live dictation error at stage=$stage; raw WAV recording preserved", e)
                 if (!cancelled.get()) {
                     val errName = com.notcherry.lfm3pocket.LocalDiagnostics.sanitizeToken(e.javaClass.simpleName)
+                    val safeMsg = com.notcherry.lfm3pocket.LocalDiagnostics.sanitizeToken(e.message, maxLen = 140)
                     com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
                         context,
                         com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_TRANSCRIBE,
                         lastStreamCursorMs,
-                        "mode=live,outcome=ERROR,err=$errName",
+                        "mode=live,stage=$stage,outcome=ERROR,err=$errName,msg=$safeMsg",
                     )
                     emit(lastSnapshot.copy(notice = LiveNotice.RUNTIME_ERROR))
                 }

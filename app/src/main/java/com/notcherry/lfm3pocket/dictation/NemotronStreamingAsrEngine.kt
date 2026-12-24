@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * slicing, metadata-driven `prompt_index` language conditioning, and persistent RNN-T LSTM decoder
  * states across 560 ms streaming chunks.
  */
+@Suppress("LongParameterList")
 class NemotronStreamingAsrEngine internal constructor(
     private val env: OrtEnvironment,
     private val encoder: OrtSession,
@@ -37,6 +38,8 @@ class NemotronStreamingAsrEngine internal constructor(
     val chunkMelFrames: Int,
     private val promptTable: PromptTable,
     private val ioNames: ValidatedIoNames,
+    private val cacheTimeLayers: Int = encLayers,
+    private val cacheTimeDim: Int = encDim,
 ) : AutoCloseable {
 
     /**
@@ -198,11 +201,17 @@ class NemotronStreamingAsrEngine internal constructor(
     private val frameMs: Long = (subsamplingFactor.toLong() * StreamingMelExtractor.FRAME_SHIFT * 1000L) /
         StreamingMelExtractor.SAMPLE_RATE
 
-    // Persistent streaming state across fixed chunkMelFrames steps
+    // Persistent streaming state across fixed chunkMelFrames steps (batch-first [1, d1, d2, d3] per sherpa-onnx export)
     private val melChunker = FixedMelChunker(chunkMelFrames)
-    private var cacheChannel = FloatArray(encLayers * 1 * cacheChannelSize * encDim)
-    private var cacheTime = FloatArray(encLayers * 1 * encDim * cacheTimeSize)
+    private var cacheChannel = FloatArray(1 * encLayers * cacheChannelSize * encDim)
+    private var cacheTime = FloatArray(1 * cacheTimeLayers * cacheTimeDim * cacheTimeSize)
     private var cacheChannelLen = 0L
+
+    /** Compact shape/window summary for offline LocalDiagnostics breadcrumbs. */
+    val diagnosticsSummary: String
+        get() = "chunk=$chunkMelFrames,preEnc=$preEncodeCacheFrames," +
+            "ch=${encLayers}x${cacheChannelSize}x$encDim," +
+            "tm=${cacheTimeLayers}x${cacheTimeDim}x$cacheTimeSize"
     private var preEncodeMel = FloatArray(preEncodeCacheFrames * StreamingMelExtractor.NUM_MEL_BINS)
     private var decState0 = FloatArray(predLayers * 1 * predHidden)
     private var decState1 = FloatArray(predLayers * 1 * predHidden)
@@ -341,12 +350,12 @@ class NemotronStreamingAsrEngine internal constructor(
             inputs[ioNames.encInCacheCh] = OnnxTensor.createTensor(
                 env,
                 FloatBuffer.wrap(cacheChannel),
-                longArrayOf(encLayers.toLong(), 1L, cacheChannelSize.toLong(), encDim.toLong()),
+                longArrayOf(1L, encLayers.toLong(), cacheChannelSize.toLong(), encDim.toLong()),
             )
             inputs[ioNames.encInCacheTm] = OnnxTensor.createTensor(
                 env,
                 FloatBuffer.wrap(cacheTime),
-                longArrayOf(encLayers.toLong(), 1L, encDim.toLong(), cacheTimeSize.toLong()),
+                longArrayOf(1L, cacheTimeLayers.toLong(), cacheTimeDim.toLong(), cacheTimeSize.toLong()),
             )
             inputs[ioNames.encInCacheLen] = OnnxTensor.createTensor(
                 env,

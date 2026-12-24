@@ -198,10 +198,16 @@ class LiveDictationPipelineTest {
     }
 
     @Test
-    fun validateIoNamesAcceptsSherpaSchemaAndFailsFastOnMissingCacheOutput() {
+    fun validateIoNamesAcceptsUpstreamSherpaSchemaAndFailsFastOnMissingCacheOutput() {
         val valid = NemotronStreamingAsrEngine.validateIoNames(
             encInputs = setOf("audio_signal", "length", "cache_last_channel", "cache_last_time", "cache_last_channel_len", "prompt_index"),
-            encOutputs = setOf("outputs", "encoded_lengths", "cache_last_channel_next", "cache_last_time_next", "cache_last_channel_len_next"),
+            encOutputs = setOf(
+                "outputs",
+                "encoded_lengths",
+                "cache_last_channel_next",
+                "cache_last_time_next",
+                "cache_last_channel_next_len",
+            ),
             decInputs = setOf("targets", "target_length", "states.1", "states.2"),
             decOutputs = setOf("outputs", "prednet_lengths", "states_next.1", "states_next.2"),
             joinInputs = setOf("encoder_outputs", "decoder_outputs"),
@@ -209,6 +215,29 @@ class LiveDictationPipelineTest {
         )
         assertEquals("prompt_index", valid.encInPrompt)
         assertEquals("cache_last_channel_next", valid.encOutCacheCh)
+        assertEquals("cache_last_channel_next_len", valid.encOutCacheLen)
+
+        val cfg = NemotronStreamingAsrFactory.parseEncoderConfig(
+            mapOf(
+                "window_size" to "65",
+                "chunk_shift" to "56",
+                "cache_last_channel_dim1" to "24",
+                "cache_last_channel_dim2" to "56",
+                "cache_last_channel_dim3" to "1024",
+                "cache_last_time_dim1" to "24",
+                "cache_last_time_dim2" to "1024",
+                "cache_last_time_dim3" to "8",
+                "pred_rnn_layers" to "2",
+                "pred_hidden" to "640",
+                "subsampling_factor" to "8",
+            ),
+        )
+        assertEquals(56, cfg.chunkMelFrames)
+        assertEquals(9, cfg.preEncodeCacheFrames)
+        assertEquals(24, cfg.cacheChannelDim1)
+        assertEquals(56, cfg.cacheChannelDim2)
+        assertEquals(1024, cfg.cacheChannelDim3)
+        assertEquals(8, cfg.cacheTimeDim3)
 
         var threw = false
         try {
