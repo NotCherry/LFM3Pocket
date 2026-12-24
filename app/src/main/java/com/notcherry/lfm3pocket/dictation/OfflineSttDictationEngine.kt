@@ -349,7 +349,11 @@ class OfflineSttDictationEngine(
                     }
                 } catch (oom: OutOfMemoryError) {
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
-                    Log.w("OfflineSttDictation", "Neural diarization ran out of memory; falling back to single-speaker mode", oom)
+                    Log.w(
+                        "OfflineSttDictation",
+                        "Neural diarization ran out of memory; falling back to single-speaker mode",
+                        oom,
+                    )
                     diarization = null
                     diarizationWarning = "OutOfMemoryError"
                     diarizationOutcome = DiarizationOutcome.Failed("DIARIZING", "OOM", "OutOfMemoryError")

@@ -37,14 +37,7 @@ internal fun DictationDiarizationDetailsDialog(
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
-    val offRes = asrStatus.offlineResolution
-    val diarSummary = if (summary != null) "${summary.code} (${summary.detail})" else "NONE"
-    val summaryText = buildString {
-        appendLine("requested=${offRes?.requestedPackId ?: asrStatus.selectedChoice.wireName}")
-        appendLine("resolved=${offRes?.resolvedPackId ?: "none"}")
-        appendLine("fallback=${offRes?.isFallback ?: false} (${offRes?.reasonCode ?: "n/a"})")
-        append("diarization=$diarSummary")
-    }
+    val summaryText = buildDiarizationSummaryText(asrStatus, summary)
     val copiedMsg = stringResource(R.string.dictation_diag_copied)
 
     AlertDialog(
@@ -85,4 +78,18 @@ internal fun DictationDiarizationDetailsDialog(
             }
         },
     )
+}
+
+private fun buildDiarizationSummaryText(
+    asrStatus: DictationAsrStatus,
+    summary: DictationSessionController.SessionDiarizationSummary?,
+): String {
+    val offRes = asrStatus.offlineResolution
+    val diarSummary = if (summary != null) "${summary.code} (${summary.detail})" else "NONE"
+    return buildString {
+        appendLine("requested=${offRes?.requestedPackId ?: asrStatus.selectedChoice.wireName}")
+        appendLine("resolved=${offRes?.resolvedPackId ?: "none"}")
+        appendLine("fallback=${offRes?.isFallback ?: false} (${offRes?.reasonCode ?: "n/a"})")
+        append("diarization=$diarSummary")
+    }
 }
