@@ -288,7 +288,7 @@ internal class ModelImportFiles(
                     }
                 }
                 rp.setDraftModel(newPath, importedName)
-                deleteImportedModel(deps, previousDraft)
+                DraftModelStore.deleteManagedDraftFile(deps.activity.filesDir, previousDraft)
                 imported = null
                 val finalName = importedName
                 val finalLabel = activeLabel
@@ -340,7 +340,7 @@ internal class ModelImportFiles(
         val rp = RuntimePreferences(deps.activity)
         val previousDraft = rp.draftModelPath()
         rp.clearDraftModel()
-        deleteImportedModel(deps, previousDraft)
+        DraftModelStore.deleteManagedDraftFile(deps.activity.filesDir, previousDraft)
         deps.runtime.detachDraftModel {
             if (deps.isDestroyed.asBoolean) return@detachDraftModel
             deps.setChatStatus.accept(deps.activity.getString(R.string.draft_model_cleared))

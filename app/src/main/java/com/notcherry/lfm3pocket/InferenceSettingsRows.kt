@@ -8,7 +8,13 @@
 
 package com.notcherry.lfm3pocket
 
+import android.app.ActivityManager
+import android.app.AlertDialog
+import android.content.Context
 import android.widget.Button
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.function.BiFunction
 import java.util.function.BooleanSupplier
@@ -227,4 +233,176 @@ internal fun safeIsOpenClBuildEnabled(): Boolean {
     } catch (ignored: Exception) {
         return false
     }
+}
+
+/**
+ * Curated `lfm3-drafters` download picker, RAM guard, metered/space dialogs,
+ * and reactive state observer for the Draft Model block in [InferenceSettingsSection].
+ */
+internal class DraftDownloadUiController(
+    private val host: MainActivitySettingsHost,
+    private val chatStatus: Consumer<CharSequence>,
+    private val updateControls: Runnable,
+    private val enablePromptLookup: Runnable,
+) {
+    fun observeLifecycle() {
+        val owner = host.settingsActivity() as? LifecycleOwner ?: return
+        owner.lifecycleScope.launch {
+            DraftModelDownloadTask.state.collect {
+                if (host.isHostFinishing()) return@collect
+                consumePendingResult()
+                updateControls.run()
+            }
+        }
+    }
+
+    fun isDownloading(): Boolean = DraftModelDownloadTask.isDownloading()
+
+    fun onDownloadClicked() {
+        if (isLowRamDevice(host.settingsActivity())) {
+            showLowRamWarning()
+        } else {
+            showPresetPicker()
+        }
+    }
+
+    fun onCancelClicked() {
+        ModelDownloadManager.getInstance(host.settingsActivity()).cancel(ModelDownloadKind.DRAFT_MODEL)
+        updateControls.run()
+    }
+
+    fun consumePendingResult() {
+        val completedFile = DraftModelDownloadTask.consumeCompletedFile()
+        if (completedFile != null) {
+            enablePromptLookup.run()
+            val name = RuntimePreferences(host.settingsActivity())
+                .draftModelName()
+                .ifEmpty { completedFile.name }
+            chatStatus.accept(host.getString(R.string.draft_model_download_ready, name))
+        }
+        val error = DraftModelDownloadTask.consumeError()
+        if (error != null) {
+            chatStatus.accept(host.getString(R.string.draft_model_download_failed, error))
+        }
+    }
+
+    fun formatProgressStatus(): String? {
+        if (!isDownloading()) return null
+        val state = DraftModelDownloadTask.state.value
+        return if (state is DraftDownloadState.Downloading) {
+            host.getString(
+                R.string.draft_model_downloading_progress,
+                state.displayName,
+                ModelDownloadDialogs.formatMb(state.writtenBytes),
+                ModelDownloadDialogs.formatMb(state.totalBytes),
+            )
+        } else {
+            host.getString(R.string.draft_model_downloading_starting)
+        }
+    }
+
+    private fun showLowRamWarning() {
+        StillwaterUi.showDialog(
+            AlertDialog.Builder(host.settingsActivity())
+                .setTitle(R.string.draft_model_low_ram_title)
+                .setMessage(R.string.draft_model_low_ram_message)
+                .setPositiveButton(R.string.draft_model_low_ram_continue) { _, _ ->
+                    showPresetPicker()
+                }
+                .setNegativeButton(R.string.cancel, null),
+        )
+    }
+
+    private fun showPresetPicker() {
+        val recommended = resolveRecommendedPreset(host.settingsActivity())
+        val presets = DraftModelManifest.Preset.entries
+        val badge = host.getString(R.string.draft_model_recommended_badge)
+        val labels = presets.map { preset ->
+            val size = ModelDownloadDialogs.formatMb(preset.expectedBytes)
+            if (preset == recommended) {
+                "${preset.displayName} · $size · $badge"
+            } else {
+                "${preset.displayName} · $size"
+            }
+        }.toTypedArray<CharSequence>()
+        StillwaterUi.showDialog(
+            AlertDialog.Builder(host.settingsActivity())
+                .setTitle(R.string.draft_model_choose_title)
+                .setItems(labels) { _, which ->
+                    startPresetDownload(presets[which], meteredConfirmed = false)
+                }
+                .setNegativeButton(R.string.cancel, null),
+        )
+    }
+
+    private fun startPresetDownload(
+        preset: DraftModelManifest.Preset,
+        meteredConfirmed: Boolean,
+    ) {
+        val activity = host.settingsActivity()
+        val manager = ModelDownloadManager.getInstance(activity)
+        val outcome = manager.startDraftModel(preset, meteredConfirmed)
+        if (outcome == ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION) {
+            StillwaterUi.showDialog(
+                AlertDialog.Builder(activity)
+                    .setTitle(R.string.model_download_metered_title)
+                    .setMessage(R.string.model_download_metered_message)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        startPresetDownload(preset, meteredConfirmed = true)
+                    }
+                    .setNegativeButton(R.string.cancel, null),
+            )
+            return
+        }
+        handleStartOutcome(outcome, manager)
+    }
+
+    private fun handleStartOutcome(
+        outcome: ModelDownloadManager.StartResult,
+        manager: ModelDownloadManager,
+    ) {
+        when (outcome) {
+            ModelDownloadManager.StartResult.INSUFFICIENT_SPACE -> chatStatus.accept(
+                host.getString(
+                    R.string.model_download_insufficient_space,
+                    ModelDownloadDialogs.formatMb(
+                        manager.insufficientSpaceRequiredBytes(ModelDownloadKind.DRAFT_MODEL),
+                    ),
+                    ModelDownloadDialogs.formatMb(manager.insufficientSpaceUsableBytes()),
+                ),
+            )
+            ModelDownloadManager.StartResult.ALREADY_RUNNING -> chatStatus.accept(
+                host.getString(R.string.model_download_already_running),
+            )
+            ModelDownloadManager.StartResult.SCHEDULE_FAILED -> chatStatus.accept(
+                host.getString(R.string.model_download_schedule_failed),
+            )
+            ModelDownloadManager.StartResult.STARTED -> updateControls.run()
+            ModelDownloadManager.StartResult.METERED_NEEDS_CONFIRMATION -> Unit
+        }
+    }
+
+}
+
+private const val MIN_RECOMMENDED_RAM_BYTES = 6L * 1024L * 1024L * 1024L
+
+private fun isLowRamDevice(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    val info = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(info)
+    return info.totalMem in 1L until MIN_RECOMMENDED_RAM_BYTES
+}
+
+private fun resolveRecommendedPreset(context: Context): DraftModelManifest.Preset {
+    val runtime = (context.applicationContext as? Lfm3PocketApplication)?.existingRuntime()
+    if (runtime != null && runtime.loadedModelName().isNotEmpty()) {
+        return DraftModelManifest.recommendForLoadedModel(
+            modelName = runtime.loadedModelName(),
+            hasVisionProjector = runtime.loadedProjectorKey().isNotEmpty(),
+        )
+    }
+    val snap = ModelLibraryStore(RuntimePreferences(context).raw()).snapshot()
+    val defaultModel = snap.defaultModel()
+    val hasProjector = defaultModel != null && snap.resolveEffectiveProjector(defaultModel) != null
+    return DraftModelManifest.recommendForLoadedModel(defaultModel?.displayName, hasProjector)
 }

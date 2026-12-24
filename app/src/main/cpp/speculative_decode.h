@@ -15,8 +15,9 @@ class AdaptiveSuffixDrafter;
 class NeuralDrafter;
 }
 
-// Maximum draft tokens verified per step in speculative decode (ADR 0011 + Adaptive Suffix / DSpark).
-// Also used as llama_context_params.n_rs_seq when prompt lookup / speculation is active on hybrid models.
+// Default maximum draft tokens verified per step in speculative decode (ADR 0011 + Adaptive Suffix / DSpark).
+// Also used as the default llama_context_params.n_rs_seq when prompt lookup / speculation is active
+// on hybrid models (DFlash2 expands n_rs_seq up to 16 via NeuralDrafter::recommended_rs_seq()).
 constexpr int kNgramMaxDraft = 12;
 
 struct SpecDecodeStats {

@@ -17,6 +17,7 @@ package com.notcherry.lfm3pocket
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
@@ -59,8 +60,11 @@ class InferenceSettingsSection(
     private var bindingFields = false
     private var promptLookupBox: CheckBox? = null
     private var draftModelStatus: TextView? = null
+    private var draftDownloadButton: Button? = null
+    private var draftCancelButton: Button? = null
     private var draftPickButton: Button? = null
     private var draftClearButton: Button? = null
+    private var draftDownloadController: DraftDownloadUiController? = null
     private var cachedRuntimePrefs: RuntimePreferences? = null
     private var lastPaintedBuildInfoKey: String? = null
     private var selectedGpuBackend: GpuBackend = GpuBackend.OFF
@@ -116,6 +120,31 @@ class InferenceSettingsSection(
             status.id = R.id.settings_draft_status
             StillwaterReadable.prepareWrappingLabel(status)
             inferenceCard.addView(status)
+
+            val controller = DraftDownloadUiController(
+                host = host,
+                chatStatus = chatStatus,
+                updateControls = updateControls,
+                enablePromptLookup = Runnable { enablePromptLookupIfDisabled() },
+            ).also { draftDownloadController = it }
+            controller.observeLifecycle()
+
+            val downloadButton = host.button(host.getString(R.string.draft_model_download))
+            draftDownloadButton = downloadButton
+            downloadButton.id = R.id.settings_draft_download
+            StillwaterUi.outlined(downloadButton)
+            downloadButton.setOnClickListener { controller.onDownloadClicked() }
+
+            val cancelButton = host.button(host.getString(R.string.draft_model_download_cancel))
+            draftCancelButton = cancelButton
+            cancelButton.id = R.id.settings_draft_cancel
+            StillwaterUi.outlined(cancelButton)
+            cancelButton.visibility = View.GONE
+            cancelButton.setOnClickListener { controller.onCancelClicked() }
+
+            StillwaterReadable.addFlexibleButtonRow(
+                inferenceCard, host.settingsActivity(), 48, downloadButton, cancelButton,
+            )
 
             val pickButton = host.button(host.getString(R.string.draft_model_pick))
             draftPickButton = pickButton
@@ -370,9 +399,15 @@ class InferenceSettingsSection(
         val rp = runtimePrefs()
         val draftPath = rp.draftModelPath()
         val activeDraft = draftHooks?.activeDraftLabel() ?: ""
-        draftPickButton?.isEnabled = enabled
-        draftClearButton?.isEnabled = enabled && !draftPath.isNullOrEmpty()
-        draftModelStatus?.text = formatDraftStatusText(host, rp, draftPath, activeDraft)
+        draftDownloadController?.consumePendingResult()
+        val downloadingDraft = draftDownloadController?.isDownloading() == true
+        draftDownloadButton?.isEnabled = enabled && !downloadingDraft
+        draftCancelButton?.visibility = if (downloadingDraft) View.VISIBLE else View.GONE
+        draftCancelButton?.isEnabled = downloadingDraft
+        draftPickButton?.isEnabled = enabled && !downloadingDraft
+        draftClearButton?.isEnabled = enabled && !downloadingDraft && !draftPath.isNullOrEmpty()
+        val progressText = draftDownloadController?.formatProgressStatus()
+        draftModelStatus?.text = progressText ?: formatDraftStatusText(host, rp, draftPath, activeDraft)
         settingsBuildInfo?.let { buildInfo ->
             val key = draftPath + "|" + activeDraft + "|" + modelHandle.get()
             if (key != lastPaintedBuildInfoKey) {
@@ -389,6 +424,18 @@ class InferenceSettingsSection(
         val rp = runtimePrefs()
         val active = draftHooks?.activeDraftLabel() ?: ""
         return formatDraftStatusText(host, rp, rp.draftModelPath(), active)
+    }
+
+    private fun enablePromptLookupIfDisabled() {
+        if (!settingsLoaded.getAsBoolean()) return
+        val current = currentSettings.get()
+        if (current.promptLookup) return
+        setPromptLookupCheckedQuietly(true)
+        val next = InferenceSettings(
+            current.contextTokens, current.threads, current.maxTokens,
+            true, current.reasoningLevel, current.gpuBackend,
+        )
+        saveSettings(next)
     }
 
     private fun setPromptLookupCheckedQuietly(checked: Boolean) {

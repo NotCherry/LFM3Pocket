@@ -331,7 +331,9 @@ bool generate_ngram_mod(
 
     const llama_model * model = llama_get_model(ctx);
     const bool is_hybrid_or_recr = model && (llama_model_is_hybrid(model) || llama_model_is_recurrent(model));
-    const int max_rs_draft = is_hybrid_or_recr ? static_cast<int>(llama_n_rs_seq(ctx)) : kNgramMaxDraft;
+    const int max_rs_draft = is_hybrid_or_recr
+            ? static_cast<int>(llama_n_rs_seq(ctx))
+            : std::max(kNgramMaxDraft, neural_drafter ? neural_drafter->max_draft() : 0);
     if (is_hybrid_or_recr && max_rs_draft < kNgramMinDraft) {
         error = "Cannot trim last prompt token for prompt lookup (hybrid memory)";
         return false;
@@ -421,7 +423,7 @@ bool generate_ngram_mod(
 
     std::vector<llama_token> draft;
     std::vector<llama_token> committed_inputs;
-    committed_inputs.reserve(static_cast<size_t>(kNgramMaxDraft) + 2u);
+    committed_inputs.reserve(static_cast<size_t>(std::max(kNgramMaxDraft, max_batch_draft)) + 2u);
     int dbg_rounds = 0, dbg_neural_calls = 0, dbg_neural_empty = 0;
     int dbg_neural_drafted = 0, dbg_neural_accepted = 0;
     int dbg_suffix_calls = 0, dbg_suffix_drafted = 0, dbg_suffix_accepted = 0;
