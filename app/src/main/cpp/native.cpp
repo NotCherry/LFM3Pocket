@@ -173,16 +173,14 @@ struct ScopedVerifyThreadpool {
     ScopedVerifyThreadpool(llama_context * c, ggml_threadpool_t d, ggml_threadpool_t b,
                            hanami::spec::NeuralDrafter * nd = nullptr)
         : ctx(c), decode_tp(d), batch_tp(b), drafter(nd) {
-        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+        if (!drafter && ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
             llama_attach_threadpool(ctx, decode_tp, decode_tp);
-            if (drafter) drafter->attach_threadpools(decode_tp, decode_tp);
         }
     }
 
     ~ScopedVerifyThreadpool() {
-        if (ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
+        if (!drafter && ctx && decode_tp && batch_tp && decode_tp != batch_tp) {
             llama_attach_threadpool(ctx, decode_tp, batch_tp);
-            if (drafter) drafter->attach_threadpools(decode_tp, batch_tp);
         }
     }
 };
@@ -525,7 +523,7 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
                  bool mrope, std::string & error,
                  JNIEnv * env = nullptr, jobject sink = nullptr,
                  jmethodID progress_cb = nullptr, int total_tokens = 0,
-                 bool feed_drafter = false) {
+                 bool feed_drafter = false, bool preserve_tail_rollback = false) {
     int position = start_pos;
     int remaining = count;
     const int total = total_tokens > 0 ? total_tokens : (start_pos + count);
@@ -539,6 +537,12 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
             return false;
         }
         int n = std::min(chunk, remaining);
+        // llama_memory_recurrent only stores rollback snapshots when the final ubatch
+        // has n_seq_tokens <= n_rs_seq + 1. Keep the last 2 prompt tokens in their own
+        // final batch so cell.rs_max >= 1 and prompt-lookup tail trim always succeeds.
+        if (preserve_tail_rollback && state->n_rs_seq > 0 && remaining > 2) {
+            n = std::min(chunk, remaining - 2);
+        }
         setup_batch(state->batch, tokens + (position - start_pos), n, position, mrope);
         if (llama_process(state->ctx, LLAMA_PROCESS_TYPE_DECODE, state->batch) != 0) {
             error = "Model failed while evaluating the prompt";
@@ -560,7 +564,7 @@ bool eval_tokens(ModelHandle * state, const llama_token * tokens, int count, int
 constexpr size_t kMaxPartialCheckpointBytes = 512 * 1024; // 512 KB cap (pure recurrent state only)
 constexpr size_t kMaxSwaSystemCheckpointBytes = 16 * 1024 * 1024; // per-checkpoint cap, SWA-hybrid LFM3
 constexpr size_t kMaxCheckpointBudgetBytes = 32 * 1024 * 1024; // total RAM budget, all checkpoints
-constexpr size_t kMaxPartialCheckpoints = 4;
+constexpr size_t kMaxPartialCheckpoints = 6;
 
 // Save a lightweight recurrent partial state snapshot at pos (tokens [0..pos-1] evaluated).
 // For SWA-hybrid models (e.g. LFM3 with llama_model_n_swa > 0), PARTIAL_ONLY also serializes
@@ -647,6 +651,32 @@ size_t find_system_prompt_boundary(const llama_vocab * vocab, const std::string 
     if (converted < 32 || static_cast<size_t>(converted) >= full_tokens.size()) return 0;
     for (int i = 0; i < converted; ++i) {
         if (sys_tokens[static_cast<size_t>(i)] != full_tokens[static_cast<size_t>(i)]) {
+            return 0;
+        }
+    }
+    return static_cast<size_t>(converted);
+}
+
+// Find the token boundary right before the variable RequestLedger suffix
+// ("<|im_start|>user\n[Internal memory") so hybrid models can snapshot the stable
+// conversation history and reuse it across turns instead of falling back to sys_end.
+size_t find_ledger_boundary(const llama_vocab * vocab, const std::string & input,
+                            const std::vector<llama_token> & full_tokens) {
+    const std::string marker = "<|im_start|>user\n[Internal memory";
+    const size_t marker_pos = input.rfind(marker);
+    if (marker_pos == std::string::npos || marker_pos == 0 || marker_pos >= input.size()) {
+        return 0;
+    }
+    int n = llama_tokenize(vocab, input.data(), static_cast<int32_t>(marker_pos),
+                           nullptr, 0, false, true);
+    if (n < 0) n = -n;
+    if (n <= 0 || static_cast<size_t>(n) >= full_tokens.size()) return 0;
+    std::vector<llama_token> prefix_tokens(static_cast<size_t>(n));
+    int converted = llama_tokenize(vocab, input.data(), static_cast<int32_t>(marker_pos),
+                                   prefix_tokens.data(), n, false, true);
+    if (converted <= 0 || static_cast<size_t>(converted) >= full_tokens.size()) return 0;
+    for (int i = 0; i < converted; ++i) {
+        if (prefix_tokens[static_cast<size_t>(i)] != full_tokens[static_cast<size_t>(i)]) {
             return 0;
         }
     }
@@ -1429,44 +1459,61 @@ static jstring run_generate_utf8(
     const int wanted_rs_seq = (prompt_lookup && ngram_grammar_ok)
             ? hanami::spec::NeuralDrafter::recommended_rs_seq(state->draft_model) : 0;
 
-    const bool enforce_reasoning_budget = reasoning_budget > 0;
-    const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !enforce_reasoning_budget
-            && !has_media;
+    const bool turn_may_speculate = prompt_lookup && ngram_grammar_ok && !has_media;
     bool neural_desynced = false;
+    size_t dbg_kv_shared_raw = 0;
+    int dbg_kv_reuse = 0;
+    const auto dbg_prefill_start = std::chrono::steady_clock::now();
+    double dbg_prefill_ms = 0.0;
+    double dbg_decode_ms = 0.0;
+    std::string dbg_spec_fb_err;
 
     auto eval_with_sys_checkpoint = [&](const std::vector<llama_token> & seq, size_t start_pos,
-                                        bool feed_drafter, bool save_turn_ckpt) -> bool {
+                                        bool feed_drafter, bool save_turn_ckpt,
+                                        bool preserve_tail_rollback = false) -> bool {
         const int seq_len = static_cast<int>(seq.size());
         const bool is_hybrid_or_recr = state->model &&
                 (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model));
+        struct SplitPoint { size_t pos; bool is_sys; };
+        std::vector<SplitPoint> splits;
         if (start_pos == 0 && is_hybrid_or_recr && state->checkpoints.empty() && vocab) {
             const size_t sys_end = find_system_prompt_boundary(vocab, input, seq);
             if (sys_end >= 32 && sys_end < seq.size()) {
-                if (!eval_tokens(state.get(), seq.data(), static_cast<int>(sys_end),
-                                 0, mrope, error, env, sink, progress_cb, seq_len,
-                                 feed_drafter)) {
-                    return false;
-                }
-                save_partial_checkpoint(state.get(), sys_end, true, env, sink, progress_cb);
-                if (!eval_tokens(state.get(), seq.data() + sys_end,
-                                 seq_len - static_cast<int>(sys_end),
-                                 static_cast<int>(sys_end), mrope, error,
-                                 env, sink, progress_cb, seq_len, feed_drafter)) {
-                    return false;
-                }
-                if (save_turn_ckpt) {
-                    save_partial_checkpoint(state.get(), seq.size(), false, env, sink, progress_cb);
-                }
-                return true;
+                splits.push_back({ sys_end, true });
             }
         }
-        if (!eval_tokens(state.get(), seq.data() + start_pos,
-                         seq_len - static_cast<int>(start_pos),
-                         static_cast<int>(start_pos), mrope, error,
-                         env, sink, progress_cb, seq_len, feed_drafter)) {
+        size_t ledger_start = 0;
+        if (is_hybrid_or_recr && save_turn_ckpt && vocab) {
+            ledger_start = find_ledger_boundary(vocab, input, seq);
+            if (ledger_start > start_pos && ledger_start < seq.size()) {
+                splits.push_back({ ledger_start, false });
+            } else {
+                ledger_start = 0;
+            }
+        }
+        std::sort(splits.begin(), splits.end(),
+                  [](const SplitPoint & a, const SplitPoint & b) { return a.pos < b.pos; });
+        size_t cursor = start_pos;
+        for (const auto & sp : splits) {
+            if (sp.pos <= cursor || sp.pos >= seq.size()) continue;
+            if (!eval_tokens(state.get(), seq.data() + cursor,
+                             static_cast<int>(sp.pos - cursor),
+                             static_cast<int>(cursor), mrope, error,
+                             env, sink, progress_cb, seq_len, feed_drafter,
+                             /*preserve_tail_rollback=*/false)) {
+                return false;
+            }
+            save_partial_checkpoint(state.get(), sp.pos, sp.is_sys, env, sink, progress_cb);
+            cursor = sp.pos;
+        }
+        if (!eval_tokens(state.get(), seq.data() + cursor,
+                         seq_len - static_cast<int>(cursor),
+                         static_cast<int>(cursor), mrope, error,
+                         env, sink, progress_cb, seq_len, feed_drafter,
+                         preserve_tail_rollback)) {
             return false;
         }
-        if (save_turn_ckpt) {
+        if (save_turn_ckpt && ledger_start == 0) {
             save_partial_checkpoint(state.get(), seq.size(), false, env, sink, progress_cb);
         }
         return true;
@@ -1493,10 +1540,12 @@ static jstring run_generate_utf8(
             auto eval_with_checkpoints = [&](size_t start_pos) -> bool {
                 return eval_with_sys_checkpoint(
                         tokens, start_pos, turn_may_speculate && !neural_desynced,
-                        track_per_turn_checkpoints);
+                        track_per_turn_checkpoints,
+                        turn_may_speculate && is_hybrid_or_recr);
             };
 
             size_t shared = common_prefix_len(state->cached_tokens, tokens);
+            dbg_kv_shared_raw = shared;
             report_progress(env, sink, progress_cb, "kv_shared_raw",
                             static_cast<int>(shared), converted);
             if (shared == 0 && !state->cached_tokens.empty()) {
@@ -1504,9 +1553,17 @@ static jstring run_generate_utf8(
                 // conversation suffix tokens so unrelated turns cannot pollute tier statistics.
                 state->suffix_history.clear();
             }
-            // Need at least one token re-eval to refresh logits when the prompt is
-            // a strict prefix of the previous session (llama.rn slot reuse pattern).
-            if (shared == tokens.size() && shared > 0) {
+            // Need at least one token re-eval to refresh logits (or two tokens on hybrid
+            // speculative turns so eval_tokens leaves cell.rs_max >= 1 for tail rollback).
+            if (turn_may_speculate && is_hybrid_or_recr) {
+                if (shared == tokens.size() && shared >= 2) {
+                    shared -= 2;
+                } else if (shared == tokens.size() && shared > 0) {
+                    shared -= 1;
+                } else if (shared + 1 == tokens.size() && shared >= 1) {
+                    shared -= 1;
+                }
+            } else if (shared == tokens.size() && shared > 0) {
                 shared -= 1;
             }
             if (shared < state->cached_tokens.size()) {
@@ -1544,6 +1601,7 @@ static jstring run_generate_utf8(
                 }
             }
             position = static_cast<int>(shared);
+            dbg_kv_reuse = position;
             report_progress(env, sink, progress_cb, "kv_reuse", position, converted);
             if (position < converted) {
                 if (!eval_with_checkpoints(shared)) {
@@ -1591,16 +1649,24 @@ static jstring run_generate_utf8(
             state->checkpoints.clear();
             neural_desynced = false;
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
-            if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false)) {
+            const bool rec_is_hybrid = state->model &&
+                    (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model));
+            if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false,
+                                          /*preserve_tail_rollback=*/rec_is_hybrid)) {
                 state->release_session();
                 prompt_ready = false;
                 use_ngram = false;
+            } else if (rec_is_hybrid) {
+                save_partial_checkpoint(state.get(), tokens.size(), false, env, sink, progress_cb);
             }
         }
     }
+    dbg_prefill_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - dbg_prefill_start).count();
+    const auto dbg_decode_start = std::chrono::steady_clock::now();
     if (error.empty() && prompt_ready && state->ctx && !state->cancelled.load()) {
         if (prompt_lookup && !use_ngram) {
-            const int skip_reason = has_media ? 1 : (!ngram_grammar_ok ? 2 : (enforce_reasoning_budget ? 3 : 0));
+            const int skip_reason = has_media ? 1 : (!ngram_grammar_ok ? 2 : 0);
             if (skip_reason > 0) {
                 report_progress(env, sink, progress_cb, "spec_skip", skip_reason, 0);
             }
@@ -1611,6 +1677,13 @@ static jstring run_generate_utf8(
     bool ngram_hit_tool_trigger = false;
     bool ngram_hit_think_trigger = false;
     bool ngram_handoff_needs_reprefill = false;
+    const int pre_spec_room = std::min(
+            static_cast<int>(max_tokens),
+            std::max(0, context_tokens - position));
+    const int pre_spec_think_budget =
+            hanami::effective_reasoning_budget(reasoning_budget, pre_spec_room);
+    hanami::ThinkBlockTracker turn_think_tracker(
+            pre_spec_think_budget, thinking_prefilled == JNI_TRUE);
     if (use_ngram) {
         if (!state->suffix_drafter) {
             state->suffix_drafter = std::make_unique<hanami::spec::AdaptiveSuffixDrafter>();
@@ -1629,20 +1702,18 @@ static jstring run_generate_utf8(
         hanami::SpecDecodeStats stats;
         std::vector<llama_token> session_tokens;
         const std::string stop_trigger = deferred_literal_grammar ? literal_trigger : std::string();
-        bool * think_handoff_ptr = (reasoning_budget < 0
-                && hanami::auto_reasoning_safety_budget(max_tokens) > 0)
-                ? &ngram_hit_think_trigger : nullptr;
         if (!hanami::generate_ngram_mod(state->ctx, vocab, mrope, prompt_in_kv, max_tokens,
                 context_tokens, &state->cancelled, &delivery, generated, &session_tokens, &stats,
                 error, stop_trigger, &ngram_hit_tool_trigger, &ngram_handoff_needs_reprefill,
                 &state->suffix_history, active_neural_drafter, state->suffix_drafter.get(),
-                think_handoff_ptr)) {
+                /*hit_think_trigger=*/nullptr, &turn_think_tracker)) {
             if (state->cancelled.load()) {
                 error.clear();
             } else if (error == "Cannot trim KV tail before prompt lookup" ||
                        error == "Cannot trim last prompt token for prompt lookup (hybrid memory)" ||
                        error == "Cannot trim KV tail during prompt lookup (hybrid memory)") {
                 // Hybrid memory cannot support ngram-mod tail trimming; fall back to sequential decode.
+                dbg_spec_fb_err = error;
                 error.clear();
                 ngram_fallback_sequential = true;
                 use_ngram = false;
@@ -1657,7 +1728,7 @@ static jstring run_generate_utf8(
             }
         }
     }
-    const bool ngram_handoff = ngram_hit_tool_trigger || ngram_hit_think_trigger;
+    const bool ngram_handoff = ngram_hit_tool_trigger || ngram_hit_think_trigger || ngram_handoff_needs_reprefill;
     if (ngram_handoff && ngram_handoff_needs_reprefill && error.empty()
         && state->ctx && !state->cancelled.load()) {
         std::vector<llama_token> full = tokens;
@@ -1674,18 +1745,23 @@ static jstring run_generate_utf8(
                 state->release_session();
                 prompt_ready = false;
             } else {
+                if (state->model && (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model))) {
+                    save_partial_checkpoint(state.get(), full.size(), false, env, sink, progress_cb);
+                }
                 state->cached_tokens = std::move(full);
             }
         } else {
             // Reached context cap at trigger boundary; nothing more to decode sequentially.
             ngram_hit_tool_trigger = false;
             ngram_hit_think_trigger = false;
+            ngram_handoff_needs_reprefill = false;
         }
     }
-    if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger || ngram_hit_think_trigger)
+    if ((!use_ngram || ngram_fallback_sequential || ngram_hit_tool_trigger
+         || ngram_hit_think_trigger || ngram_handoff_needs_reprefill)
         && error.empty() && prompt_ready && state->ctx && !state->cancelled.load()) {
         if (state->neural_drafter) {
-            // Sequential-only decode (reasoning budget, grammar handoff, or fallback) never calls
+            // Sequential-only decode (grammar handoff, or fallback) never calls
             // draft(); reset draft KV once instead of paying per-token draft injection overhead.
             state->neural_drafter->reset_kv();
         }
@@ -1695,11 +1771,18 @@ static jstring run_generate_utf8(
         const int remaining_gen_room = std::min(
                 static_cast<int>(max_tokens) - static_cast<int>(generated.size()),
                 std::max(0, context_tokens - (position + static_cast<int>(generated.size()))));
-        const int active_think_budget =
+        int active_think_budget =
                 hanami::effective_reasoning_budget(reasoning_budget, remaining_gen_room);
-        hanami::ThinkBlockTracker think_tracker(
-                active_think_budget,
-                (thinking_prefilled == JNI_TRUE) || ngram_hit_think_trigger);
+        const bool seq_initially_in_think =
+                ngram_hit_think_trigger
+                || turn_think_tracker.in_think()
+                || (ngram_fallback_sequential
+                    && thinking_prefilled == JNI_TRUE
+                    && generated.empty());
+        if (active_think_budget > 0 && turn_think_tracker.in_think() && turn_think_tracker.think_tokens() > 0) {
+            active_think_budget = std::max(1, active_think_budget - turn_think_tracker.think_tokens());
+        }
+        hanami::ThinkBlockTracker think_tracker(active_think_budget, seq_initially_in_think);
         llama_sampler * sampler = grammar_active
                 ? hanami::make_chat_sampler_with_lazy_grammar(
                         vocab, grammar_str.c_str(), "root", grammar_trigger.c_str())
@@ -1849,6 +1932,8 @@ static jstring run_generate_utf8(
         }
         if (sampler) llama_sampler_free(sampler);
     }
+    dbg_decode_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - dbg_decode_start).count();
     if (!pending.empty() && error.empty() && !state->cancelled.load())
         deliver(env, sink, callback, u"\uFFFD");
 
@@ -1856,14 +1941,43 @@ static jstring run_generate_utf8(
         // Cancel / error mid-turn leaves memory inconsistent with any cache claim.
         state->release_session();
     } else if (!has_media && state->ctx && !state->media_dirty && use_ngram
-               && !ngram_fallback_sequential && !ngram_hit_tool_trigger && !ngram_hit_think_trigger) {
+               && !ngram_fallback_sequential && !ngram_hit_tool_trigger
+               && !ngram_hit_think_trigger && !ngram_handoff_needs_reprefill) {
         // cached_tokens already set from verified KV session list in the ngram-mod path.
+        if (state->model && (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model))
+                && state->cached_tokens.size() > tokens.size()
+                && hanami::kv_token_count(state->ctx, 0) == state->cached_tokens.size()) {
+            save_partial_checkpoint(state.get(), state->cached_tokens.size(), false, env, sink, progress_cb);
+        }
     } else if (!has_media && state->ctx && !state->media_dirty) {
         state->cached_tokens = tokens;
         state->cached_tokens.insert(state->cached_tokens.end(), generated.begin(), generated.end());
+        if (state->model && (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model))
+                && state->cached_tokens.size() > tokens.size()
+                && hanami::kv_token_count(state->ctx, 0) == state->cached_tokens.size()) {
+            save_partial_checkpoint(state.get(), state->cached_tokens.size(), false, env, sink, progress_cb);
+        }
     } else {
         state->release_session();
     }
+#if defined(__ANDROID__)
+    {
+        const char * draft_lbl = state->neural_drafter
+                ? state->neural_drafter->label().c_str()
+                : (state->draft_label.empty() ? "none" : state->draft_label.c_str());
+        __android_log_print(ANDROID_LOG_DEBUG, "HanamiKV",
+                "kv_shared_raw=%zu kv_reuse=%d converted=%d gen=%zu prefill_ms=%.1f decode_ms=%.1f "
+                "draft=%s use_ngram=%d seq_fb=%d neural_desynced=%d ckpt_count=%zu reasoning_budget=%d fb_err=%s",
+                dbg_kv_shared_raw, dbg_kv_reuse, converted, generated.size(),
+                dbg_prefill_ms, dbg_decode_ms, draft_lbl,
+                use_ngram ? 1 : 0,
+                ngram_fallback_sequential ? 1 : 0,
+                neural_desynced ? 1 : 0,
+                state->checkpoints.size(),
+                static_cast<int>(reasoning_budget),
+                dbg_spec_fb_err.empty() ? "none" : dbg_spec_fb_err.c_str());
+    }
+#endif
 
     // Retain cross-turn generated tokens in Adaptive Suffix session memory (bounded to 8,192 tokens)
     // so multi-turn follow-ups and edits hit immediately even after KV compaction.

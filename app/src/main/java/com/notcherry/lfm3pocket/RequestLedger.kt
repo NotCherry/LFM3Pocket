@@ -243,22 +243,25 @@ object RequestLedger {
         }
     }
 
+    private val REQ_ID_ECHO = Regex("\\bREQ[-\\u2010-\\u2015\\u2212]\\d+", RegexOption.IGNORE_CASE)
+
     /**
      * Removes ledger echo from a non-recall answer: lines carrying REQ ids or
      * the ledger header phrase. The small model copies the rendered block as
      * its reply (POCO 2026-12-20); prompt instruction alone did not stop it.
+     * Matches ASCII hyphen and Unicode dash variants (e.g. U+2011 non-breaking hyphen).
      * Returns "OK." when nothing else remains.
      */
     @JvmStatic
     fun stripEcho(answer: String): String {
-        if (!answer.contains("REQ-", ignoreCase = true) &&
+        if (!REQ_ID_ECHO.containsMatchIn(answer) &&
             !answer.contains("app-maintained list", ignoreCase = true) &&
             !answer.contains("request ledger", ignoreCase = true)
         ) {
             return answer
         }
         val kept = answer.lines().filterNot { line ->
-            line.contains("REQ-", ignoreCase = true) ||
+            REQ_ID_ECHO.containsMatchIn(line) ||
                 line.contains("app-maintained list", ignoreCase = true) ||
                 line.contains("request ledger", ignoreCase = true)
         }.joinToString("\n").trim()

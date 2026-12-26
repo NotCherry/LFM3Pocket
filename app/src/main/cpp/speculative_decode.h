@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace hanami {
+class ThinkBlockTracker;
 namespace spec {
 class AdaptiveSuffixDrafter;
 class NeuralDrafter;
@@ -91,7 +92,8 @@ bool generate_ngram_mod(
         const std::vector<llama_token> * session_prior = nullptr,
         spec::NeuralDrafter * neural_drafter = nullptr,
         spec::AdaptiveSuffixDrafter * reusable_suffix_drafter = nullptr,
-        bool * hit_think_trigger = nullptr);
+        bool * hit_think_trigger = nullptr,
+        ThinkBlockTracker * think_tracker = nullptr);
 
 bool generate_sequential(
         llama_context * ctx,

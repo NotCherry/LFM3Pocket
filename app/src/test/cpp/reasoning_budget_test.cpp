@@ -34,13 +34,15 @@ void test_effective_reasoning_budget() {
     check(hanami::effective_reasoning_budget(0, 512) == 0, "OFF returns 0");
     check(hanami::effective_reasoning_budget(0, 2048) == 0, "OFF returns 0 at 2048");
 
-    // AUTO (-1) applies a safety budget leaving answer room.
+    // AUTO (-1) applies a finite safety budget (capped at kAutoMaxThinkTokens) leaving answer room.
     const int auto512 = hanami::effective_reasoning_budget(-1, 512);
     check(auto512 == 384, "AUTO at 512 leaves 128 tokens for answer");
     const int auto1024 = hanami::effective_reasoning_budget(-1, 1024);
-    check(auto1024 == 768, "AUTO at 1024 leaves 256 tokens for answer");
+    check(auto1024 == 512, "AUTO at 1024 caps at 512 tokens");
     const int auto2048 = hanami::effective_reasoning_budget(-1, 2048);
-    check(auto2048 == 1792, "AUTO at 2048 leaves 256 tokens for answer");
+    check(auto2048 == 512, "AUTO at 2048 caps at 512 tokens");
+    const int auto8192 = hanami::effective_reasoning_budget(-1, 8192);
+    check(auto8192 == 512, "AUTO at 8192 caps at 512 tokens");
     const int auto32 = hanami::effective_reasoning_budget(-1, 32);
     check(auto32 == 16, "AUTO at 32 leaves 16 tokens for answer");
     check(hanami::effective_reasoning_budget(-1, 12) == 0, "AUTO disabled below 16");
