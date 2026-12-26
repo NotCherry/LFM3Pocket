@@ -43,6 +43,23 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 | `ok` | `#9DBEA4` | Success / approved tool result. |
 | `warn` | `#C4A35A` | Caution / elevated tool risk. |
 | `codeBg` | `#0A0A09` | Fenced code / mono blocks. |
+| `codeHeaderBg` | `#141411` | Code block / formula header strip. |
+| `codeGutter` | `#6B665C` | Non-selectable code line-number gutter. |
+| `codeKeyword` | `#E6C27A` | Syntax highlighting keywords (candle gold). |
+| `codeString` | `#9DBEA4` | Syntax highlighting string literals (sage). |
+| `codeNumber` | `#D9A66B` | Syntax highlighting numeric literals (warm amber). |
+| `codeComment` | `#8C8679` | Syntax highlighting comments (warm stone). |
+| `codeType` | `#9AB8C9` | Syntax highlighting types, keys, and attributes (cool slate). |
+| `codeFunction` | `#D6B4D4` | Syntax highlighting function/method calls (soft plum). |
+| `codeAnnotation` | `#E08A78` | Syntax highlighting annotations, macros, and CLI flags (terracotta). |
+| `codeDiffAddBg` | `#229DBEA4` | Diff added-line subtle background tint. |
+| `codeDiffRemoveBg` | `#24E08A78` | Diff removed-line subtle background tint. |
+| `inlineCodeBg` | `#1D1C18` | Inline code span background pill. |
+| `quoteBg` | `#131310` | Blockquote, callout, and display math block fill. |
+| `tableHeaderBg` | `#1A1916` | Markdown table header bar and column header row fill. |
+| `tableStripeBg` | `#121210` | Markdown table alternating row subtle fill. |
+| `calloutNote` | `#9AB8C9` | `[!NOTE]` callout accent. |
+| `calloutImportant` | `#D6B4D4` | `[!IMPORTANT]` callout accent. |
 | `cursor` | `#E6C27A` | Streaming block cursor `▌`. |
 | `candleInk` | `#1C1508` | Text on candle fills. |
 
@@ -249,15 +266,20 @@ Ship a few intentional motions — presence and hierarchy, not noise.
 
 ---
 
-## 8. Markdown subset (U07)
+## 8. Markdown block renderer (U07 rework)
 
-Render with in-house Compose `AnnotatedString` (no Markwon/WebView):
+Render with in-house pure-Kotlin parser (`MarkdownParser`, `CodeSyntaxHighlighter`, `MathFormatter`) and Compose block components (`MarkdownBody`, `MarkdownBlocks`) — zero Markwon/WebView dependencies:
 
-- Bold / italic
-- Headings (map to type roles)
-- Lists (ordered / unordered)
-- Fenced code → `mono` on `codeBg`
-- Links → `accent`, clickable
+- Headings (ATX `#`–`######` with subtle rule on H1/H2, Setext `===`/`---`) and horizontal rules (`---`, `***`, `___`, `<hr>`)
+- Paragraphs with hard breaks, backslash escapes, HTML entities, bold, italic (word-boundary safe for `snake_case`), bold+italic, strikethrough, underline, highlight, `<kbd>`, `<sup>`/`<sub>`, multi-backtick inline code (no injected literal spaces)
+- Nested bullet & ordered lists (preserving start index), continuation blocks, and GFM task checkboxes (`[ ]`/`[x]`)
+- Fenced code blocks (` ``` ` / `~~~`, 3+ fence chars) with header bar (normalized language + Wrap/Scroll toggle + one-tap Copy with feedback), horizontal scroll by default, non-selectable line-number gutter (3+ lines), collapse toggle (>30 lines), and offline Stillwater syntax highlighting (plus line-tinted `diff`/`patch`)
+- GFM pipe tables with column alignment, escaped pipes, pipes inside inline code, horizontal scroll, alternating row tint, and Copy-TSV action
+- Blockquotes and GitHub/Obsidian callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) with semantic left accent bars
+- Native Compose LaTeX math (display `$$...$$`/`\[...\]` with stacked fractions, radicals, scripts, big-op limits, matrices/cases; currency-safe inline `$...$`/`\(...\)`)
+- Collapsible `<details><summary>...</summary>...</details>` blocks and footnotes (`[^id]`)
+- Balanced-paren links, formatted labels, bare/angle autolinks with strict URL scheme allowlist (`http`/`https`/`mailto`/`tel`), and offline-safe image reference pills
+- Streaming tolerance for unclosed tail tokens, plus Reasoning rail (`compact = true`) and pretty-printed syntax-highlighted JSON in expanded Tool Call rows
 
 On parse failure: show plain text; never crash the turn list.
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -34,15 +36,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +67,7 @@ import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal data class UserAttachmentBadge(val kind: String, val label: String)
 internal data class ParsedUserTurn(val body: String, val attachments: List<UserAttachmentBadge>)
@@ -111,7 +117,28 @@ fun ChatTurnList(
     onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit = {},
 ) {
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
+    val nearBottomThresholdPx = with(LocalDensity.current) { 96.dp.roundToPx() }
+    val isNearBottom by remember(nearBottomThresholdPx) {
+        derivedStateOf { (scroll.maxValue - scroll.value) <= nearBottomThresholdPx }
+    }
+    var stickToBottom by remember { mutableStateOf(true) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+    var lastTurnCount by remember { mutableStateOf(turns.size) }
+    val showJumpToBottom by remember(nearBottomThresholdPx) {
+        derivedStateOf { !stickToBottom && !isNearBottom && scroll.maxValue > nearBottomThresholdPx }
+    }
+
+    LaunchedEffect(scroll.isScrollInProgress, isNearBottom, programmaticScroll) {
+        if (isNearBottom) {
+            stickToBottom = true
+        } else if (scroll.isScrollInProgress && !programmaticScroll) {
+            stickToBottom = false
+        }
+    }
     LaunchedEffect(
         turns.size,
         turns.lastOrNull()?.text,
@@ -119,42 +146,83 @@ fun ChatTurnList(
         turns.lastOrNull()?.streaming,
         turns.lastOrNull()?.toolCalls?.size,
     ) {
-        if (autoScroll && turns.isNotEmpty()) scroll.scrollTo(scroll.maxValue)
+        if (turns.size > lastTurnCount) {
+            stickToBottom = true
+        }
+        lastTurnCount = turns.size
+        if (autoScroll && stickToBottom && !scroll.isScrollInProgress && turns.isNotEmpty()) {
+            programmaticScroll = true
+            try {
+                scroll.scrollTo(scroll.maxValue)
+            } finally {
+                programmaticScroll = false
+            }
+        }
     }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(scroll),
-    ) {
-        if (turns.isEmpty()) {
-            EmptyConversation(
-                packageName = packageName,
-                modelReady = modelReady,
-                modelLoading = modelLoading,
-                selectedModelName = selectedModelName,
-                onOpenSettings = onOpenSettings,
-                onSuggest = onSuggest,
-            )
-        } else {
-            turns.forEachIndexed { index, turn ->
-                ChatTurn(
-                    turn = turn,
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(scroll),
+        ) {
+            if (turns.isEmpty()) {
+                EmptyConversation(
                     packageName = packageName,
-                    userMessageTag = userMessageTag,
-                    assistantMessageTag = assistantMessageTag,
-                    onRetryInterrupted = onRetryInterrupted,
-                    onOpenAttachment = onOpenAttachment,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = space.space2, vertical = space.turnY),
+                    modelReady = modelReady,
+                    modelLoading = modelLoading,
+                    selectedModelName = selectedModelName,
+                    onOpenSettings = onOpenSettings,
+                    onSuggest = onSuggest,
                 )
-                if (index < turns.lastIndex) {
-                    HorizontalDivider(
-                        color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
-                        thickness = 1.dp,
-                        modifier = Modifier.padding(horizontal = space.space2),
+            } else {
+                turns.forEachIndexed { index, turn ->
+                    ChatTurn(
+                        turn = turn,
+                        packageName = packageName,
+                        userMessageTag = userMessageTag,
+                        assistantMessageTag = assistantMessageTag,
+                        onRetryInterrupted = onRetryInterrupted,
+                        onOpenAttachment = onOpenAttachment,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = space.space2, vertical = space.turnY),
                     )
+                    if (index < turns.lastIndex) {
+                        HorizontalDivider(
+                            color = atlas.border.copy(alpha = 0.5f),
+                            thickness = 1.dp,
+                            modifier = Modifier.padding(horizontal = space.space2),
+                        )
+                    }
                 }
+            }
+        }
+        if (showJumpToBottom) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(space.space3)
+                    .minimumInteractiveComponentSize()
+                    .background(atlas.surfaceOverlay, MaterialTheme.shapes.extraLarge)
+                    .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.extraLarge)
+                    .clickable {
+                        stickToBottom = true
+                        programmaticScroll = true
+                        scope.launch {
+                            try {
+                                scroll.animateScrollTo(scroll.maxValue)
+                            } finally {
+                                programmaticScroll = false
+                            }
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.md_scroll_to_bottom),
+                    style = type.label,
+                    color = atlas.accent,
+                )
             }
         }
     }
@@ -201,24 +269,40 @@ fun ChatTurn(
                 }
             }
             SelectionContainer {
-                Text(
-                    text = parsed.body.ifBlank { turn.text },
-                    style = type.body,
-                    color = atlas.inkSoft,
-                    modifier = Modifier
-                        .drawBehind {
-                            drawLine(
-                                color = atlas.accent,
-                                start = Offset(0f, 0f),
-                                end = Offset(0f, size.height),
-                                strokeWidth = 2.dp.toPx(),
-                            )
-                        }
-                        .padding(start = space.space4)
-                        .then(if (bodyTag != null) Modifier.testTag(bodyTag) else Modifier)
-                        // History E2E uses By.desc(user text) for voice/transcript exposure.
-                        .semantics { contentDescription = turn.text },
-                )
+                val displayBody = parsed.body.ifBlank { turn.text }
+                val hasRichUserContent = remember(displayBody) {
+                    val firstTick = displayBody.indexOf('`')
+                    displayBody.contains("```") ||
+                        displayBody.contains("~~~") ||
+                        displayBody.contains("http://") ||
+                        displayBody.contains("https://") ||
+                        (firstTick >= 0 && displayBody.indexOf('`', firstTick + 1) > firstTick)
+                }
+                val userGutterMod = Modifier
+                    .drawBehind {
+                        drawLine(
+                            color = atlas.accent,
+                            start = Offset(0f, 0f),
+                            end = Offset(0f, size.height),
+                            strokeWidth = 2.dp.toPx(),
+                        )
+                    }
+                    .padding(start = space.space4)
+                    .then(if (bodyTag != null) Modifier.testTag(bodyTag) else Modifier)
+                    // History E2E uses By.desc(user text) for voice/transcript exposure.
+                    .semantics { contentDescription = turn.text }
+                if (hasRichUserContent) {
+                    Box(modifier = userGutterMod) {
+                        MarkdownBody(markdown = displayBody)
+                    }
+                } else {
+                    Text(
+                        text = displayBody,
+                        style = type.body,
+                        color = atlas.inkSoft,
+                        modifier = userGutterMod,
+                    )
+                }
             }
             if (attachmentRefs.isNotEmpty()) {
                 Spacer(Modifier.height(space.space2))
@@ -308,7 +392,7 @@ private fun AssistantAnswerColumn(
                     .semantics { contentDescription = turn.text },
             ) {
                 if (turn.text.isNotBlank()) {
-                    MarkdownBody(turn.text)
+                    MarkdownBody(markdown = turn.text, streaming = turn.streaming)
                 }
                 if (turn.streaming) {
                     StreamingCursor()
@@ -392,6 +476,7 @@ fun ToolCallTimeline(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ToolCallStepRow(
     call: ChatSnapshot.ToolCall,
@@ -422,13 +507,14 @@ private fun ToolCallStepRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .heightIn(min = 44.dp)
-            .padding(horizontal = space.space3, vertical = space.space2)
             .testTag("$packageName:id/tool_call_row"),
     ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .heightIn(min = 44.dp)
+                .padding(horizontal = space.space3, vertical = space.space2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (call.running) {
@@ -510,7 +596,7 @@ private fun ToolCallStepRow(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = space.space2),
+                    .padding(start = space.space3, end = space.space3, bottom = space.space2),
                 verticalArrangement = Arrangement.spacedBy(space.space2),
             ) {
                 HorizontalDivider(color = atlas.border, thickness = 1.dp)
@@ -537,44 +623,105 @@ private fun ToolCallStepRow(
                     }
                 }
                 if (call.argumentsJson.isNotBlank() && call.argumentsJson != "{}") {
+                    val prettyArgs = remember(call.argumentsJson) {
+                        CodeSyntaxHighlighter.prettyPrintJson(call.argumentsJson)
+                    }
+                    val highlightedArgs = remember(prettyArgs, atlas) {
+                        highlightCodeToAnnotatedString(prettyArgs, "JSON", atlas)
+                    }
+                    val argsScroll = rememberScrollState()
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.tool_call_arguments),
-                            style = type.label,
-                            color = atlas.inkMuted,
-                        )
+                        DisableSelection {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.tool_call_arguments),
+                                    style = type.label,
+                                    color = atlas.inkMuted,
+                                    modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                )
+                                CopyActionText(
+                                    textToCopy = prettyArgs,
+                                    clipLabel = stringResource(R.string.tool_call_arguments),
+                                )
+                            }
+                        }
                         SelectionContainer {
-                            Text(
-                                text = call.argumentsJson,
-                                style = type.mono,
-                                color = atlas.inkSoft,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(atlas.surface, MaterialTheme.shapes.small)
                                     .border(1.dp, atlas.border, MaterialTheme.shapes.small)
+                                    .horizontalScroll(argsScroll)
                                     .padding(horizontal = space.space2, vertical = space.space2),
-                            )
+                            ) {
+                                Text(
+                                    text = highlightedArgs,
+                                    style = type.mono,
+                                    color = atlas.inkSoft,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
                 if (cleanResult.isNotBlank()) {
+                    val isJsonResult = remember(cleanResult) {
+                        CodeSyntaxHighlighter.isLikelyJson(cleanResult)
+                    }
+                    val prettyResult = remember(cleanResult, isJsonResult) {
+                        if (isJsonResult) CodeSyntaxHighlighter.prettyPrintJson(cleanResult) else cleanResult
+                    }
+                    val highlightedResult = remember(prettyResult, isJsonResult, atlas) {
+                        if (isJsonResult) highlightCodeToAnnotatedString(prettyResult, "JSON", atlas) else null
+                    }
+                    val resultScroll = rememberScrollState()
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.tool_call_output),
-                            style = type.label,
-                            color = atlas.inkMuted,
-                        )
+                        DisableSelection {
+                            FlowRow(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.tool_call_output),
+                                    style = type.label,
+                                    color = atlas.inkMuted,
+                                    modifier = Modifier.padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                                )
+                                CopyActionText(
+                                    textToCopy = cleanResult,
+                                    clipLabel = stringResource(R.string.tool_call_output),
+                                )
+                            }
+                        }
                         SelectionContainer {
-                            Text(
-                                text = cleanResult,
-                                style = type.mono,
-                                color = atlas.ink,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(atlas.surface, MaterialTheme.shapes.small)
                                     .border(1.dp, atlas.border, MaterialTheme.shapes.small)
+                                    .then(if (isJsonResult) Modifier.horizontalScroll(resultScroll) else Modifier)
                                     .padding(horizontal = space.space2, vertical = space.space2),
-                            )
+                            ) {
+                                if (highlightedResult != null) {
+                                    Text(
+                                        text = highlightedResult,
+                                        style = type.mono,
+                                        color = atlas.ink,
+                                        softWrap = false,
+                                    )
+                                } else {
+                                    Text(
+                                        text = cleanResult,
+                                        style = type.mono,
+                                        color = atlas.ink,
+                                    )
+                                }
+                            }
                         }
                     }
                 } else if (call.running) {
@@ -599,17 +746,26 @@ fun ReasoningRail(
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     var expanded by remember { mutableStateOf(false) }
-    val preview = reasoning.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim().take(120)
+    val preview = remember(reasoning) {
+        val firstLine = reasoning.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().trim()
+        if (firstLine.isEmpty()) "" else {
+            MarkdownParser.plainText(MarkdownParser.parse(firstLine))
+                .replace('\n', ' ')
+                .trim()
+                .take(120)
+        }
+    }
     Column(
         modifier
             .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
-            .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-            .clickable { expanded = !expanded }
-            .heightIn(min = 48.dp)
-            .padding(horizontal = space.space4, vertical = space.space3),
+            .border(1.dp, atlas.border, MaterialTheme.shapes.medium),
     ) {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = space.space4, vertical = space.space3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -644,18 +800,24 @@ fun ReasoningRail(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = space.space4, end = space.space4, bottom = space.space3),
+            ) {
                 HorizontalDivider(
                     color = atlas.border,
                     thickness = 1.dp,
-                    modifier = Modifier.padding(vertical = space.space2),
+                    modifier = Modifier.padding(bottom = space.space2),
                 )
-                Text(
-                    text = reasoning,
-                    style = type.bodySmall,
-                    color = atlas.inkSoft,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SelectionContainer {
+                    MarkdownBody(
+                        markdown = reasoning,
+                        compact = true,
+                        streaming = streaming,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

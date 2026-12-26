@@ -1,7 +1,11 @@
 package com.notcherry.lfm3pocket
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
@@ -129,6 +134,91 @@ class ComposeTextReadableTest {
         assertDisplayedWithoutOverflow("Ustawienia")
     }
 
+    @Test fun markdownBlocksReadableAtFontScaleTwoEnglish() {
+        renderMarkdownSample(fontScale = 2f, widthDp = 320, locale = Locale.ENGLISH)
+        assertScrollableDisplayedWithoutOverflow("Kotlin")
+        assertScrollableDisplayedWithoutOverflow("Wrap")
+        assertAllScrollableDisplayedWithoutOverflow("Copy")
+        assertScrollableDisplayedWithoutOverflow("Table")
+        assertScrollableDisplayedWithoutOverflow("Formula")
+        assertScrollableDisplayedWithoutOverflow("Note")
+    }
+
+    @Test fun markdownBlocksReadableAtFontScaleTwoPolish() {
+        renderMarkdownSample(fontScale = 2f, widthDp = 320, locale = Locale.forLanguageTag("pl"))
+        assertScrollableDisplayedWithoutOverflow("Kotlin")
+        assertScrollableDisplayedWithoutOverflow("Zawijaj")
+        assertAllScrollableDisplayedWithoutOverflow("Kopiuj")
+        assertScrollableDisplayedWithoutOverflow("Tabela")
+        assertScrollableDisplayedWithoutOverflow("Wzór")
+        assertScrollableDisplayedWithoutOverflow("Uwaga")
+    }
+
+    private fun renderMarkdownSample(
+        fontScale: Float,
+        widthDp: Int,
+        locale: Locale,
+    ) {
+        val sample = """
+            # Release Notes
+            > [!NOTE]
+            > Offline block rendering works with **bold**, `snake_case`, and ${'$'}x^2${'$'}.
+
+            ```kotlin
+            fun greet(name: String): String {
+                val msg = "Hello, ${'$'}name"
+                return msg
+            }
+            ```
+
+            | Item | Status |
+            | :--- | ---: |
+            | Parser | Done |
+
+            $$
+            \frac{a + b}{c}
+            $$
+
+            - [x] Nested list
+              - Sub-item
+
+            <details>
+            <summary>More details</summary>
+            Hidden block text
+            </details>
+        """.trimIndent()
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.FontScale(fontScale)
+                    then DeviceConfigurationOverride.ForcedSize(DpSize(widthDp.dp, 1600.dp)),
+            ) {
+                val context = LocalContext.current
+                val configuration = Configuration(LocalConfiguration.current).apply {
+                    setLocale(locale)
+                    this.fontScale = fontScale
+                    screenWidthDp = widthDp
+                    screenHeightDp = 1600
+                }
+                val localized = context.createConfigurationContext(configuration)
+                CompositionLocalProvider(
+                    LocalContext provides localized,
+                    LocalConfiguration provides configuration,
+                ) {
+                    PocketTheme {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(8.dp),
+                        ) {
+                            MarkdownBody(markdown = sample)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun assertDisplayedWithoutOverflow(text: String) {
         assertReadable(text, scroll = false)
     }
@@ -137,26 +227,42 @@ class ComposeTextReadableTest {
         assertReadable(text, scroll = true)
     }
 
+    private fun assertAllScrollableDisplayedWithoutOverflow(text: String) {
+        val nodes = compose.onAllNodesWithText(text)
+        val count = nodes.fetchSemanticsNodes().size
+        assertTrue("expected at least one node for: $text", count > 0)
+        for (idx in 0 until count) {
+            val interaction = nodes[idx]
+            interaction.performScrollTo()
+            interaction.assertIsDisplayed()
+            assertNodeLayoutUnclipped(interaction, "$text[$idx]")
+        }
+    }
+
     private fun assertReadable(text: String, scroll: Boolean) {
         val interaction = compose.onNodeWithText(text)
         if (scroll) interaction.performScrollTo()
         interaction.assertIsDisplayed()
+        assertNodeLayoutUnclipped(interaction, text)
+    }
+
+    private fun assertNodeLayoutUnclipped(interaction: androidx.compose.ui.test.SemanticsNodeInteraction, label: String) {
         val layouts = mutableListOf<TextLayoutResult>()
         val node = interaction.fetchSemanticsNode()
         val fetched = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
             ?.action
             ?.invoke(layouts)
             ?: false
-        assertTrue("no TextLayoutResult for: $text", fetched && layouts.isNotEmpty())
+        assertTrue("no TextLayoutResult for: $label", fetched && layouts.isNotEmpty())
         val layout = layouts[0]
         val nodeH = node.boundsInRoot.height
         val nodeW = node.boundsInRoot.width
         assertTrue(
-            "Compose text clipped vertically: $text layoutH=${layout.size.height} nodeH=$nodeH",
+            "Compose text clipped vertically: $label layoutH=${layout.size.height} nodeH=$nodeH",
             layout.size.height <= nodeH + 3f,
         )
         assertTrue(
-            "Compose text clipped horizontally: $text layoutW=${layout.size.width} nodeW=$nodeW lines=${layout.lineCount}",
+            "Compose text clipped horizontally: $label layoutW=${layout.size.width} nodeW=$nodeW lines=${layout.lineCount}",
             layout.lineCount > 1 || layout.size.width <= nodeW + 3f,
         )
     }

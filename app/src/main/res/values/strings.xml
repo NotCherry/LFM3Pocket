@@ -438,4 +438,20 @@ com.whatsapp</string>
     <string name="settings_mode_normal_hint">Showing everyday essentials. Switch to Advanced for inference tuning, background runtime, MCP servers, and diagnostics.</string>
     <string name="settings_mode_advanced_hint">Power-user controls for inference speed, vision images, background runtime, external tools, and diagnostics.</string>
     <string name="settings_switch_to_advanced">Open Advanced settings</string>
+    <string name="md_copied">Copied</string>
+    <string name="md_wrap">Wrap</string>
+    <string name="md_nowrap">Scroll</string>
+    <string name="md_code_plain">Code</string>
+    <string name="md_expand_lines">Show all %1$d lines</string>
+    <string name="md_collapse_lines">Collapse</string>
+    <string name="md_callout_note">Note</string>
+    <string name="md_callout_tip">Tip</string>
+    <string name="md_callout_important">Important</string>
+    <string name="md_callout_warning">Warning</string>
+    <string name="md_callout_caution">Caution</string>
+    <string name="md_details_default">Details</string>
+    <string name="md_image_label">Image</string>
+    <string name="md_table_label">Table</string>
+    <string name="md_math_label">Formula</string>
+    <string name="md_scroll_to_bottom">Latest ↓</string>
 </resources>

@@ -19,6 +19,22 @@ class MarkdownParserPropertyTest {
     }
 
     @Test(timeout = TestTimeouts.PROPERTY_TEST_MS.toLong())
+    fun streamingAndDelimiterStressNeverThrows() {
+        val alphabet = "*_~`[]()|>#$\\\n-+=:;<>{}^!a1 "
+        PropertyTestHarness.run(
+            caseName = "markdownStreamingStress",
+            reproTestFilter = "com.notcherry.lfm3pocket.MarkdownParserPropertyTest.streamingAndDelimiterStressNeverThrows",
+        ) { rng: Random, _: Int ->
+            val len = rng.nextInt(400)
+            val sb = StringBuilder(len)
+            for (i in 0 until len) sb.append(alphabet[rng.nextInt(alphabet.length)])
+            val source = sb.toString()
+            MarkdownParser.plainText(MarkdownParser.parse(source, streaming = true))
+            MarkdownParser.plainText(MarkdownParser.parse(source, streaming = false))
+        }
+    }
+
+    @Test(timeout = TestTimeouts.PROPERTY_TEST_MS.toLong())
     fun plainAlphanumericInputPreservesOrder() {
         PropertyTestHarness.run(
             caseName = "markdownPlainOrder",

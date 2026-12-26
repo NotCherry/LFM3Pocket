@@ -438,4 +438,20 @@ com.whatsapp</string>
     <string name="settings_mode_normal_hint">Wyświetlane są podstawowe opcje. Przełącz na Zaawansowane, aby dostosować parametry modelu, działanie w tle, serwery MCP i diagnostykę.</string>
     <string name="settings_mode_advanced_hint">Opcje dla zaawansowanych: wydajność modelu, obrazy wizji, działanie w tle, narzędzia zewnętrzne i diagnostyka.</string>
     <string name="settings_switch_to_advanced">Otwórz ustawienia zaawansowane</string>
+    <string name="md_copied">Skopiowano</string>
+    <string name="md_wrap">Zawijaj</string>
+    <string name="md_nowrap">Przewijaj</string>
+    <string name="md_code_plain">Kod</string>
+    <string name="md_expand_lines">Pokaż wszystkie %1$d linii</string>
+    <string name="md_collapse_lines">Zwiń</string>
+    <string name="md_callout_note">Uwaga</string>
+    <string name="md_callout_tip">Wskazówka</string>
+    <string name="md_callout_important">Ważne</string>
+    <string name="md_callout_warning">Ostrzeżenie</string>
+    <string name="md_callout_caution">Uwaga krytyczna</string>
+    <string name="md_details_default">Szczegóły</string>
+    <string name="md_image_label">Obraz</string>
+    <string name="md_table_label">Tabela</string>
+    <string name="md_math_label">Wzór</string>
+    <string name="md_scroll_to_bottom">Najnowsze ↓</string>
 </resources>
