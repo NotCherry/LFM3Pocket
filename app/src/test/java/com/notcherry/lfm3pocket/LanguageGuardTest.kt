@@ -59,4 +59,32 @@ class LanguageGuardTest {
             ),
         )
     }
+
+    @Test
+    fun polishRepliesWithCodeBlocksAndDiacriticsAreNotMismatches() {
+        val withCode = """
+            Oto przykład:
+            ```python
+            import asyncio
+            def check(items):
+                for x in items:
+                    if not x:
+                        return False
+                return True
+            ```
+        """.trimIndent()
+        assertFalse(LanguageGuard.isMismatch(withCode, "pl"))
+        assertFalse(
+            LanguageGuard.isMismatch(
+                "Potwierdzam: Alpha → Otter, Beta → Cedar",
+                "pl",
+            ),
+        )
+        assertTrue(
+            LanguageGuard.isMismatch(
+                "I do not have access to the current time right now.",
+                "pl",
+            ),
+        )
+    }
 }

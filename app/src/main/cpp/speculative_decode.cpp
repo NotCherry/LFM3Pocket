@@ -1,10 +1,12 @@
 #include "speculative_decode.h"
 #include "repetition_guard.h"
+#include "reasoning_budget.h"
 #include "suffix_drafter.h"
 #include "neural_drafter.h"
 
 #include <jni.h>
 #include <algorithm>
+#include <chrono>
 #include <memory>
 #if defined(__ANDROID__)
 #include <android/log.h>
@@ -320,7 +322,8 @@ bool generate_ngram_mod(
         const std::vector<llama_token> * session_prior,
         spec::NeuralDrafter * neural_drafter,
         spec::AdaptiveSuffixDrafter * reusable_suffix_drafter,
-        bool * hit_think_trigger) {
+        bool * hit_think_trigger,
+        ThinkBlockTracker * think_tracker) {
     if (hit_stop_trigger) *hit_stop_trigger = false;
     if (hit_think_trigger) *hit_think_trigger = false;
     if (handoff_needs_reprefill) *handoff_needs_reprefill = false;
@@ -428,10 +431,22 @@ bool generate_ngram_mod(
     int dbg_neural_drafted = 0, dbg_neural_accepted = 0;
     int dbg_suffix_calls = 0, dbg_suffix_drafted = 0, dbg_suffix_accepted = 0;
     int dbg_inject_fail = 0;
+    int dbg_force_closed = 0;
+#if defined(__ANDROID__)
+    double dbg_suffix_us = 0.0;
+    double dbg_draft_us = 0.0;
+    double dbg_verify_us = 0.0;
+    double dbg_inject_us = 0.0;
+    using SteadyClock = std::chrono::steady_clock;
+    auto elapsed_us = [](SteadyClock::time_point t0) -> double {
+        return std::chrono::duration<double, std::micro>(SteadyClock::now() - t0).count();
+    };
+#endif
     bool has_eos = false;
     const bool watch_stop = !stop_trigger.empty();
-    const bool watch_think = hit_think_trigger != nullptr;
-    const bool watch_trigger = watch_stop || watch_think;
+    const bool watch_think_handoff = hit_think_trigger != nullptr;
+    const bool watch_think_budget = think_tracker != nullptr && think_tracker->budget() > 0;
+    const bool watch_trigger = watch_stop || watch_think_handoff || watch_think_budget;
     const size_t trigger_keep = std::max<size_t>(16, stop_trigger.size());
     std::string trigger_tail;
     generated.clear();
@@ -504,11 +519,23 @@ bool generate_ngram_mod(
         bool used_suffix = false;
         bool used_neural = false;
         const bool neural_active = neural_drafter && !neural_drafter->is_backed_off();
+#if defined(__ANDROID__)
+        const auto t_suffix_start = SteadyClock::now();
+#endif
         suffix_drafter.draft(id_last, n_draft_max, draft, neural_active ? 6 : 3);
+#if defined(__ANDROID__)
+        dbg_suffix_us += elapsed_us(t_suffix_start);
+#endif
         if (!draft.empty()) {
             used_suffix = true;
         } else if (neural_active && n_draft_max >= 1) {
+#if defined(__ANDROID__)
+            const auto t_draft_start = SteadyClock::now();
+#endif
             neural_drafter->draft(id_last, static_cast<llama_pos>(batch_id_last_pos), n_draft_max, draft);
+#if defined(__ANDROID__)
+            dbg_draft_us += elapsed_us(t_draft_start);
+#endif
             used_neural = true;
         }
         // Defense-in-depth: never pass any out-of-target-vocab token to llama_process().
@@ -523,6 +550,9 @@ bool generate_ngram_mod(
             if (stats) stats->n_eval_tokens += 1;
         }
 
+#if defined(__ANDROID__)
+        const auto t_verify_start = SteadyClock::now();
+#endif
         if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
             error = "Model failed while decoding response";
             break;
@@ -530,6 +560,9 @@ bool generate_ngram_mod(
 
         const size_t n_draft = draft.size();
         std::vector<llama_token> ids = sample_and_accept_n(smpl.get(), ctx, vocab, draft);
+#if defined(__ANDROID__)
+        dbg_verify_us += elapsed_us(t_verify_start);
+#endif
         if (ids.empty()) {
             error = "Sampling failed during speculation";
             break;
@@ -562,10 +595,17 @@ bool generate_ngram_mod(
             for (int i = 0; i + 1 < n_committed && static_cast<size_t>(i) < draft.size(); ++i) {
                 committed_inputs.push_back(draft[static_cast<size_t>(i)]);
             }
-            if (!neural_drafter->on_target_decoded(
+#if defined(__ANDROID__)
+            const auto t_inject_start = SteadyClock::now();
+#endif
+            const bool injected = neural_drafter->on_target_decoded(
                     committed_inputs.data(),
                     static_cast<llama_pos>(batch_id_last_pos),
-                    static_cast<int32_t>(committed_inputs.size()))) {
+                    static_cast<int32_t>(committed_inputs.size()));
+#if defined(__ANDROID__)
+            dbg_inject_us += elapsed_us(t_inject_start);
+#endif
+            if (!injected) {
                 ++dbg_inject_fail;
                 // Non-fatal: reset draft KV if feature injection ever fails; suffix drafter continues.
                 neural_drafter->reset_kv();
@@ -573,6 +613,7 @@ bool generate_ngram_mod(
         }
 
         int n_output = 0;
+        bool forced_closed_this_round = false;
         for (int i = 0; i < n_committed; ++i) {
             const llama_token t = ids[static_cast<size_t>(i)];
             if (llama_vocab_is_eog(vocab, t)) {
@@ -594,11 +635,11 @@ bool generate_ngram_mod(
                 if (delivery && delivery->error && !delivery->error->empty()) break;
             }
 
-            if (watch_trigger && !piece_text.empty()) {
+            if ((watch_stop || watch_think_handoff) && !piece_text.empty()) {
                 trigger_tail.append(piece_text);
                 const bool matched_stop = watch_stop && trigger_tail.find(stop_trigger) != std::string::npos;
                 bool matched_think = false;
-                if (!matched_stop && watch_think) {
+                if (!matched_stop && watch_think_handoff) {
                     const size_t open_pos = trigger_tail.rfind("<think>");
                     if (open_pos != std::string::npos
                             && trigger_tail.find("</think>", open_pos + 7) == std::string::npos) {
@@ -643,6 +684,116 @@ bool generate_ngram_mod(
                 }
             }
 
+            if (watch_think_budget && !piece_text.empty()) {
+                think_tracker->observe(piece_text);
+                if (think_tracker->should_force_close()) {
+                    static constexpr const char kCloseThink[] = "</think>\n";
+                    static constexpr int32_t kCloseThinkLen = static_cast<int32_t>(sizeof(kCloseThink) - 1);
+                    const int eval_pos = batch_id_last_pos + i + 1;
+                    int close_count = llama_tokenize(vocab, kCloseThink, kCloseThinkLen, nullptr, 0, false, true);
+                    if (close_count < 0) close_count = -close_count;
+                    if (close_count > 0
+                            && eval_pos + close_count + 1 < context_tokens
+                            && static_cast<int>(generated.size()) + close_count < max_new_tokens) {
+                        std::vector<llama_token> close_tokens(static_cast<size_t>(close_count));
+                        const int converted_close = llama_tokenize(
+                                vocab, kCloseThink, kCloseThinkLen,
+                                close_tokens.data(), close_count, false, true);
+                        if (converted_close > 0) {
+                            close_tokens.resize(static_cast<size_t>(converted_close));
+                            bool inject_ok = trim_kv_tail(eval_pos);
+                            if (inject_ok) {
+                                llama_batch_ext_clear(batch_tgt.get());
+                                for (size_t j = 0; j < close_tokens.size(); ++j) {
+                                    const llama_token etok = (j == 0) ? t : close_tokens[j - 1];
+                                    const int32_t idx = llama_batch_ext_add_token(batch_tgt.get(), seq_id, etok);
+                                    const llama_pos positions[4] = { eval_pos + static_cast<int>(j), 0, 0, 0 };
+                                    llama_batch_ext_set_pos(batch_tgt.get(), idx, positions);
+                                    llama_batch_ext_set_output_logits(
+                                            batch_tgt.get(), idx, j + 1 == close_tokens.size());
+                                }
+                                if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
+                                    inject_ok = false;
+                                }
+                            }
+                            if (!inject_ok) {
+                                if (delivery && delivery->env && delivery->pending) {
+                                    delivery->pending->append(kCloseThink, static_cast<size_t>(kCloseThinkLen));
+                                    const std::u16string chunk = decode_utf8_prefix(*delivery->pending);
+                                    if (!chunk.empty()) {
+                                        deliver_piece(delivery->env, delivery->sink, delivery->on_token,
+                                                      *delivery->pending, chunk, *delivery->error);
+                                    }
+                                }
+                                generated.insert(generated.end(), close_tokens.begin(), close_tokens.end());
+                                think_tracker->mark_forced_closed();
+                                ++dbg_force_closed;
+                                if (handoff_needs_reprefill) {
+                                    *handoff_needs_reprefill = true;
+                                } else {
+                                    error = "Cannot trim KV tail during thinking force-close";
+                                }
+                                has_eos = true;
+                                break;
+                            }
+                            try {
+                                for (llama_token ct : close_tokens) {
+                                    llama_sampler_accept(smpl.get(), ct);
+                                }
+                            } catch (...) {}
+                            if (neural_drafter) {
+                                std::vector<llama_token> inject_toks;
+                                inject_toks.reserve(close_tokens.size());
+                                inject_toks.push_back(t);
+                                for (size_t j = 0; j + 1 < close_tokens.size(); ++j) {
+                                    inject_toks.push_back(close_tokens[j]);
+                                }
+#if defined(__ANDROID__)
+                                const auto t_inject_start = SteadyClock::now();
+#endif
+                                const bool d_ok = neural_drafter->on_target_decoded(
+                                        inject_toks.data(),
+                                        static_cast<llama_pos>(eval_pos),
+                                        static_cast<int32_t>(inject_toks.size()));
+#if defined(__ANDROID__)
+                                dbg_inject_us += elapsed_us(t_inject_start);
+#endif
+                                if (!d_ok) {
+                                    ++dbg_inject_fail;
+                                    neural_drafter->reset_kv();
+                                }
+                            }
+                            if (delivery && delivery->env && delivery->pending) {
+                                delivery->pending->append(kCloseThink, static_cast<size_t>(kCloseThinkLen));
+                                const std::u16string chunk = decode_utf8_prefix(*delivery->pending);
+                                if (!chunk.empty()) {
+                                    deliver_piece(delivery->env, delivery->sink, delivery->on_token,
+                                                  *delivery->pending, chunk, *delivery->error);
+                                }
+                                if (delivery->error && !delivery->error->empty()) {
+                                    has_eos = true;
+                                    break;
+                                }
+                            }
+                            for (llama_token ct : close_tokens) {
+                                prompt_tgt.push_back(id_last);
+                                suffix_drafter.observe_token(id_last);
+                                id_last = ct;
+                                generated.push_back(ct);
+                                n_output += 1;
+                            }
+                            n_past = eval_pos + static_cast<int>(close_tokens.size());
+                            if (stats) stats->n_eval_tokens += static_cast<int>(close_tokens.size());
+                            think_tracker->mark_forced_closed();
+                            ++dbg_force_closed;
+                            forced_closed_this_round = true;
+                            break;
+                        }
+                    }
+                    think_tracker->mark_forced_closed();
+                }
+            }
+
             if (static_cast<int>(generated.size()) >= max_new_tokens
                     || has_verbatim_token_loop(generated)) {
                 has_eos = true;
@@ -652,7 +803,7 @@ bool generate_ngram_mod(
             }
         }
 
-        if (!has_eos && error.empty()) {
+        if (!has_eos && error.empty() && !forced_closed_this_round) {
             n_past = batch_id_last_pos + n_committed;
             if (!trim_kv_tail(n_past)) {
                 error = "Cannot trim KV tail during prompt lookup (hybrid memory)";
@@ -669,11 +820,16 @@ bool generate_ngram_mod(
 
 #if defined(__ANDROID__)
     __android_log_print(ANDROID_LOG_DEBUG, "HanamiSpec",
-            "done gen=%zu rounds=%d neural(calls=%d empty=%d acc=%d/%d backed_off=%d inj_fail=%d) suffix(calls=%d acc=%d/%d)",
+            "done gen=%zu rounds=%d neural(calls=%d empty=%d acc=%d/%d backed_off=%d inj_fail=%d) "
+            "suffix(calls=%d acc=%d/%d) force_close=%d "
+            "time_ms(suffix=%.1f draft=%.1f verify=%.1f inject=%.1f)",
             generated.size(), dbg_rounds, dbg_neural_calls, dbg_neural_empty,
             dbg_neural_accepted, dbg_neural_drafted,
             (neural_drafter && neural_drafter->is_backed_off()) ? 1 : 0,
-            dbg_inject_fail, dbg_suffix_calls, dbg_suffix_accepted, dbg_suffix_drafted);
+            dbg_inject_fail, dbg_suffix_calls, dbg_suffix_accepted, dbg_suffix_drafted,
+            dbg_force_closed,
+            dbg_suffix_us / 1000.0, dbg_draft_us / 1000.0,
+            dbg_verify_us / 1000.0, dbg_inject_us / 1000.0);
 #endif
 
     finish_session();

@@ -313,4 +313,15 @@ class RequestLedgerTest {
             RequestLedger.missingEntries("pavlova", entries, 3).map { it.seq },
         )
     }
+
+    @Test
+    fun stripEchoRemovesUnicodeDashReqIdVariants() {
+        val echoed = """
+            **REQ${'\u2011'}1:** Potwierdzam trzy kody projektu
+            REQ${'\u2013'}2: Zwierzę związane z Alpha
+            Oto właściwa odpowiedź.
+        """.trimIndent()
+        assertEquals("Oto właściwa odpowiedź.", RequestLedger.stripEcho(echoed))
+        assertEquals("OK.", RequestLedger.stripEcho("REQ-1: only echo"))
+    }
 }

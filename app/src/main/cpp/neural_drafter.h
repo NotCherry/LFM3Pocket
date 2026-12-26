@@ -266,19 +266,22 @@ public:
                 if (llama_model_meta_val_str(model_dft, "dflash.has_confidence_head", buf, sizeof(buf)) >= 0) {
                     drafter->has_confidence_head_ = (std::strcmp(buf, "true") == 0);
                 }
-                // Match official LiquidAI/LFM3-1.7B-DSpark-GGUF (--spec-draft-n-max 9)
-                // while keeping confidence-head pruning (0.50) so mobile CPU verification batches
-                // stay small and only high-probability tokens pay verification cost.
-                drafter->conf_p_min_ = drafter->has_confidence_head_ ? 0.50f : 0.0f;
+                // Keep confidence-head pruning (0.40) and smaller CPU verification batches (5)
+                // so mobile CPU neural draft + verify stays fast; full block stays enabled on GPU.
+                drafter->conf_p_min_ = drafter->has_confidence_head_ ? 0.40f : 0.0f;
                 const int32_t block_cap = drafter->sample_from_anchor_
                         ? drafter->block_size_ : (drafter->block_size_ - 1);
-                drafter->max_draft_ = std::min<int32_t>(block_cap, 9);
+                drafter->max_draft_ = use_gpu
+                        ? std::min<int32_t>(block_cap, 9)
+                        : std::min<int32_t>(block_cap, 5);
             } else if (kind == NeuralDraftKind::DFLASH2) {
                 drafter->selector_top_k_ = llama_model_dflash_selector_top_k(model_dft);
-                drafter->max_draft_ = drafter->block_size_ - 1;
-                // Lightweight softmax cutoff on mobile CPU so low-confidence tail tokens
-                // do not waste target verification compute.
-                drafter->conf_p_min_ = use_gpu ? 0.0f : 0.25f;
+                // Mobile CPU verify cost scales steeply with block size; cap at 5 drafts with a
+                // 0.45 confidence cutoff on CPU while keeping the full block on GPU backends.
+                drafter->max_draft_ = use_gpu
+                        ? (drafter->block_size_ - 1)
+                        : std::min<int32_t>(drafter->block_size_ - 1, 5);
+                drafter->conf_p_min_ = use_gpu ? 0.0f : 0.45f;
             } else {
                 drafter->max_draft_ = drafter->block_size_ - 1;
             }
@@ -353,17 +356,28 @@ public:
         turn_drafted_ = 0;
         turn_accepted_ = 0;
         turn_calls_ = 0;
+        turn_non_empty_calls_ = 0;
+        turn_consecutive_empty_ = 0;
         turn_backoff_active_ = false;
     }
 
-    // Every neural draft forward costs ~25-40% of a target decode step on mobile CPU.
-    // Count calls (including ones the confidence head rejected) and pause neural drafting
-    // for the turn if average accepted tokens per call falls below 1.4 (net slowdown).
+    // Do not penalize confidence-head 0-draft skips against the acceptance ratio (only back off
+    // after 16 consecutive empties). For non-empty rounds, pause neural drafting and hand off to
+    // zero-RAM Adaptive Suffix if average accepted tokens/call falls below 1.8 after 10 rounds.
     void on_draft_call(size_t n_drafted, size_t n_accepted) {
         ++turn_calls_;
+        if (n_drafted == 0) {
+            ++turn_consecutive_empty_;
+            if (turn_consecutive_empty_ >= 16) {
+                turn_backoff_active_ = true;
+            }
+            return;
+        }
+        turn_consecutive_empty_ = 0;
+        ++turn_non_empty_calls_;
         turn_drafted_ += n_drafted;
         turn_accepted_ += n_accepted;
-        if (turn_calls_ >= 8 && turn_accepted_ * 10 < turn_calls_ * 14) {
+        if (turn_non_empty_calls_ >= 10 && turn_accepted_ * 10 < turn_non_empty_calls_ * 18) {
             turn_backoff_active_ = true;
         }
     }
@@ -398,13 +412,16 @@ public:
     }
 
     void trim_kv(llama_pos from_pos) {
-        synced_kv_pos_ = std::min(synced_kv_pos_, std::max<llama_pos>(0, from_pos));
+        const llama_pos clamped_pos = std::max<llama_pos>(0, from_pos);
+        if (clamped_pos < synced_kv_pos_) {
+            synced_kv_pos_ = clamped_pos;
+        }
         if (!ctx_dft_) return;
         llama_memory_t mem = llama_get_memory(ctx_dft_);
         if (mem) {
             const llama_pos mx = llama_memory_seq_pos_max(mem, 0);
-            if (mx >= from_pos) {
-                if (!llama_memory_seq_rm(mem, 0, from_pos, -1)) {
+            if (mx >= clamped_pos) {
+                if (!llama_memory_seq_rm(mem, 0, clamped_pos, -1)) {
                     // Hybrid LFM memory may reject partial sequence trims; clear KV completely
                     // so stale cells are never reused on subsequent draft passes.
                     reset_kv();
@@ -412,8 +429,8 @@ public:
                 }
             }
         }
-        if (from_pos >= 0 && static_cast<size_t>(from_pos) < simple_tokens_.size()) {
-            simple_tokens_.resize(static_cast<size_t>(from_pos));
+        if (static_cast<size_t>(clamped_pos) < simple_tokens_.size()) {
+            simple_tokens_.resize(static_cast<size_t>(clamped_pos));
         }
     }
 
@@ -792,6 +809,8 @@ private:
     size_t turn_drafted_ = 0;
     size_t turn_accepted_ = 0;
     size_t turn_calls_ = 0;
+    size_t turn_non_empty_calls_ = 0;
+    size_t turn_consecutive_empty_ = 0;
     bool turn_backoff_active_ = false;
 
     // DSpark / DFlash / DFlash2 metadata & buffers

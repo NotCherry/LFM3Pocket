@@ -117,7 +117,7 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     private int sessionEpoch;
     private final AtomicInteger conversationEpoch = new AtomicInteger();
     private String pendingQuestion = "";
-    private int pendingMax = 512;
+    private int pendingMax = 0;
     private String lastTranscript = "";
     private String lastStatus = "";
     private boolean lastGenerating;
@@ -1293,7 +1293,10 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
         }
         if (isGenerating()) return;
         ensureSession();
-        int maxTokens = pendingMax > 0 ? pendingMax : InferenceSettings.DEFAULT.maxTokens;
+        InferenceSettings settings = session.inferenceSettings();
+        int maxTokens = pendingMax > 0
+                ? pendingMax
+                : (settings != null ? settings.maxTokens : InferenceSettings.DEFAULT.maxTokens);
         SearchConfig searchConfig = SearchConfig.fromPreferences(preferences.raw());
         boolean searchEnabled = searchConfig.isReady();
         String endpoint = searchEnabled ? searchConfig.endpoint : "";

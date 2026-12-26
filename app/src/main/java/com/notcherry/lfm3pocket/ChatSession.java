@@ -368,7 +368,7 @@ public final class ChatSession {
         this.inferenceSettingsSupplier = supplier == null
                 ? () -> InferenceSettings.DEFAULT : supplier;
     }
-    private InferenceSettings inferenceSettings() {
+    InferenceSettings inferenceSettings() {
         java.util.function.Supplier<InferenceSettings> supplier = inferenceSettingsSupplier;
         InferenceSettings settings = supplier == null ? null : supplier.get();
         return settings == null ? InferenceSettings.DEFAULT : settings;
@@ -945,9 +945,16 @@ public final class ChatSession {
         }
         boolean hasAttachments=docContext || !replyMedia.isEmpty();
         boolean casualGreeting=!hasAttachments && LfmToolCatalog.isCasualGreetingOrAck(intentText);
-        boolean useToolLoop=host!=null && (toolModeEngaged
-                || LfmToolCatalog.shouldEngageToolMode(intentText,useSearch,caps,hasAttachments));
-        if(useToolLoop) toolModeEngaged=true;
+        boolean intentWantsTools=LfmToolCatalog.shouldEngageToolMode(intentText,useSearch,caps,hasAttachments);
+        boolean searchReady=useSearch || (caps!=null && caps.webSearchEnabled);
+        boolean topicReset=!searchReady && !hasAttachments
+                && (casualGreeting || LfmToolIntentGate.isCodingOrEducationalPrompt(intentText));
+        boolean useToolLoop=host!=null && (intentWantsTools || (toolModeEngaged && !topicReset));
+        if(useToolLoop) {
+            toolModeEngaged=true;
+        } else if(topicReset) {
+            toolModeEngaged=false;
+        }
         if(useSearch && !useToolLoop && !casualGreeting && !turn.cancelled) {
             String searchQuestion=speechTranscript!=null && DEFAULT_VOICE_QUESTION.equals(question)
                     ?speechTranscript:question;

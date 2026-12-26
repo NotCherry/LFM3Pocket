@@ -1,6 +1,7 @@
 package com.notcherry.lfm3pocket
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,10 +30,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -64,6 +69,7 @@ import com.notcherry.lfm3pocket.ui.theme.StillwaterMono
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 
 /**
@@ -131,15 +137,7 @@ fun ChatTurnList(
 ) {
     val scroll = rememberScrollState()
     val space = MaterialTheme.atlasSpacing
-    LaunchedEffect(
-        turns.size,
-        turns.lastOrNull()?.text,
-        turns.lastOrNull()?.reasoning,
-        turns.lastOrNull()?.streaming,
-        turns.lastOrNull()?.toolCalls?.size,
-    ) {
-        if (autoScroll && turns.isNotEmpty()) scroll.scrollTo(scroll.maxValue)
-    }
+    AutoScrollToBottomEffect(scroll = scroll, turns = turns, autoScroll = autoScroll)
     Column(
         modifier
             .fillMaxWidth()
@@ -156,23 +154,25 @@ fun ChatTurnList(
             )
         } else {
             turns.forEachIndexed { index, turn ->
-                ChatTurn(
-                    turn = turn,
-                    packageName = packageName,
-                    userMessageTag = userMessageTag,
-                    assistantMessageTag = assistantMessageTag,
-                    onRetryInterrupted = onRetryInterrupted,
-                    onOpenAttachment = onOpenAttachment,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = space.turnY),
-                )
-                if (index < turns.lastIndex) {
-                    HorizontalDivider(
-                        color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
-                        thickness = 1.dp,
-                        modifier = Modifier,
+                key(turn.turnId ?: index) {
+                    ChatTurn(
+                        turn = turn,
+                        packageName = packageName,
+                        userMessageTag = userMessageTag,
+                        assistantMessageTag = assistantMessageTag,
+                        onRetryInterrupted = onRetryInterrupted,
+                        onOpenAttachment = onOpenAttachment,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = space.turnY),
                     )
+                    if (index < turns.lastIndex) {
+                        HorizontalDivider(
+                            color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
+                            thickness = 1.dp,
+                            modifier = Modifier,
+                        )
+                    }
                 }
             }
             val lastTurn = turns.lastOrNull()
@@ -513,3 +513,52 @@ private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: Stri
         )
     }
 }
+
+@Composable
+private fun AutoScrollToBottomEffect(
+    scroll: ScrollState,
+    turns: List<ChatSnapshot.Turn>,
+    autoScroll: Boolean,
+) {
+    val isAtBottom by remember {
+        derivedStateOf { scroll.maxValue - scroll.value <= AUTO_SCROLL_THRESHOLD_PX }
+    }
+    var pinnedToBottom by remember { mutableStateOf(true) }
+    var lastTurnCount by remember { mutableIntStateOf(turns.size) }
+    LaunchedEffect(scroll) {
+        var prevValue = scroll.value
+        snapshotFlow { scroll.value to scroll.maxValue }
+            .collect { (value, max) ->
+                if (value < prevValue) {
+                    pinnedToBottom = max - value <= AUTO_SCROLL_THRESHOLD_PX
+                } else if (max - value <= AUTO_SCROLL_THRESHOLD_PX) {
+                    pinnedToBottom = true
+                }
+                prevValue = value
+            }
+    }
+    val lastTurn = turns.lastOrNull()
+    val firstTurnId = turns.firstOrNull()?.turnId
+    LaunchedEffect(
+        turns.size,
+        firstTurnId,
+        lastTurn?.text,
+        lastTurn?.reasoning,
+        lastTurn?.streaming,
+        lastTurn?.toolCalls?.size,
+    ) {
+        val turnAdded = turns.size > lastTurnCount
+        val threadSwitched = turns.size < lastTurnCount
+        lastTurnCount = turns.size
+        if (turnAdded || threadSwitched) pinnedToBottom = true
+        val shouldScroll = turnAdded || threadSwitched || (!scroll.isScrollInProgress && (pinnedToBottom || isAtBottom))
+        if (autoScroll && turns.isNotEmpty() && shouldScroll) {
+            withFrameNanos { }
+            if (!scroll.isScrollInProgress) {
+                scroll.scrollTo(scroll.maxValue)
+            }
+        }
+    }
+}
+
+private const val AUTO_SCROLL_THRESHOLD_PX = 120

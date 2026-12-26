@@ -48,20 +48,27 @@ object LanguageGuard {
         "es" to "ñ¡¿",
         "pt-br" to "ãõçà",
         "de" to "äöüß",
+        "pl" to "ąćęłńóśźż",
     )
+    private val FENCED_CODE = Regex("```[\\s\\S]*?(?:```|$)")
+    private val INLINE_CODE = Regex("`[^`\\n]*`")
     private val WORD = Regex("""[^\W\d_]+""")
     private val WORD_LANGUAGE_COUNT: Map<String, Int> =
         STOPWORDS.values.flatMap { it }.groupingBy { it }.eachCount()
 
+    private fun stripCode(text: String): String =
+        INLINE_CODE.replace(FENCED_CODE.replace(text, " "), " ")
+
     /** Weighted language scores for [text]; Hindi is script-detected. */
     fun scores(text: String): Map<String, Int> {
-        val words = WORD.findAll(text.lowercase()).map { it.value }.toList()
+        val prose = stripCode(text)
+        val words = WORD.findAll(prose.lowercase()).map { it.value }.toList()
         val out = HashMap<String, Int>()
         for ((tag, stopwords) in STOPWORDS) {
             out[tag] = words.filter { it in stopwords }
                 .sumOf { if (WORD_LANGUAGE_COUNT[it] == 1) 2 else 1 }
         }
-        val lowered = text.lowercase()
+        val lowered = prose.lowercase()
         for ((tag, chars) in DIACRITICS) {
             if (chars.any { it in lowered }) out[tag] = (out[tag] ?: 0) + 4
         }
@@ -70,9 +77,10 @@ object LanguageGuard {
 
     /** Confidently detected language tag, or null when inconclusive. */
     fun detect(text: String): String? {
-        val letters = text.count { it.isLetter() }
-        val devanagari = text.count { it in 'ऀ'..'ॿ' }
-        val ranked = scores(text).entries.sortedByDescending { it.value }
+        val prose = stripCode(text)
+        val letters = prose.count { it.isLetter() }
+        val devanagari = prose.count { it in 'ऀ'..'ॿ' }
+        val ranked = scores(prose).entries.sortedByDescending { it.value }
         return when {
             letters > 0 && devanagari.toDouble() / letters > 0.5 -> "hi"
             ranked.isEmpty() || ranked[0].value < 3 -> null
@@ -92,12 +100,13 @@ object LanguageGuard {
     fun isMismatch(answer: String, expectedTag: String?): Boolean {
         val expected = (AppLanguage.normalize(expectedTag) ?: expectedTag)
             ?.lowercase()
-        val detected = if (answer.isBlank()) null else detect(answer)
-        val scores = scores(answer)
-        val letters = answer.count { it.isLetter() }
-        val devanagari = answer.count { it in 'ऀ'..'ॿ' }
+        val prose = stripCode(answer)
+        val detected = if (prose.isBlank()) null else detect(prose)
+        val scores = scores(prose)
+        val letters = prose.count { it.isLetter() }
+        val devanagari = prose.count { it in 'ऀ'..'ॿ' }
         return when {
-            expected == null || answer.isBlank() -> false
+            expected == null || prose.isBlank() -> false
             detected != null -> detected != expected
             expected == "hi" ->
                 letters > 10 && devanagari.toDouble() / letters < 0.1

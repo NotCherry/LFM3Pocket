@@ -35,11 +35,13 @@ inline int auto_reasoning_safety_budget(int remaining_room) {
  * - requested_budget > 0 (LOW/MEDIUM/HIGH): clamped to auto_reasoning_safety_budget(remaining_room)
  *   so tight context windows still retain room for the final answer.
  */
+constexpr int kAutoMaxThinkTokens = 512;
+
 inline int effective_reasoning_budget(int requested_budget, int remaining_room) {
     if (requested_budget == 0) return 0;
     const int safe_cap = auto_reasoning_safety_budget(remaining_room);
     if (safe_cap <= 0) return 0;
-    if (requested_budget < 0) return safe_cap;
+    if (requested_budget < 0) return std::min(safe_cap, kAutoMaxThinkTokens);
     return std::min(requested_budget, safe_cap);
 }
 
