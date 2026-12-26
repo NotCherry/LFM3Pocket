@@ -1506,11 +1506,12 @@ static jstring run_generate_utf8(
             save_partial_checkpoint(state.get(), sp.pos, sp.is_sys, env, sink, progress_cb);
             cursor = sp.pos;
         }
+        const bool keep_tail = preserve_tail_rollback || (feed_drafter && is_hybrid_or_recr);
         if (!eval_tokens(state.get(), seq.data() + cursor,
                          seq_len - static_cast<int>(cursor),
                          static_cast<int>(cursor), mrope, error,
                          env, sink, progress_cb, seq_len, feed_drafter,
-                         preserve_tail_rollback)) {
+                         keep_tail)) {
             return false;
         }
         if (save_turn_ckpt && ledger_start == 0) {
@@ -1651,8 +1652,7 @@ static jstring run_generate_utf8(
             report_progress(env, sink, progress_cb, "kv_reuse", 0, converted);
             const bool rec_is_hybrid = state->model &&
                     (llama_model_is_hybrid(state->model) || llama_model_is_recurrent(state->model));
-            if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false,
-                                          /*preserve_tail_rollback=*/rec_is_hybrid)) {
+            if (!eval_with_sys_checkpoint(tokens, 0, /*feed_drafter=*/true, /*save_turn_ckpt=*/false)) {
                 state->release_session();
                 prompt_ready = false;
                 use_ngram = false;
