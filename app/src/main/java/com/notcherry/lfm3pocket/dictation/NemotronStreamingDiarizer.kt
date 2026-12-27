@@ -266,7 +266,7 @@ class NemotronStreamingDiarizer private constructor(
             val constants = parseConstantsNpzStrict(store.fileFor(NemotronStreamingDiarizerManifest.CONSTANTS.fileName))
             val env = OrtEnvironment.getEnvironment()
             val opts = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(numThreads.coerceIn(1, 2))
+                setIntraOpNumThreads(numThreads.coerceIn(1, 4))
                 setInterOpNumThreads(1)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
             }

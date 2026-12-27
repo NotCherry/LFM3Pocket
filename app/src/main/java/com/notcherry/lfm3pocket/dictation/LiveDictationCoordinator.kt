@@ -66,8 +66,16 @@ class LiveDictationCoordinator(
     companion object {
         private const val TAG = "LiveDictationCoord"
         const val CHUNK_SAMPLES_560MS = 8_960 // 560 ms @ 16 kHz
+        const val DIARIZER_BACKLOG_SKIP_SAMPLES = CHUNK_SAMPLES_560MS * 3 // 1.68 s backlog cap
+        const val FINALIZE_JOIN_TIMEOUT_MS = 8_000L
         const val COMMIT_LAG_MS = 1_200L
         const val MIN_LIVE_TOTAL_RAM_BYTES = 5L * 1024L * 1024L * 1024L // 5 GB floor for concurrent live engines
+
+        internal fun shouldRunLiveDiarizer(
+            mode: ThermalExecutionMode,
+            hasDiarizer: Boolean,
+            backlogSamples: Int,
+        ): Boolean = hasDiarizer && mode.runLiveEmbeddings && backlogSamples < DIARIZER_BACKLOG_SKIP_SAMPLES
 
         fun hasEnoughRamForLiveMode(context: Context): Boolean {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
@@ -260,6 +268,7 @@ class LiveDictationCoordinator(
             var asrEngine: NemotronStreamingAsrEngine? = null
             var diarEngine: NemotronStreamingDiarizer? = null
             var diarizerUnavailable = false
+            var diarizerSkippedChunks = 0
             var streamCursorMs = 0L
             var stage = "INIT_THERMAL"
 
@@ -276,7 +285,7 @@ class LiveDictationCoordinator(
                 if (diarStore.isReady()) {
                     stage = "INIT_DIAR_OPEN"
                     try {
-                        diarEngine = NemotronStreamingDiarizer.open(diarStore)
+                        diarEngine = NemotronStreamingDiarizer.open(diarStore, numThreads = 4)
                         com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
                             context,
                             com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
@@ -344,9 +353,11 @@ class LiveDictationCoordinator(
                     if (melChunk.frameCount <= 0) continue
 
                     val words = asrEngine?.acceptMelChunk(melChunk, languageHint, cancelled).orEmpty()
-                    val segs = if (mode.runLiveEmbeddings && diarEngine != null) {
-                        diarEngine.acceptMelChunk(melChunk, cancelled)
+                    val runDiar = shouldRunLiveDiarizer(mode, diarEngine != null, sessionRing.availableToRead())
+                    val segs = if (runDiar) {
+                        diarEngine?.acceptMelChunk(melChunk, cancelled).orEmpty()
                     } else {
+                        if (mode == ThermalExecutionMode.NORMAL && diarEngine != null) diarizerSkippedChunks++
                         diarEngine?.skipFrames(melChunk.frameCount).orEmpty()
                     }
                     val stepNotice = when {
@@ -395,6 +406,14 @@ class LiveDictationCoordinator(
                         finalizeAll = true,
                     )
                     lastFlushedCleanly = !cancelled.get()
+                    if (diarizerSkippedChunks > 0) {
+                        com.notcherry.lfm3pocket.LocalDiagnostics.recordIfApp(
+                            context,
+                            com.notcherry.lfm3pocket.LocalDiagnostics.Kind.DICTATION_DIARIZE,
+                            lastStreamCursorMs,
+                            "mode=live,stage=STREAM,outcome=PARTIAL_SKIP,skippedChunks=$diarizerSkippedChunks",
+                        )
+                    }
                     emit(finalSnap)
                 }
             } catch (oom: OutOfMemoryError) {
@@ -436,7 +455,7 @@ class LiveDictationCoordinator(
     }
 
     /**
-     * Signals end-of-stream, waits up to 5 seconds for final flush, and returns a
+     * Signals end-of-stream, waits up to 8 seconds for final flush, and returns a
      * [LiveFinalizeResult] indicating whether the live transcript is complete and drop-free.
      * Never forces `running = false` while the worker thread is still alive.
      */
@@ -448,7 +467,7 @@ class LiveDictationCoordinator(
         var timedOut = false
         if (t != null && t !== Thread.currentThread()) {
             try {
-                t.join(5_000L)
+                t.join(FINALIZE_JOIN_TIMEOUT_MS)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             }

@@ -59,6 +59,9 @@ public final class RecordingE2eTest {
             app.scriptedEngine().releaseFirstToken();
             assertNotNull("Fake inference should stream a response for the captured turn",device.wait(
                     Until.findObject(By.res(pkg,"chat_transcript").textContains("FAKE_STREAM_BEGIN")),12000));
+            assertTrue("Send must be replaced by Stop while generating",
+                    device.wait(Until.gone(By.res(pkg,"chat_send")),12000));
+            device.waitForIdle();
             UiObject2 stop=device.wait(Until.findObject(By.res(pkg,"chat_stop").enabled(true)),12000);assertNotNull(stop);stop.click();
             assertNotNull("The chat should finish the cancelled inference turn",device.wait(
                     Until.findObject(By.res(pkg,"chat_live_status").textContains("Response stopped")),12000));

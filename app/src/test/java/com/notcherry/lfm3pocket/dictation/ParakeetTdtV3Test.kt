@@ -102,6 +102,24 @@ class ParakeetTdtV3Test {
     }
 
     @Test
+    fun tokensToTimedWordsFlushesOnStandaloneSentencePieceSpace() {
+        val vocab = arrayOf("<unk>", "▁", "After", "early", "▁nightfall", "<blk>")
+        val words = ParakeetTdtOnnxEngine.tokensToTimedWords(
+            tokens = listOf(
+                ParakeetTdtOnnxEngine.TimedToken(2, 0, 2),
+                ParakeetTdtOnnxEngine.TimedToken(1, 2, 3),
+                ParakeetTdtOnnxEngine.TimedToken(3, 3, 5),
+                ParakeetTdtOnnxEngine.TimedToken(4, 5, 8),
+            ),
+            idToToken = vocab,
+            frameMs = 80L,
+            chunkOffsetMs = 0L,
+            maxEndMs = 1_000L,
+        )
+        assertEquals(listOf("After", "early", "nightfall"), words.map { it.text })
+    }
+
+    @Test
     fun tdtGreedyDecoderHandlesMultiStepSkipBlankDurZeroAndMaxSymbolsCap() {
         val vocabSize = 4 // tokens 0, 1, 2; blankId = 3
         val blankId = 3
