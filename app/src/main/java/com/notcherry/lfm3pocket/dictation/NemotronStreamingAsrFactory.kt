@@ -113,14 +113,7 @@ internal object NemotronStreamingAsrFactory {
                 (it.contains("cache_last_channel") && it.contains("len"))
         }
 
-        val decInTargets = req(decInputs, "decoder targets input") { it == "targets" || it == "y" }
-        val decInLen = decInputs.firstOrNull { it.contains("length") }
-        val decInState0 = req(decInputs, "decoder state0 input") { it.contains("state") && (it.endsWith("1") || it.endsWith("0") || it.contains("h")) }
-        val decInState1 = req(decInputs, "decoder state1 input") { it != decInState0 && it.contains("state") }
-
-        val decOut = req(decOutputs, "decoder output") { !it.contains("state") && !it.contains("len") }
-        val decOutState0 = req(decOutputs, "decoder next state0 output") { it.contains("state") && (it.endsWith("1") || it.endsWith("0") || it.contains("h")) }
-        val decOutState1 = req(decOutputs, "decoder next state1 output") { it != decOutState0 && it.contains("state") }
+        val dec = resolveDecoderIoNames(decInputs, decOutputs)
 
         val joinInEnc = req(joinInputs, "joiner encoder input") { it.contains("enc") }
         val joinInDec = req(joinInputs, "joiner decoder input") { it.contains("dec") }
@@ -139,17 +132,87 @@ internal object NemotronStreamingAsrFactory {
             encOutCacheCh = encOutCacheCh,
             encOutCacheTm = encOutCacheTm,
             encOutCacheLen = encOutCacheLen,
-            decInTargets = decInTargets,
-            decInLen = decInLen,
-            decInState0 = decInState0,
-            decInState1 = decInState1,
-            decOut = decOut,
-            decOutState0 = decOutState0,
-            decOutState1 = decOutState1,
+            decInTargets = dec.inTargets,
+            decInLen = dec.inLen,
+            decInState0 = dec.inState0,
+            decInState1 = dec.inState1,
+            decOut = dec.out,
+            decOutState0 = dec.outState0,
+            decOutState1 = dec.outState1,
             joinInEnc = joinInEnc,
             joinInDec = joinInDec,
             joinOut = joinOut,
         )
+    }
+
+    private data class DecoderIoNames(
+        val inTargets: String,
+        val inLen: String?,
+        val inState0: String,
+        val inState1: String,
+        val out: String,
+        val outState0: String,
+        val outState1: String,
+    )
+
+    /**
+     * Resolves RNN-T decoder tensor names across explicit (`input_states_1`/`input_states_2`),
+     * sherpa-onnx (`states.1`/`states.2`), and PyTorch-exported (`states.1`/`onnx::Slice_3` and
+     * `states`/`162`) schemas while still failing fast when fewer than two state tensors exist.
+     */
+    private fun resolveDecoderIoNames(decInputs: Set<String>, decOutputs: Set<String>): DecoderIoNames {
+        fun req(set: Set<String>, label: String, predicate: (String) -> Boolean): String =
+            set.firstOrNull(predicate)
+                ?: throw IOException("Nemotron ONNX graph missing required $label (available: $set)")
+
+        val inTargets = req(decInputs, "decoder targets input") { it == "targets" || it == "y" }
+        val inLen = decInputs.firstOrNull { it.contains("len") }
+        val remainingIn = decInputs.filter { it != inTargets && it != inLen && !it.contains("len") }
+        val (inState0, inState1) = pickStatePair(remainingIn, "decoder state", "input", decInputs)
+
+        val out = decOutputs.firstOrNull { it == "outputs" || it == "decoder_out" }
+            ?: req(decOutputs, "decoder output") {
+                !it.contains("state") && !it.contains("len") && !it.all(Char::isDigit)
+            }
+        val remainingOut = decOutputs.filter { it != out && !it.contains("len") }
+        val (outState0, outState1) = pickStatePair(remainingOut, "decoder next state", "output", decOutputs)
+
+        return DecoderIoNames(
+            inTargets = inTargets,
+            inLen = inLen,
+            inState0 = inState0,
+            inState1 = inState1,
+            out = out,
+            outState0 = outState0,
+            outState1 = outState1,
+        )
+    }
+
+    private fun pickStatePair(
+        candidates: List<String>,
+        label: String,
+        direction: String,
+        available: Set<String>,
+    ): Pair<String, String> {
+        val state0 = candidates.firstOrNull { it.contains("state") && isFirstStateName(it) }
+            ?: candidates.firstOrNull { it.contains("state") }
+            ?: candidates.firstOrNull()
+            ?: throw IOException("Nemotron ONNX graph missing required ${label}0 $direction (available: $available)")
+        val state1 = candidates.firstOrNull { it != state0 && it.contains("state") }
+            ?: candidates.firstOrNull { it != state0 }
+            ?: throw IOException("Nemotron ONNX graph missing required ${label}1 $direction (available: $available)")
+        return state0 to state1
+    }
+
+    private fun isFirstStateName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith("_0") ||
+            lower.endsWith(".0") ||
+            lower.endsWith("state0") ||
+            lower.endsWith("_1") ||
+            lower.endsWith(".1") ||
+            lower.endsWith("_h") ||
+            lower == "h"
     }
 
     @Suppress("CyclomaticComplexMethod", "LongMethod", "MaxLineLength", "TooGenericExceptionCaught")

@@ -166,12 +166,12 @@ class ParakeetTdtOnnxEngine private constructor(
                 if (rawTok == "<unk>" || rawTok == "<pad>" || rawTok == "<blk>") continue
 
                 val startsNewWord = rawTok.startsWith(SENTENCEPIECE_SPACE)
-                val piece = rawTok.replace(SENTENCEPIECE_SPACE, ' ').trim()
-                if (piece.isEmpty()) continue
-
                 if (startsNewWord && currentText.isNotEmpty()) {
                     flushWord()
                 }
+                val piece = rawTok.replace(SENTENCEPIECE_SPACE, ' ').trim()
+                if (piece.isEmpty()) continue
+
                 if (currentText.isEmpty()) {
                     currentStartFrame = tt.startFrame
                     currentEndFrame = tt.endFrame
@@ -340,8 +340,9 @@ class ParakeetTdtOnnxEngine private constructor(
         val encDim: Int
         val encFrames: Int
 
+        val realLen = longArrayOf(features.realFrameCount.toLong())
         OnnxTensor.createTensor(env, FloatBuffer.wrap(features.data), encShape).use { audioTensor ->
-            OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(features.frameCount.toLong())), lenShape).use { lenTensor ->
+            OnnxTensor.createTensor(env, LongBuffer.wrap(realLen), lenShape).use { lenTensor ->
                 encoder.run(mapOf(encInAudio to audioTensor, encInLen to lenTensor)).use { encRes ->
                     val outTensor = encRes[0] as OnnxTensor
                     val shape = outTensor.info.shape
@@ -366,11 +367,12 @@ class ParakeetTdtOnnxEngine private constructor(
         val stateSize = predRnnLayers * 1 * predHidden
         var state0 = FloatArray(stateSize)
         var state1 = FloatArray(stateSize)
-        var decStep = runDecoderStep(blankId, state0, state1)
+        // Discard initial <blk> nextState so token 1 starts from zero LSTM state (NeMo/sherpa).
+        var decOut = runDecoderStep(blankId, state0, state1).decOut
 
         val encFrameSlice = FloatArray(encDim)
         val encFrameShape = longArrayOf(1L, encDim.toLong(), 1L)
-        val decFrameShape = longArrayOf(1L, decStep.decOut.size.toLong(), 1L)
+        val decFrameShape = longArrayOf(1L, decOut.size.toLong(), 1L)
         val tensorStride = encOutFlat.size / encDim
 
         return decodeTdtGreedyTimed(
@@ -382,12 +384,13 @@ class ParakeetTdtOnnxEngine private constructor(
                 for (d in 0 until encDim) {
                     encFrameSlice[d] = encOutFlat[d * tensorStride + frameIdx]
                 }
-                runJoinerStep(encFrameSlice, encFrameShape, decStep.decOut, decFrameShape)
+                runJoinerStep(encFrameSlice, encFrameShape, decOut, decFrameShape)
             },
             onEmitToken = { tokenIdx ->
-                state0 = decStep.nextState0
-                state1 = decStep.nextState1
-                decStep = runDecoderStep(tokenIdx, state0, state1)
+                val nextStep = runDecoderStep(tokenIdx, state0, state1)
+                state0 = nextStep.nextState0
+                state1 = nextStep.nextState1
+                decOut = nextStep.decOut
             },
         )
     }

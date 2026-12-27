@@ -177,6 +177,20 @@ class NemotronStreamingAsrEngine internal constructor(
         const val MAX_SYMBOLS_PER_STEP = 10
         const val DEFAULT_CHUNK_MEL_FRAMES = 56 // 560 ms @ 10 ms hop
         const val DEFAULT_PRE_ENCODE_FRAMES = 9
+        internal val LANGUAGE_TAG_REGEX = Regex("^<[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,4}){1,2}>$")
+
+        private fun argmax(values: FloatArray, limit: Int): Int {
+            var bestIdx = 0
+            var bestVal = Float.NEGATIVE_INFINITY
+            val end = minOf(values.size, limit)
+            for (i in 0 until end) {
+                if (values[i] > bestVal) {
+                    bestVal = values[i]
+                    bestIdx = i
+                }
+            }
+            return bestIdx
+        }
 
         internal fun validateIoNames(
             encInputs: Set<String>,
@@ -282,14 +296,7 @@ class NemotronStreamingAsrEngine internal constructor(
                 out.addAll(runFixedMelSlice(tailSlice, languageHint, cancelled))
             }
         }
-        val text = pendingWordText.toString().trim()
-        pendingWordText.setLength(0)
-        if (text.isNotEmpty()) {
-            val startMs = timeOffsetMs + (pendingWordStartFrame.toLong() * frameMs).coerceAtLeast(0L)
-            val endMs = (timeOffsetMs + maxOf(pendingWordEndFrame, pendingWordStartFrame + 1).toLong() * frameMs)
-                .coerceAtLeast(startMs)
-            out.add(TimedWord(text = text, startMs = startMs, endMs = endMs))
-        }
+        flushPendingWord(out)
         return out
     }
 
@@ -448,21 +455,15 @@ class NemotronStreamingAsrEngine internal constructor(
         val rawTok = idToToken[tokenId]
         if (rawTok.isEmpty() || rawTok == "<unk>" || rawTok == "<pad>" || rawTok == "<blk>") return
         if (rawTok.startsWith("<|") && rawTok.endsWith("|>")) return
+        if (LANGUAGE_TAG_REGEX.matches(rawTok)) return
 
         val startsNewWord = rawTok.startsWith(SENTENCEPIECE_SPACE)
+        if (startsNewWord && pendingWordText.isNotEmpty()) {
+            flushPendingWord(out)
+        }
         val piece = rawTok.replace(SENTENCEPIECE_SPACE, ' ').trim()
         if (piece.isEmpty()) return
 
-        if (startsNewWord && pendingWordText.isNotEmpty()) {
-            val word = pendingWordText.toString().trim()
-            if (word.isNotEmpty()) {
-                val startMs = timeOffsetMs + (pendingWordStartFrame.toLong() * frameMs).coerceAtLeast(0L)
-                val endMs = (timeOffsetMs + maxOf(pendingWordEndFrame, pendingWordStartFrame + 1).toLong() * frameMs)
-                    .coerceAtLeast(startMs)
-                out.add(TimedWord(text = word, startMs = startMs, endMs = endMs))
-            }
-            pendingWordText.setLength(0)
-        }
         if (pendingWordText.isEmpty()) {
             pendingWordStartFrame = absFrame
             pendingWordEndFrame = absFrame + 1
@@ -470,6 +471,17 @@ class NemotronStreamingAsrEngine internal constructor(
             pendingWordEndFrame = maxOf(pendingWordEndFrame, absFrame + 1)
         }
         pendingWordText.append(piece)
+    }
+
+    private fun flushPendingWord(out: MutableList<TimedWord>) {
+        val word = pendingWordText.toString().trim()
+        pendingWordText.setLength(0)
+        if (word.isNotEmpty()) {
+            val startMs = timeOffsetMs + (pendingWordStartFrame.toLong() * frameMs).coerceAtLeast(0L)
+            val endMs = (timeOffsetMs + maxOf(pendingWordEndFrame, pendingWordStartFrame + 1).toLong() * frameMs)
+                .coerceAtLeast(startMs)
+            out.add(TimedWord(text = word, startMs = startMs, endMs = endMs))
+        }
     }
 
     private data class DecoderStep(
@@ -522,19 +534,6 @@ class NemotronStreamingAsrEngine internal constructor(
                 }
             }
         }
-    }
-
-    private fun argmax(values: FloatArray, limit: Int): Int {
-        var bestIdx = 0
-        var bestVal = Float.NEGATIVE_INFINITY
-        val end = minOf(values.size, limit)
-        for (i in 0 until end) {
-            if (values[i] > bestVal) {
-                bestVal = values[i]
-                bestIdx = i
-            }
-        }
-        return bestIdx
     }
 
     override fun close() {

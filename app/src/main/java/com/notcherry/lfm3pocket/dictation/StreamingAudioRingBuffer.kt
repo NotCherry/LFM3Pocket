@@ -18,8 +18,8 @@ class StreamingAudioRingBuffer(
     capacitySamples: Int = DEFAULT_CAPACITY_SAMPLES,
 ) {
     companion object {
-        /** 4.0 seconds @ 16 kHz. */
-        const val DEFAULT_CAPACITY_SAMPLES = 64_000
+        /** 10.0 seconds @ 16 kHz (~625 KiB) so cold ONNX session open never drops opening speech. */
+        const val DEFAULT_CAPACITY_SAMPLES = 160_000
     }
 
     data class PopResult(

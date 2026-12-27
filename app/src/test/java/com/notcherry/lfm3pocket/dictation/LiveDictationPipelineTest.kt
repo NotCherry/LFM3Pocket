@@ -90,6 +90,42 @@ class LiveDictationPipelineTest {
         assertEquals(0L, ring.droppedCount())
     }
 
+    @Test
+    fun ringBufferDefaultCapacityCoversColdOnnxOpenAndDiarizerBacklogGateWorks() {
+        assertTrue(
+            "Default ring buffer must hold at least 10 s of 16 kHz audio",
+            StreamingAudioRingBuffer.DEFAULT_CAPACITY_SAMPLES >= 160_000,
+        )
+        assertTrue(
+            LiveDictationCoordinator.shouldRunLiveDiarizer(
+                mode = ThermalExecutionMode.NORMAL,
+                hasDiarizer = true,
+                backlogSamples = LiveDictationCoordinator.DIARIZER_BACKLOG_SKIP_SAMPLES - 1,
+            ),
+        )
+        assertFalse(
+            LiveDictationCoordinator.shouldRunLiveDiarizer(
+                mode = ThermalExecutionMode.NORMAL,
+                hasDiarizer = true,
+                backlogSamples = LiveDictationCoordinator.DIARIZER_BACKLOG_SKIP_SAMPLES,
+            ),
+        )
+        assertFalse(
+            LiveDictationCoordinator.shouldRunLiveDiarizer(
+                mode = ThermalExecutionMode.THROTTLED,
+                hasDiarizer = true,
+                backlogSamples = 0,
+            ),
+        )
+        assertFalse(
+            LiveDictationCoordinator.shouldRunLiveDiarizer(
+                mode = ThermalExecutionMode.NORMAL,
+                hasDiarizer = false,
+                backlogSamples = 0,
+            ),
+        )
+    }
+
     // -------------------------------------------------------------------------
     // 2. StreamingMelExtractor (Golden Batch vs Streaming Continuity)
     // -------------------------------------------------------------------------
@@ -253,6 +289,79 @@ class LiveDictationPipelineTest {
             threw = true
         }
         assertTrue("Missing encoder cache outputs must fail fast", threw)
+    }
+
+    @Test
+    fun validateIoNamesAcceptsQuantizedDecoderSchemaAndRejectsMissingState() {
+        // Real on-device sherpa-onnx quantized Nemotron 3.5 decoder schema (onnx::Slice_3 / states / 162)
+        val realExport = NemotronStreamingAsrEngine.validateIoNames(
+            encInputs = setOf(
+                "audio_signal",
+                "length",
+                "cache_last_channel",
+                "cache_last_time",
+                "cache_last_channel_len",
+                "prompt_index",
+            ),
+            encOutputs = setOf(
+                "outputs",
+                "encoded_lengths",
+                "cache_last_channel_next",
+                "cache_last_time_next",
+                "cache_last_channel_next_len",
+            ),
+            decInputs = setOf("targets", "target_length", "states.1", "onnx::Slice_3"),
+            decOutputs = setOf("outputs", "prednet_lengths", "states", "162"),
+            joinInputs = setOf("encoder_outputs", "decoder_outputs"),
+            joinOutputs = setOf("outputs"),
+        )
+        assertEquals("states.1", realExport.decInState0)
+        assertEquals("onnx::Slice_3", realExport.decInState1)
+        assertEquals("outputs", realExport.decOut)
+        assertEquals("states", realExport.decOutState0)
+        assertEquals("162", realExport.decOutState1)
+
+        var missingDecStateThrew = false
+        try {
+            NemotronStreamingAsrEngine.validateIoNames(
+                encInputs = setOf(
+                    "audio_signal",
+                    "length",
+                    "cache_last_channel",
+                    "cache_last_time",
+                    "cache_last_channel_len",
+                ),
+                encOutputs = setOf(
+                    "outputs",
+                    "cache_last_channel_next",
+                    "cache_last_time_next",
+                    "cache_last_channel_next_len",
+                ),
+                decInputs = setOf("targets", "target_len", "states.1"),
+                decOutputs = setOf("outputs", "prednet_lengths", "states", "162"),
+                joinInputs = setOf("encoder_outputs", "decoder_outputs"),
+                joinOutputs = setOf("outputs"),
+            )
+        } catch (_: IOException) {
+            missingDecStateThrew = true
+        }
+        assertTrue("Missing decoder state1 input must fail fast even with target_len", missingDecStateThrew)
+    }
+
+    @Test
+    fun languageTagRegexMatchesRegionTagsAndRejectsSpecialTokens() {
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<pl-PL>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<en-US>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<ja-JP>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<bg-BG>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<es-419>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<zh-Hans-CN>"))
+        assertTrue(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<en_US>"))
+        assertFalse(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<blk>"))
+        assertFalse(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<unk>"))
+        assertFalse(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<pad>"))
+        assertFalse(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("hello"))
+        assertFalse(NemotronStreamingAsrEngine.LANGUAGE_TAG_REGEX.matches("<123>"))
     }
 
     // -------------------------------------------------------------------------
