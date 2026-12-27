@@ -1,6 +1,12 @@
+@file:Suppress("MaxLineLength") // Compact markdown test fixtures.
+
 package com.notcherry.lfm3pocket
 
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownParserTest {
@@ -20,7 +26,8 @@ class MarkdownParserTest {
 
     @Test
     fun headingsListsAndFencedCode() {
-        val md = """
+        val md =
+            """
             # Title
             ## Sub
             - one
@@ -30,7 +37,7 @@ class MarkdownParserTest {
             ```kotlin
             val x = 1
             ```
-        """.trimIndent()
+            """.trimIndent()
         val blocks = MarkdownParser.parse(md)
         assertTrue(blocks[0] is MdBlock.Heading && (blocks[0] as MdBlock.Heading).level == 1)
         assertTrue(blocks.any { it is MdBlock.Heading && it.level == 2 })
@@ -41,11 +48,11 @@ class MarkdownParserTest {
         val code = blocks.filterIsInstance<MdBlock.CodeFence>().single()
         assertEquals("kotlin", code.language)
         assertEquals("val x = 1", code.code)
+        assertTrue(code.closed)
     }
 
     @Test
     fun parseFailureFallsBackToPlainParagraph() {
-        // Unbalanced constructs still return a usable tree (no throw).
         val blocks = MarkdownParser.parse("**not closed and [broken](link")
         assertFalse(blocks.isEmpty())
         assertNotNull(MarkdownParser.plainText(blocks))
@@ -53,7 +60,8 @@ class MarkdownParserTest {
 
     @Test
     fun indentedCodeFencesAndInsideLists() {
-        val md = """
+        val md =
+            """
             1. First step
                ```kotlin
                fun greet() {
@@ -61,23 +69,26 @@ class MarkdownParserTest {
                }
                ```
             2. Second step
-        """.trimIndent()
+            """.trimIndent()
         val blocks = MarkdownParser.parse(md)
-        val ordered = blocks.filterIsInstance<MdBlock.OrderedList>()
-        assertEquals(2, ordered.size)
-        assertEquals(1, ordered[0].startNumber)
-        assertEquals(2, ordered[1].startNumber)
-        assertTrue(MarkdownParser.plainText(listOf(ordered[1])).startsWith("2. "))
-        val code = blocks.filterIsInstance<MdBlock.CodeFence>().single()
+        val ordered = blocks.filterIsInstance<MdBlock.OrderedList>().single()
+        assertEquals(1, ordered.startNumber)
+        assertEquals(2, ordered.items.size)
+        val code =
+            ordered.items[0]
+                .blocks
+                .filterIsInstance<MdBlock.CodeFence>()
+                .single()
         assertEquals("kotlin", code.language)
         assertEquals("fun greet() {\n    println(\"hi\")\n}", code.code)
+        assertTrue(MarkdownParser.plainText(ordered.items[1].blocks).contains("Second step"))
     }
 
     @Test
     fun indentedFenceWithZeroToThreeSpacesAndFourSpacesNotFence() {
         for (spaces in 0..3) {
             val pad = " ".repeat(spaces)
-            val md = "$pad```py\n${pad}x = 1\n${pad}  y = 2\n$pad```"
+            val md = "$pad```py\n${pad}x = 1\n$pad  y = 2\n$pad```"
             val code = MarkdownParser.parse(md).filterIsInstance<MdBlock.CodeFence>().single()
             assertEquals("py", code.language)
             assertEquals("x = 1\n  y = 2", code.code)
@@ -88,19 +99,19 @@ class MarkdownParserTest {
 
     @Test
     fun streamingPartialFenceOpenersDoNotEmitEmptyInlineCode() {
-        val cases = listOf(
-            "`",
-            "``",
-            "``py",
-            "  ``",
-            "   ``kotlin",
-            "Here is the code:\n``",
-            "Here is the code:\n``py",
-            "Empty inline `` stays text",
-        )
+        val cases =
+            listOf(
+                "`",
+                "``",
+                "``py",
+                "  ``",
+                "   ``kotlin",
+                "Here is the code:\n``",
+                "Here is the code:\n``py",
+                "Empty inline `` stays text",
+            )
         for (src in cases) {
-            val blocks = MarkdownParser.parse(src)
-            val allInlines = collectInlines(blocks)
+            val allInlines = collectInlines(MarkdownParser.parse(src))
             assertTrue(
                 "Unexpected empty MdInline.Code for input: $src -> $allInlines",
                 allInlines.none { it is MdInline.Code && it.value.isEmpty() },
@@ -113,48 +124,168 @@ class MarkdownParserTest {
     }
 
     @Test
-    fun asciiAndPipeTablesPreserveNewlinesWhileProseSoftWraps() {
-        val pipeTable = """
+    fun asciiBoxTablesAndGfmTablesWorkWhileProseSoftWraps() {
+        val pipeTable =
+            """
             | Name | Score |
             | --- | --- |
             | Ada | 10 |
-        """.trimIndent()
-        val pipeBlocks = MarkdownParser.parse(pipeTable)
-        assertEquals(1, pipeBlocks.size)
-        assertEquals(pipeTable, MarkdownParser.plainText(pipeBlocks))
+            """.trimIndent()
+        val parsedPipe = MarkdownParser.parse(pipeTable).single() as MdBlock.Table
+        assertEquals(listOf("Name", "Score"), parsedPipe.headers.map(MarkdownParser::inlinesPlain))
+        assertEquals(listOf("Ada", "10"), parsedPipe.rows.single().map(MarkdownParser::inlinesPlain))
 
-        val boxTable = """
+        val boxTable =
+            """
             +------+-------+
             | Ada  | 10    |
             +------+-------+
-        """.trimIndent()
-        val boxBlocks = MarkdownParser.parse(boxTable)
-        assertEquals(1, boxBlocks.size)
-        assertEquals(boxTable, MarkdownParser.plainText(boxBlocks))
+            """.trimIndent()
+        assertEquals(boxTable, MarkdownParser.plainText(MarkdownParser.parse(boxTable)))
 
-        val twoColTable = """
-            Col A | Col B
-            --- | ---
-            1 | 2
-        """.trimIndent()
-        val twoColBlocks = MarkdownParser.parse(twoColTable)
-        assertEquals(1, twoColBlocks.size)
-        assertEquals(twoColTable, MarkdownParser.plainText(twoColBlocks))
-
-        val prose = "This is a soft wrapped\nparagraph line."
-        val proseBlocks = MarkdownParser.parse(prose)
+        val proseBlocks = MarkdownParser.parse("This is a soft wrapped\nparagraph line.")
         assertEquals("This is a soft wrapped paragraph line.", MarkdownParser.plainText(proseBlocks))
     }
 
     @Test
     fun unclosedStreamingMarkersDoNotHangOrThrow() {
         val unclosed = "[link](url".repeat(500) + "**" + "*".repeat(500) + "`".repeat(3)
-        val blocks = MarkdownParser.parse(unclosed)
-        assertFalse(blocks.isEmpty())
+        assertFalse(MarkdownParser.parse(unclosed).isEmpty())
+    }
+
+    @Test
+    fun snakeCaseDoesNotTriggerItalic() {
+        val para = MarkdownParser.parse("Call fs_write_file with my_variable_name now.").single() as MdBlock.Paragraph
+        assertFalse(para.inlines.any { it is MdInline.Italic })
+        assertEquals("Call fs_write_file with my_variable_name now.", MarkdownParser.inlinesPlain(para.inlines))
+    }
+
+    @Test
+    fun emphasisDoesNotEatInlineCode() {
+        val para = MarkdownParser.parse("Compute 2 * 3 and `4 * 5` cleanly.").single() as MdBlock.Paragraph
+        assertEquals(
+            "4 * 5",
+            para.inlines
+                .filterIsInstance<MdInline.Code>()
+                .single()
+                .value,
+        )
+        assertFalse(para.inlines.any { it is MdInline.Italic })
+    }
+
+    @Test
+    fun multiBacktickCodeAndEscapes() {
+        val para = MarkdownParser.parse("Use ``a `b` c`` and \\*literal\\* stars.").single() as MdBlock.Paragraph
+        assertEquals(
+            "a `b` c",
+            para.inlines
+                .filterIsInstance<MdInline.Code>()
+                .single()
+                .value,
+        )
+        assertFalse(para.inlines.any { it is MdInline.Italic })
+        assertTrue(MarkdownParser.inlinesPlain(para.inlines).contains("*literal*"))
+    }
+
+    @Test
+    fun balancedParensInLinkAndSanitizerAndAutolink() {
+        val md = "See [**Kotlin** docs](https://en.wikipedia.org/wiki/Kotlin_(programming_language))."
+        val link = (MarkdownParser.parse(md).single() as MdBlock.Paragraph).inlines.filterIsInstance<MdInline.Link>().single()
+        assertEquals("https://en.wikipedia.org/wiki/Kotlin_(programming_language)", link.url)
+        assertTrue(link.labelInlines.any { it is MdInline.Bold })
+        assertEquals("Kotlin docs", link.text)
+        assertNull(MarkdownParser.sanitizeUrl("javascript:alert(1)"))
+        assertNull(MarkdownParser.sanitizeUrl("file:///etc/passwd"))
+        val bare =
+            (
+                MarkdownParser
+                    .parse(
+                        "Visit https://example.com/path_(1).",
+                    ).single() as MdBlock.Paragraph
+            ).inlines.filterIsInstance<MdInline.Link>().single()
+        assertEquals("https://example.com/path_(1)", bare.url)
+    }
+
+    @Test
+    fun codeFencesHandleLeadingBlankLinesTildesAndFourBackticks() {
+        val md = "````markdown\n\n```kt\nval a = 1\n```\n````\n~~~bash\necho hi\n~~~"
+        val blocks = MarkdownParser.parse(md)
+        assertEquals(2, blocks.size)
+        assertTrue((blocks[0] as MdBlock.CodeFence).code.startsWith("\n```kt"))
+        assertEquals("bash", (blocks[1] as MdBlock.CodeFence).language)
+    }
+
+    @Test
+    fun gfmTableAlignmentsEscapedPipesAndInlineCodePipes() {
+        val md =
+            """
+            | Left | Center | Right |
+            | :--- | :---: | ---: |
+            | `a | b` | x \| y | **42** |
+            | short | row |
+            """.trimIndent()
+        val table = MarkdownParser.parse(md).single() as MdBlock.Table
+        assertEquals(listOf(TableAlign.LEFT, TableAlign.CENTER, TableAlign.RIGHT), table.alignments)
+        assertEquals("a | b", MarkdownParser.inlinesPlain(table.rows[0][0]))
+        assertEquals("x | y", MarkdownParser.inlinesPlain(table.rows[0][1]))
+        assertTrue(table.rows[0][2].any { it is MdInline.Bold })
+        assertEquals("", MarkdownParser.inlinesPlain(table.rows[1][2]))
+    }
+
+    @Test
+    fun nestedListsOrderedStartAndTaskCheckboxes() {
+        val md = "- [x] Done task\n- [ ] Open task\n  - Nested bullet\n3. Third\n4. Fourth"
+        val blocks = MarkdownParser.parse(md)
+        val bullets = blocks[0] as MdBlock.BulletList
+        assertEquals(true, bullets.items[0].checked)
+        assertEquals(false, bullets.items[1].checked)
+        assertTrue(bullets.items[1].blocks.any { it is MdBlock.BulletList })
+        val ordered = blocks[1] as MdBlock.OrderedList
+        assertEquals(3, ordered.startNumber)
+        assertEquals(2, ordered.items.size)
+    }
+
+    @Test
+    fun blockQuotesCalloutsMathDetailsAndEdgeCases() {
+        val callouts =
+            MarkdownParser.parse(
+                "> [!NOTE]\n> A\n\n> [!TIP] T\n> B\n\n> [!IMPORTANT]\n> C\n\n> [!WARNING]\n> D\n\n> [!CAUTION]\n> E\n\n> Quote",
+            )
+        assertEquals(
+            listOf(CalloutKind.NOTE, CalloutKind.TIP, CalloutKind.IMPORTANT, CalloutKind.WARNING, CalloutKind.CAUTION),
+            callouts.filterIsInstance<MdBlock.Callout>().map { it.kind },
+        )
+        assertTrue(callouts.any { it is MdBlock.BlockQuote })
+
+        val mixedMath = MarkdownParser.parse("Pay ${'$'}5 where ${'$'}x = 1${'$'}").single() as MdBlock.Paragraph
+        assertEquals(
+            "x = 1",
+            mixedMath.inlines
+                .filterIsInstance<MdInline.Math>()
+                .single()
+                .latex,
+        )
+
+        val singleDetails = MarkdownParser.parse("<details><summary>A</summary>B</details>").single() as MdBlock.Details
+        assertEquals("A", MarkdownParser.inlinesPlain(singleDetails.summary))
+        assertEquals("B", MarkdownParser.plainText(singleDetails.blocks))
+
+        val setextPipe = MarkdownParser.parse("Foo | Bar\n---").single() as MdBlock.Heading
+        assertEquals(2, setextPipe.level)
+    }
+
+    @Test
+    fun streamingModeToleratesUnclosedTailTokens() {
+        val blocks = MarkdownParser.parse("Intro **streaming bold\n\n```kt\nval x = 1", streaming = true)
+        assertTrue((blocks[0] as MdBlock.Paragraph).inlines.any { it is MdInline.Bold })
+        val fence = blocks[1] as MdBlock.CodeFence
+        assertFalse(fence.closed)
+        assertEquals("kt", fence.language)
     }
 
     private fun collectInlines(blocks: List<MdBlock>): List<MdInline> {
         val out = mutableListOf<MdInline>()
+
         fun visit(list: List<MdInline>) {
             for (item in list) {
                 out.add(item)
@@ -169,9 +300,9 @@ class MarkdownParserTest {
             when (block) {
                 is MdBlock.Paragraph -> visit(block.inlines)
                 is MdBlock.Heading -> visit(block.inlines)
-                is MdBlock.BulletList -> block.items.forEach(::visit)
-                is MdBlock.OrderedList -> block.items.forEach(::visit)
-                is MdBlock.CodeFence -> Unit
+                is MdBlock.BulletList -> block.items.forEach { collectInlines(it.blocks).let(out::addAll) }
+                is MdBlock.OrderedList -> block.items.forEach { collectInlines(it.blocks).let(out::addAll) }
+                else -> Unit
             }
         }
         return out

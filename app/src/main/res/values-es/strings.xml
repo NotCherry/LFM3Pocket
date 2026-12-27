@@ -1013,4 +1013,20 @@ Yo transcribo.</string>
     <string name="tool_title_timer">Temporizador</string>
     <string name="tool_title_alarm">Alarma</string>
     <string name="inference_settings_loading">Cargando ajustes de inferencia…</string>
+    <string name="md_copied">Copiado</string>
+    <string name="md_wrap">Ajustar</string>
+    <string name="md_nowrap">Desplazar</string>
+    <string name="md_code_plain">Código</string>
+    <string name="md_expand_lines">Mostrar las %1$d líneas</string>
+    <string name="md_collapse_lines">Contraer</string>
+    <string name="md_callout_note">Nota</string>
+    <string name="md_callout_tip">Consejo</string>
+    <string name="md_callout_important">Importante</string>
+    <string name="md_callout_warning">Advertencia</string>
+    <string name="md_callout_caution">Precaución</string>
+    <string name="md_details_default">Detalles</string>
+    <string name="md_image_label">Imagen</string>
+    <string name="md_table_label">Tabla</string>
+    <string name="md_math_label">Fórmula</string>
+    <string name="md_scroll_to_bottom">Último ↓</string>
 </resources>

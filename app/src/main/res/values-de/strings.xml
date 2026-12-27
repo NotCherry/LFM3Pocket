@@ -1031,4 +1031,20 @@ Ich transkribiere.</string>
     <string name="tool_title_timer">Timer</string>
     <string name="tool_title_alarm">Wecker</string>
     <string name="inference_settings_loading">Inferenz-Einstellungen werden geladen…</string>
+    <string name="md_copied">Kopiert</string>
+    <string name="md_wrap">Umbruch</string>
+    <string name="md_nowrap">Scrollen</string>
+    <string name="md_code_plain">Code</string>
+    <string name="md_expand_lines">Alle %1$d Zeilen anzeigen</string>
+    <string name="md_collapse_lines">Einklappen</string>
+    <string name="md_callout_note">Hinweis</string>
+    <string name="md_callout_tip">Tipp</string>
+    <string name="md_callout_important">Wichtig</string>
+    <string name="md_callout_warning">Warnung</string>
+    <string name="md_callout_caution">Vorsicht</string>
+    <string name="md_details_default">Details</string>
+    <string name="md_image_label">Bild</string>
+    <string name="md_table_label">Tabelle</string>
+    <string name="md_math_label">Formel</string>
+    <string name="md_scroll_to_bottom">Neueste ↓</string>
 </resources>
