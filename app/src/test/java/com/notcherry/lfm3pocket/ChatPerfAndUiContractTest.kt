@@ -47,18 +47,23 @@ class ChatPerfAndUiContractTest {
 
     @Test
     fun markdownBodyDoesNotNestSelectionContainer() {
-        val src =
+        val bodySrc =
             repoRoot()
                 .resolve("app/src/main/java/com/notcherry/lfm3pocket/MarkdownBody.kt")
                 .toFile()
                 .readText()
+        val blocksSrc =
+            repoRoot()
+                .resolve("app/src/main/java/com/notcherry/lfm3pocket/MarkdownBlocks.kt")
+                .toFile()
+                .readText()
         assertFalse(
             "MarkdownBody must not wrap CodeFence in a nested SelectionContainer",
-            src.contains("SelectionContainer"),
+            bodySrc.contains("SelectionContainer") || blocksSrc.contains("SelectionContainer"),
         )
         assertTrue(
             "CodeFence must support horizontal scrolling",
-            src.contains("horizontalScroll("),
+            bodySrc.contains("horizontalScroll(") || blocksSrc.contains("horizontalScroll("),
         )
     }
 }

@@ -1,6 +1,7 @@
+@file:Suppress("TooManyFunctions") // Chat transcript composables extracted per detekt LongMethod limit.
+
 package com.notcherry.lfm3pocket
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,18 +15,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -36,8 +33,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -64,13 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.StillwaterMono
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
 import com.notcherry.lfm3pocket.ui.theme.atlasSpacing
 import com.notcherry.lfm3pocket.ui.theme.atlasTypography
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Contextual Speak reply / Stop speech, as a quiet text action under
@@ -86,8 +84,15 @@ data class SpeakReplyAction(
     val onClick: () -> Unit = {},
 )
 
-internal data class UserAttachmentBadge(val kind: String, val label: String)
-internal data class ParsedUserTurn(val body: String, val attachments: List<UserAttachmentBadge>)
+internal data class UserAttachmentBadge(
+    val kind: String,
+    val label: String,
+)
+
+internal data class ParsedUserTurn(
+    val body: String,
+    val attachments: List<UserAttachmentBadge>,
+)
 
 internal fun parseUserTurnAttachments(raw: String): ParsedUserTurn {
     if (raw.isEmpty()) return ParsedUserTurn("", emptyList())
@@ -136,52 +141,109 @@ fun ChatTurnList(
     speakReply: SpeakReplyAction = SpeakReplyAction(),
 ) {
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val atlas = MaterialTheme.atlasColors
     val space = MaterialTheme.atlasSpacing
+    val showJumpToBottom by remember {
+        derivedStateOf {
+            scroll.maxValue > AUTO_SCROLL_THRESHOLD_PX &&
+                scroll.maxValue - scroll.value > AUTO_SCROLL_THRESHOLD_PX
+        }
+    }
     AutoScrollToBottomEffect(scroll = scroll, turns = turns, autoScroll = autoScroll)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .verticalScroll(scroll),
-    ) {
-        if (turns.isEmpty()) {
-            EmptyConversation(
+    Box(modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+            ChatTurnListBody(
+                turns = turns,
                 packageName = packageName,
+                userMessageTag = userMessageTag,
+                assistantMessageTag = assistantMessageTag,
                 modelReady = modelReady,
                 modelLoading = modelLoading,
                 selectedModelName = selectedModelName,
                 onOpenSettings = onOpenSettings,
                 recipes = recipes,
+                onRetryInterrupted = onRetryInterrupted,
+                onOpenAttachment = onOpenAttachment,
+                speakReply = speakReply,
             )
-        } else {
-            turns.forEachIndexed { index, turn ->
-                key(turn.turnId ?: index) {
-                    ChatTurn(
-                        turn = turn,
-                        packageName = packageName,
-                        userMessageTag = userMessageTag,
-                        assistantMessageTag = assistantMessageTag,
-                        onRetryInterrupted = onRetryInterrupted,
-                        onOpenAttachment = onOpenAttachment,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = space.turnY),
-                    )
-                    if (index < turns.lastIndex) {
-                        HorizontalDivider(
-                            color = MaterialTheme.atlasColors.border.copy(alpha = 0.5f),
-                            thickness = 1.dp,
-                            modifier = Modifier,
-                        )
-                    }
-                }
-            }
-            val lastTurn = turns.lastOrNull()
-            val showSpeakReply = speakReply.visible && lastTurn?.streaming == false &&
-                lastTurn.role != "user"
-            if (showSpeakReply) {
-                SpeakReplyTextAction(speakReply, packageName)
+        }
+        if (showJumpToBottom && turns.isNotEmpty()) {
+            JumpToBottomPill(
+                onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(space.space3),
+            )
+        }
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun ChatTurnListBody(
+    turns: List<ChatSnapshot.Turn>,
+    packageName: String,
+    userMessageTag: String?,
+    assistantMessageTag: String?,
+    modelReady: Boolean,
+    modelLoading: Boolean,
+    selectedModelName: String,
+    onOpenSettings: () -> Unit,
+    recipes: RecipeListDeps,
+    onRetryInterrupted: (String) -> Unit,
+    onOpenAttachment: (ChatSnapshot.AttachmentRef) -> Unit,
+    speakReply: SpeakReplyAction,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val space = MaterialTheme.atlasSpacing
+    if (turns.isEmpty()) {
+        EmptyConversation(
+            packageName = packageName,
+            modelReady = modelReady,
+            modelLoading = modelLoading,
+            selectedModelName = selectedModelName,
+            onOpenSettings = onOpenSettings,
+            recipes = recipes,
+        )
+        return
+    }
+    turns.forEachIndexed { index, turn ->
+        key(turn.turnId ?: index) {
+            ChatTurn(
+                turn = turn,
+                packageName = packageName,
+                userMessageTag = userMessageTag,
+                assistantMessageTag = assistantMessageTag,
+                onRetryInterrupted = onRetryInterrupted,
+                onOpenAttachment = onOpenAttachment,
+                modifier = Modifier.fillMaxWidth().padding(vertical = space.turnY),
+            )
+            if (index < turns.lastIndex) {
+                HorizontalDivider(color = atlas.border.copy(alpha = 0.5f), thickness = 1.dp)
             }
         }
+    }
+    val lastTurn = turns.lastOrNull()
+    if (speakReply.visible && lastTurn?.streaming == false && lastTurn.role != "user") {
+        SpeakReplyTextAction(speakReply, packageName)
+    }
+}
+
+@Composable
+private fun JumpToBottomPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val atlas = MaterialTheme.atlasColors
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .background(atlas.surfaceOverlay, MaterialTheme.shapes.extraLarge)
+            .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.extraLarge)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.md_scroll_to_bottom),
+            style = MaterialTheme.atlasTypography.label,
+            color = atlas.accent,
+        )
     }
 }
 
@@ -202,11 +264,12 @@ fun ChatTurn(
     val space = MaterialTheme.atlasSpacing
     val isUser = turn.role == "user"
     val roleLabel = if (isUser) stringResource(R.string.chat_role_you) else stringResource(R.string.app_name)
-    val bodyTag = when {
-        isUser && userMessageTag != null -> "$packageName:id/$userMessageTag"
-        !isUser && assistantMessageTag != null -> "$packageName:id/$assistantMessageTag"
-        else -> null
-    }
+    val bodyTag =
+        when {
+            isUser && userMessageTag != null -> "$packageName:id/$userMessageTag"
+            !isUser && assistantMessageTag != null -> "$packageName:id/$assistantMessageTag"
+            else -> null
+        }
     Column(modifier) {
         Text(
             roleLabel,
@@ -216,21 +279,29 @@ fun ChatTurn(
         Spacer(Modifier.height(space.space2))
         if (isUser) {
             val parsed = remember(turn.text) { parseUserTurnAttachments(turn.text) }
-            val attachmentRefs = remember(turn.attachments, parsed.attachments) {
-                if (turn.attachments.isNotEmpty()) {
-                    turn.attachments
-                } else {
-                    parsed.attachments.map { badge ->
-                        ChatSnapshot.AttachmentRef(badge.kind, badge.label, "", "", "")
+            val attachmentRefs =
+                remember(turn.attachments, parsed.attachments) {
+                    if (turn.attachments.isNotEmpty()) {
+                        turn.attachments
+                    } else {
+                        parsed.attachments.map { badge ->
+                            ChatSnapshot.AttachmentRef(badge.kind, badge.label, "", "", "")
+                        }
                     }
                 }
-            }
             SelectionContainer {
-                Text(
-                    text = parsed.body.ifBlank { turn.text },
-                    style = type.body,
-                    color = atlas.inkSoft,
-                    modifier = Modifier
+                val displayBody = parsed.body.ifBlank { turn.text }
+                val hasRichUserContent =
+                    remember(displayBody) {
+                        val firstTick = displayBody.indexOf('`')
+                        displayBody.contains("```") ||
+                            displayBody.contains("~~~") ||
+                            displayBody.contains("http://") ||
+                            displayBody.contains("https://") ||
+                            (firstTick >= 0 && displayBody.indexOf('`', firstTick + 1) > firstTick)
+                    }
+                val userMod =
+                    Modifier
                         .drawBehind {
                             drawLine(
                                 color = atlas.accent,
@@ -238,31 +309,46 @@ fun ChatTurn(
                                 end = Offset(0f, size.height),
                                 strokeWidth = 2.dp.toPx(),
                             )
-                        }
-                        .padding(start = space.space4)
+                        }.padding(start = space.space4)
                         .then(if (bodyTag != null) Modifier.testTag(bodyTag) else Modifier)
                         // History E2E uses By.desc(user text) for voice/transcript exposure.
-                        .semantics { contentDescription = turn.text },
-                )
+                        .semantics { contentDescription = turn.text }
+                if (hasRichUserContent) {
+                    Box(modifier = userMod) {
+                        MarkdownBody(markdown = displayBody)
+                    }
+                } else {
+                    Text(
+                        text = displayBody,
+                        style = type.body,
+                        color = atlas.inkSoft,
+                        modifier = userMod,
+                    )
+                }
             }
             if (attachmentRefs.isNotEmpty()) {
                 Spacer(Modifier.height(space.space2))
                 FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = space.space4),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = space.space4),
                     horizontalArrangement = Arrangement.spacedBy(space.space2),
                     verticalArrangement = Arrangement.spacedBy(space.space1),
                 ) {
                     attachmentRefs.forEach { ref ->
                         val openable = ref.path.isNotEmpty() || ref.sourceUri.isNotEmpty() || ref.fallbackText.isNotEmpty()
                         Row(
-                            modifier = Modifier
-                                .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
-                                .border(1.dp, if (openable) atlas.accent.copy(alpha = 0.6f) else atlas.borderStrong, MaterialTheme.shapes.small)
-                                .clickable { onOpenAttachment(ref) }
-                                .padding(horizontal = space.space2, vertical = 5.dp)
-                                .testTag("$packageName:id/turn_attachment_chip"),
+                            modifier =
+                                Modifier
+                                    .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
+                                    .border(
+                                        1.dp,
+                                        if (openable) atlas.accent.copy(alpha = 0.6f) else atlas.borderStrong,
+                                        MaterialTheme.shapes.small,
+                                    ).clickable { onOpenAttachment(ref) }
+                                    .padding(horizontal = space.space2, vertical = 5.dp)
+                                    .testTag("$packageName:id/turn_attachment_chip"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -288,9 +374,10 @@ fun ChatTurn(
                 ReasoningRail(
                     reasoning = turn.reasoning!!,
                     streaming = turn.streaming && turn.text.isBlank(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = space.space3),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = space.space3),
                 )
             }
             if (turn.toolCalls.isNotEmpty()) {
@@ -298,9 +385,10 @@ fun ChatTurn(
                     toolCalls = turn.toolCalls,
                     packageName = packageName,
                     resultTag = toolResultTag,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = space.space3),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = space.space3),
                 )
             }
             AssistantAnswerColumn(
@@ -338,9 +426,9 @@ private fun AssistantAnswerColumn(
                     .semantics { contentDescription = visibleText },
             ) {
                 if (body.isNotBlank()) {
-                    MarkdownBody(body)
+                    MarkdownBody(markdown = body, streaming = turn.streaming)
                 } else if (citations.isEmpty() && visibleText.isNotBlank()) {
-                    MarkdownBody(visibleText)
+                    MarkdownBody(markdown = visibleText, streaming = turn.streaming)
                 }
                 if (turn.streaming) {
                     StreamingCursor()
@@ -360,12 +448,13 @@ private fun AssistantAnswerColumn(
             val retryLabel = stringResource(R.string.chat_interrupted_retry)
             // Quiet text action under the answer; gold stays with Send.
             Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable { onRetryInterrupted(turn.turnId!!) }
-                    .padding(vertical = space.space2)
-                    .testTag("$packageName:id/chat_retry_interrupted")
-                    .semantics { contentDescription = retryLabel },
+                modifier =
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable { onRetryInterrupted(turn.turnId!!) }
+                        .padding(vertical = space.space2)
+                        .testTag("$packageName:id/chat_retry_interrupted")
+                        .semantics { contentDescription = retryLabel },
             ) {
                 Text(
                     text = retryLabel,
@@ -448,24 +537,26 @@ private fun SourceLinks(sources: List<ChatSnapshot.Source>) {
     val type = MaterialTheme.atlasTypography
     Column(Modifier.fillMaxWidth()) {
         sources.forEachIndexed { index, source ->
-            val label = buildAnnotatedString {
-                withStyle(SpanStyle(color = atlas.inkMuted, fontFamily = StillwaterMono)) {
-                    append("[${index + 1}] ")
-                }
-                withLink(
-                    LinkAnnotation.Url(
-                        source.url,
-                        TextLinkStyles(
-                            style = SpanStyle(
-                                color = atlas.accent,
-                                textDecoration = TextDecoration.Underline,
+            val label =
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = atlas.inkMuted, fontFamily = StillwaterMono)) {
+                        append("[${index + 1}] ")
+                    }
+                    withLink(
+                        LinkAnnotation.Url(
+                            source.url,
+                            TextLinkStyles(
+                                style =
+                                    SpanStyle(
+                                        color = atlas.accent,
+                                        textDecoration = TextDecoration.Underline,
+                                    ),
                             ),
                         ),
-                    ),
-                ) {
-                    append(source.title.ifBlank { source.url })
+                    ) {
+                        append(source.title.ifBlank { source.url })
+                    }
                 }
-            }
             Text(
                 text = label,
                 style = type.bodySmall,
@@ -477,7 +568,10 @@ private fun SourceLinks(sources: List<ChatSnapshot.Source>) {
 }
 
 @Composable
-private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: String) {
+private fun SpeakReplyTextAction(
+    speakReply: SpeakReplyAction,
+    packageName: String,
+) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
@@ -485,26 +579,29 @@ private fun SpeakReplyTextAction(speakReply: SpeakReplyAction, packageName: Stri
     Spacer(Modifier.height(space.space2))
     // Quiet text action under the last answer; gold stays with Send.
     Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            // One semantics node for the whole action: label text, content
-            // description, click and testTag together, so TalkBack and
-            // UiAutomator By.res().textContains see a single labelled
-            // voice_speak action instead of an unlabelled clickable box
-            // with separate label nodes.
-            .clearAndSetSemantics {
-                contentDescription = speakLabel
-                text = AnnotatedString(speakLabel)
-                testTag = packageName + ":id/voice_speak"
-                role = Role.Button
-                if (speakReply.enabled) {
-                    onClick { speakReply.onClick(); true }
-                } else {
-                    disabled()
-                }
-            }
-            .clickable(enabled = speakReply.enabled) { speakReply.onClick() }
-            .padding(vertical = space.space2),
+        modifier =
+            Modifier
+                .minimumInteractiveComponentSize()
+                // One semantics node for the whole action: label text, content
+                // description, click and testTag together, so TalkBack and
+                // UiAutomator By.res().textContains see a single labelled
+                // voice_speak action instead of an unlabelled clickable box
+                // with separate label nodes.
+                .clearAndSetSemantics {
+                    contentDescription = speakLabel
+                    text = AnnotatedString(speakLabel)
+                    testTag = packageName + ":id/voice_speak"
+                    role = Role.Button
+                    if (speakReply.enabled) {
+                        onClick {
+                            speakReply.onClick()
+                            true
+                        }
+                    } else {
+                        disabled()
+                    }
+                }.clickable(enabled = speakReply.enabled) { speakReply.onClick() }
+                .padding(vertical = space.space2),
     ) {
         Text(
             text = speakLabel,
