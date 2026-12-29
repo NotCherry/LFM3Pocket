@@ -1,6 +1,6 @@
 # ADR 0038 — Large-font docks scroll horizontally instead of stacking
 
-- Status: Accepted (partially superseded by [ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) — chat photo/camera/document move into a collapsible attach tray and Speak reply is contextual; large-font horizontal scrollable rails remain)
+- Status: Accepted (partially superseded by [ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md) — the permanent 5-button dock assumption is obsolete; chat photo/camera/document moved into a collapsible attach tray and Speak reply is contextual, while large-font horizontal scrollable rails remain)
 - Date: 2026-11-30
 - Related: [#356](https://github.com/NotCherry/LFM3Pocket/pull/356), [#373](https://github.com/NotCherry/LFM3Pocket/pull/373), [ADR 0002](0002-interface-size-density.md), [ADR 0047](0047-quiet-chat-dock-and-normal-advanced-settings.md), [`DESIGN.md`](../DESIGN.md) §6.5 and §11
 

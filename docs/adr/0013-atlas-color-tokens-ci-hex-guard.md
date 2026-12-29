@@ -24,7 +24,7 @@ Lines whose first non-space character is `//` or `*` are skipped. A same-line `u
 
 Three files are allowlisted and may contain those literals: `AtlasColors.kt`, `StillwaterUi.java`, and `RuntimeNotifications.java` (notification accent at line 19, not a token source).
 
-The same script fails the build when soft chalk drifts: `AtlasColors.inkSoft`, `StillwaterUi.SOFT`, and `colors.xml` `still_soft` must agree with each other and with the soft-chalk value the script expects. Other `colors.xml` entries (`still_surface`, `still_ink`, `still_candle`, `still_overlay`, `still_highlight`, and the rest) are not compared. It also rejects the old tool-panel radius wording (6–8dp) and requires the DESIGN.md bordered-panel clause to say 0–2dp.
+The same script fails the build when soft chalk drifts: `AtlasColors.inkSoft`, `StillwaterUi.SOFT`, and `colors.xml` `still_soft` must agree with each other and with the soft-chalk value the script expects. Other `colors.xml` entries (`still_surface`, `still_ink`, `still_candle`, `still_overlay`, `still_highlight`, and the rest) are not compared. It also rejects the old tool-panel radius wording (6–8dp) and requires the DESIGN.md bordered-panel clause to say 12–16dp (matching §4 / `AtlasShapes` `6/8/12/16/20dp`).
 
 ### Palette pin
 

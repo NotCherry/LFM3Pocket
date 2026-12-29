@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-14
-- Related: [`AGENTS.md`](../../AGENTS.md)
+- Related: [`AGENTS.md`](../../AGENTS.md), supersedes [ADR 0027](0027-kotlin-first-adoption-and-incremental-migration.md)
 
 ## Context
 

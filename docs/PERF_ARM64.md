@@ -30,7 +30,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
 | Topology decode threads + refined `n_threads_batch` | Avoids little-core oversubscription during single-token decode and `ngram-mod` draft verification on 2-cluster and ≥3-cluster SoCs, and avoids 3:1 little-core barrier stalls during prefill on 2-cluster SoCs with ≤2 big cores (e.g. 2+6 RMX2170). 4+4 and ≥3-cluster SoCs retain ~80% capped at 6 for prefill. Explicit 1-thread mode stays single-threaded. |
 | `n_batch` / `n_ubatch` ≤512 | Keeps prefill scratch inside L2/L3 cache and cuts prefill RSS spike (`-39%` ΔRSS in host LFM3 hybrid synthetic benchmark: `n_ubatch=1024` vs `512`). |
 | Infer thread priority | Avoids occasional background nice; small/situational. |
-| `ngram-mod` prompt lookup (ADR 0011) | Batches verified draft tokens on the pinned decode threadpool; stays active during prose even when a literal tool-grammar trigger (`<tool_call>`) is configured, handing off cleanly to the GBNF sampler on trigger match (with re-prefill recovery if hybrid KV cannot partial-trim). Phone params: `n_match=16`, `n_max=12`. Settings speed test prints **sequential** and **ngram-mod** tg tok/s. |
+| Adaptive suffix + opt-in neural drafter ([ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md), [ADR 0074](adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md); replaces `ngram-mod` from [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)) | Batches verified draft tokens on the pinned decode threadpool; stays active during prose even when a literal tool-grammar trigger (`<tool_call>`) is configured, handing off cleanly to the GBNF sampler on trigger match (with re-prefill recovery if hybrid KV cannot partial-trim). Optional compatible draft GGUFs (`DFlash2` / `DSpark`) stack behind the suffix drafter with cost-aware backoff. Settings speed test prints **sequential** and speculative tg tok/s. |
 
 ## Before / after tok/s
 
@@ -41,7 +41,7 @@ Owner report: the same LFM3 Q4_K_M GGUF ran at ~10+ tok/s decode in PocketPal AI
   - `tg 128 tokens (sequential)`: **`9.77 tok/s`** (`13,103 ms`) — **+41.6%** over v0.23.11 (`6.9 tok/s`), closing the gap to PocketPal/ChatterUI (~10 tok/s).
   - `tg 128 tokens (ngram-mod)`: **`8.44 tok/s`** (`15,166 ms`, `0.0%` accept on synthetic BOS prompt; real chat/edits with n-gram reuse accept higher).
 - **TTFT & tool-loop follow-up (stability over cold tool TTFT):**
-  - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.java) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on `[Context: local time=...]` metadata for `"hi"`). Standalone EN/PL greetings without attachments bypass tool/search mode to use the short chat prompt (estimated ~1–2 s TTFT on RMX2170; pending on-device measurement).
+  - Descriptive tool schemas and explicit anti-hallucination guidance in [`LfmToolCatalog`](../app/src/main/java/com/notcherry/lfm3pocket/LfmToolCatalog.kt) are retained (over-aggressive prompt slimming in #368 caused LFM3 to fire `web_search` on `[Context: local time=...]` metadata for `"hi"`). Standalone EN/PL greetings without attachments bypass tool/search mode to use the short chat prompt (estimated ~1–2 s TTFT on RMX2170; pending on-device measurement).
   - Abortable background system-prompt pre-warm runs only when RAM headroom is comfortable, no recent memory trim occurred, and web search or workspace tools are active ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)). On tight-RAM 6–8 GB devices like RMX2170 (~1.9 GB free post-load), this deliberately prioritizes stability (avoiding `TRIM_MEMORY_RUNNING_CRITICAL`) over cold Turn-1 tool-mode TTFT (which remains ~18–30 s without pre-warm).
   - In-flight multi-step tool traces preserve exact raw assistant tokens within a conservative budget so hybrid LFM3 KV extends cleanly across tool steps when reasoning is off or concise; long `AUTO`/`HIGH` reasoning steps deliberately fall back to cleaned tool markup to protect the mobile context ceiling ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md)).
 
@@ -89,12 +89,12 @@ To validate physical throughput, memory stability, and multimodal parity after P
 Still one universal `arm64-v8a` APK, `GGML_NATIVE=OFF`, pinned NDK/CMake/llama.cpp commit, SHA-256-pinned offline KleidiAI sources, and SHA-256-pinned Khronos Vulkan/SPIR-V headers. Dynamic `GGML_BACKEND_DL` loads the highest supported CPU variant (`android_armv8.6_1` → `8.2_2` → `8.0_1`) directly from the uncompressed 16 KB-aligned APK without network fetches or per-ISA APK splits, and lazily loads the opt-in `libggml-vulkan.so` plugin only when the user enables GPU offload.
 
 Decision records: [`docs/adr/0001-arm64-dotprod-and-kv-residency.md`](adr/0001-arm64-dotprod-and-kv-residency.md),
-[`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md),
 [`docs/adr/0048-dynamic-arm64-cpu-variants.md`](adr/0048-dynamic-arm64-cpu-variants.md),
 [`docs/adr/0049-offline-arm-kleidiai.md`](adr/0049-offline-arm-kleidiai.md),
 [`docs/adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md`](adr/0050-ndk-r29-and-llamacpp-b12927-toolchain.md),
 [`docs/adr/0051-opt-in-vulkan-gpu-backend.md`](adr/0051-opt-in-vulkan-gpu-backend.md),
-[`docs/adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md).
+[`docs/adr/0054-stacked-lossless-speculative-decoding.md`](adr/0054-stacked-lossless-speculative-decoding.md),
+[`docs/adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md`](adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md) (supersedes `ngram-mod` in [`docs/adr/0011-ngram-mod-prompt-lookup.md`](adr/0011-ngram-mod-prompt-lookup.md)).
 
 ## Lossless speculative decoding (POCO X8 Pro Max, measured 2026-12-03 / 2026-12-06)
 
