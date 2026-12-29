@@ -142,7 +142,8 @@ internal fun ColumnScope.DictationDetailMode(
                 enabled = transcribeEnabled,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
                     .testTag("${context.packageName}:id/dictation_transcribe_button"),
                 shape = MaterialTheme.shapes.small,
                 border = StillwaterControls.primaryBorder(enabled = transcribeEnabled),
@@ -162,7 +163,8 @@ internal fun ColumnScope.DictationDetailMode(
                 OutlinedButton(
                     onClick = { controller.cancelTranscription() },
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                         .testTag("${context.packageName}:id/dictation_transcribe_cancel"),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.danger),
@@ -178,7 +180,8 @@ internal fun ColumnScope.DictationDetailMode(
                 OutlinedButton(
                     onClick = { onShowAsrSheet() },
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = 48.dp)
                         .testTag("${context.packageName}:id/dictation_asr_button"),
                     shape = MaterialTheme.shapes.small,
                     border = BorderStroke(1.dp, atlas.borderStrong),
@@ -540,7 +543,7 @@ internal fun ColumnScope.DictationDetailMode(
         ) {
             OutlinedButton(
                 onClick = { activeSheet = DictationSheetType.SUMMARY },
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, atlas.border),
                 colors = StillwaterControls.outlinedColors(),
@@ -554,7 +557,7 @@ internal fun ColumnScope.DictationDetailMode(
             }
             OutlinedButton(
                 onClick = { activeSheet = DictationSheetType.AGENT },
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, atlas.border),
                 colors = StillwaterControls.outlinedColors(),
@@ -568,7 +571,7 @@ internal fun ColumnScope.DictationDetailMode(
             }
             OutlinedButton(
                 onClick = { activeSheet = DictationSheetType.EXPORT },
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, atlas.border),
                 colors = StillwaterControls.outlinedColors(),

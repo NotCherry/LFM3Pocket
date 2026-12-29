@@ -269,7 +269,7 @@ class CameraCaptureActivity : ComponentActivity() {
                         status.setText(R.string.camera_ready)
                         status.setTextColor(StillwaterUi.INK)
                         captureButton.isEnabled = true
-                    } catch (failure: Exception) {
+                    } catch (failure: Throwable) {
                         status.text = getString(R.string.status_camera_start_failed, failure.message)
                         status.setTextColor(StillwaterUi.DANGER)
                         captureButton.isEnabled = false
