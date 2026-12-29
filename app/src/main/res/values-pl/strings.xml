@@ -1019,7 +1019,7 @@ Przepiszę.</string>
     <string name="chat_status_searching_web">Wyszukiwanie w sieci · szukam…</string>
     <string name="chat_status_generating_web_results">Wyszukiwanie w sieci · generuję lokalnie na podstawie wyników…</string>
     <string name="chat_status_generating_web_unavailable">Tryb lokalny · wyszukiwanie w sieci niedostępne; odpowiadam lokalnie…</string>
-    <string name="chat_status_generating_offline">Lokalnie / offline · przygotowuję odpowiedź…</string>
+    <string name="chat_status_generating_offline">Lokalnie / offline · generuję…</string>
     <string name="chat_status_generating_web_ready">Wyszukiwanie w sieci · generuję lokalnie…</string>
     <string name="chat_status_generating_streaming">Generuję · odpowiedź na żywo…</string>
     <string name="chat_status_generating_rate">Generuję · %1$s</string>

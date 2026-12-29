@@ -33,7 +33,8 @@ object VoiceCaptureDialog {
         val result = VoiceCapture.classify(transcript, now)
         val scope = CoroutineScope(Dispatchers.Main + Job())
         val views = buildViews(activity, transcript, result)
-        val dialog = AlertDialog.Builder(activity)
+        lateinit var dialog: AlertDialog
+        val builder = AlertDialog.Builder(activity)
             .setTitle(R.string.voice_capture_title)
             .setView(views.scroll)
             .setPositiveButton(R.string.approve, null)
@@ -41,7 +42,6 @@ object VoiceCaptureDialog {
                 onStatus(activity.getString(R.string.voice_capture_rejected))
             }
             .setOnDismissListener { scope.coroutineContext[Job]?.cancel() }
-            .create()
         fun refresh() {
             val kind = views.selectedKind()
             val proposal = VoiceCapture.proposalFor(kind, views.transcript.text.toString(), now)
@@ -56,7 +56,7 @@ object VoiceCaptureDialog {
                 return
             }
             val proposal = VoiceCapture.proposalFor(views.selectedKind(), text, now)
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
             scope.launch {
                 val app = activity.application as Lfm3PocketApplication
                 val outcome = withContext(Dispatchers.IO) {
@@ -74,11 +74,9 @@ object VoiceCaptureDialog {
                 if (dialog.isShowing) dialog.dismiss()
             }
         }
-        dialog.setOnShowListener {
-            refresh()
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { approve() }
-        }
-        dialog.show()
+        dialog = StillwaterUi.showDialog(builder)
+        refresh()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { approve() }
     }
 
     private class Views(
@@ -102,6 +100,7 @@ object VoiceCaptureDialog {
             setText(transcript)
             hint = activity.getString(R.string.voice_capture_transcript)
             minLines = 2
+            StillwaterUi.styleBoxedInput(this)
         }
         column.addView(transcriptField)
         column.addView(label(activity, R.string.voice_capture_kind))

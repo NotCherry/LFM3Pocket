@@ -976,7 +976,7 @@ Yo transcribo.</string>
     <string name="chat_status_searching_web">Búsqueda web · buscando…</string>
     <string name="chat_status_generating_web_results">Búsqueda web · generando localmente a partir de los resultados…</string>
     <string name="chat_status_generating_web_unavailable">Modo local · búsqueda web no disponible; respondiendo localmente…</string>
-    <string name="chat_status_generating_offline">Local / sin conexión · preparando la respuesta…</string>
+    <string name="chat_status_generating_offline">Local / sin conexión · generando…</string>
     <string name="chat_status_generating_web_ready">Búsqueda web · generando localmente…</string>
     <string name="chat_status_generating_streaming">Generando · respuesta en curso…</string>
     <string name="chat_status_generating_rate">Generando · %1$s</string>

@@ -350,7 +350,7 @@ private fun AboutFooter(
             .minimumInteractiveComponentSize()
             .heightIn(min = 56.dp)
             .testTag("$packageName:id/about_start_task"),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        shape = CircleShape,
         colors = StillwaterControls.buttonColors(),
     ) {
         Text(
@@ -566,7 +566,7 @@ private fun StillwaterHome(
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 56.dp)
                     .testTag("${context.packageName}:id/open_chat"),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                shape = CircleShape,
                 colors = StillwaterControls.buttonColors(),
             ) {
                 Text(

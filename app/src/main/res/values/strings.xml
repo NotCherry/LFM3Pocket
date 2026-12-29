@@ -996,7 +996,7 @@ I’ll transcribe.</string>
     <string name="chat_status_searching_web">Web search · searching…</string>
     <string name="chat_status_generating_web_results">Web search · generating locally from results…</string>
     <string name="chat_status_generating_web_unavailable">Local fallback · web search unavailable; answering locally…</string>
-    <string name="chat_status_generating_offline">Local / offline · preparing response…</string>
+    <string name="chat_status_generating_offline">Local / offline · generating…</string>
     <string name="chat_status_generating_web_ready">Web search · generating locally…</string>
     <string name="chat_status_generating_streaming">Generating · streaming reply…</string>
     <string name="chat_status_generating_rate">Generating · %1$s</string>

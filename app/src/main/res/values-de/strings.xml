@@ -994,7 +994,7 @@ Ich transkribiere.</string>
     <string name="chat_status_searching_web">Websuche · Suche läuft…</string>
     <string name="chat_status_generating_web_results">Websuche · Generierung lokal aus den Ergebnissen…</string>
     <string name="chat_status_generating_web_unavailable">Lokaler Modus · Websuche nicht verfügbar; Antwort wird lokal erstellt…</string>
-    <string name="chat_status_generating_offline">Lokal / offline · Antwort wird vorbereitet…</string>
+    <string name="chat_status_generating_offline">Lokal / offline · Generierung läuft…</string>
     <string name="chat_status_generating_web_ready">Websuche · Generierung lokal…</string>
     <string name="chat_status_generating_streaming">Generierung · Antwort wird gestreamt…</string>
     <string name="chat_status_generating_rate">Generierung · %1$s</string>
