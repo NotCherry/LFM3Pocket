@@ -37,9 +37,9 @@ internal fun HistoryDeleteDialogs(
         AlertDialog(
             onDismissRequest = { onDismissDeleteAll() },
             modifier = Modifier
-                .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
+                .border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large)
                 .semantics { testTagsAsResourceId = true },
-            shape = MaterialTheme.shapes.medium,
+            shape = MaterialTheme.shapes.large,
             containerColor = atlas.surfaceOverlay,
             titleContentColor = atlas.ink,
             textContentColor = atlas.inkSoft,

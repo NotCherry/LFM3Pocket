@@ -199,7 +199,7 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, CANDLE_PRESSED, Color.TRANSPARENT))
         bg.addState(intArrayOf(), box(context, CANDLE, Color.TRANSPARENT))
         button.background = bg
-        button.setTextColor(enabledTextColors(CANDLE_INK, MUTED))
+        button.setTextColor(enabledTextColors(CANDLE_INK, DISABLED))
         button.typeface = sansMedium(context)
     }
 
@@ -213,7 +213,7 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, Color.TRANSPARENT))
         bg.addState(intArrayOf(), box(context, Color.TRANSPARENT, Color.TRANSPARENT))
         button.background = bg
-        button.setTextColor(enabledTextColors(SOFT, MUTED))
+        button.setTextColor(enabledTextColors(SOFT, DISABLED))
         button.typeface = sansMedium(context)
     }
 
@@ -229,7 +229,7 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, BORDER_STRONG))
         bg.addState(intArrayOf(), box(context, OVERLAY, LINE))
         button.background = bg
-        button.setTextColor(enabledTextColors(INK, MUTED))
+        button.setTextColor(enabledTextColors(INK, DISABLED))
         button.typeface = sansMedium(context)
         StillwaterReadable.setTextSizeSp(button, 14.5f)
     }
@@ -246,10 +246,10 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, BORDER_STRONG))
         if (active) {
             bg.addState(intArrayOf(), box(context, OVERLAY, CANDLE))
-            button.setTextColor(enabledTextColors(CANDLE, MUTED))
+            button.setTextColor(enabledTextColors(CANDLE, DISABLED))
         } else {
             bg.addState(intArrayOf(), box(context, RAISED, LINE))
-            button.setTextColor(enabledTextColors(SOFT, MUTED))
+            button.setTextColor(enabledTextColors(SOFT, DISABLED))
         }
         button.background = bg
         button.typeface = sansMedium(context)
@@ -277,7 +277,7 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, CANDLE))
         bg.addState(intArrayOf(), box(context, OVERLAY, BORDER_STRONG))
         button.background = bg
-        button.setTextColor(enabledTextColors(CANDLE, MUTED))
+        button.setTextColor(enabledTextColors(CANDLE, DISABLED))
         button.typeface = sansMedium(context)
         StillwaterReadable.setTextSizeSp(button, 14.5f)
     }
@@ -308,7 +308,7 @@ internal object StillwaterUi {
         bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, DANGER))
         bg.addState(intArrayOf(), box(context, OVERLAY, DANGER))
         button.background = bg
-        button.setTextColor(enabledTextColors(DANGER, MUTED))
+        button.setTextColor(enabledTextColors(DANGER, DISABLED))
         button.typeface = sansMedium(context)
         StillwaterReadable.setTextSizeSp(button, 14.5f)
     }
@@ -316,7 +316,7 @@ internal object StillwaterUi {
     @JvmStatic
     @JvmName("tintStatefulIcon")
     internal fun tintStatefulIcon(button: Button) {
-        button.compoundDrawableTintList = enabledTextColors(SOFT, MUTED)
+        button.compoundDrawableTintList = enabledTextColors(SOFT, DISABLED)
     }
 
     /** Chalk text, candle caret, and a light hint. Disabled text stays above WCAG AA. */

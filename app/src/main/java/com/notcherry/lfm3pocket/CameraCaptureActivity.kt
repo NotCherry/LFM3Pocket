@@ -96,18 +96,43 @@ class CameraCaptureActivity : ComponentActivity() {
         title.gravity = Gravity.CENTER
         title.typeface = StillwaterUi.serif(this)
 
-        top.addView(
-            cancelButton,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        top.addView(
-            title,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        top.addView(View(this), LinearLayout.LayoutParams(dp(72), 1))
+        title.setPadding(dp(8), 0, dp(8), 0)
+
+        if (StillwaterReadable.shouldStack(this)) {
+            top.addView(
+                cancelButton,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            top.addView(
+                title,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+        } else {
+            val cancelSlot = FrameLayout(this)
+            cancelSlot.addView(
+                cancelButton,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.START or Gravity.CENTER_VERTICAL,
+                ),
+            )
+            top.addView(
+                cancelSlot,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+            )
+            top.addView(
+                title,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            top.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        }
         root.addView(top)
 
         val topDivider = View(this)
@@ -144,7 +169,7 @@ class CameraCaptureActivity : ComponentActivity() {
         val statusChip = GradientDrawable()
         statusChip.setColor(StillwaterUi.OVERLAY)
         statusChip.setStroke(maxOf(1, dp(1)), StillwaterUi.LINE)
-        statusChip.cornerRadius = dp(2).toFloat()
+        statusChip.cornerRadius = dp(8).toFloat()
         status.background = statusChip
         status.setPadding(dp(14), dp(8), dp(14), dp(8))
         val statusParams = FrameLayout.LayoutParams(

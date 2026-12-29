@@ -249,7 +249,7 @@ internal fun HistoryScreen(
                     focusedTextColor = atlas.ink,
                     unfocusedTextColor = atlas.ink,
                     focusedBorderColor = atlas.borderStrong,
-                    unfocusedBorderColor = atlas.border,
+                    unfocusedBorderColor = atlas.borderStrong,
                     cursorColor = atlas.accent,
                     focusedContainerColor = atlas.surface,
                     unfocusedContainerColor = atlas.surface,

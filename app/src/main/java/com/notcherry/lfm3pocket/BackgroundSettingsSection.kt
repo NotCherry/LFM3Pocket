@@ -137,7 +137,7 @@ class BackgroundSettingsSection(
         codeView.setTextIsSelectable(true)
         val codeBg = GradientDrawable()
         codeBg.setColor(StillwaterUi.CODE_BG)
-        codeBg.cornerRadius = 2f * context.resources.displayMetrics.density
+        codeBg.cornerRadius = 8f * context.resources.displayMetrics.density
         codeBg.setStroke(max(1, host.dp(1)), StillwaterUi.LINE)
         codeView.background = codeBg
         codeView.setPadding(host.dp(12), host.dp(10), host.dp(12), host.dp(10))

@@ -341,6 +341,7 @@ fun ChatTurn(
                         Row(
                             modifier =
                                 Modifier
+                                    .minimumInteractiveComponentSize()
                                     .background(atlas.surfaceRaised, MaterialTheme.shapes.small)
                                     .border(
                                         1.dp,
