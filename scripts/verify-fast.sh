@@ -34,6 +34,9 @@ python3 .github/scripts/assert-apk-android-compat.py --self-test
 python3 .github/scripts/assert-r8-jni-keeps.py --self-test --check-rules
 python3 .github/scripts/assert-room-schemas.py --self-test
 python3 .github/scripts/antigravity-pr-review.py --self-test
+python3 .github/scripts/ui-audit-inventory.py --self-test
+python3 .github/scripts/check-ui-style-parity.py --self-test
+python3 scripts/ui-audit-gallery.py --self-test
 python3 scripts/telemetry-pull.py --self-test
 
 echo "==> 2/6 Shell syntax checks"
@@ -44,10 +47,13 @@ bash -n scripts/build-dizione-jni.sh
 bash -n .github/scripts/run-jni-smoke.sh
 bash -n .github/scripts/collect-arm64-omni-evidence.sh
 bash .github/scripts/collect-arm64-omni-evidence.sh --self-test
+bash -n scripts/ui-audit-phone.sh
+bash scripts/ui-audit-phone.sh --self-test
 
 echo "==> 3/6 Acceptance matrix, Room schemas, UI tokens & C++ native host tests"
 python3 .github/scripts/check-acceptance-matrix.py
 python3 .github/scripts/check-ui-tokens.py
+python3 .github/scripts/check-ui-style-parity.py --baseline .github/ui-audit-baseline.json
 python3 .github/scripts/check-manifest-egress.py --self-test
 python3 .github/scripts/check-manifest-egress.py
 python3 .github/scripts/assert-room-schemas.py

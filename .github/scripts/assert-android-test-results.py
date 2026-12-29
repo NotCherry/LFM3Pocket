@@ -78,6 +78,7 @@ DEEP_REQUIRED_CLASSES = (
     "TextReadableAtScaleE2eTest",
     "ToolChatE2eTest",
     "ToolConsentE2eTest",
+    "UiAuditSweepE2eTest",
     "VoiceOutputE2eTest",
     "VoiceUiStateE2eTest",
     "ZCameraCaptureE2eTest",
