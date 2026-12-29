@@ -203,10 +203,18 @@ internal class VoiceInputCoordinator(private val deps: Deps) {
             lastAnnouncedListening = null
             return
         }
-        var description = voiceUiStatus?.takeIf { it.isNotEmpty() }
-            ?: deps.activity.getString(R.string.voice_listening)
-        if (!description.lowercase(Locale.ROOT).contains("listen")) {
-            description = deps.activity.getString(R.string.voice_listening)
+        val localizedListening = deps.activity.getString(R.string.voice_listening)
+        val localizedStem = localizedListening.trimEnd('…', '.', ' ').lowercase(Locale.getDefault())
+        val rawStatus = voiceUiStatus?.takeIf { it.isNotEmpty() }
+        val description = when {
+            rawStatus == null -> localizedListening
+            rawStatus.equals("Listening…", ignoreCase = true) -> localizedListening
+            rawStatus.equals("Finishing listening…", ignoreCase = true) ->
+                deps.activity.getString(R.string.finishing)
+            rawStatus.equals(localizedListening, ignoreCase = true) -> rawStatus
+            localizedStem.isNotEmpty() &&
+                rawStatus.lowercase(Locale.getDefault()).contains(localizedStem) -> rawStatus
+            else -> localizedListening
         }
         if (description != lastAnnouncedListening) {
             lastAnnouncedListening = description

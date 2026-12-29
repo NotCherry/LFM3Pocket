@@ -1,3 +1,5 @@
+@file:Suppress("TooGenericExceptionCaught") // Catch Throwable for safe diagnostics.
+
 package com.notcherry.lfm3pocket.dictation
 
 import android.content.Context
@@ -366,7 +368,7 @@ class OfflineSttDictationEngine(
                         System.currentTimeMillis() - diarStartMs,
                         "mode=offline,outcome=OOM",
                     )
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     if (cancelled.get()) return OfflineTranscribeOutcome.Cancelled
                     Log.w("OfflineSttDictation", "Neural diarization failed; falling back to single-speaker mode", e)
                     diarization = null

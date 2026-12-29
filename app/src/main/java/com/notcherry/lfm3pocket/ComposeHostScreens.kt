@@ -235,7 +235,7 @@ private fun StillwaterAbout(onBack: () -> Unit, onStartTask: () -> Unit) {
         try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
                 ?: ReleaseVersion.untagged().versionName
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             ReleaseVersion.untagged().versionName
         }
     }
@@ -469,12 +469,21 @@ private fun StillwaterHome(
         // model-state changes for as long as Home is composed.
         val modelStateListener = Runnable { refreshModel() }
         runtime?.addModelStateListener(modelStateListener)
-        if (runtime != null && librarySnapshot.models.isEmpty()) {
-            runtime.worker().execute {
-                val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
-                val reconciled = ModelLibraryStore(prefs).reconcile(app?.externalModels())
-                if (reconciled.models.isNotEmpty()) {
-                    (context as? android.app.Activity)?.runOnUiThread { refreshModel() }
+        if (app != null && librarySnapshot.models.isEmpty()) {
+            app.toolIoExecutor().execute {
+                try {
+                    val prefs = context.getSharedPreferences(RuntimePreferences.FILE, Context.MODE_PRIVATE)
+                    val reconciled = ModelLibraryStore(prefs).reconcile(app.externalModels())
+                    if (reconciled.models.isNotEmpty()) {
+                        val activity = context as? android.app.Activity
+                        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                            activity.runOnUiThread {
+                                if (!activity.isFinishing && !activity.isDestroyed) refreshModel()
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Best-effort library reconciliation must not crash the host or lock UI.
                 }
             }
         }

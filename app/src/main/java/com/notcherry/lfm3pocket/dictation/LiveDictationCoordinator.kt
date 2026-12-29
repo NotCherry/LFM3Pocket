@@ -1,3 +1,5 @@
+@file:Suppress("TooGenericExceptionCaught") // Catch Throwable for safe state.
+
 package com.notcherry.lfm3pocket.dictation
 
 import android.app.ActivityManager
@@ -428,7 +430,7 @@ class LiveDictationCoordinator(
                     )
                     emit(lastSnapshot.copy(notice = LiveNotice.OUT_OF_MEMORY))
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 lastHadFatalOrThermalStop = true
                 Log.w(TAG, "Live dictation error at stage=$stage; raw WAV recording preserved", e)
                 if (!cancelled.get()) {
