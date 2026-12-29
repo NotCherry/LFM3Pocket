@@ -26,6 +26,7 @@ internal class ModelImportVoiceFiles(
     private val endOp: () -> Unit,
 ) {
     fun importWhistleModel(uri: Uri?) {
+        if (deps.isBusy.asBoolean) return
         beginOp()
         deps.updateControls.run()
         deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model))
@@ -69,6 +70,7 @@ internal class ModelImportVoiceFiles(
     }
 
     fun importMirageModel(uri: Uri?) {
+        if (deps.isBusy.asBoolean) return
         beginOp()
         deps.updateControls.run()
         deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model))
@@ -112,6 +114,7 @@ internal class ModelImportVoiceFiles(
     }
 
     fun importTsttModel(uri: Uri?) {
+        if (deps.isBusy.asBoolean) return
         beginOp()
         deps.updateControls.run()
         deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model))

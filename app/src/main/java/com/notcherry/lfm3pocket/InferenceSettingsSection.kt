@@ -57,6 +57,7 @@ class InferenceSettingsSection(
     }
 
     private var benchmarkRunning = false
+    fun isBenchmarkRunning(): Boolean = benchmarkRunning
     private var bindingFields = false
     private var promptLookupBox: CheckBox? = null
     private var draftModelStatus: TextView? = null
@@ -418,6 +419,11 @@ class InferenceSettingsSection(
         gpuOffButton?.isEnabled = enabled
         gpuVulkanButton?.isEnabled = enabled
         gpuOpenClButton?.isEnabled = enabled
+        reasoningAutoButton?.isEnabled = enabled
+        reasoningOffButton?.isEnabled = enabled
+        reasoningLowButton?.isEnabled = enabled
+        reasoningMediumButton?.isEnabled = enabled
+        reasoningHighButton?.isEnabled = enabled
     }
 
     private fun formatDraftStatus(): String {

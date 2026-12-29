@@ -148,7 +148,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 || (voiceCoordinator != null && (voiceCoordinator.recordingActive()
                         || voiceCoordinator.playbackActive() || voiceCoordinator.isTranscribing()))
                 || (attachmentCoordinator != null && attachmentCoordinator.isImporting())
-                || (modelImportCoordinator != null && modelImportCoordinator.isBusy());
+                || (modelImportCoordinator != null && modelImportCoordinator.isBusy())
+                || (inferenceSettingsSection != null && inferenceSettingsSection.isBenchmarkRunning());
     }
 
     @Override protected void attachBaseContext(Context newBase) {

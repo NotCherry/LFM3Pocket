@@ -207,35 +207,32 @@ internal fun highlightReasoningButtons(
     highButton?.let { StillwaterUi.segmented(it, selected == ReasoningLevel.HIGH) }
 }
 
-internal fun safeNativeBuildInfo(): String {
+internal fun safeNativeBuildInfo(
+    provider: () -> String = { NativeBridge.nativeBuildInfo() },
+): String =
     try {
-        return NativeBridge.nativeBuildInfo()
-    } catch (ignored: UnsatisfiedLinkError) {
-        return "Native build info unavailable until the library loads."
-    } catch (ignored: Exception) {
-        return "Native build info unavailable until the library loads."
+        provider()
+    } catch (_: Throwable) {
+        "Native build info unavailable until the library loads."
     }
-}
 
-internal fun safeIsVulkanBuildEnabled(): Boolean {
+internal fun safeIsVulkanBuildEnabled(
+    provider: () -> Boolean = { NativeBridge.isVulkanBuildEnabled() },
+): Boolean =
     try {
-        return NativeBridge.isVulkanBuildEnabled()
-    } catch (ignored: UnsatisfiedLinkError) {
-        return false
-    } catch (ignored: Exception) {
-        return false
+        provider()
+    } catch (_: Throwable) {
+        false
     }
-}
 
-internal fun safeIsOpenClBuildEnabled(): Boolean {
+internal fun safeIsOpenClBuildEnabled(
+    provider: () -> Boolean = { NativeBridge.isOpenClBuildEnabled() },
+): Boolean =
     try {
-        return NativeBridge.isOpenClBuildEnabled()
-    } catch (ignored: UnsatisfiedLinkError) {
-        return false
-    } catch (ignored: Exception) {
-        return false
+        provider()
+    } catch (_: Throwable) {
+        false
     }
-}
 
 /**
  * Curated `lfm3-drafters` download picker, RAM guard, metered/space dialogs,

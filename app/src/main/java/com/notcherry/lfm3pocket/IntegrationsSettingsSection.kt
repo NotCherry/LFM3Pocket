@@ -17,10 +17,44 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.LinkedHashSet
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 import java.util.function.Supplier
+
+internal data class ReconciledPack(
+    val prefPath: String?, val resolvedPath: String?, val hasPath: Boolean,
+    val storeReady: Boolean, val runtimeAvailable: Boolean = false,
+    val availability: SttAvailability? = null,
+)
+
+internal fun reconcileVoicePack(
+    rawPath: String?, readyPath: String?, writePath: (String) -> Unit,
+    checkAvailability: ((String?) -> SttAvailability)? = null, runtimeAvailable: Boolean = false,
+): ReconciledPack {
+    var path = rawPath
+    var hasPath = !rawPath.isNullOrBlank()
+    var persisted = rawPath
+    if (hasPath && path != null && !File(path).isFile) {
+        writePath("")
+        persisted = ""
+        hasPath = false
+    }
+    if (!hasPath && readyPath != null) {
+        path = readyPath
+        writePath(readyPath)
+        persisted = readyPath
+        hasPath = true
+    }
+    return ReconciledPack(
+        persisted, path, hasPath, readyPath != null, runtimeAvailable, checkAvailability?.invoke(path),
+    )
+}
 
 /** Settings scroll section for network tools, notifications, calendar, and speech integrations. */
 class IntegrationsSettingsSection(
@@ -73,142 +107,112 @@ class IntegrationsSettingsSection(
     private var speechInputTsttPickButton: Button? = null
     private var speechInputTsttClearButton: Button? = null
 
+    @Volatile private var whistleCache: ReconciledPack? = null
+    @Volatile private var mirageCache: ReconciledPack? = null
+    @Volatile private var tsttCache: ReconciledPack? = null
+    @Volatile private var tinyVocaReadyCache: Boolean? = null
+    private val reconcileRunning = AtomicBoolean(false)
+    private val reconcileDirty = AtomicBoolean(false)
+
+    private inline fun uiIfAlive(crossinline block: () -> Unit) {
+        deps.runOnUiThread.accept {
+            if (host.isHostFinishing()) return@accept
+            block()
+        }
+    }
+
     private val cactusWhistleDownloadUiCallback: CactusWhistleModelDownloader.UiCallbacks =
         object : CactusWhistleModelDownloader.UiCallbacks {
-            override fun onProgress(name: String, written: Long, total: Long) {
-                deps.runOnUiThread.accept {
-                    speechInputCactusStatus?.let { status ->
-                        val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
-                        status.text = host.getString(R.string.speech_input_cactus_downloading, label)
-                    }
+            override fun onProgress(name: String, written: Long, total: Long) = uiIfAlive {
+                speechInputCactusStatus?.let { status ->
+                    val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
+                    status.text = host.getString(R.string.speech_input_cactus_downloading, label)
                 }
             }
-
-            override fun onDone(modelFile: File) {
-                deps.runOnUiThread.accept {
-                    deps.preferences.get().setCactusWhistleModelPath(modelFile.absolutePath)
-                    paintSpeechInputControls()
-                    deps.updateControls.run()
-                    deps.chatStatus.accept(host.getString(R.string.speech_input_cactus_status_ready))
-                }
+            override fun onDone(modelFile: File) = uiIfAlive {
+                deps.preferences.get().setCactusWhistleModelPath(modelFile.absolutePath)
+                paintSpeechInputControls()
+                deps.updateControls.run()
+                deps.chatStatus.accept(host.getString(R.string.speech_input_cactus_status_ready))
             }
-
-            override fun onError(message: String) {
-                deps.runOnUiThread.accept {
-                    paintSpeechInputControls()
-                    deps.chatStatus.accept(message)
-                }
+            override fun onError(message: String) = uiIfAlive {
+                paintSpeechInputControls()
+                deps.chatStatus.accept(message)
             }
-
-            override fun onCancelled() {
-                deps.runOnUiThread.accept {
-                    paintSpeechInputControls()
-                    deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
-                }
+            override fun onCancelled() = uiIfAlive {
+                paintSpeechInputControls()
+                deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
             }
         }
 
     private val mirageDownloadUiCallback: CactusMirageModelDownloader.UiCallbacks =
         object : CactusMirageModelDownloader.UiCallbacks {
-            override fun onProgress(name: String, written: Long, total: Long) {
-                deps.runOnUiThread.accept {
-                    mirageStatus?.let { status ->
-                        val label = CactusMirageModelDownloader.formatProgressLabel(name, written, total)
-                        status.text = host.getString(R.string.mirage_downloading, label)
-                    }
+            override fun onProgress(name: String, written: Long, total: Long) = uiIfAlive {
+                mirageStatus?.let { status ->
+                    val label = CactusMirageModelDownloader.formatProgressLabel(name, written, total)
+                    status.text = host.getString(R.string.mirage_downloading, label)
                 }
             }
-
-            override fun onDone(modelFile: File) {
-                deps.runOnUiThread.accept {
-                    deps.preferences.get().setCactusMirageModelPath(modelFile.absolutePath)
-                    paintMirageControls()
-                    deps.updateControls.run()
-                    deps.chatStatus.accept(host.getString(R.string.mirage_status_ready))
-                }
+            override fun onDone(modelFile: File) = uiIfAlive {
+                deps.preferences.get().setCactusMirageModelPath(modelFile.absolutePath)
+                paintMirageControls()
+                deps.updateControls.run()
+                deps.chatStatus.accept(host.getString(R.string.mirage_status_ready))
             }
-
-            override fun onError(message: String) {
-                deps.runOnUiThread.accept {
-                    paintMirageControls()
-                    deps.chatStatus.accept(message)
-                }
+            override fun onError(message: String) = uiIfAlive {
+                paintMirageControls()
+                deps.chatStatus.accept(message)
             }
-
-            override fun onCancelled() {
-                deps.runOnUiThread.accept {
-                    paintMirageControls()
-                    deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
-                }
+            override fun onCancelled() = uiIfAlive {
+                paintMirageControls()
+                deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
             }
         }
 
     private val tsttDownloadUiCallback: TsttModelDownloader.UiCallbacks =
         object : TsttModelDownloader.UiCallbacks {
-            override fun onProgress(name: String, written: Long, total: Long) {
-                deps.runOnUiThread.accept {
-                    speechInputTsttStatus?.let { status ->
-                        val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
-                        status.text = host.getString(R.string.speech_input_cactus_downloading, label)
-                    }
+            override fun onProgress(name: String, written: Long, total: Long) = uiIfAlive {
+                speechInputTsttStatus?.let { status ->
+                    val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
+                    status.text = host.getString(R.string.speech_input_cactus_downloading, label)
                 }
             }
-
-            override fun onDone(modelFile: File) {
-                deps.runOnUiThread.accept {
-                    deps.preferences.get().setTsttModelPath(modelFile.absolutePath)
-                    paintSpeechInputControls()
-                    deps.updateControls.run()
-                    deps.chatStatus.accept(host.getString(R.string.speech_input_tstt_status_ready))
-                }
+            override fun onDone(modelFile: File) = uiIfAlive {
+                deps.preferences.get().setTsttModelPath(modelFile.absolutePath)
+                paintSpeechInputControls()
+                deps.updateControls.run()
+                deps.chatStatus.accept(host.getString(R.string.speech_input_tstt_status_ready))
             }
-
-            override fun onError(message: String) {
-                deps.runOnUiThread.accept {
-                    paintSpeechInputControls()
-                    deps.chatStatus.accept(message)
-                }
+            override fun onError(message: String) = uiIfAlive {
+                paintSpeechInputControls()
+                deps.chatStatus.accept(message)
             }
-
-            override fun onCancelled() {
-                deps.runOnUiThread.accept {
-                    paintSpeechInputControls()
-                    deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
-                }
+            override fun onCancelled() = uiIfAlive {
+                paintSpeechInputControls()
+                deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
             }
         }
 
     private val tinyVocaDownloadUiCallback: TinyVocaPackDownloader.UiCallbacks =
         object : TinyVocaPackDownloader.UiCallbacks {
-            override fun onProgress(name: String, written: Long, total: Long) {
-                deps.runOnUiThread.accept {
-                    tinyVocaStatus?.let { status ->
-                        val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
-                        status.text = host.getString(R.string.tiny_voca_downloading, label)
-                    }
+            override fun onProgress(name: String, written: Long, total: Long) = uiIfAlive {
+                tinyVocaStatus?.let { status ->
+                    val label = CactusWhistleModelDownloader.formatProgressLabel(name, written, total)
+                    status.text = host.getString(R.string.tiny_voca_downloading, label)
                 }
             }
-
-            override fun onDone() {
-                deps.runOnUiThread.accept {
-                    paintTinyVocaPackStatus()
-                    deps.updateControls.run()
-                    deps.chatStatus.accept(host.getString(R.string.tiny_voca_status_ready))
-                }
+            override fun onDone() = uiIfAlive {
+                paintTinyVocaPackStatus()
+                deps.updateControls.run()
+                deps.chatStatus.accept(host.getString(R.string.tiny_voca_status_ready))
             }
-
-            override fun onError(message: String) {
-                deps.runOnUiThread.accept {
-                    paintTinyVocaPackStatus()
-                    deps.chatStatus.accept(message)
-                }
+            override fun onError(message: String) = uiIfAlive {
+                paintTinyVocaPackStatus()
+                deps.chatStatus.accept(message)
             }
-
-            override fun onCancelled() {
-                deps.runOnUiThread.accept {
-                    paintTinyVocaPackStatus()
-                    deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
-                }
+            override fun onCancelled() = uiIfAlive {
+                paintTinyVocaPackStatus()
+                deps.chatStatus.accept(host.getString(R.string.model_download_cancelled))
             }
         }
 
@@ -224,14 +228,10 @@ class IntegrationsSettingsSection(
             paintSpeechInputControls()
         }
         if (TinyVocaPackDownloader.isDownloading()) paintTinyVocaPackStatus()
-        val pendingWhistleError: String? = CactusWhistleModelDownloader.consumePendingBackgroundError()
-        if (pendingWhistleError != null) deps.chatStatus.accept(pendingWhistleError)
-        val pendingMirageError: String? = CactusMirageModelDownloader.consumePendingBackgroundError()
-        if (pendingMirageError != null) deps.chatStatus.accept(pendingMirageError)
-        val pendingTsttError: String? = TsttModelDownloader.consumePendingBackgroundError()
-        if (pendingTsttError != null) deps.chatStatus.accept(pendingTsttError)
-        val pendingTinyVocaError: String? = TinyVocaPackDownloader.consumePendingBackgroundError()
-        if (pendingTinyVocaError != null) deps.chatStatus.accept(pendingTinyVocaError)
+        CactusWhistleModelDownloader.consumePendingBackgroundError()?.let(deps.chatStatus::accept)
+        CactusMirageModelDownloader.consumePendingBackgroundError()?.let(deps.chatStatus::accept)
+        TsttModelDownloader.consumePendingBackgroundError()?.let(deps.chatStatus::accept)
+        TinyVocaPackDownloader.consumePendingBackgroundError()?.let(deps.chatStatus::accept)
     }
 
     fun unbindDownloadUis() {
@@ -348,89 +348,60 @@ class IntegrationsSettingsSection(
         statusText.text = host.getString(R.string.calendar_picked, label)
     }
 
-    fun paintSpeechInputControls() {
+    @JvmOverloads
+    fun paintSpeechInputControls(requestReconcile: Boolean = true) {
         val prefs = deps.preferences.get()
         val mode = prefs.speechInputMode()
         StillwaterUi.segmented(speechInputOmniButton, mode == SpeechInputMode.OMNI_AUDIO)
         StillwaterUi.segmented(speechInputWhistleButton, mode == SpeechInputMode.CACTUS_WHISTLE_STT)
         StillwaterUi.segmented(speechInputTsttButton, mode == SpeechInputMode.TSTT_STT)
-        val store = CactusWhistleModelStore(host.settingsActivity())
-        var path: String? = prefs.cactusWhistleModelPath()
-        var hasPath = path != null && path.trim { it <= ' ' }.isNotEmpty()
-        if (hasPath && path != null && !File(path).isFile) {
-            prefs.setCactusWhistleModelPath("")
-            hasPath = false
-        }
-        if (!hasPath && store.isReady()) {
-            val readyPath = store.modelFile().absolutePath
-            path = readyPath
-            prefs.setCactusWhistleModelPath(readyPath)
-            hasPath = true
-        }
+        val rawPath: String? = prefs.cactusWhistleModelPath()
+        val cached = whistleCache?.takeIf { it.prefPath == rawPath }
+        if (requestReconcile && cached == null) requestPackReconcile()
+        val path = cached?.resolvedPath ?: rawPath
+        val hasPath = cached?.hasPath ?: (rawPath != null && rawPath.trim { it <= ' ' }.isNotEmpty())
+        val storeReady = cached?.storeReady ?: false
         val downloading = CactusWhistleModelDownloader.isDownloading()
         speechInputCactusContainer?.let { container ->
             container.visibility =
                 if (mode == SpeechInputMode.CACTUS_WHISTLE_STT || downloading) View.VISIBLE else View.GONE
         }
         speechInputCactusStatus?.let { status ->
-            if (downloading) {
-                val current: CharSequence? = status.text
-                val currentStr = current?.toString() ?: ""
-                if (!currentStr.contains("%")) {
-                    status.text = host.getString(R.string.model_download_starting)
-                }
-            } else {
-                val availability = CactusWhistleBridge.availability(path)
-                val fileName = path?.let { File(it).name } ?: ""
-                val label = when {
-                    !hasPath -> host.getString(R.string.speech_input_cactus_model_none)
-                    availability.available -> {
-                        val readyMsg = if (mode == SpeechInputMode.CACTUS_WHISTLE_STT) {
-                            host.getString(R.string.speech_input_cactus_status_ready)
-                        } else {
-                            host.getString(R.string.speech_input_cactus_ready_select_mode)
-                        }
-                        fileName + " · " + readyMsg
-                    }
-                    else -> fileName + " · " + availability.message
-                }
-                status.text = label
-            }
+            updatePackStatusLabel(
+                status, downloading, hasPath, path, cached?.availability,
+                R.string.speech_input_cactus_model_none,
+                if (mode == SpeechInputMode.CACTUS_WHISTLE_STT) {
+                    R.string.speech_input_cactus_status_ready
+                } else {
+                    R.string.speech_input_cactus_ready_select_mode
+                },
+            )
         }
-        speechInputCactusDownloadButton?.let { it.isEnabled = !downloading && !store.isReady() }
-        speechInputCactusCancelButton?.let { button ->
-            button.isEnabled = downloading
-            button.visibility = if (downloading) View.VISIBLE else View.GONE
-        }
-        speechInputCactusPickButton?.let { it.isEnabled = !downloading }
-        speechInputCactusClearButton?.let { it.isEnabled = !downloading && (hasPath || store.isReady()) }
-
-        paintTsttControls(prefs, mode)
-        paintMirageControls()
+        setPackButtons(
+            speechInputCactusDownloadButton, speechInputCactusCancelButton,
+            speechInputCactusPickButton, speechInputCactusClearButton,
+            downloading, hasPath, storeReady,
+        )
+        paintTsttControls(prefs, mode, requestReconcile)
+        paintMirageControls(requestReconcile)
     }
 
-    fun paintMirageControls() {
+    @JvmOverloads
+    fun paintMirageControls(requestReconcile: Boolean = true) {
         val prefs = deps.preferences.get()
-        val store = CactusMirageModelStore(host.settingsActivity())
-        var path: String? = prefs.cactusMirageModelPath()
-        var hasPath = path != null && path.trim { it <= ' ' }.isNotEmpty()
-        if (hasPath && path != null && !File(path).isFile) {
-            prefs.setCactusMirageModelPath("")
-            hasPath = false
-        }
-        val storeReady = store.isReady()
-        if (!hasPath && storeReady) {
-            val readyPath = store.modelFile().absolutePath
-            path = readyPath
-            prefs.setCactusMirageModelPath(readyPath)
-            hasPath = true
-        }
+        val rawPath: String? = prefs.cactusMirageModelPath()
+        val cached = mirageCache?.takeIf { it.prefPath == rawPath }
+        if (requestReconcile && cached == null) requestPackReconcile()
+        val path = cached?.resolvedPath ?: rawPath
+        val hasPath = cached?.hasPath ?: (rawPath != null && rawPath.trim { it <= ' ' }.isNotEmpty())
+        val storeReady = cached?.storeReady ?: false
+        val runtimeAvailable = cached?.runtimeAvailable ?: false
         val downloading = CactusMirageModelDownloader.isDownloading()
         val state = MirageSettingsState.compute(
             downloading = downloading,
             hasPath = hasPath,
             storeReady = storeReady,
-            runtimeAvailable = CactusMirageBridge.isNativeAvailable(),
+            runtimeAvailable = runtimeAvailable,
         )
         mirageStatus?.let { status ->
             if (downloading) {
@@ -466,63 +437,78 @@ class IntegrationsSettingsSection(
         mirageClearButton?.let { it.isEnabled = state.clearEnabled }
     }
 
-    private fun paintTsttControls(prefs: RuntimePreferences, mode: SpeechInputMode) {
-        val store = TsttModelStore(host.settingsActivity())
-        var path: String? = prefs.tsttModelPath()
-        var hasPath = path != null && path.trim { it <= ' ' }.isNotEmpty()
-        if (hasPath && path != null && !File(path).isFile) {
-            prefs.setTsttModelPath("")
-            hasPath = false
-        }
-        val readyManaged: File? = store.readyModelFile()
-        if (!hasPath && readyManaged != null) {
-            val readyPath = readyManaged.absolutePath
-            path = readyPath
-            prefs.setTsttModelPath(readyPath)
-            hasPath = true
-        }
+    private fun paintTsttControls(
+        prefs: RuntimePreferences,
+        mode: SpeechInputMode,
+        requestReconcile: Boolean,
+    ) {
+        val rawPath: String? = prefs.tsttModelPath()
+        val cached = tsttCache?.takeIf { it.prefPath == rawPath }
+        if (requestReconcile && cached == null) requestPackReconcile()
+        val path = cached?.resolvedPath ?: rawPath
+        val hasPath = cached?.hasPath ?: (rawPath != null && rawPath.trim { it <= ' ' }.isNotEmpty())
+        val storeReady = cached?.storeReady ?: false
         val downloading = TsttModelDownloader.isDownloading()
         speechInputTsttContainer?.let { container ->
             container.visibility =
                 if (mode == SpeechInputMode.TSTT_STT || downloading) View.VISIBLE else View.GONE
         }
         speechInputTsttStatus?.let { status ->
-            if (downloading) {
-                val current: CharSequence? = status.text
-                val currentStr = current?.toString() ?: ""
-                if (!currentStr.contains("%")) {
-                    status.text = host.getString(R.string.model_download_starting)
-                }
-            } else {
-                val availability = TsttBridge.availability(path)
-                val fileName = path?.let { File(it).name } ?: ""
-                val label = when {
-                    !hasPath -> host.getString(R.string.speech_input_tstt_model_none)
-                    availability.available -> {
-                        val readyMsg = if (mode == SpeechInputMode.TSTT_STT) {
-                            host.getString(R.string.speech_input_tstt_status_ready)
-                        } else {
-                            host.getString(R.string.speech_input_tstt_ready_select_mode)
-                        }
-                        fileName + " · " + readyMsg
-                    }
-                    else -> fileName + " · " + availability.message
-                }
-                status.text = label
-            }
+            updatePackStatusLabel(
+                status, downloading, hasPath, path, cached?.availability,
+                R.string.speech_input_tstt_model_none,
+                if (mode == SpeechInputMode.TSTT_STT) {
+                    R.string.speech_input_tstt_status_ready
+                } else {
+                    R.string.speech_input_tstt_ready_select_mode
+                },
+            )
         }
-        speechInputTsttDownloadButton?.let { it.isEnabled = !downloading && readyManaged == null }
-        speechInputTsttCancelButton?.let { button ->
+        setPackButtons(
+            speechInputTsttDownloadButton, speechInputTsttCancelButton,
+            speechInputTsttPickButton, speechInputTsttClearButton,
+            downloading, hasPath, storeReady,
+        )
+    }
+
+    private fun setPackButtons(
+        download: Button?, cancel: Button?, pick: Button?, clear: Button?,
+        downloading: Boolean, hasPath: Boolean, storeReady: Boolean,
+    ) {
+        download?.isEnabled = !downloading && !storeReady
+        cancel?.let { button ->
             button.isEnabled = downloading
             button.visibility = if (downloading) View.VISIBLE else View.GONE
         }
-        speechInputTsttPickButton?.let { it.isEnabled = !downloading }
-        speechInputTsttClearButton?.let { it.isEnabled = !downloading && (hasPath || readyManaged != null) }
+        pick?.isEnabled = !downloading
+        clear?.isEnabled = !downloading && (hasPath || storeReady)
     }
 
-    fun paintTinyVocaPackStatus() {
+    private fun updatePackStatusLabel(
+        status: TextView, downloading: Boolean, hasPath: Boolean, path: String?,
+        availability: SttAvailability?, missingRes: Int, readyRes: Int,
+    ) {
+        if (downloading) {
+            if (status.text?.contains("%") != true) {
+                status.text = host.getString(R.string.model_download_starting)
+            }
+            return
+        }
+        val fileName = path?.let { File(it).name } ?: ""
+        status.text = when {
+            !hasPath -> host.getString(missingRes)
+            availability == null -> fileName
+            availability.available -> "$fileName · ${host.getString(readyRes)}"
+            else -> "$fileName · ${availability.message}"
+        }
+    }
+
+    @JvmOverloads
+    fun paintTinyVocaPackStatus(requestReconcile: Boolean = true) {
         val status = tinyVocaStatus ?: return
-        val ready = TinyVocaPackStore(host.settingsActivity()).isReady()
+        val cachedReady = tinyVocaReadyCache
+        if (requestReconcile && cachedReady == null) requestPackReconcile()
+        val ready = cachedReady ?: false
         val downloading = TinyVocaPackDownloader.isDownloading()
         if (downloading) {
             val current: CharSequence? = status.text
@@ -539,12 +525,61 @@ class IntegrationsSettingsSection(
         } else {
             status.text = host.getString(R.string.tiny_voca_status_ready)
         }
-        tinyVocaDownloadButton?.let { it.isEnabled = !downloading && !ready }
-        tinyVocaCancelButton?.let { button ->
-            button.isEnabled = downloading
-            button.visibility = if (downloading) View.VISIBLE else View.GONE
+        setPackButtons(
+            tinyVocaDownloadButton, tinyVocaCancelButton, null, tinyVocaRemoveButton,
+            downloading, ready, ready,
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun requestPackReconcile() {
+        if (host.isHostFinishing()) return
+        val owner = host.settingsActivity() as? LifecycleOwner ?: return
+        reconcileDirty.set(true)
+        if (!reconcileRunning.compareAndSet(false, true)) return
+        owner.lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                while (reconcileDirty.getAndSet(false)) {
+                    if (host.isHostFinishing()) return@launch
+                    reconcilePacksOffMainThread()
+                    deps.runOnUiThread.accept {
+                        if (host.isHostFinishing()) return@accept
+                        paintSpeechInputControls(requestReconcile = false)
+                        paintTinyVocaPackStatus(requestReconcile = false)
+                    }
+                }
+            } catch (_: Throwable) {
+                // Swallow to prevent OOM/linkage errors from breaking lifecycleScope or UI painting.
+            } finally {
+                reconcileRunning.set(false)
+                if (reconcileDirty.get() && !host.isHostFinishing()) {
+                    requestPackReconcile()
+                }
+            }
         }
-        tinyVocaRemoveButton?.let { it.isEnabled = !downloading && ready }
+    }
+
+    private fun reconcilePacksOffMainThread() {
+        val activity = host.settingsActivity()
+        val prefs = deps.preferences.get()
+        val whistleStore = CactusWhistleModelStore(activity)
+        val whistleReady = if (whistleStore.isReady()) whistleStore.modelFile().absolutePath else null
+        whistleCache = reconcileVoicePack(
+            prefs.cactusWhistleModelPath(), whistleReady, prefs::setCactusWhistleModelPath,
+            checkAvailability = CactusWhistleBridge::availability,
+        )
+        val mirageStore = CactusMirageModelStore(activity)
+        val mirageReady = if (mirageStore.isReady()) mirageStore.modelFile().absolutePath else null
+        mirageCache = reconcileVoicePack(
+            prefs.cactusMirageModelPath(), mirageReady, prefs::setCactusMirageModelPath,
+            runtimeAvailable = CactusMirageBridge.isNativeAvailable(),
+        )
+        val tsttStore = TsttModelStore(activity)
+        tsttCache = reconcileVoicePack(
+            prefs.tsttModelPath(), tsttStore.readyModelFile()?.absolutePath, prefs::setTsttModelPath,
+            checkAvailability = TsttBridge::availability,
+        )
+        tinyVocaReadyCache = TinyVocaPackStore(activity).isReady()
     }
 
     private fun saveNotificationAllowlist() {
