@@ -35,6 +35,7 @@ internal class ModelImportFiles(
     private val setImportCancellation: (AtomicBoolean?) -> Unit,
 ) {
     fun importPickedGguf(uri: Uri?, isProjector: Boolean, targetModelId: String?) {
+        if (deps.isBusy.asBoolean) return
         beginLoad()
         deps.updateControls.run()
         deps.setChatStatus.accept(
@@ -349,6 +350,7 @@ internal class ModelImportFiles(
     }
 
     fun openExternalDocument(uri: Uri?, projector: Boolean, targetModelId: String?) {
+        if (deps.isBusy.asBoolean) return
         beginLoad()
         deps.updateControls.run()
         deps.setChatStatus.accept(deps.activity.getString(R.string.opening_external_model))

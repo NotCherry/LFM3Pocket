@@ -106,6 +106,7 @@ internal fun historyGroup(
     }
 }
 
+@Suppress("TooGenericExceptionCaught")
 class HistoryActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val searchWorker = Executors.newSingleThreadExecutor()
@@ -218,7 +219,7 @@ class HistoryActivity : ComponentActivity() {
                     HistoryPreview(row.id, title, snippet, row.updatedAt)
                 }
                 main.post { conversations = rows; loading = false; error = cleanupError }
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) {
                 main.post {
                     loading = false
                     error = failure.message ?: getString(R.string.history_read_error)
@@ -237,7 +238,7 @@ class HistoryActivity : ComponentActivity() {
                     scrollToMessageId = messageId
                     error = null
                 }
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) {
                 main.post {
                     error = failure.message ?: getString(R.string.history_open_error)
                 }
@@ -263,11 +264,20 @@ class HistoryActivity : ComponentActivity() {
         searchLoading = true
         val generation = ++searchGeneration
         searchWorker.execute {
-            val hits = repository.searchMessages(trimmed)
-            main.post {
-                if (generation == searchGeneration && searchQuery.trim() == trimmed) {
-                    searchResults = hits
-                    searchLoading = false
+            try {
+                val hits = repository.searchMessages(trimmed)
+                main.post {
+                    if (generation == searchGeneration && searchQuery.trim() == trimmed) {
+                        searchResults = hits
+                        searchLoading = false
+                    }
+                }
+            } catch (failure: Throwable) {
+                main.post {
+                    if (generation == searchGeneration && searchQuery.trim() == trimmed) {
+                        searchLoading = false
+                        error = failure.message ?: getString(R.string.history_read_error)
+                    }
                 }
             }
         }
@@ -311,33 +321,45 @@ class HistoryActivity : ComponentActivity() {
 
     private fun deleteConversation(id: String) {
         worker.execute {
-            dao.deleteConversation(id)
-            val durableClean = HistoryMediaStore.deleteConversation(this, id)
-            val mediaClean = HistoryMediaCleanup.deleteTemporaryAttachments(this) && durableClean
-            main.post {
-                if (selected?.conversation?.id == id) selected = null
-                refreshConversations(
-                    if (mediaClean) null
-                    else getString(R.string.history_delete_media_error),
-                )
-                refreshSearchIfActive()
+            try {
+                dao.deleteConversation(id)
+                val durableClean = HistoryMediaStore.deleteConversation(this, id)
+                val mediaClean = HistoryMediaCleanup.deleteTemporaryAttachments(this) && durableClean
+                main.post {
+                    if (selected?.conversation?.id == id) selected = null
+                    refreshConversations(
+                        if (mediaClean) null
+                        else getString(R.string.history_delete_media_error),
+                    )
+                    refreshSearchIfActive()
+                }
+            } catch (failure: Throwable) {
+                main.post {
+                    error = failure.message ?: getString(R.string.history_delete_media_error)
+                }
             }
         }
     }
 
     private fun deleteAllConversations() {
         worker.execute {
-            dao.deleteAllConversations()
-            repository.optimizeMessagesFts()
-            val durableClean = HistoryMediaStore.deleteAll(this)
-            val mediaClean = HistoryMediaCleanup.deleteTemporaryAttachments(this) && durableClean
-            main.post {
-                selected = null
-                refreshConversations(
-                    if (mediaClean) null
-                    else getString(R.string.history_delete_all_media_error),
-                )
-                refreshSearchIfActive()
+            try {
+                dao.deleteAllConversations()
+                repository.optimizeMessagesFts()
+                val durableClean = HistoryMediaStore.deleteAll(this)
+                val mediaClean = HistoryMediaCleanup.deleteTemporaryAttachments(this) && durableClean
+                main.post {
+                    selected = null
+                    refreshConversations(
+                        if (mediaClean) null
+                        else getString(R.string.history_delete_all_media_error),
+                    )
+                    refreshSearchIfActive()
+                }
+            } catch (failure: Throwable) {
+                main.post {
+                    error = failure.message ?: getString(R.string.history_delete_all_media_error)
+                }
             }
         }
     }

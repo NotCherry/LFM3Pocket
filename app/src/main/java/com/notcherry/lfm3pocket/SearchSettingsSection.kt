@@ -218,7 +218,7 @@ class SearchSettingsSection(
     }
 
     fun saveInline() {
-        if (host.isHostFinishing() || searchEndpointField == null) return
+        if (host.isHostFinishing() || deps.activityBusy.asBoolean || searchEndpointField == null) return
         val rawEndpoint = readEndpoint()
         val rawApiKey = readApiKey()
         if (selectedProvider == SearchProvider.SEARXNG && !SearchEndpointPolicy.accepts(rawEndpoint)) {
@@ -278,7 +278,7 @@ class SearchSettingsSection(
     }
 
     private fun selectProvider(nextProvider: SearchProvider?) {
-        if (nextProvider == null || nextProvider == selectedProvider) return
+        if (deps.activityBusy.asBoolean || nextProvider == null || nextProvider == selectedProvider) return
         if (searchApiKeyField != null &&
             (selectedProvider.needsApiKey || selectedProvider.supportsOptionalToken)
         ) {
@@ -356,6 +356,10 @@ class SearchSettingsSection(
 
     private fun applyCheckboxToggle(checked: Boolean) {
         if (searchEndpointField == null) return
+        if (deps.activityBusy.asBoolean) {
+            syncEnabledCheckbox(!checked)
+            return
+        }
         val rawEndpoint = readEndpoint()
         val rawApiKey = readApiKey()
         if (!checked) {
@@ -398,7 +402,7 @@ class SearchSettingsSection(
     }
 
     private fun runEndpointTest() {
-        if (testing || searchEndpointField == null) return
+        if (testing || deps.activityBusy.asBoolean || searchEndpointField == null) return
         val rawEndpoint = readEndpoint()
         val rawApiKey = readApiKey()
         val normalizedEndpoint = if (selectedProvider == SearchProvider.SEARXNG) {
@@ -437,7 +441,7 @@ class SearchSettingsSection(
             try {
                 val sources = WebSearch.search(testConfig, "test", "")
                 count = sources?.size ?: 0
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 error = e.message ?: e.toString()
             }
             val elapsedMs = maxOf(1L, System.currentTimeMillis() - startedMs)
@@ -473,6 +477,11 @@ class SearchSettingsSection(
 
     fun paintWebSearchControl(busy: Boolean) {
         searchEnabledBox?.setEnabled(!busy)
+        searchEndpointField?.setEnabled(!busy)
+        searchApiKeyField?.setEnabled(!busy)
+        for (button in providerButtons.values) {
+            button.setEnabled(!busy)
+        }
         testButton?.setEnabled(!busy && !testing)
     }
 
