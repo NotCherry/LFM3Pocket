@@ -612,6 +612,8 @@ jobs:
       - name: Run UiAuditSweepE2eTest (full matrix) and build gallery
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          AUDIT_API_LEVEL: ${{ matrix.api-level }}
         with:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.api-level == 30 && 'google_apis' || 'default' }}
@@ -623,32 +625,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           pre-emulator-launch-script: bash .github/scripts/emulator-pre-launch.sh 1
-          script: |
-            set -euo pipefail
-            bash .github/scripts/wait-for-emulator-ready.sh
-            adb install -r app/build/outputs/apk/smoke/debug/app-smoke-debug.apk
-            adb install -r app/build/outputs/apk/androidTest/smoke/debug/app-smoke-debug-androidTest.apk
-            adb shell rm -rf /sdcard/Android/data/dev.notcherry.hanami/files/ui_audit || true
-            adb shell am instrument -w -r \
-              -e class com.notcherry.lfm3pocket.UiAuditSweepE2eTest \
-              -e uiAuditMatrix full \
-              dev.notcherry.hanami.test/com.notcherry.lfm3pocket.UiE2eTestRunner \
-              | tee ui-audit-instrument-api${{ matrix.api-level }}.txt
-            OUT_DIR="ui_audit_out_api${{ matrix.api-level }}"
-            EMU_DIR="$OUT_DIR/emulator_api${{ matrix.api-level }}"
-            mkdir -p "$EMU_DIR"
-            if [ "${{ matrix.api-level }}" -le 30 ]; then
-              adb exec-out "run-as dev.notcherry.hanami tar -cf - -C files/ui_audit ." | tar -xf - -C "$EMU_DIR"
-            elif ! adb pull /sdcard/Android/data/dev.notcherry.hanami/files/ui_audit/. "$EMU_DIR/"; then
-              adb exec-out "run-as dev.notcherry.hanami tar -cf - -C files/ui_audit ." | tar -xf - -C "$EMU_DIR"
-            fi
-            GALLERY_ARGS=(--out "$OUT_DIR/gallery")
-            if [ "${{ matrix.api-level }}" = "35" ]; then
-              GALLERY_ARGS+=(--api35 "$EMU_DIR")
-            else
-              GALLERY_ARGS+=(--api30 "$EMU_DIR")
-            fi
-            python3 scripts/ui-audit-gallery.py "${GALLERY_ARGS[@]}"
+          script: bash -euo pipefail -c 'bash .github/scripts/wait-for-emulator-ready.sh && adb install -r app/build/outputs/apk/smoke/debug/app-smoke-debug.apk && adb install -r app/build/outputs/apk/androidTest/smoke/debug/app-smoke-debug-androidTest.apk && (adb shell rm -rf /sdcard/Android/data/dev.notcherry.hanami/files/ui_audit || true) && adb shell am instrument -w -r -e class com.notcherry.lfm3pocket.UiAuditSweepE2eTest -e uiAuditMatrix full dev.notcherry.hanami.test/com.notcherry.lfm3pocket.UiE2eTestRunner | tee "ui-audit-instrument-api${AUDIT_API_LEVEL}.txt" && OUT_DIR="ui_audit_out_api${AUDIT_API_LEVEL}" && EMU_DIR="$OUT_DIR/emulator_api${AUDIT_API_LEVEL}" && mkdir -p "$EMU_DIR" && (if [ "$AUDIT_API_LEVEL" -le 30 ]; then adb exec-out "run-as dev.notcherry.hanami tar -cf - -C files/ui_audit ." | tar -xf - -C "$EMU_DIR"; elif ! adb pull /sdcard/Android/data/dev.notcherry.hanami/files/ui_audit/. "$EMU_DIR/"; then adb exec-out "run-as dev.notcherry.hanami tar -cf - -C files/ui_audit ." | tar -xf - -C "$EMU_DIR"; fi) && if [ "$AUDIT_API_LEVEL" = "35" ]; then python3 scripts/ui-audit-gallery.py --out "$OUT_DIR/gallery" --api35 "$EMU_DIR"; else python3 scripts/ui-audit-gallery.py --out "$OUT_DIR/gallery" --api30 "$EMU_DIR"; fi'
       - name: Upload UI audit artifacts and HTML gallery
         if: always()
         uses: actions/upload-artifact@v4
