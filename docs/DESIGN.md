@@ -9,7 +9,7 @@ in the same PR.
 
 Authoritative visual and interaction guide for the **Atlas** UI epic (tracker [#135](https://github.com/NotCherry/LFM3Pocket/issues/135) / U00). Implementers of `PocketTheme` (#120 / U03) and screen issues (#126–#131) must follow this document.
 
-The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, a single candle accent, serif display type, open text blocks, and a left **Reasoning** rail (collapsed by default, with a one-line preview). It does **not** replace Stage 1 AT-01..AT-09 gates; UI acceptance is tracked as UT-01..UT-08 in [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md).
+The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, a single candle accent, serif display type, open text blocks, and a top-of-turn collapsible **Reasoning** rail (collapsed by default, with a one-line preview). It does **not** replace Stage 1 AT-01..AT-09 gates; UI acceptance is tracked as UT-01..UT-08 in [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md).
 
 ---
 
@@ -19,7 +19,7 @@ The chosen product direction is **Stillwater**: warm-charcoal field, chalk ink, 
 | --- | --- |
 | Brand first | On Home and chat chrome, **Hanami** is the hero wordmark. Liquid AI LFM3 names the models the app runs, not the product. |
 | One composition | First viewport reads as one composition, not a dashboard of cards. |
-| Hero budget (Home) | Brand + one headline + one short supporting sentence + one model status row (§6.1) + one CTA group. No stats strips, schedule chips, or promo clusters. |
+| Hero budget (Home) | Brand + eyebrow + tagline + single quiet status line + primary CTA (or one-tap download card when no model is saved) + starter tasks + optional Reflex candidate card + constant text bottom navigation (**Chat / Tasks / History / Voice / Settings**). No stats strips, schedule chips, or promo clusters ([`design-standards.md`](design-standards.md)). |
 | Chat hero | Conversation owns the primary viewport. Model / search / settings are **out** of the first chat viewport (see U10). |
 | No hero overlays | No floating badges, promo stickers, or info chips on top of hero media. |
 | Cards | Default: **no cards**. Cards only when they wrap a discrete user interaction (e.g. tool Approve/Reject, or the Home model status row in §6.1). If removing border/background does not hurt understanding, do not use a card. |
@@ -72,7 +72,7 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 
 **Contrast:** Body text (`ink` on `surface`) must remain clearly readable outdoors-ish; do not drop body below chalk on charcoal. Accent is for affordances, not large filled backgrounds behind paragraphs.
 
-**Material3 mapping (U03):**
+**Material3 mapping (U03) & extended tokens:**
 
 | M3 role | Atlas token |
 | --- | --- |
@@ -82,8 +82,12 @@ Use these names in code (`PocketTheme` / `AtlasColors`). Hex values are normativ
 | `onSurfaceVariant` | `inkMuted` |
 | `primary` | `accent` |
 | `onPrimary` | `candleInk` (dark ink on candle fill) |
+| `tertiary` | `ok` (or semantic accent role) |
 | `outline` | `border` |
+| `outlineVariant` | `borderSubtle` |
 | `error` | `danger` |
+
+Additional Compose-only `AtlasColors` tokens with no direct M3 slot include `surfaceGlow`, `accentMuted`, `borderSubtle`, `borderStrong`, `inkSoft`, `inkDisabled`, `warn`, `ok`, and the code/markdown tokens above. View screens share `StillwaterUi.kt` (allowlisted alongside `AtlasColors.kt`), which also defines pressed-state tokens `CANDLE_PRESSED` (`#D2AE66`) and `PRESSED_FILL` (`#22211D`). Note: `app/src/main/res/values/colors.xml` currently omits 9 Atlas tokens (`surfaceGlow`, `accentMuted`, `border`, `borderSubtle`, `borderStrong`, `danger`, `ok`, `warn`, `codeBg`); View screens read those from `StillwaterUi.kt`.
 
 Atlas epic is **dark-only**; no light ColorScheme required.
 
@@ -91,47 +95,53 @@ Atlas epic is **dark-only**; no light ColorScheme required.
 
 ## 3. Typography
 
-Prefer a purposeful pairing already shippable on Android without new font APK bloat unless the project already vendors fonts:
+Hanami ships **8 vendored TTF font files** in `app/src/main/res/font/`:
+- **Noto Serif Display** (`noto_serif_display_regular.ttf`, `noto_serif_display_bold.ttf`, `noto_serif_display_italic.ttf`) — display, headlines, titles
+- **Inter** (`inter_regular.ttf`, `inter_medium.ttf`, `inter_semibold.ttf`) — UI and reading copy
+- **JetBrains Mono** (`jetbrains_mono_regular.ttf`, `jetbrains_mono_medium.ttf`) — code, tool names, JSON args, paths, risk codes
+
+Smartphone-first roles defined in `AtlasTypography.kt` (`AtlasTypeRoles`):
 
 | Role | Spec | Use |
 | --- | --- | --- |
-| `display` | Serif, regular, ~56–64sp, tight tracking | Home brand / hero product name |
-| `headline` | Serif, regular, ~24–28sp | Screen titles (Settings, History) |
-| `title` | Serif, regular, ~16–18sp | Section titles, turn role labels if shown |
-| `body` | Sans, regular, **~14sp**, line height ~1.4 | Assistant and user message bodies (compact default) |
-| `bodySmall` | Sans, regular, ~12sp | Captions, timestamps, rail collapsed hint |
-| `label` | Sans, semi-bold, ~10–12sp, slight letter-spacing | Pills, buttons, settings row labels |
-| `mono` | Monospace (e.g. `FontFamily.Monospace`), ~12sp | Tool names, JSON args, paths, fenced code, risk codes |
+| `display` | Noto Serif Display regular, `54sp / 56sp`, tracking `-1.0sp` | Home brand / hero product name |
+| `headline` | Noto Serif Display regular, `28sp / 34sp`, tracking `-0.3sp` | Screen titles (Settings, History) |
+| `title` | Noto Serif Display regular, `20sp / 26sp` | Section titles, turn role labels if shown |
+| `body` | Inter regular, **`16sp / 24sp`** | Assistant and user message bodies |
+| `bodySmall` | Inter regular, `14sp / 20sp` | Captions, timestamps, rail collapsed hint |
+| `label` | Inter semi-bold, `12sp / 16sp`, tracking `0.8sp` | Pills, buttons, settings row labels |
+| `mono` | JetBrains Mono regular, `14sp / 20sp` | Tool names, JSON args, paths, fenced code, risk codes |
+| `italic` | Noto Serif Display italic, `24sp / 30sp` | Editorial emphasis where used |
 
 **Rules**
 - User vs assistant: same `body` size; distinguish by subtle role label or left gutter — **not** by large colored bubbles.
 - Markdown headings map into `title` / `headline` scale; do not introduce a third decorative display face in chat.
-- Avoid default “AI purple” or Inter-as-brand; system sans is acceptable if roles above are consistent.
-- Defaults are intentionally dense (chat-assistant density). Users can raise or lower size via **Settings → Appearance → Interface size**.
+- Avoid default “AI purple”; keep the vendored serif/sans/mono pairing consistent across Compose and View hosts (`StillwaterUi.kt`).
+- Users can raise or lower size via **Settings → Appearance → Interface size**.
 
 ---
 
 ## 4. Spacing and layout scale
 
-Base unit **4dp**. Prefer this compact scale (`AtlasSpacing`):
+Base unit **4dp**, **8pt grid** with **16dp** screen margin (`AtlasSpacing.kt` & [`design-standards.md`](design-standards.md)):
 
 | Token | dp |
 | --- | --- |
 | `space1` | 4 |
 | `space2` | 8 |
-| `space3` | 10 |
-| `space4` | 12 |
-| `space5` | 16 |
-| `space6` | 20 |
-| `space8` | 28 |
-| `space10` | 36 |
+| `space3` | 12 |
+| `space4` | 16 |
+| `space5` | 20 |
+| `space6` | 24 |
+| `space8` | 32 |
+| `space10` | 40 |
 | `space12` | 48 |
 
 **Layout**
-- Screen horizontal padding: ~12dp phone (`AtlasSpacing.screen`); keep content readable, not edge-glued.
-- Turn vertical padding: ~7dp; tighter than the first Atlas pass.
-- Composer inner padding: ~8dp; smaller top bar / chrome icons (~36dp visual) with a **48dp** touch floor.
-- Reasoning rail width (expanded): ~36–42% of chat width on phone landscape / large; on narrow portrait, rail becomes a top-of-turn collapsible strip still **leading** (start side) aligned.
+- Screen horizontal margin: **`16dp`** phone (`AtlasSpacing.screen`; unified across screens per `design-standards.md`).
+- Turn vertical padding: **`12dp`** (`AtlasSpacing.turnY`).
+- Composer inner padding: **`12dp`** (`AtlasSpacing.composer`); top bar / chrome control target: **`48dp`** (`AtlasSpacing.chromeControl`).
+- Reasoning rail: full-width **top-of-turn collapsible strip** (`ReasoningRail` in `ChatToolTimeline.kt`, mounted in `ChatTurnList.kt`) across all viewports so assistant prose and code blocks keep full reading width.
 - Corner radius: **6 / 8 / 12 / 16 / 20dp** (Enhanced Stillwater architectural scale shared by `AtlasShapes` and `StillwaterUi`: `6dp` `extraSmall`, `8dp` `small` chips/code blocks, `12dp` `medium` controls/inputs, `16dp` `large` cards/composer/tool panels/segmented tracks/dialogs, `20dp` `extraLarge` pills).
 - View screens that pad for system bars draw **edge-to-edge** on every supported API (platform-enforced on API 35; opted in on API 26–34). The window leaves content under the status bar, navigation bar, and keyboard. Those insets are applied once on the screen root and then consumed, so a descendant does not add the same padding again ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
 
@@ -154,15 +164,14 @@ Atlas prefers **borders over shadows**.
 
 ## 6. Component recipes
 
-### 6.1 Home hero (`ComposeHostActivity` / U09)
+### 6.1 Home desk (`ComposeHostActivity` / `ComposeHostScreens.kt`)
 
-- Full-bleed `surface`.
-- Product name at display scale (hero).
-- One short supporting sentence in `inkMuted`.
-- One model status row between that sentence and the CTA group. [ADR 0056](adr/0056-model-library-projector-pool-and-startup-default.md) calls this same element a readiness strip; it is not a stat strip. It names the model in memory when one is loaded. Otherwise it names the model that starts on open, or says that no model is set up yet. The line shows loading, loaded, or startup-default state, names the paired projector when one is in use (otherwise it keeps the on-device note), and shows how many models are saved when there is more than one. With a saved library, tapping the row opens the model switcher, which states which model starts on open and marks which saved model is loaded. With an empty library, the row opens Settings.
-- CTA group: primary **Open chat** (resume the last live session; accent filled or strong outline), secondary text buttons **New chat** (under **Open chat**), **History**, **Settings**, **About**.
-- No other cards, no stat strip, no inset hero image collage.
-- Preserve E2E: open-chat control (`open_chat`), history open control (`history_open` / existing host tags), the Home new-chat control (`home_new_chat`), and the model status row (`home_import_model`).
+- Full-bleed `surface` desk layout ([`design-standards.md`](design-standards.md)).
+- Eyebrow, product name at display scale (`Hanami`), one tagline sentence in `inkSoft`, and a single quiet status line (dot + state text).
+- When no model is saved yet, the **one-tap download card** is the primary action directly on Home rather than buried in Settings.
+- With a saved model: primary **Continue conversation** / **Open chat** (`open_chat`), secondary **New chat** (`home_new_chat`), **starter tasks**, and a **Reflex candidate card** when a candidate exists.
+- Constant text-only bottom navigation bar (`BottomNavigation.kt`): **Chat / Tasks / History / Voice / Settings** with a gold hairline marking the active tab across top-level hosts.
+- Preserve E2E tags: `open_chat`, `home_new_chat`, `history_open`, `home_import_model`.
 
 ### 6.2 Chat turn (`ChatTurnList` / U08)
 
@@ -175,8 +184,8 @@ Atlas prefers **borders over shadows**.
 
 ### 6.3 Reasoning rail (U08)
 
-- **Placement:** start (left in LTR) of the assistant turn.
-- **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` / `inkMuted` with chevron. While a trace is still streaming, the collapsed control may read as in progress.
+- **Placement:** full-width top-of-turn collapsible strip above the assistant answer (`ReasoningRail` in `ChatToolTimeline.kt`, mounted by `ChatTurnList.kt`) across all viewports.
+- **Default:** collapsed. Collapsed control shows `Reasoning` (or equivalent) in `bodySmall` with chevron and a single-line plain-text preview. While a trace is still streaming, the collapsed control reads as in progress.
 - **Expanded:** mono or `bodySmall` text of cleaned reasoning; `surfaceRaised` + `border`; no purple glow.
 - **Level:** Settings → Inference chooses Auto (the default), Off, or Low / Medium / High. Auto lets the model decide whether to think, and a reservation keeps room for the visible answer. The same reservation can shrink the Low, Medium, and High caps below their settings clamp. The saved trace is what History shows in this same rail ([ADR 0034](adr/0034-reasoning-level-and-history.md), [ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)).
 - Expanding must not steal focus from stream cursor in the answer body.
@@ -204,7 +213,7 @@ In-app Chat does not start that listen loop. **Voice input** is one tap-to-recor
 
 - Anchored bottom bar on `surfaceRaised` (`16dp` corners) with `border` stroke and high-contrast `borderStrong` / `accent` input boundary.
 - Multiline field: chalk caret, `ink` text, placeholder `inkDisabled`.
-- Send uses accent; Stop (`chat_stop`), Compact (`chat_compact`), and Clear (`chat_clear`) appear contextually only when active or relevant rather than cluttering an idle/empty chat.
+- Send uses accent; Stop (`chat_stop`), Compact (`chat_compact`, Compose `testTag` inside the composer overflow in `ChatComposer.kt` — not yet registered in `res/values/ids.xml`), and Clear (`chat_clear`) appear contextually only when active or relevant rather than cluttering an idle/empty chat.
 - **Attach** (`chat_attach_toggle`) and **Voice input** (`voice_record`) are thin icons inside the composer pill; contextual **Speak reply** (`voice_speak`, visible only when a reply exists or speech is active) is a quiet text action under the last answer. Nothing docks below the pill, and there is no permanent Mode strip above it — one status line carries turn state, web-search mode shows in the chat header (#567). Photo, Camera, and Document live inside a collapsible attachment tray (`chat_attach_tray`) that expands on tap and auto-collapses when picking or opening the keyboard.
 - **Voice input** is tap to start and tap to stop. Idle, the label is **Voice input** / **Wejście głosowe**; while capturing, **Stop recording** / **Zatrzymaj nagrywanie**. While a hands-free listen is already active, the same control shows **Listening…** / **Nasłuchiwanie…** and a tap finishes that listen. It does not start one. The recording gesture is the same for optional Cactus Whistle speech-to-text and for LFM3-Omni audio. It is not hold-to-talk ([ADR 0059](adr/0059-in-app-voice-tap-to-record.md)).
 - While the on-screen keyboard is visible, that dock is hidden so the field and send stay on screen. It returns when the keyboard closes. Saving inference settings dismisses the keyboard so send is not covered after the screen is recreated. Saving search settings leaves the keyboard as it is ([ADR 0039](adr/0039-edge-to-edge-insets-and-ime.md)).
@@ -235,6 +244,15 @@ In-app Chat does not start that listen loop. **Voice input** is one tap-to-recor
 - **GPU offload (experimental):** Advanced mode only. The choice is Off (CPU, the default), Vulkan, or Adreno OpenCL. The choice saves on tap and applies the next time a model loads. It stays unchanged while a reply is generating. A saved on/off Vulkan choice is kept: on stays Vulkan, and off stays Off. English and Polish labels and help text are both present. The buttons are an in-page row (section 11). Builds with no GPU backend hide the control. A build with only one GPU backend shows only that choice ([ADR 0051](adr/0051-opt-in-vulkan-gpu-backend.md), [ADR 0052](adr/0052-opt-in-adreno-opencl-backend.md)).
 - **Web search:** Off until the user enables a provider. SearXNG (self-hosted HTTPS, or loopback HTTP on this phone), Wikipedia (no key), Brave Search, or Tavily. Keys stay in private settings. Chat works with search off ([ADR 0033](adr/0033-opt-in-multi-provider-web-search.md)).
 - **Local workspace:** One folder the user picks. Reads may run; creating or editing a note waits for confirmation. The workspace can also create a new file of any type (for example a script, JSON, or CSV) after confirmation, never overwriting an existing file and never into a hidden dot-folder. PDF text is extracted on device ([ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md), [ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)).
+- **Additional Settings sections & screens (`ADR 0056`–`0074`):**
+  - **Quick model switcher & voice capture:** `ModelQuickSwitcherDialog.kt` (switch loaded/startup-default model from Home or chat overflow), `VoiceCaptureDialog.kt` (tap-to-record capture dialog).
+  - **Mirage camera chat ([ADR 0071](adr/0071-optional-cactus-mirage-vision.md)):** `CameraChatActivity.kt` with live camera preview, quick chips, talk/freeze/torch/flip controls (`camera_chat_*`).
+  - **Dictation Studio ([ADR 0062](adr/0062-on-device-dictation-and-speaker-annotation.md)–[0067](adr/0067-live-streaming-asr-and-diarization.md)):** `dictation/DictationScreen.kt` and `dictation/DictationSheets.kt` (lossless recording, offline ASR reuse/Parakeet TDT v3, external audio import, neural diarization, and proposed live streaming captions).
+  - **Language & Reply language:** `LanguageSettingsSection.kt` (`settings_language_*`, `settings_reply_language_*`).
+  - **Developer Mode & telemetry relay ([ADR 0068](adr/0068-local-health-matrix-breadcrumbs-and-watchdog.md), [ADR 0069](adr/0069-opt-in-write-only-telemetry-relay.md)):** `DeveloperModeSettingsSection.kt` (OFF by default; explicit opt-in + JSON preview).
+  - **Reflexes:** `ReflexSettingsSection.kt` (candidates, consent, and history).
+  - **Unified voice pack registry ([ADR 0073](adr/0073-unified-voice-pack-registry-and-modes.md)):** shared `ModelPackRegistry`, RAM pre-flight, and voice mode diagnostics.
+  - **One-tap drafters ([ADR 0074](adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md)):** `DFlash2` / `DSpark` compatible draft model downloads (`settings_draft_*`).
 - **Contacts, shortcuts, MCP:** Contacts lookup is an opt-in offline read. A custom shortcut is a URI template the user confirms before it opens. An MCP server is optional: loopback works offline, public hosts are HTTPS, and each call waits for confirmation ([ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md)). Cleartext HTTP is allowed only to loopback; private-LAN HTTP is not supported, and a LAN host uses HTTPS ([ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)). A few enabled MCP or shortcut tools, within a small schema budget, are offered to the model directly; a larger set stays discoverable on demand ([ADR 0055](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md)). The client requests the current protocol release, continues only with a negotiated version in the supported set, and speaks Streamable HTTP only ([ADR 0044](adr/0044-mcp-protocol-version-negotiation.md)).
 
 ### 6.8 History list + reader (U12)
@@ -261,7 +279,7 @@ In-app Chat does not start that listen loop. **Voice input** is one tap-to-recor
 - **Clear** empties the transcript and keeps the same conversation.
 - Starting a new chat while a reply is generating asks for confirmation, the same guard as switching conversations from History.
 - **Compact** is a separate, user-visible step. It shortens the live prompt with a rolling summary stored on the conversation and restored when that conversation is opened again. The stored transcript stays intact ([ADR 0019](adr/0019-explicit-conversation-compact.md)).
-- An attached document is untrusted context. That turn does not turn the reply into tool proposals ([ADR 0020](adr/0020-untrusted-local-documents.md)).
+- An attached document is untrusted context. Any pending side-effect tool call proposed after reading untrusted content goes through taint-aware confirmation after permission/setup checks pass ([ADR 0025](adr/0025-taint-aware-tool-confirmation.md), amending [ADR 0020](adr/0020-untrusted-local-documents.md)).
 - The chat top-bar **New chat** action (`chat_new_chat`) uses an accent label and meets the Interface size minimum touch target (section 11). TalkBack announces its visible label.
 - User-visible strings for these actions, including the default title of an untitled conversation, ship in English and Polish.
 
@@ -370,7 +388,7 @@ reloads on CPU. Prefill batch size and the speculative history bound are unchang
 ([ADR 0061](adr/0061-context-ceiling-128k-and-auto-answer-room.md)). Besides text KV
 reuse and the CPU thread policy ([ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)), speculative decoding
 is lossless: every drafted token is verified by the target model. It stays opt-in and off by default
-([ADR 0011](adr/0011-ngram-mod-prompt-lookup.md), [ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md)).
+([ADR 0054](adr/0054-stacked-lossless-speculative-decoding.md), [ADR 0074](adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md); `AdaptiveSuffixDrafter` and optional `DFlash2`/`DSpark` drafters replace `ngram-mod` from [ADR 0011](adr/0011-ngram-mod-prompt-lookup.md)).
 The default drafter is a small in-memory multi-length suffix matcher over the current conversation:
 no extra download, its history is cleared on a conversation switch, and it backs off when it stops
 paying. Users on higher-RAM devices may optionally import a separate compatible draft GGUF, validated
@@ -491,7 +509,9 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`UI_ACCEPTANCE_MATRIX.md`](UI_ACCEPTANCE_MATRIX.md) | UT-01..UT-08 |
 | [`UI_E2E_CONTRACT.md`](UI_E2E_CONTRACT.md) | Flat transcript + ID contract |
 | [`ACCEPTANCE_MATRIX.md`](ACCEPTANCE_MATRIX.md) | Stage 1 AT-01..AT-09 (unchanged authority for product capability) |
-| [`adr/0012-two-tier-emulator-e2e-gating.md`](adr/0012-two-tier-emulator-e2e-gating.md) | Emulator class contracts, inventory check, and enrollment. Pull-request smoke is superseded by [ADR 0040](adr/0040-full-inventory-emulator-gate-before-merge.md) |
+| [`design-standards.md`](design-standards.md) | Binding taste & hard UI rules (2026-12-18) |
+| [`StillwaterUi.kt`](../app/src/main/java/com/notcherry/lfm3pocket/StillwaterUi.kt) | Allowlisted View-layer Stillwater tokens, insets, and chrome helpers |
+| [`adr/archive/0012-two-tier-emulator-e2e-gating.md`](adr/archive/0012-two-tier-emulator-e2e-gating.md) | Archived emulator two-tier contract; live inventory/`EXCLUDED_CLASSES` clause moved to [ADR 0040](adr/0040-full-inventory-emulator-gate-before-merge.md) |
 | [`adr/0040-full-inventory-emulator-gate-before-merge.md`](adr/0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate on pull requests and the merge queue |
 | [`adr/0041-nightly-api-35-smoke-and-ci-blocker.md`](adr/0041-nightly-api-35-smoke-and-ci-blocker.md) | Nightly API 35 smoke and a standing CI-blocker issue |
 | [`adr/0042-agent-invariants-live-in-agents-md.md`](adr/0042-agent-invariants-live-in-agents-md.md) | Agent invariants in `AGENTS.md` stay consistent with this document |
@@ -522,5 +542,20 @@ reasoning chains fall back to cleaned markup instead of overflowing context
 | [`adr/0055-workspace-fs-write-and-mcp-tool-promotion.md`](adr/0055-workspace-fs-write-and-mcp-tool-promotion.md) | Confirmed creation of any new workspace file, bounded direct MCP tool promotion, and loopback-only cleartext HTTP (amends [ADR 0035](adr/0035-local-workspace-deferred-tools-pdf.md) and [ADR 0036](adr/0036-mcp-shortcuts-and-offline-contacts.md), including the private-LAN HTTP opt-in) |
 | [`adr/0056-model-library-projector-pool-and-startup-default.md`](adr/0056-model-library-projector-pool-and-startup-default.md) | One library of saved models and projectors, per-model projector pairing, and a pinned or last-loaded startup default |
 | [`adr/0057-deterministic-invariant-audit-no-ai-pr-review.md`](adr/0057-deterministic-invariant-audit-no-ai-pr-review.md) | Deterministic invariant audit; no AI pull-request review |
+| [`adr/0058-storage-linked-models-read-via-open-saf-descriptors.md`](adr/0058-storage-linked-models-read-via-open-saf-descriptors.md) | Storage-linked models read via open SAF descriptors |
 | [`adr/0059-in-app-voice-tap-to-record.md`](adr/0059-in-app-voice-tap-to-record.md) | In-app Chat voice input is tap-to-record; an Omni recording is a pending chip sent as a normal turn |
+| [`adr/0060-optional-tstt-c99-stt.md`](adr/0060-optional-tstt-c99-stt.md) | Optional `tstt` C99 offline speech-to-text |
 | [`adr/0061-context-ceiling-128k-and-auto-answer-room.md`](adr/0061-context-ceiling-128k-and-auto-answer-room.md) | Context ceiling 512–131072 (step 256, default 4096) and one answer reservation for Auto and for the explicit thinking caps (amends [ADR 0034](adr/0034-reasoning-level-and-history.md) decisions 1 and 3) |
+| [`adr/0062-on-device-dictation-and-speaker-annotation.md`](adr/0062-on-device-dictation-and-speaker-annotation.md) | On-device dictation and multi-speaker annotation studio |
+| [`adr/0063-dictation-offline-asr-reuse.md`](adr/0063-dictation-offline-asr-reuse.md) | Dictation Studio offline ASR reuse (`tstt` / Cactus Whistle) |
+| [`adr/0064-dictation-external-audio-import.md`](adr/0064-dictation-external-audio-import.md) | Dictation Studio offline external audio file import |
+| [`adr/0065-parakeet-tdt-v3-multilingual-asr.md`](adr/0065-parakeet-tdt-v3-multilingual-asr.md) | Offline Polish & 25-language ASR via Parakeet TDT 0.6B v3 INT8 |
+| [`adr/0066-on-device-neural-speaker-diarization.md`](adr/0066-on-device-neural-speaker-diarization.md) | On-device neural speaker diarization (pyannote-3.0 + 3D-Speaker CAM++) |
+| [`adr/0067-live-streaming-asr-and-diarization.md`](adr/0067-live-streaming-asr-and-diarization.md) | Real-time live streaming ASR & experimental live diarization (Proposed) |
+| [`adr/0068-local-health-matrix-breadcrumbs-and-watchdog.md`](adr/0068-local-health-matrix-breadcrumbs-and-watchdog.md) | On-device feature health matrix, breadcrumbs, and soft-ANR watchdog |
+| [`adr/0069-opt-in-write-only-telemetry-relay.md`](adr/0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay and Developer Mode |
+| [`adr/0070-kotlin-first.md`](adr/0070-kotlin-first.md) | Kotlin-first for new code; staged Java migration (supersedes [ADR 0027](adr/0027-kotlin-first-adoption-and-incremental-migration.md)) |
+| [`adr/0071-optional-cactus-mirage-vision.md`](adr/0071-optional-cactus-mirage-vision.md) | Optional Cactus Mirage vision support model |
+| [`adr/0072-paddleocr-quality-text-preprocessor.md`](adr/0072-paddleocr-quality-text-preprocessor.md) | PaddleOCR quality text preprocessor (Proposed) |
+| [`adr/0073-unified-voice-pack-registry-and-modes.md`](adr/0073-unified-voice-pack-registry-and-modes.md) | Unified voice pack registry, diagnostics & extensible voice modes |
+| [`adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md`](adr/0074-lfm3-dflash2-drafters-and-one-tap-download.md) | Liquid AI LFM3 drafters (`DFlash2` & `DSpark`) and one-tap drafter download |

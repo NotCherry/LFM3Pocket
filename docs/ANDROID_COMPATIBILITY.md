@@ -13,7 +13,7 @@ For architectural rationale and the phased engineering roadmap, see [ADR 0026](a
 | `applicationId` | `dev.notcherry.hanami` | `dev.notcherry.hanami` |
 | `minSdk` | `26` (Android 8.0) | `26` |
 | `compileSdk` / `targetSdk` | `35` / `35` (Android 15) | `35` / `35` (16 KB hardened; staged `36` → `37`) |
-| Phone ABI | `arm64-v8a` (`armv8.2-a+dotprod`, [ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md)) | `arm64-v8a` |
+| Phone ABI | `arm64-v8a` (`armv8.2-a+dotprod`, [ADR 0001](adr/0001-arm64-dotprod-and-kv-residency.md) §1–§2) | `arm64-v8a` (dynamic CPU variants, [ADR 0048](adr/0048-dynamic-arm64-cpu-variants.md) / [ADR 0053](adr/0053-targeted-arm64-release-apks.md)) |
 | Native 16 KB page-size compliance | Gap (`v0.20.4`: 3 `.so` libs 4 KB aligned; `useLegacyPackaging true`) | **Full 16 KB ELF + ZIP alignment** (`useLegacyPackaging false`, NDK/Rust 16 KB flags, `onnxruntime-android:1.23.2`, CI-gated) |
 | APK Signature Schemes | v2 only (`v3=false`) | **v2 + v3** (CI-gated on signed releases) |
 

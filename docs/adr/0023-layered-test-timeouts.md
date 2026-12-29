@@ -3,13 +3,13 @@
 - Status: Accepted
 - Date: 2026-11-23
 - Amended: 2026-11-23 — Bounded pre-test emulator infrastructure retry (max two full emulator starts on infra-only failure) adds a second boot/readiness window inside the existing `emulator-e2e` job `timeout-minutes: 90`. CI uses `emulator-boot-timeout: 420` and `EMULATOR_READY_TIMEOUT_S=120` per attempt so worst-case deep tier (2× infra + `timeout 45m` connected + scripted proofs) still fits under the job ceiling ([#283](https://github.com/NotCherry/LFM3Pocket/pull/283)). Test failures are not retried.
-- Related: [#273](https://github.com/NotCherry/LFM3Pocket/pull/273), [#265](https://github.com/NotCherry/LFM3Pocket/issues/265), [ADR 0012](0012-two-tier-emulator-e2e-gating.md), [ADR 0016](0016-runtime-policy-owner-thread.md), [`TESTING.md`](../TESTING.md)
+- Related: [#273](https://github.com/NotCherry/LFM3Pocket/pull/273), [#265](https://github.com/NotCherry/LFM3Pocket/issues/265), [ADR 0012](archive/0012-two-tier-emulator-e2e-gating.md), [ADR 0016](0016-runtime-policy-owner-thread.md), [`TESTING.md`](../TESTING.md)
 
 ## Context
 
 A hung or deadlocked test can hold a CI job until the runner kills it. The hangs that matter are concurrency, voice, and runtime-policy tests on the JVM, and native or emulator tests that wait on a device. A workflow kill arrives late. It often names neither the test nor the stuck thread, and a local Gradle run had no bound at all.
 
-[#265](https://github.com/NotCherry/LFM3Pocket/issues/265) asked for a suite ceiling and a per-test ceiling after a voice-session deadlock burned a JVM job. [#273](https://github.com/NotCherry/LFM3Pocket/pull/273) landed that policy. [ADR 0012](0012-two-tier-emulator-e2e-gating.md) already runs emulator end-to-end work as a pull-request smoke tier and a deep tier. Both tiers, and the JVM unit suite, need a bound that fails the run before the job budget is gone.
+[#265](https://github.com/NotCherry/LFM3Pocket/issues/265) asked for a suite ceiling and a per-test ceiling after a voice-session deadlock burned a JVM job. [#273](https://github.com/NotCherry/LFM3Pocket/pull/273) landed that policy. [ADR 0012](archive/0012-two-tier-emulator-e2e-gating.md) already runs emulator end-to-end work as a pull-request smoke tier and a deep tier. Both tiers, and the JVM unit suite, need a bound that fails the run before the job budget is gone.
 
 Ceilings, class names, and where to edit them stay in [`TESTING.md`](../TESTING.md).
 
@@ -31,7 +31,7 @@ Raising a limit means keeping the layers aligned. On the JVM, the per-test ceili
 
 - A deadlock in a JVM test covered by the shared concurrency rule fails that test with a stuck-thread diagnostic. A per-method ceiling fails the test with a timeout exception and does not look up the stuck thread. A JVM suite that never returns is killed by the build before the workflow spends its full budget.
 - Local runs are bounded as well as CI. A hang no longer depends on a workflow being present.
-- Both emulator tiers from [ADR 0012](0012-two-tier-emulator-e2e-gating.md) stay inside a workflow timeout, with the smoke and deep process timeouts inside that job. On CI those process timeouts are the effective bound. They do not name the hung test or dump threads. The leftover record is the device log, a screenshot, an activity dump, and any instrumentation result already written.
+- Both emulator tiers from [ADR 0012](archive/0012-two-tier-emulator-e2e-gating.md) stay inside a workflow timeout, with the smoke and deep process timeouts inside that job. On CI those process timeouts are the effective bound. They do not name the hung test or dump threads. The leftover record is the device log, a screenshot, an activity dump, and any instrumentation result already written.
 - JUnit 4 runs a timed test body on a separate thread. A test that relies on the runner thread's identity cannot use a per-test timeout. Runtime-policy tests that call the policy on the calling thread are that case: the owner is the thread that invokes it ([ADR 0016](0016-runtime-policy-owner-thread.md)). Those methods stay without a per-method ceiling unless the work is posted onto the owner. The suite timeout still caps them.
 - On-device UI tests have the same thread constraint. They stay on the instrumentation thread and rely on the suite and workflow layers.
 - Limits need maintenance as suites grow. A ceiling that was comfortable becomes a false failure if it is not raised with the suite. On the JVM, raising an inner limit past the layer outside it lets the outer kill win, and a test under the shared concurrency rule loses its per-test stuck-thread diagnostic. On CI only the watchdog's thread dumps remain. A local run has no watchdog. On a CI connected run the shell is already the effective bound, so the Gradle connected timeout is not the layer that fires.

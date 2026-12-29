@@ -44,7 +44,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | 0009 | — | Unused. See below. |
 | [0010](0010-tiny-voca-english-tts.md) | Optional English tiny-voca TTS | Accepted |
 | [0011](0011-ngram-mod-prompt-lookup.md) | ngram-mod prompt lookup | Accepted (amended by [0054](0054-stacked-lossless-speculative-decoding.md) §1 and §3: ngram-mod replaced by an in-repo adaptive suffix drafter; opt-in neural draft model added) |
-| [0012](0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Accepted (stress gate superseded by [0030](0030-retire-deep-tier-flake-triage-stress-gate.md); pull-request smoke superseded by [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
+| [0012](archive/0012-two-tier-emulator-e2e-gating.md) | Two-tier emulator E2E gating | Archived — superseded (stress gate superseded by [0030](archive/0030-retire-deep-tier-flake-triage-stress-gate.md); pull-request smoke superseded and live inventory/`EXCLUDED_CLASSES` clause moved to [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
 | [0013](0013-atlas-color-tokens-ci-hex-guard.md) | Atlas color tokens and the CI hex guard | Accepted |
 | [0014](0014-calendar-tools-picked-calendar.md) | Calendar tools and the picked calendar | Accepted (reconstructed retrospectively) |
 | [0015](0015-loopback-api-local-only.md) | Loopback API is local, bounded, and cannot approve | Accepted (reconstructed retrospectively) |
@@ -56,20 +56,20 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0021](0021-optional-cactus-whistle-stt.md) | Optional Cactus Whistle STT | Accepted |
 | [0022](0022-background-model-downloads.md) | Background model downloads (UIDT / WorkManager) | Accepted |
 | [0023](0023-layered-test-timeouts.md) | Layered test timeouts | Accepted |
-| [0024](0024-settings-section-controllers.md) | Settings UI as section controllers behind a settings host | Accepted |
+| [0024](0024-settings-section-controllers.md) | Settings UI as section controllers behind a settings host | Accepted (amended by [0047](0047-quiet-chat-dock-and-normal-advanced-settings.md): `SettingsModeController` Normal/Advanced modes) |
 | [0025](0025-taint-aware-tool-confirmation.md) | Taint-aware tool confirmation | Accepted |
 | [0026](0026-android-12-to-17-compatibility-and-permission-gates.md) | Android 12–17 compatibility, 16 KB page-size packaging, and versioned permission gates | Accepted (nightly API 35 smoke recorded in [0041](0041-nightly-api-35-smoke-and-ci-blocker.md)) |
 | [0027](0027-kotlin-first-adoption-and-incremental-migration.md) | Kotlin-first adoption for new modules and incremental Java migration | Accepted |
 | [0028](0028-separate-diagnostics-export-from-github-issues.md) | Separate diagnostics export from lightweight multi-purpose GitHub issue flows | Accepted (settings heading amended, [#355](https://github.com/NotCherry/LFM3Pocket/pull/355)) |
 | [0029](0029-play-protect-sideload-notification-listener.md) | Omit NotificationListenerService from GitHub sideload APKs | Accepted |
-| [0030](0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Accepted |
+| [0030](archive/0030-retire-deep-tier-flake-triage-stress-gate.md) | Retire the deep-tier flake-triage stress gate | Archived — superseded (retired one-off #194 repeat harness; remaining clause superseded by [0040](0040-full-inventory-emulator-gate-before-merge.md)) |
 | [0031](0031-history-fts-offline-search.md) | Offline FTS index for saved chat history | Accepted (stroke-letter query fallback, [#356](https://github.com/NotCherry/LFM3Pocket/pull/356)) |
 | [0032](0032-property-based-tests-for-trust-boundary-parsers.md) | Property-based tests for trust-boundary parsers | Accepted (amended by [0044](0044-mcp-protocol-version-negotiation.md)) |
 | [0033](0033-opt-in-multi-provider-web-search.md) | Opt-in multi-provider web search | Accepted (reconstructed retrospectively) |
 | [0034](0034-reasoning-level-and-history.md) | Reasoning level, native thinking budget, and history | Accepted (reconstructed retrospectively; amended by [0061](0061-context-ceiling-128k-and-auto-answer-room.md) decisions 1 and 3: Auto and the explicit caps keep room for the visible answer) |
 | [0035](0035-local-workspace-deferred-tools-pdf.md) | Local workspace vault, deferred tools, and on-device PDF text | Accepted (reconstructed retrospectively; amended by [0046](0046-bounded-tool-loop-and-greeting-bypass.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
 | [0036](0036-mcp-shortcuts-and-offline-contacts.md) | Open MCP client, local shortcuts, and offline contacts | Accepted (reconstructed retrospectively; amended by [0044](0044-mcp-protocol-version-negotiation.md) and [0055](0055-workspace-fs-write-and-mcp-tool-promotion.md)) |
-| [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively) |
+| [0037](0037-release-on-merge-keep-five.md) | Release on every non-docs merge, and keep five GitHub Releases | Accepted (reconstructed retrospectively; amended by [0053](0053-targeted-arm64-release-apks.md): 4 targeted ARM64 APKs, fail-closed publish) |
 | [0038](0038-large-font-docks-scroll-horizontally.md) | Large-font docks scroll horizontally instead of stacking | Accepted |
 | [0039](0039-edge-to-edge-insets-and-ime.md) | Edge-to-edge insets consumed once; media dock yields to the keyboard | Accepted |
 | [0040](0040-full-inventory-emulator-gate-before-merge.md) | Full-inventory emulator gate before merge | Accepted |
@@ -99,6 +99,7 @@ Older files (for example [0002](0002-interface-size-density.md) and [0006](0006-
 | [0064](0064-dictation-external-audio-import.md) | Dictation Studio offline external audio file import | Accepted |
 | [0065](0065-parakeet-tdt-v3-multilingual-asr.md) | Offline Polish & 25-language ASR via Parakeet TDT 0.6B v3 INT8 (ONNX Runtime) | Accepted (amends [0063](0063-dictation-offline-asr-reuse.md) §1) |
 | [0066](0066-on-device-neural-speaker-diarization.md) | On-device neural speaker diarization (pyannote-3.0 + 3D-Speaker CAM++ via ONNX Runtime) | Proposed (implements [0062](0062-on-device-dictation-and-speaker-annotation.md) Phase 2; pending on-device benchmarks) |
+| [0067](0067-live-streaming-asr-and-diarization.md) | Real-time live streaming ASR & experimental live 8-speaker diarization (Wave 2) | Proposed (2026-12-10; Nemotron 3.5 ASR Streaming 0.6B + experimental live diarization) |
 | [0068](0068-local-health-matrix-breadcrumbs-and-watchdog.md) | On-device feature health matrix, persistent breadcrumbs, soft-ANR watchdog, and local integrity audit | Accepted (100% offline by default; amended by [0069](0069-opt-in-write-only-telemetry-relay.md) for opt-in relay) |
 | [0069](0069-opt-in-write-only-telemetry-relay.md) | Opt-in write-only telemetry relay (Cloudflare Worker) and Developer Mode | Accepted (OFF by default; explicit consent + JSON preview dialog) |
 | [0070](0070-kotlin-first.md) | Kotlin-first for new code; staged Java migration | Accepted |
