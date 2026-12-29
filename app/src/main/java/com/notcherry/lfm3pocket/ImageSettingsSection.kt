@@ -32,7 +32,7 @@ class ImageSettingsSection(
     fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int) {
         val section = StillwaterUi.settingsCard(
             configuration,
-            host.getString(R.string.settings_images_heading).uppercase(Locale.US),
+            host.getString(R.string.settings_images_heading).uppercase(Locale.getDefault()),
         )
         section.id = R.id.settings_images
 

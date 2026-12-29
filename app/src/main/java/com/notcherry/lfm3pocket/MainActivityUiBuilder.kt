@@ -444,7 +444,7 @@ internal class MainActivityUiBuilder(
                         host.inferenceSettings.contextTokens,
                     )
                 },
-                host.getString(R.string.settings_images_heading).uppercase(java.util.Locale.US) to {
+                host.getString(R.string.settings_images_heading).uppercase(java.util.Locale.getDefault()) to {
                     host.getString(
                         if (host.imageSettings.enabled) {
                             R.string.settings_value_on
@@ -573,11 +573,14 @@ internal class MainActivityUiBuilder(
 
         if (host.modelImportSection != null) {
             val description = host.currentChatStatus().toString()
-            val importFailedPrefix = host.getString(R.string.status_import_failed, "").trimEnd()
-            val isImportError =
-                description.startsWith("Model error") ||
-                    description.startsWith("Import failed") ||
-                    (importFailedPrefix.isNotEmpty() && description.startsWith(importFailedPrefix))
+            val errorPrefixes = listOf(
+                "Model error",
+                "Import failed",
+                host.getString(R.string.status_import_failed, "").trimEnd(' ', ':'),
+                host.getString(R.string.status_storage_model_open_failed, "").trimEnd(' ', ':'),
+                host.getString(R.string.model_status_failed),
+            ).filter { it.isNotEmpty() }
+            val isImportError = errorPrefixes.any { description.startsWith(it, ignoreCase = true) }
             host.modelImportSection.paintModelManager(
                 if (host.settingsLoaded) {
                     host.inferenceSettings.summary()

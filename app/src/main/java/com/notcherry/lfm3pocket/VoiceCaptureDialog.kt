@@ -62,6 +62,7 @@ object VoiceCaptureDialog {
                 val outcome = withContext(Dispatchers.IO) {
                     app.actionExecutor().execute(proposal.toolName, proposal.toolArguments())
                 }
+                if (activity.isFinishing || activity.isDestroyed) return@launch
                 val message = ToolCoordinator.stripUntrustedPrefix(outcome.message)
                 onStatus(
                     if (outcome.succeeded) {
@@ -70,7 +71,7 @@ object VoiceCaptureDialog {
                         activity.getString(R.string.voice_capture_failed, message)
                     },
                 )
-                dialog.dismiss()
+                if (dialog.isShowing) dialog.dismiss()
             }
         }
         dialog.setOnShowListener {

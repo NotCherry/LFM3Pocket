@@ -136,7 +136,13 @@ internal fun ChatLiveStatus(
 
     if (status.isNotBlank()) {
         val announcedStatus = localizedChatStatus(status)
-        val active = isActiveChatStatus(status)
+        val localizedActivePrefixes = listOf(
+            stringResource(R.string.loading_model),
+            stringResource(R.string.loading_short),
+            stringResource(R.string.status_unloading_model),
+            stringResource(R.string.model_unloading_status),
+        ).map { it.trimEnd('…', '.', ' ') }.filter { it.isNotEmpty() }
+        val active = isActiveChatStatus(status, localizedActivePrefixes)
         Row(Modifier.fillMaxWidth().padding(top = 3.dp)
                 .semantics {
                     liveRegion = LiveRegionMode.Polite
@@ -187,5 +193,8 @@ private val ACTIVE_STATUS_PREFIXES = listOf(
     "Transcribing", "Compacting", "Loading", "Ładowanie", "Unloading", "Rozładowywanie",
 )
 
-internal fun isActiveChatStatus(status: String): Boolean =
-    ACTIVE_STATUS_PREFIXES.any { status.startsWith(it) }
+internal fun isActiveChatStatus(
+    status: String,
+    localizedPrefixes: List<String> = emptyList(),
+): Boolean = ACTIVE_STATUS_PREFIXES.any { status.startsWith(it) } ||
+    localizedPrefixes.any { status.startsWith(it) }

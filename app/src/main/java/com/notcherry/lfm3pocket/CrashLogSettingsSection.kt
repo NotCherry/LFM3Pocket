@@ -9,6 +9,7 @@ package com.notcherry.lfm3pocket
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -94,13 +95,17 @@ class CrashLogSettingsSection(
                 share.setType("text/plain")
                 share.putExtra(Intent.EXTRA_SUBJECT, "Hanami diagnostics report")
                 share.putExtra(Intent.EXTRA_TEXT, body)
-                act.startActivity(
-                    Intent.createChooser(
-                        share,
-                        ui.getString(R.string.settings_crash_log_export)
+                try {
+                    act.startActivity(
+                        Intent.createChooser(
+                            share,
+                            ui.getString(R.string.settings_crash_log_export)
+                        )
                     )
-                )
-                deps.chatStatus.accept(ui.getString(R.string.settings_crash_log_exported))
+                    deps.chatStatus.accept(ui.getString(R.string.settings_crash_log_exported))
+                } catch (_: ActivityNotFoundException) {
+                    deps.chatStatus.accept(ui.getString(R.string.attachment_no_viewer))
+                }
             }
         }
         StillwaterReadable.addFlexibleFullWidth(card, exportCrashLog, 48)
@@ -159,6 +164,8 @@ class CrashLogSettingsSection(
                 }
                 val finalBundle = bundle
                 deps.runOnUiThread.accept {
+                    val act = ui.settingsActivity()
+                    if (act.isFinishing || act.isDestroyed) return@accept
                     copyChatBundle.setEnabled(true)
                     copyToClipboard("Hanami diagnostics bundle", finalBundle)
                     deps.chatStatus.accept(
@@ -173,15 +180,24 @@ class CrashLogSettingsSection(
         clearCrashLog.id = R.id.settings_crash_log_clear
         StillwaterUi.dangerOutlined(clearCrashLog)
         clearCrashLog.setOnClickListener {
-            CrashLog.clear(ui.settingsActivity())
-            val t = deps.telemetry?.get()
-            if (t != null) t.clear()
-            com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub
-                .clearAllLocalDiagnostics()
-            com.notcherry.lfm3pocket.telemetry.OptInTelemetryController.clearOutbox()
-            crashLogText.setText(ui.getString(R.string.settings_crash_log_empty))
-            val section = developerModeSection
-            if (section != null) section.refreshStatus()
+            val act = ui.settingsActivity()
+            if (act.isFinishing || act.isDestroyed) return@setOnClickListener
+            val builder = AlertDialog.Builder(act)
+                .setTitle(R.string.settings_crash_log_clear)
+                .setMessage(R.string.settings_crash_log_body)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.settings_crash_log_clear) { _, _ ->
+                    CrashLog.clear(act)
+                    val t = deps.telemetry?.get()
+                    if (t != null) t.clear()
+                    com.notcherry.lfm3pocket.telemetry.LocalTelemetryHub
+                        .clearAllLocalDiagnostics()
+                    com.notcherry.lfm3pocket.telemetry.OptInTelemetryController.clearOutbox()
+                    crashLogText.setText(ui.getString(R.string.settings_crash_log_empty))
+                    val section = developerModeSection
+                    if (section != null) section.refreshStatus()
+                }
+            StillwaterUi.showDialog(builder)
         }
         StillwaterReadable.addFlexibleFullWidth(card, clearCrashLog, 48)
 

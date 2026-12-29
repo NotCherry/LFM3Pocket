@@ -207,6 +207,7 @@ class ExternalToolsSettingsSection(
             try {
                 val tools = deps.mcpProvider.get().syncServer(server.id)
                 deps.runOnUiThread.accept {
+                    if (host.isHostFinishing()) return@accept
                     button.isEnabled = true
                     renderMcpServers()
                     val okMsg = host.getQuantityString(R.plurals.mcp_sync_ok, tools.size, server.label, tools.size)
@@ -216,6 +217,7 @@ class ExternalToolsSettingsSection(
             } catch (e: Throwable) {
                 val msg = e.message ?: e.javaClass.simpleName
                 deps.runOnUiThread.accept {
+                    if (host.isHostFinishing()) return@accept
                     button.isEnabled = true
                     val errMsg = host.getString(R.string.mcp_sync_failed, server.label, msg)
                     setMcpStatus(errMsg, StillwaterUi.DANGER)
