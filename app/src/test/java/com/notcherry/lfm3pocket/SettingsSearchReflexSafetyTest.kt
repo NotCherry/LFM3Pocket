@@ -119,5 +119,35 @@ class SettingsSearchReflexSafetyTest {
         val devSrc = root.resolve("app/src/main/java/com/notcherry/lfm3pocket/DeveloperModeSettingsSection.kt")
             .toFile().readText()
         assertTrue(devSrc.contains("if (activity.isFinishing || activity.isDestroyed) return@Runnable"))
+        assertTrue(runtimeSrc.contains("observeReadOnly(request, result)"))
+        val reflexUiSrc = root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ReflexSettingsSection.kt")
+            .toFile().readText()
+        assertTrue(reflexUiSrc.contains("ioWorker"))
+        assertTrue(reflexUiSrc.contains("lastError"))
+    }
+
+    @Test
+    fun toolCoordinatorObserveReadOnlyRecordsAutoSafeAndFailed() {
+        var json = ""
+        val store = ReflexStore({ json }, { json = it })
+        val coordinator = ToolCoordinator(
+            ToolCoordinator.Handler { AndroidActionExecutor.ActionResult(true, "OK", "ok") },
+            ToolCoordinator.PermissionPolicy.fromPredicate { true },
+        ) { 1000L }
+        coordinator.reflexObserver = ReflexObserver(store) { 1000L }
+
+        coordinator.observeReadOnly(
+            ToolRegistry.CalculatorRequest(mapOf("expression" to "2+2")),
+            AndroidActionExecutor.ActionResult(true, "OK", "4"),
+        )
+        coordinator.observeReadOnly(
+            ToolRegistry.FsReadRequest(mapOf("path" to "missing.md", "start_line" to 1, "max_lines" to 20)),
+            AndroidActionExecutor.ActionResult(false, "NOT_FOUND", "missing"),
+        )
+
+        val events = store.events()
+        assertEquals(2, events.size)
+        assertEquals(ReflexDecision.AUTO_SAFE, events[0].decision)
+        assertEquals(ReflexDecision.FAILED, events[1].decision)
     }
 }

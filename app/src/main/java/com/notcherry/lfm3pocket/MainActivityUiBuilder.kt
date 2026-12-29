@@ -388,7 +388,7 @@ internal class MainActivityUiBuilder(
                 ),
             )
         host.crashLogSettingsSection.mount(advancedGroup, ink, inkMuted)
-        val reflex = ReflexSettingsSection(host, app.reflexStore())
+        val reflex = ReflexSettingsSection(host, app.reflexStore(), host.ioWorker)
         reflexSettingsSection = reflex
         reflex.mount(advancedGroup, ink, inkMuted)
 

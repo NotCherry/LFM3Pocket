@@ -68,37 +68,23 @@ class AppLanguageTest {
     }
 
     @Test
-    fun autoReplyFollowsNonEnglishUiOnly() {
-        // #566: auto follows the app language with the same native hard lock
-        // as an explicit choice; the softer English wording leaked English
-        // answers into a Polish UI.
-        assertEquals(
-            AppLanguage.replyDirective("pl", "en"),
-            AppLanguage.replyDirective(null, "pl"),
-        )
-        assertEquals(
-            AppLanguage.replyDirective("es", "en"),
-            AppLanguage.replyDirective(null, "es"),
-        )
-        assertEquals(
-            AppLanguage.replyDirective("pt-BR", "en"),
-            AppLanguage.replyDirective(null, "pt"),
-        )
-        assertEquals(
-            AppLanguage.replyDirective("de", "en"),
-            AppLanguage.replyDirective(null, "de"),
-        )
+    fun autoReplyLeavesDirectiveNullSoModelMatchesUserLanguage() {
+        // Auto mode follows the user's message language instead of forcing
+        // the UI language; explicit choices remain hard-locked.
+        assertNull(AppLanguage.replyDirective(null, "pl"))
+        assertNull(AppLanguage.replyDirective(null, "es"))
+        assertNull(AppLanguage.replyDirective(null, "pt"))
+        assertNull(AppLanguage.replyDirective(null, "de"))
         assertNull(AppLanguage.replyDirective(null, "en"))
         assertNull(AppLanguage.replyDirective(null, null))
         assertNull(AppLanguage.replyDirective(null, "fr"))
     }
 
     @Test
-    fun guardTagLocksExplicitChoiceOrNonEnglishAppLanguage() {
-        // #566: auto mode in a Polish UI must guard, not only explicit picks.
-        assertEquals("pl", AppLanguage.guardTag(null, "pl"))
-        assertEquals("de", AppLanguage.guardTag(null, "de-DE"))
-        assertEquals("pt-BR", AppLanguage.guardTag(null, "pt"))
+    fun guardTagLocksExplicitChoiceOnly() {
+        assertNull(AppLanguage.guardTag(null, "pl"))
+        assertNull(AppLanguage.guardTag(null, "de-DE"))
+        assertNull(AppLanguage.guardTag(null, "pt"))
         assertEquals("en", AppLanguage.guardTag("en", "pl"))
         assertEquals("pl", AppLanguage.guardTag("pl", "en"))
         assertNull(AppLanguage.guardTag(null, "en"))

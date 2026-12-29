@@ -3,6 +3,8 @@ package com.notcherry.lfm3pocket
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Reflex Compiler settings card: evidence first, install only by the user.
@@ -14,10 +16,13 @@ import android.widget.TextView
 class ReflexSettingsSection(
     private val ui: SettingsUiFactory,
     private val store: ReflexStore,
+    private val ioWorker: Executor? = null,
 ) {
     private var body: LinearLayout? = null
     private var ink: Int = 0
     private var inkMuted: Int = 0
+    private var lastError: String? = null
+    private val refreshGen = AtomicInteger(0)
 
     fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int) {
         this.ink = ink
@@ -34,12 +39,46 @@ class ReflexSettingsSection(
         refresh()
     }
 
+    @Suppress("TooGenericExceptionCaught")
     fun refresh() {
         val container = body ?: return
+        val gen = refreshGen.incrementAndGet()
+        val worker = ioWorker
+        if (worker == null) {
+            val policies = store.refreshCandidates(System.currentTimeMillis())
+            val progress = if (policies.isEmpty()) store.progress() else null
+            render(container, policies, progress)
+            return
+        }
+        worker.execute {
+            val result = try {
+                val policies = store.refreshCandidates(System.currentTimeMillis())
+                val progress = if (policies.isEmpty()) store.progress() else null
+                Triple(policies, progress, null as String?)
+            } catch (err: Throwable) {
+                Triple(emptyList<ReflexPolicy>(), null, err.message ?: err.javaClass.simpleName)
+            }
+            ui.settingsActivity().runOnUiThread {
+                if (refreshGen.get() != gen) return@runOnUiThread
+                val current = body ?: return@runOnUiThread
+                result.third?.let { lastError = it }
+                render(current, result.first, result.second)
+            }
+        }
+    }
+
+    private fun render(
+        container: LinearLayout,
+        policies: List<ReflexPolicy>,
+        progress: ReflexProgress?,
+    ) {
         container.removeAllViews()
-        val policies = store.refreshCandidates(System.currentTimeMillis())
+        val error = lastError
+        if (!error.isNullOrBlank()) {
+            container.addView(label(error, inkMuted))
+        }
         if (policies.isEmpty()) {
-            addEmptyState(container)
+            addEmptyState(container, progress ?: store.progress())
             return
         }
         for (policy in policies) {
@@ -49,10 +88,7 @@ class ReflexSettingsSection(
         }
         val clear = ui.button(ui.getString(R.string.settings_reflex_clear))
         StillwaterUi.outlined(clear)
-        clear.setOnClickListener {
-            store.clearTraces()
-            refresh()
-        }
+        clear.setOnClickListener { runStoreAction { store.clearTraces() } }
         container.addView(clear)
     }
 
@@ -62,8 +98,7 @@ class ReflexSettingsSection(
      * consent is never bypassed. Ink carries the bar; gold stays reserved
      * for the one primary action.
      */
-    private fun addEmptyState(container: LinearLayout) {
-        val progress = store.progress()
+    private fun addEmptyState(container: LinearLayout, progress: ReflexProgress) {
         val progressText = ui.getString(
             R.string.settings_reflex_progress,
             progress.repeated,
@@ -149,9 +184,33 @@ class ReflexSettingsSection(
 
     private fun actionButton(textRes: Int, action: () -> Unit) = ui.button(ui.getString(textRes)).apply {
         StillwaterUi.outlined(this)
-        setOnClickListener {
-            runCatching { action() }
+        setOnClickListener { runStoreAction(action) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun runStoreAction(action: () -> Unit) {
+        lastError = null
+        val worker = ioWorker
+        if (worker == null) {
+            try {
+                action()
+            } catch (t: Throwable) {
+                lastError = t.message ?: t.javaClass.simpleName
+            }
             refresh()
+            return
+        }
+        worker.execute {
+            val err = try {
+                action()
+                null
+            } catch (t: Throwable) {
+                t.message ?: t.javaClass.simpleName
+            }
+            ui.settingsActivity().runOnUiThread {
+                lastError = err
+                refresh()
+            }
         }
     }
 

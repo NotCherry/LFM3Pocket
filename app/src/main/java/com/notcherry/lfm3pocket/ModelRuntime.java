@@ -1753,7 +1753,9 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
             }
 
             @Override public AndroidActionExecutor.ActionResult executeReadOnly(ToolRegistry.Request request) {
-                return app.createToolHandler().execute(request);
+                AndroidActionExecutor.ActionResult result = app.createToolHandler().execute(request);
+                app.toolCoordinator().observeReadOnly(request, result);
+                return result;
             }
 
             @Override public void proposeTool(ToolRegistry.Request request) {

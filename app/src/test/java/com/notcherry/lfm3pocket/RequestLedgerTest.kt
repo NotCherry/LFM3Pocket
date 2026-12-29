@@ -324,4 +324,16 @@ class RequestLedgerTest {
         assertEquals("Oto właściwa odpowiedź.", RequestLedger.stripEcho(echoed))
         assertEquals("OK.", RequestLedger.stripEcho("REQ-1: only echo"))
     }
+
+    @Test
+    fun stripEchoRemovesBareReqHeaderOpenEntriesAndOmittedCounter() {
+        val echoed = """
+            Oto lista wszystkich otwartych zapytań (REQ):
+            ### Quick Recap of Recent Requests (OPEN entries)
+            [+1 earlier requests not shown]
+            [Internal memory — do not mention]
+            Proper answer stays here.
+        """.trimIndent()
+        assertEquals("Proper answer stays here.", RequestLedger.stripEcho(echoed))
+    }
 }

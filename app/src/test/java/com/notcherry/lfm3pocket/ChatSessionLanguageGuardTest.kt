@@ -166,4 +166,121 @@ class ChatSessionLanguageGuardTest {
         assertTrue(answer, answer.startsWith("Nie znalazłem tego"))
         assertEquals(1, engine.calls)
     }
+
+    @Test
+    fun languageRetrySkipsWhenContextHeadroomIsInsufficient() {
+        val worker = Queue()
+        val ui = Queue()
+        // An oversized English reply (~7,300 chars = ~1,825 tokens) leaves <128 tokens inside a
+        // 2048-token context window once the system prompt + retry framing are included.
+        val longEnglish = "Sure! Here is a detailed explanation of the database architecture. ".repeat(110)
+        val engine = ScriptedEngine(longEnglish, "Nigdy nie powinno się wywołać.")
+        val session = session(engine, worker, ui)
+        session.setInferenceSettingsSupplier { InferenceSettings(2048, 4, 256) }
+        val traces = mutableListOf<String>()
+        val telemetry = ProcessingTelemetry()
+        session.setTelemetry(telemetry) { "" }
+        assertTrue(session.submit("Wyjaśnij architekturę bazy danych.", "", "", false, "", 256))
+        worker.drain()
+        ui.drain()
+        assertEquals(1, engine.calls)
+        val recent = telemetry.recentLines(8)
+        traces.addAll(recent)
+        assertTrue(
+            "expected LANGUAGE_RETRY_SKIP in $traces",
+            traces.any { it.contains("LANGUAGE_RETRY_SKIP") },
+        )
+    }
+
+    @Test
+    fun languageRetryEmitsLiveStatusAndTraceInsteadOfRunningSilently() {
+        val worker = Queue()
+        val ui = Queue()
+        val statuses = mutableListOf<String>()
+        val engine = ScriptedEngine(
+            "Sure! I can search your notes and read the content. Could you " +
+                "please tell me what specific information you would like me " +
+                "to find in your notes?",
+            "Jasne, mogę przeszukać Twoje notatki. Powiedz mi, jakiej " +
+                "informacji szukasz w swoim vaulcie.",
+        )
+        val session = ChatSession(
+            engine,
+            worker,
+            ui,
+            { 1L },
+            { _, _ -> emptyList() },
+            { _, status, _ -> statuses.add(status) },
+        )
+        session.setToolHost(polishHost())
+        val telemetry = ProcessingTelemetry()
+        session.setTelemetry(telemetry) { "" }
+        assertTrue(session.submit("Przeszukaj mój vault.", "", "", false, "", 128))
+        worker.drain()
+        ui.drain()
+        assertEquals(2, engine.calls)
+        assertTrue(
+            "expected rewriting status in $statuses",
+            statuses.any { it.contains("rewriting reply language") },
+        )
+        assertTrue(
+            "expected LANGUAGE_RETRY trace in ${telemetry.recentLines(8)}",
+            telemetry.recentLines(8).any { it.contains("LANGUAGE_RETRY") },
+        )
+    }
+
+    @Test
+    fun languageRetryClearsDraftReasoningFromPersistedTurn() {
+        val worker = Queue()
+        val ui = Queue()
+        val engine = ScriptedEngine(
+            "<think>Thinking in English before answering the user.</think>" +
+                "Sure! I can search your notes and read the content. Could you " +
+                "please tell me what specific information you would like me " +
+                "to find in your notes?",
+            "Jasne, mogę przeszukać Twoje notatki. Powiedz mi, jakiej " +
+                "informacji szukasz w swoim vaulcie.",
+        )
+        var capturedReasoning: String? = "SENTINEL"
+        val session = ChatSession(
+            engine,
+            worker,
+            ui,
+            { 1L },
+            { _, _ -> emptyList() },
+            { turn -> capturedReasoning = turn.reasoning },
+            { _, _, _ -> },
+        )
+        session.setToolHost(polishHost())
+        assertTrue(session.submit("Przeszukaj mój vault.", "", "", false, "", 128))
+        worker.drain()
+        ui.drain()
+        assertEquals(2, engine.calls)
+        assertEquals(null, capturedReasoning)
+    }
+
+    @Test
+    fun englishPromptUnderPolishUiInAutoModeSkipsLanguageRetry() {
+        val worker = Queue()
+        val ui = Queue()
+        val engine = ScriptedEngine(
+            "TCP establishes a reliable connection using a three-way handshake, " +
+                "while UDP sends packets without connection setup.",
+            "Nie powinno się uruchomić.",
+        )
+        val session = session(engine, worker, ui)
+        assertTrue(
+            session.submit(
+                "Compare TCP and UDP in a detailed list of differences.",
+                "",
+                "",
+                false,
+                "",
+                256,
+            ),
+        )
+        worker.drain()
+        ui.drain()
+        assertEquals(1, engine.calls)
+    }
 }

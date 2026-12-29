@@ -226,8 +226,15 @@ internal object LfmToolIntentGate {
             "todo", "project", "projekt", "code", "kod", "password", "has\u0142o",
             "kalendarz", "spotkani",
         )
+    private val VAULT_FACT_TARGET_WORDS =
+        arrayOf(
+            "key", "klucz", "pin", "token", "secret", "sekret",
+            "address", "adres", "api", "login", "username", "ssid", "wifi", "wi-fi",
+            "haslo", "office", "biuro", "room", "pok\u00f3j", "pokoj",
+        )
     private val PERSONAL_TARGET_PREFIXES =
         arrayOf("plik", "folder", "notatk", "katalog", "dokument", "kalendarz", "spotkani")
+    private val VAULT_FACT_PREFIXES = arrayOf("kod", "klucz", "sekret", "adres", "has\u0142", "hasl")
     private val EN_CODE_VERBS =
         arrayOf("write", "example", "code", "script", "function", "snippet", "implement")
     private val CALENDAR_NOUN_WORDS =
@@ -350,11 +357,17 @@ internal object LfmToolIntentGate {
      * reliably call fs_search itself, so retrieval runs before generation.
      */
     fun isVaultPersonalQuestion(q: String): Boolean =
-        containsAnyWordPrefix(q, "projekt", "project") ||
-            q.contains("kod dost") || q.contains("access code") ||
-            containsWordIn(q, PASSWORD_WORDS) ||
-            (containsWordIn(q, PERSONAL_POSSESSIVE_WORDS) &&
-                (q.contains("?") || containsWordIn(q, QUESTION_WORDS)))
+        hasDirectVaultFactCue(q, PASSWORD_WORDS) ||
+            (
+                hasPossessiveQuestion(q, PERSONAL_POSSESSIVE_WORDS, QUESTION_WORDS) &&
+                    hasVaultFactTarget(
+                        q,
+                        PERSONAL_TARGET_WORDS,
+                        VAULT_FACT_TARGET_WORDS,
+                        PERSONAL_TARGET_PREFIXES,
+                        VAULT_FACT_PREFIXES,
+                    )
+                )
 
 }
 
@@ -385,6 +398,31 @@ private fun containsAnyWordPrefix(text: String, vararg prefixes: String): Boolea
     }
     return false
 }
+
+private fun hasDirectVaultFactCue(q: String, passwordWords: Array<String>): Boolean =
+    containsAnyWordPrefix(q, "projekt", "project") ||
+        q.contains("kod dost") || q.contains("access code") ||
+        containsWordIn(q, passwordWords)
+
+private fun hasPossessiveQuestion(
+    q: String,
+    possessiveWords: Array<String>,
+    questionWords: Array<String>,
+): Boolean =
+    containsWordIn(q, possessiveWords) &&
+        (q.contains("?") || containsWordIn(q, questionWords))
+
+private fun hasVaultFactTarget(
+    q: String,
+    personalTargets: Array<String>,
+    vaultTargets: Array<String>,
+    personalPrefixes: Array<String>,
+    vaultPrefixes: Array<String>,
+): Boolean =
+    containsWordIn(q, personalTargets) ||
+        containsWordIn(q, vaultTargets) ||
+        personalPrefixes.any { containsAnyWordPrefix(q, it) } ||
+        vaultPrefixes.any { containsAnyWordPrefix(q, it) }
 
 private fun matchesDirectWorkspace(q: String, c: Capabilities): Boolean {
     if (!c.workspaceReady) return false
