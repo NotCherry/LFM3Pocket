@@ -195,6 +195,15 @@ class ToolCoordinator(
         observe(request, decision)
     }
 
+    fun observeReadOnly(request: ToolRegistry.Request, result: AndroidActionExecutor.ActionResult?) {
+        val decision = if (result != null && result.succeeded) {
+            ReflexDecision.AUTO_SAFE
+        } else {
+            ReflexDecision.FAILED
+        }
+        observe(request, decision)
+    }
+
     private fun observe(request: ToolRegistry.Request, decision: ReflexDecision) {
         try {
             reflexObserver?.observe(request, decision)

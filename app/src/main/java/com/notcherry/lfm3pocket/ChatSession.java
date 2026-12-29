@@ -1372,7 +1372,15 @@ public final class ChatSession {
         // language fix can never trade a cited answer for a guess. Media
         // turns (photo/voice) and side-effect tool turns keep their answer;
         // a retry that still mismatches or emits a tool call is discarded.
+        // Language guard: an explicit reply-language setting is a hard lock.
+        // In auto mode (replyLanguageTag() == null), infer the expected
+        // language from the user's own prompt so English prompts under a
+        // non-English UI are never forcibly rewritten, while Polish prompts
+        // answered in English (#566) are still caught and retried once.
         String replyTag=host!=null ? host.replyLanguageTag() : null;
+        if(replyTag==null && intentText!=null && !intentText.trim().isEmpty()) {
+            replyTag=LanguageGuard.INSTANCE.detect(intentText);
+        }
         boolean languageRetryApplied=false;
         boolean onlyRetrievalTools=true;
         for(ChatSnapshot.ToolCall call:resultToolCalls) {
@@ -1408,12 +1416,67 @@ public final class ChatSession {
                     +"\n<|im_end|>\n<|im_start|>assistant\n"
                     +(turn.reasoningLevel==null ? "" : turn.reasoningLevel.promptPrefix());
             StringBuilder retryText=new StringBuilder();
-            if (!turn.cancelled) {
+            int retryContextTokens=inferenceSettings().contextTokens;
+            int estimatedRetryPromptTokens=(retryPrompt.length()+3)/4;
+            int retryAvailableTokens=retryContextTokens-estimatedRetryPromptTokens-64;
+            int draftEstTokens=Math.max(1,(answer.length()+3)/4);
+            int retryBudgetCap=Math.max(256,(draftEstTokens*3)/2+128);
+            int retryMaxTokens=Math.min(Math.min(maxTokens,retryAvailableTokens),retryBudgetCap);
+            boolean hasRetryHeadroom=retryContextTokens>=512 && retryAvailableTokens>=128;
+            if(!hasRetryHeadroom) {
+                ProcessingTelemetry skipSink=telemetry;
+                if(skipSink!=null) {
+                    skipSink.record("LANGUAGE_RETRY_SKIP",0L,
+                            "low_headroom est="+estimatedRetryPromptTokens+"/"+retryContextTokens);
+                }
+            } else if (!turn.cancelled) {
+                final long retryStartMs=System.currentTimeMillis();
+                final int[] retryTokens={0};
+                final long[] lastRetryStatusMs={0L};
+                final ProcessingTelemetry retrySink=telemetry;
+                if(retrySink!=null) {
+                    retrySink.record("LANGUAGE_RETRY",0L,
+                            "start target="+replyTag+" max="+retryMaxTokens);
+                }
+                ui.post(() -> {
+                    synchronized(ChatSession.this) {
+                        if(current(turn) && !turn.cancelled) {
+                            status="Generating locally · rewriting reply language…";
+                            emit();
+                        }
+                    }
+                },0);
                 try {
                     engine.resetStop();
                     if (turn.cancelled) engine.stop();
-                    String retryError=turn.cancelled ? null : engine.generate(turn.handle,retryPrompt,null,maxTokens,
-                            piece -> { if(piece!=null) retryText.append(piece); });
+                    String retryError=turn.cancelled ? null : engine.generate(turn.handle,retryPrompt,null,retryMaxTokens,
+                            piece -> {
+                                if(piece==null) return;
+                                retryText.append(piece);
+                                retryTokens[0]++;
+                                long now=System.currentTimeMillis();
+                                if((now-lastRetryStatusMs[0])>=1000L) {
+                                    lastRetryStatusMs[0]=now;
+                                    long elapsed=Math.max(1L,now-retryStartMs);
+                                    double tps=(retryTokens[0]*1000.0)/elapsed;
+                                    final String retryStatus=String.format(Locale.US,
+                                            "Generating · rewriting (%.1f tok/s, %d tok)",tps,retryTokens[0]);
+                                    ui.post(() -> {
+                                        synchronized(ChatSession.this) {
+                                            if(current(turn) && !turn.cancelled) {
+                                                status=retryStatus;
+                                                emit();
+                                            }
+                                        }
+                                    },0);
+                                }
+                            });
+                    long retryElapsed=Math.max(0L,System.currentTimeMillis()-retryStartMs);
+                    if(retrySink!=null) {
+                        retrySink.record("LANGUAGE_RETRY",retryElapsed,
+                                (retryError!=null?"err="+retryError:turn.cancelled?"stopped":"done")
+                                        +" tok="+retryTokens[0]);
+                    }
                     String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(
                             ThinkingSanitizer.clean(retryText.toString(),turn.prefillsOpenThink()).answer.trim());
                     if(!turn.cancelled && retryError==null && !retryAnswer.isEmpty()
@@ -1471,7 +1534,7 @@ public final class ChatSession {
                 overrideVisibleAnswer=answer;
             }
         }
-        String saveFailure=persistTerminal(turn,question,answer,cleanedFinal.reasoning,speechTranscript,speechTranscriptStatus,terminal,toolHandledInLoop,resultToolCalls);
+        String saveFailure=persistTerminal(turn,question,answer,languageRetryApplied?null:cleanedFinal.reasoning,speechTranscript,speechTranscriptStatus,terminal,toolHandledInLoop,resultToolCalls);
         final String historyFailure=saveFailure;
         final String finalOverride=overrideVisibleAnswer;
         ui.post(() -> finish(turn,resultSources,failure,useSearch,searchFailure,historyFailure,finalOverride),0);
@@ -1620,12 +1683,14 @@ public final class ChatSession {
         }
         if(scheduled) return;
         scheduled=true;
+        int totalLen=partial.length()+pending.length();
+        long delayMs=totalLen>4000?150L:totalLen>1000?100L:50L;
         ui.post(() -> {
             synchronized(ChatSession.this) {
                 if(!current(turn)) return;
                 drain();emit();
             }
-        },50);
+        },delayMs);
     }
     private synchronized String partialFor(Turn turn) {
         if(!current(turn)) return "";
@@ -2010,12 +2075,12 @@ public final class ChatSession {
         int end=Math.max(summarizedMessageCount, messages.size()-keep);
         StringBuilder body=new StringBuilder();
         if(!rollingSummary.isEmpty()) {
-            body.append("Previous rolling summary:\n").append(rollingSummary).append("\n\nNew conversation turns:\n");
+            body.append("Previous rolling summary:\n").append(escapePromptContent(rollingSummary)).append("\n\nNew conversation turns:\n");
         }
         for(int i=summarizedMessageCount;i<end;i++) {
             Message m=messages.get(i);
             String role="user".equals(m.role)?"User":"assistant".equals(m.role)?"Assistant":m.role;
-            body.append(role).append(": ").append(m.text==null?"":m.text).append('\n');
+            body.append(role).append(": ").append(escapePromptContent(m.text==null?"":m.text)).append('\n');
         }
         if(body.length()==0) return null;
         return SUMMARY_PROMPT_PREFIX + body + "\n<|im_end|>\n<|im_start|>assistant\n";

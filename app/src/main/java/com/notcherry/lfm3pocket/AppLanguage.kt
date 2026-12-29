@@ -172,10 +172,10 @@ object AppLanguage {
 
     /**
      * Language the deterministic [LanguageGuard] enforces, or null when off.
-     * An explicit reply choice always locks; auto mode locks to a non-English
-     * app language, because auto means "reply in the app language" and a
-     * Polish UI answered in English is a P0 leak (#566). Auto with an English
-     * UI stays unguarded so a Polish message can still get a Polish reply.
+     * An explicit reply choice always locks. Auto mode returns null so the
+     * prompt follows the user's message language instead of forcing the UI
+     * language (ChatSession still detects the user's own prompt language per
+     * turn so Polish vault prompts remain guarded against drifting to English).
      */
     @JvmStatic
     fun guardTag(context: Context): String? =
@@ -183,27 +183,16 @@ object AppLanguage {
 
     /** Pure core of [guardTag] for unit tests. */
     @JvmStatic
-    fun guardTag(explicitReplyTag: String?, uiLanguage: String?): String? {
-        val explicit = normalize(explicitReplyTag)
-        if (explicit != null) return explicit
-        val ui = normalize(uiLanguage)
-        return if (ui == null || ui == "en") null else ui
-    }
+    @Suppress("UnusedParameter") // Kept for signature compatibility with callers and tests.
+    fun guardTag(explicitReplyTag: String?, uiLanguage: String?): String? =
+        normalize(explicitReplyTag)
 
     /** Pure core of [replyDirective] for unit tests. */
     @JvmStatic
+    @Suppress("UnusedParameter") // Kept for signature compatibility with callers and tests.
     fun replyDirective(explicitReplyTag: String?, uiLanguage: String?): String? {
         val explicit = normalize(explicitReplyTag)
-        val ui = normalize(uiLanguage)
-        return when {
-            explicit != null -> explicitDirective(explicit)
-            ui == null || ui == "en" -> null
-            // Auto follows the app language, so it gets the same native hard
-            // lock as an explicit choice: the softer English "when
-            // appropriate" wording let the model answer a Polish vault
-            // prompt in English (#566).
-            else -> explicitDirective(ui)
-        }
+        return explicit?.let(::explicitDirective)
     }
 
     /**

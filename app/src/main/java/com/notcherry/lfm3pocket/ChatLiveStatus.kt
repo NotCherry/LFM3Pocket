@@ -3,6 +3,8 @@ package com.notcherry.lfm3pocket
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -171,8 +173,10 @@ internal fun ChatLiveStatus(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
+                .heightIn(max = 160.dp)
                 .background(atlas.surface, MaterialTheme.shapes.small)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.small)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp)
                 .testTag(tag("chat_live_trace_panel")),
             verticalArrangement = Arrangement.spacedBy(2.dp),

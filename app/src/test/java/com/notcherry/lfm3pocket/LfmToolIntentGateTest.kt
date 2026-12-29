@@ -97,6 +97,38 @@ class LfmToolIntentGateTest {
     }
 
     @Test
+    fun conversationalRecallDoesNotTriggerVaultPersonalPreSearch() {
+        val conversational = listOf(
+            "What is my favorite color?",
+            "What is my favorite number?",
+            "What is my name?",
+            "Who am I?",
+            "Jaki jest mój ulubiony kolor?",
+            "Jak mam na imię?",
+        )
+        for (prompt in conversational) {
+            assertFalse(
+                "conversational recall false positive: $prompt",
+                LfmToolCatalog.isVaultPersonalQuestion(prompt, workspace),
+            )
+        }
+        val vaultFacts = listOf(
+            "What is my project code?",
+            "What is my Wi-Fi password?",
+            "What is my API key?",
+            "Jaki jest kod projektu Hanami?",
+            "Jaki jest mój klucz dostępu?",
+            "What is in my notes?",
+        )
+        for (prompt in vaultFacts) {
+            assertTrue(
+                "vault fact miss: $prompt",
+                LfmToolCatalog.isVaultPersonalQuestion(prompt, workspace),
+            )
+        }
+    }
+
+    @Test
     fun thinkingSanitizerHandlesStrayCloseAndToolMarkupInsideThink() {
         val strayClose = ThinkingSanitizer.clean("Wait let me check.</think>\nThe answer is 42.")
         assertEquals("The answer is 42.", strayClose.answer)
