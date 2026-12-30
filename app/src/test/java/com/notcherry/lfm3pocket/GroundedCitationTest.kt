@@ -136,9 +136,15 @@ class GroundedCitationTest {
 
     @Test
     fun shortExactAlphanumericTokensPolishQuotesAndBulletsVerify() {
-        val cfg = SourceFragment(CitationSource.Note("canary_doc2.md"), "SECRET_PORT=44917\nMODE=offline")
+        val cfg = SourceFragment(
+            CitationSource.Note("canary_doc2.md"),
+            "Copyright 2025 limit 1000\nSECRET_PORT=44917\nCODE=A1B2\nMODE=offline",
+        )
         assertTrue(GroundedCitations.quoteVerifies("44917", cfg.text))
+        assertTrue(GroundedCitations.quoteVerifies("A1B2", cfg.text))
         assertFalse(GroundedCitations.quoteVerifies("4491", cfg.text))
+        assertFalse(GroundedCitations.quoteVerifies("2025", cfg.text))
+        assertFalse(GroundedCitations.quoteVerifies("1000", cfg.text))
         assertFalse(GroundedCitations.quoteVerifies("offline", cfg.text))
 
         val answer = "Port info.\n- [cite: canary_doc2.md] „44917”."
@@ -148,5 +154,13 @@ class GroundedCitationTest {
 
         val pdfAnswer = "Three months.\n[cite: contract.pdf, p. 3] \"The notice period is three months\""
         assertEquals(GateDecision.ANSWER, GroundedCitations.gate(pdfAnswer, listOf(pdf)).decision)
+    }
+
+    @Test
+    fun looksLikeGroundedNotFoundPreservesValidNegatedDocumentFacts() {
+        assertFalse(looksLikeGroundedNotFound("The contract does not contain a penalty clause."))
+        assertFalse(looksLikeGroundedNotFound("Ten plik nie zawiera błędów."))
+        assertTrue(looksLikeGroundedNotFound("I could not find the code in your notes."))
+        assertTrue(looksLikeGroundedNotFound("Nie znalazłem tego kodu w dokumencie."))
     }
 }

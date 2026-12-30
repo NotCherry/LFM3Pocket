@@ -291,7 +291,8 @@ internal class SettingsNavigationController(private val ui: SettingsUiFactory) {
 
     fun refreshValues() {
         for ((view, supplier) in valueViews) {
-            view.text = runCatching { supplier() }.getOrDefault("")
+            val next = runCatching { supplier() }.getOrDefault("")
+            if (view.text.toString() != next) view.text = next
         }
     }
 

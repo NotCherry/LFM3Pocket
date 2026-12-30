@@ -49,17 +49,14 @@ data class GateResult(
 )
 
 object GroundedCitations {
-    /** Shorter quotes verify against almost anything; they prove nothing (except exact standalone codes/numbers). */
+    /** Shorter quotes verify against almost anything; they prove nothing (except exact standalone codes). */
     const val MIN_QUOTE_CHARS = 12
-    const val MIN_EXACT_TOKEN_CHARS = 4
+    const val MIN_EXACT_NUMERIC_CHARS = 5
+    const val MIN_EXACT_ALNUM_CHARS = 4
     const val MAX_CITATIONS = 5
 
     private val CITATION_LINE =
         Regex("""^\s*(?:>\s*|[-*]\s+)?\[cite:\s*([^\]]+)]\s*["“„](.+)["”]\s*[.;]?\s*$""")
-    private val NOT_FOUND_PHRASES = Regex(
-        """\b(?:could not find|couldn't find|cannot find|can't find|did not find|didn't find|not found|not mentioned|does not contain|doesn't contain|nie znalazłem|nie znalazłam|nie znaleziono|nie zawiera|brak informacji)\b""",
-        RegexOption.IGNORE_CASE,
-    )
     private val WHITESPACE = Regex("""\s+""")
     private val ELLIPSIS = Regex("""…|\.\.\.""")
     private val WORD = Regex("""[\p{L}\p{N}]+""")
@@ -98,20 +95,9 @@ object GroundedCitations {
                 total += segment.length
             }
         }
-        if (ok && total >= MIN_QUOTE_CHARS) return true
-        if (segments.size == 1) {
-            val token = segments[0]
-            if (token.length >= MIN_EXACT_TOKEN_CHARS && token.any { it.isDigit() } && !token.contains(' ')) {
-                val pattern = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(token)}(?![\\p{L}\\p{N}])")
-                return pattern.containsMatchIn(haystack)
-            }
-        }
-        return false
+        val exactTokenMatch = segments.size == 1 && matchesExactCodeToken(segments[0], haystack)
+        return (ok && total >= MIN_QUOTE_CHARS) || exactTokenMatch
     }
-
-    /** True when the model explicitly reports the answer is absent from the source text. */
-    fun looksLikeNotFound(answer: String): Boolean =
-        answer.isNotBlank() && NOT_FOUND_PHRASES.containsMatchIn(answer)
 
     /** Citation lines parsed from an answer, in order, with raw labels. */
     fun parseCitations(answer: String): List<Pair<String, String>> =
@@ -217,4 +203,36 @@ object GroundedCitations {
     }
 
     fun isRelevant(query: String, text: String): Boolean = relevanceScore(query, text) >= 0.5
+}
+
+private val NOT_FOUND_REFUSAL_PHRASES = Regex(
+    "\\b(?:" +
+        "could not find|couldn't find|cannot find|can't find|" +
+        "did not find|didn't find|not found|not mentioned|" +
+        "nie znalazłem|nie znalazłam|nie znaleziono" +
+        ")\\b",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * True when an uncited reply explicitly states that the requested fact was not found
+ * (content-description negations like "does not contain" / "nie zawiera" are excluded
+ * so valid negated facts quoted from a document are preserved).
+ */
+internal fun looksLikeGroundedNotFound(answer: String): Boolean =
+    answer.isNotBlank() && NOT_FOUND_REFUSAL_PHRASES.containsMatchIn(answer)
+
+/**
+ * Allows short exact whole-token codes/numbers to verify (e.g. "44917", "KIWI-5591", "A1B2")
+ * while rejecting ubiquitous 4-digit years/numbers like "2025" or "1000".
+ */
+private fun matchesExactCodeToken(token: String, haystack: String): Boolean {
+    val hasDigit = token.any { it.isDigit() }
+    val hasLetter = token.any { it.isLetter() }
+    val eligible = !token.contains(' ') && (
+        (hasDigit && hasLetter && token.length >= GroundedCitations.MIN_EXACT_ALNUM_CHARS) ||
+            (hasDigit && !hasLetter && token.length >= GroundedCitations.MIN_EXACT_NUMERIC_CHARS)
+        )
+    return eligible &&
+        Regex("(?<![\\p{L}\\p{N}])${Regex.escape(token)}(?![\\p{L}\\p{N}])").containsMatchIn(haystack)
 }

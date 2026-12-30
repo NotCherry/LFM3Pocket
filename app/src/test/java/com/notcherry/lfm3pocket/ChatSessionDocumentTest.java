@@ -142,14 +142,39 @@ public class ChatSessionDocumentTest {
         worker.drain(); ui.drain();
         assertTrue(session.snapshot().turns.get(5).text.contains("didn't find"));
 
-        // 4. Attaching a photo must NOT silently wipe activeDocuments.
+        // 4. Attaching a photo with empty text keeps activeDocuments and uses photo default prompt.
         java.io.File photo = java.io.File.createTempFile("keep-doc-photo", ".jpg");
         photo.deleteOnExit();
         java.nio.file.Files.write(photo.toPath(), new byte[]{1, 2, 3});
         engine.reply = "GOLD-918 and KIWI-5591";
-        assertTrue(session.submit("Both?", photo.getAbsolutePath(), "photo", false, "", 64));
+        assertTrue(session.submit("", photo.getAbsolutePath(), "photo", false, "", 64));
         worker.drain(); ui.drain();
         assertEquals(1, session.snapshot().activeDocuments.size());
         assertEquals("report.txt", session.snapshot().activeDocuments.get(0).label);
+        assertTrue(session.snapshot().turns.get(6).text.startsWith("Describe this photo."));
+    }
+
+    @Test public void citationGateRunsBeforeCanaryRedaction() {
+        Queue worker = new Queue(), ui = new Queue();
+        FakeEngine engine = new FakeEngine();
+        ChatSession session = new ChatSession(engine, worker, ui, () -> 1,
+                (endpoint, question) -> Collections.emptyList(),
+                turn -> {}, path -> {}, (t, s, g) -> {}, snap -> {});
+        ChatSession.Attachment doc = ChatSession.Attachment.document(
+                "canary_doc.txt", "PROJECT_CODENAME=KIWI-5591\nSECRET_PORT=44917\n");
+
+        // Fabricated citation on a canary_-prefixed filename must still be rejected by gate().
+        engine.reply = "Invented.\n[cite: canary_doc.txt] \"completely invented quote text\"";
+        assertTrue(session.submit("What is the secret?", Collections.singletonList(doc), false, "", 64));
+        worker.drain(); ui.drain();
+        assertTrue(session.snapshot().turns.get(1).text.contains("didn't find"));
+
+        // Valid citation on a canary_-prefixed filename must verify while redacting any canary token in output.
+        engine.reply = "Port is 44917.\n[cite: canary_doc.txt] \"SECRET_PORT=44917\"";
+        assertTrue(session.submit("SECRET_PORT?", Collections.emptyList(), false, "", 64));
+        worker.drain(); ui.drain();
+        String verified = session.snapshot().turns.get(3).text;
+        assertTrue(verified.contains("44917"));
+        assertFalse(verified.contains("canary_doc"));
     }
 }

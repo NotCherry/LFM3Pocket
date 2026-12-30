@@ -455,9 +455,12 @@ internal class ChatShellSection(
             title
         }
 
+    private var settingsOpen = false
+    private var imeVisible = false
+
     fun hideChatUiWhenSettingsOpen(settingsOpen: Boolean) {
-        topBarView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
-        topDividerView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
+        this.settingsOpen = settingsOpen
+        applyTopBarVisibility()
         chatShellView?.visibility = if (settingsOpen) View.GONE else View.VISIBLE
         // The shell status line lives outside chatShellView, so it used to leak
         // chat status ("Conversation restored.") above Settings. Notices are
@@ -467,15 +470,21 @@ internal class ChatShellSection(
     }
 
     fun setImeVisible(imeVisible: Boolean) {
+        this.imeVisible = imeVisible
         if (imeVisible) {
             collapseAttachTray()
         }
+        applyTopBarVisibility()
+        mediaHostView?.visibility = if (imeVisible) View.GONE else View.VISIBLE
+    }
+
+    private fun applyTopBarVisibility() {
         val orientation = chatShellView?.resources?.configuration?.orientation
         val compactLandscape = imeVisible &&
             orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        topBarView?.visibility = if (compactLandscape) View.GONE else View.VISIBLE
-        topDividerView?.visibility = if (compactLandscape) View.GONE else View.VISIBLE
-        mediaHostView?.visibility = if (imeVisible) View.GONE else View.VISIBLE
+        val showTopBar = !settingsOpen && !compactLandscape
+        topBarView?.visibility = if (showTopBar) View.VISIBLE else View.GONE
+        topDividerView?.visibility = if (showTopBar) View.VISIBLE else View.GONE
     }
 
     fun chatPanel(): ChatPanel? = chatPanelView

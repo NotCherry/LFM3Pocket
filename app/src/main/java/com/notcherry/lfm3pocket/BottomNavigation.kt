@@ -134,14 +134,20 @@ fun TextBottomNavigation(
         } else {
             Modifier.fillMaxWidth().selectableGroup()
         }
-        Row(rowModifier) {
+        Row(
+            rowModifier,
+            horizontalArrangement = if (largeFont) {
+                androidx.compose.foundation.layout.Arrangement.SpaceEvenly
+            } else {
+                androidx.compose.foundation.layout.Arrangement.Start
+            },
+        ) {
             NavTab.entries.forEach { tab ->
                 NavTabItem(
                     tab = tab,
                     active = tab == active,
                     packageName = packageName,
                     onSelect = { onSelect(tab) },
-                    largeFont = largeFont,
                     modifier = if (largeFont) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f),
                 )
             }
@@ -155,18 +161,18 @@ private fun NavTabItem(
     active: Boolean,
     packageName: String,
     onSelect: () -> Unit,
-    largeFont: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
+    val largeFont = LocalDensity.current.fontScale >= StillwaterReadable.STACK_AT_FONT_SCALE
     val label = stringResource(tab.labelRes())
     Column(
         modifier
             .heightIn(min = 56.dp)
             .testTag("$packageName:id/${tab.testTagSuffix()}")
-            .semantics(mergeDescendants = true) { contentDescription = label }
+            .semantics(mergeDescendants = true) {}
             .selectable(selected = active, role = Role.Tab) { onSelect() }
             .padding(horizontal = if (largeFont) space.space3 else space.space1, vertical = space.space2),
         horizontalAlignment = Alignment.CenterHorizontally,

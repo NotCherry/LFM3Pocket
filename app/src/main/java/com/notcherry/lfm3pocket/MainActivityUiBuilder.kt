@@ -479,7 +479,7 @@ internal class MainActivityUiBuilder(
         bottomNavigation?.setActive(if (open) NavTab.SETTINGS else NavTab.CHAT)
         if (open) {
             syncInlineSettingsFields()
-            host.settingsNavigation?.refreshValues()
+            if (host.settingsOpen) host.settingsNavigation?.refreshValues()
             // Home Reflex candidate card: land on the Reflexes screen.
             // Consumed once so a recreate stays put.
             if (host.intent?.getStringExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION) ==
@@ -513,7 +513,7 @@ internal class MainActivityUiBuilder(
 
     @Suppress("LongMethod", "CyclomaticComplexMethod") // Verbatim control painting from MainActivity.
     fun updateControls() {
-        host.settingsNavigation?.refreshValues()
+        if (host.settingsOpen) host.settingsNavigation?.refreshValues()
         val busyNow = host.isBusy()
         val modelLoading =
             (host.runtime != null && host.runtime.isLoading()) ||
