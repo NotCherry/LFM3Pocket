@@ -53,7 +53,7 @@ bash scripts/ui-audit-phone.sh --self-test
 echo "==> 3/6 Acceptance matrix, Room schemas, UI tokens & C++ native host tests"
 python3 .github/scripts/check-acceptance-matrix.py
 python3 .github/scripts/check-ui-tokens.py
-python3 .github/scripts/check-ui-style-parity.py --baseline .github/ui-audit-baseline.json
+python3 .github/scripts/check-ui-style-parity.py --baseline .github/ui-audit-baseline.json --fail-on-p1
 python3 .github/scripts/check-manifest-egress.py --self-test
 python3 .github/scripts/check-manifest-egress.py
 python3 .github/scripts/assert-room-schemas.py
