@@ -35,4 +35,18 @@ class HistorySearchSnippetTest {
         assertFalse(annotated.text.contains("set_timer"))
         assertTrue(annotated.text.contains("Timer set."))
     }
+
+    @Test fun highlightsHyphenatedCodeWithoutSentinelLeak() {
+        val start = HistoryFtsQuery.SNIPPET_HIGHLIGHT_START
+        val end = HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
+        val annotated = historySearchSnippetAnnotated(
+            "Code ${start}BLUE$end-${start}742$end ready",
+            SpanStyle(),
+            SpanStyle(fontWeight = FontWeight.Bold),
+        )
+        assertEquals("Code BLUE-742 ready", annotated.text)
+        assertFalse(annotated.text.contains("-1"))
+        val boldCount = annotated.spanStyles.count { it.item.fontWeight == FontWeight.Bold }
+        assertEquals(2, boldCount)
+    }
 }

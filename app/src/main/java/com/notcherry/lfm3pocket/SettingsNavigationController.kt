@@ -291,7 +291,8 @@ internal class SettingsNavigationController(private val ui: SettingsUiFactory) {
 
     fun refreshValues() {
         for ((view, supplier) in valueViews) {
-            view.text = runCatching { supplier() }.getOrDefault("")
+            val next = runCatching { supplier() }.getOrDefault("")
+            if (view.text.toString() != next) view.text = next
         }
     }
 
@@ -452,10 +453,12 @@ internal class SettingsNavigationController(private val ui: SettingsUiFactory) {
                 .lowercase(Locale.ROOT)
         }
 
-        /** Card kickers are ALL-CAPS; list rows and screen titles read as sentences. */
+        /** Card kickers are ALL-CAPS; list rows and screen titles read as sentences while preserving known acronyms. */
         internal fun titleCase(heading: String): String {
             val lower = heading.lowercase(Locale.getDefault())
-            return lower.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+            return lower
+                .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+                .replace(Regex("\\bmcp\\b", RegexOption.IGNORE_CASE), "MCP")
         }
     }
 }

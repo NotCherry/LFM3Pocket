@@ -65,6 +65,7 @@ class ComposeHostActivity : ComponentActivity() {
             )
             runtime.preloadSavedModel()
         }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         if (AndroidPermissionGate.usesLegacySystemBarColorApis(android.os.Build.VERSION.SDK_INT)) {
             window.statusBarColor = StillwaterUi.SURFACE
             window.navigationBarColor = StillwaterUi.SURFACE

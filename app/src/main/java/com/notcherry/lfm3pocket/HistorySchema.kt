@@ -167,7 +167,7 @@ interface HistoryDao {
                m.id AS messageId,
                c.title AS conversationTitle,
                c.updatedAt AS conversationUpdatedAt,
-               snippet(messages_fts, -1, char(57344), char(57345), '…', 24) AS snippet
+               snippet(messages_fts, char(57344), char(57345), '…', -1, 24) AS snippet
         FROM messages_fts
         JOIN messages AS m ON m.rowid = messages_fts.rowid
         JOIN conversations AS c ON c.id = m.conversationId

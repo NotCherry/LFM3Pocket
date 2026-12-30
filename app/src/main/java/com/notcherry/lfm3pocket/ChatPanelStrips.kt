@@ -195,7 +195,7 @@ internal fun ChatPanelStrips(
                 .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("active_documents_strip")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -326,7 +326,7 @@ internal fun ChatPanelStrips(
                 .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("active_images_strip")),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -368,7 +368,7 @@ internal fun ChatPanelStrips(
                 .padding(vertical = space.space1)
                 .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
                 .border(1.dp, atlas.border, MaterialTheme.shapes.medium)
-                .padding(end = space.space1, top = 2.dp, bottom = 2.dp)
+                .padding(start = space.space3, end = space.space1, top = 2.dp, bottom = 2.dp)
                 .testTag(tag("audio_attachment")),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

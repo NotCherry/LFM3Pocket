@@ -439,10 +439,14 @@ internal class MainActivityUiBuilder(
                     }
                 },
                 host.getString(R.string.inference_heading) to {
-                    host.getString(
-                        R.string.settings_value_context,
-                        host.inferenceSettings.contextTokens,
-                    )
+                    if (host.settingsLoaded) {
+                        host.getString(
+                            R.string.settings_value_context,
+                            host.inferenceSettings.contextTokens,
+                        )
+                    } else {
+                        host.getString(R.string.inference_settings_loading)
+                    }
                 },
                 host.getString(R.string.settings_images_heading).uppercase(java.util.Locale.getDefault()) to {
                     host.getString(
@@ -475,7 +479,7 @@ internal class MainActivityUiBuilder(
         bottomNavigation?.setActive(if (open) NavTab.SETTINGS else NavTab.CHAT)
         if (open) {
             syncInlineSettingsFields()
-            host.settingsNavigation?.refreshValues()
+            if (host.settingsOpen) host.settingsNavigation?.refreshValues()
             // Home Reflex candidate card: land on the Reflexes screen.
             // Consumed once so a recreate stays put.
             if (host.intent?.getStringExtra(BottomNavIntents.EXTRA_SETTINGS_SECTION) ==
@@ -509,6 +513,7 @@ internal class MainActivityUiBuilder(
 
     @Suppress("LongMethod", "CyclomaticComplexMethod") // Verbatim control painting from MainActivity.
     fun updateControls() {
+        if (host.settingsOpen) host.settingsNavigation?.refreshValues()
         val busyNow = host.isBusy()
         val modelLoading =
             (host.runtime != null && host.runtime.isLoading()) ||

@@ -222,10 +222,32 @@ public final class HistoryRepositoryTest {
         assertEquals(1,textHits.size());
         assertEquals("message-user",textHits.get(0).getMessageId());
         assertFalse(textHits.get(0).getSnippet().isBlank());
+        assertFalse("FTS4 snippet must not leak -1 start marker", textHits.get(0).getSnippet().contains("-1"));
+        assertTrue(textHits.get(0).getSnippet().contains(
+                HistoryFtsQuery.SNIPPET_HIGHLIGHT_START + "Warsaw" + HistoryFtsQuery.SNIPPET_HIGHLIGHT_END));
         List<HistorySearchHit> speechHits=repository.searchMessages("rain");
         assertEquals(1,speechHits.size());
         assertEquals("message-user",speechHits.get(0).getMessageId());
+        assertTrue("FTS4 col_idx=-1 must highlight speechTranscript", speechHits.get(0).getSnippet().contains(
+                HistoryFtsQuery.SNIPPET_HIGHLIGHT_START + "rain" + HistoryFtsQuery.SNIPPET_HIGHLIGHT_END));
         assertTrue(repository.searchMessages("():\"*").isEmpty());
+    }
+
+    @Test public void hyphenatedCodeSearchHighlightsWithoutSentinelLeak() {
+        db=Room.inMemoryDatabaseBuilder(context,HistoryDatabase.class).build();
+        HistoryRepository repository=new HistoryRepository(db);
+        db.history().insertConversation(new HistoryConversation("conv-code","Code",1,2));
+        db.history().insertMessage(new HistoryMessage(
+                "msg-code","conv-code",0,"assistant","Code BLUE-742 ready",null,10));
+        List<HistorySearchHit> hits=repository.searchMessages("BLUE-742");
+        assertEquals(1,hits.size());
+        String snippet=hits.get(0).getSnippet();
+        assertFalse("Snippet must not leak literal -1 sentinel: "+snippet,snippet.contains("-1"));
+        assertEquals(
+                "Code "+HistoryFtsQuery.SNIPPET_HIGHLIGHT_START+"BLUE"+HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
+                        +"-"+HistoryFtsQuery.SNIPPET_HIGHLIGHT_START+"742"+HistoryFtsQuery.SNIPPET_HIGHLIGHT_END
+                        +" ready",
+                snippet);
     }
 
     @Test public void searchMatchesUnicodeCaseAndDiacritics() {

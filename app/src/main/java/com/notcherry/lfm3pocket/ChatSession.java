@@ -627,17 +627,16 @@ public final class ChatSession {
         }
         if(text.trim().isEmpty() && submitted.isEmpty() && activeImages.isEmpty() && activeDocuments.isEmpty()) return false;
         if(!submittedImages.isEmpty()) {
-            // Keep earlier images viewable via turn chips until conversation clear, and detach
-            // unrelated carried documents unless documents were submitted in the same turn.
+            // Keep earlier images viewable via turn chips until conversation clear.
+            // Preserve activeDocuments so attaching a photo does not silently wipe document context.
             retainActiveImagePaths();
             activeImages.clear();
             activeImages.addAll(submittedImages);
-            if(submittedDocuments.isEmpty() && !activeDocuments.isEmpty()) {
-                activeDocuments.clear();
-            }
         }
         String question=text.trim().isEmpty()
-                ?voiceRecording?DEFAULT_VOICE_QUESTION:!activeDocuments.isEmpty()?"Summarize the attached documents.":"Describe this photo."
+                ?voiceRecording?DEFAULT_VOICE_QUESTION
+                        :!submittedImages.isEmpty()?"Describe this photo."
+                        :!activeDocuments.isEmpty()?"Summarize the attached documents.":"Describe this photo."
                 :text.trim();
         List<Attachment> turnMedia=new ArrayList<>();
         List<String> turnImagePaths=new ArrayList<>(activeImages.size());
@@ -1340,27 +1339,41 @@ public final class ChatSession {
                 ? overrideVisibleAnswer
                 : ModelToolBridge.stripToolCallMarkup(rawFinal);
         if(failure!=null && answer.isEmpty()) answer="Could not finish this reply: "+failure;
-        // Canary post-filter: covers a token planted in the user's message or
-        // quoted text, which prompt-side redaction cannot remove.
-        answer=UntrustedContentGuard.INSTANCE.redactCanaries(answer);
-        // Citation gate first: vault/PDF answers must carry a quote that
-        // verifies against a retrieved fragment, otherwise the localized
-        // explicit not-found answer replaces them (deterministic, so it is
-        // already in the app language and needs no language retry).
-        // Tool-proposal overrides (Approve/Reject flow) are not gated.
+        // Citation gate runs BEFORE canary redaction so filenames matching
+        // CANARY_LIKE (e.g. canary_doc.txt) are not rewritten to [redacted].txt
+        // prior to [cite: ...] label verification. Redaction runs on the final
+        // visible answer immediately afterward so zero canaries can leak.
+        // Vault-retrieval turns require a verified citation; attached-document
+        // turns preserve normal prose/unrelated replies while still rejecting
+        // fabricated [cite: ...] quotes and localizing explicit refusals.
         boolean groundedTurn=docContext || vaultRetrieval;
         boolean gateRewroteAnswer=false;
         if(failure==null && overrideVisibleAnswer==null && !turn.cancelled
                 && groundedTurn) {
             GateResult gate=GroundedCitations.INSTANCE.gate(answer,groundedFragments);
             if(gate.getDecision()==GateDecision.NOT_FOUND) {
-                overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
-                        : "I didn't find that in your vault/PDF, so I won't guess.";
-                answer=overrideVisibleAnswer;
+                boolean replaceWithNotFound=vaultRetrieval
+                        || gate.getRejected()>0
+                        || GroundedCitationKt.looksLikeGroundedNotFound(answer);
+                if(replaceWithNotFound) {
+                    overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
+                            : "I didn't find that in your vault/PDF, so I won't guess.";
+                    answer=overrideVisibleAnswer;
+                }
             } else if(!gate.getAnswer().equals(answer)) {
                 answer=gate.getAnswer();
                 gateRewroteAnswer=true;
             }
+        }
+        // Canary post-filter: covers a token planted in the user's message or
+        // quoted text, which prompt-side redaction cannot remove.
+        String redactedAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(answer);
+        if(!redactedAnswer.equals(answer)) {
+            answer=redactedAnswer;
+            overrideVisibleAnswer=redactedAnswer;
+        }
+        if(overrideVisibleAnswer!=null) {
+            overrideVisibleAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(overrideVisibleAnswer);
         }
         // Language guard: the reply language (explicit choice, or the app
         // language in auto mode — see AppLanguage.guardTag) is a hard lock,
@@ -1477,16 +1490,17 @@ public final class ChatSession {
                                 (retryError!=null?"err="+retryError:turn.cancelled?"stopped":"done")
                                         +" tok="+retryTokens[0]);
                     }
-                    String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(
-                            ThinkingSanitizer.clean(retryText.toString(),turn.prefillsOpenThink()).answer.trim());
+                    String rawRetryAnswer=ThinkingSanitizer.clean(
+                            retryText.toString(),turn.prefillsOpenThink()).answer.trim();
+                    String retryAnswer=UntrustedContentGuard.INSTANCE.redactCanaries(rawRetryAnswer);
                     if(!turn.cancelled && retryError==null && !retryAnswer.isEmpty()
                             && !retryAnswer.contains("<tool_call>")
                             && !LanguageGuard.INSTANCE.isMismatch(retryAnswer,replyTag)) {
                         if(groundedTurn) {
                             GateResult retryGate=GroundedCitations.INSTANCE
-                                    .gate(retryAnswer,groundedFragments);
+                                    .gate(rawRetryAnswer,groundedFragments);
                             if(retryGate.getDecision()!=GateDecision.NOT_FOUND) {
-                                answer=retryGate.getAnswer();
+                                answer=UntrustedContentGuard.INSTANCE.redactCanaries(retryGate.getAnswer());
                                 overrideVisibleAnswer=answer;
                                 languageRetryApplied=true;
                             }
