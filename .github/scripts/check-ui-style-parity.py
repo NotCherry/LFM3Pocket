@@ -700,7 +700,49 @@ def self_test() -> None:
         assert ("disabled_color", "MutStyle.kt") in rules, f"blind spot multiline disabledContentColor: {found}"
         assert any(f.rule == "token_sync" and "inkSoft" in f.detail for f in found), f"mutation 4 token sync: {found}"
 
-    print("check-ui-style-parity self-test OK (all 4 negative-control mutations + blind spots caught)")
+        # Negative control: --fail-on-p1 must reject a P1 even if its fingerprint is baselined.
+        p1_findings = [f for f in found if f.severity in {"P0", "P1"}]
+        assert p1_findings, f"expected at least one P0/P1 in self-test fixtures: {found}"
+        bl_path = tmp_root / "baseline.json"
+        bl_path.write_text(
+            json.dumps({"fingerprints": sorted({f.fingerprint() for f in found})}),
+            encoding="utf-8",
+        )
+        blocked = check_baseline_gate(build_report(found), bl_path, fail_on_p1=True)
+        assert blocked == 1, f"expected --fail-on-p1 to reject baselined P0/P1, got rc={blocked}"
+        allowed = check_baseline_gate(build_report(found), bl_path, fail_on_p1=False)
+        assert allowed == 0, f"expected plain --baseline to allow baselined P1, got rc={allowed}"
+
+    print("check-ui-style-parity self-test OK (all 4 negative-control mutations + blind spots + --fail-on-p1 caught)")
+
+
+def check_baseline_gate(report: dict, baseline_path: Path, fail_on_p1: bool = False) -> int:
+    if not baseline_path.is_file():
+        print(f"ERROR: baseline file not found: {baseline_path}", file=sys.stderr)
+        return 1
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    known = set(baseline.get("fingerprints", []))
+    regressions = [f for f in report["findings"] if f["fingerprint"] not in known]
+    s = report["summary"]
+    if regressions:
+        print(f"UI style parity check FAILED: {len(regressions)} new regression(s) not in baseline:", file=sys.stderr)
+        for r in regressions:
+            print(f"  - [{r['severity']}] {r['rule']} {r['file']}:{r['line']}: {r['detail']} ({r['fingerprint']})", file=sys.stderr)
+        return 1
+    if fail_on_p1 and (s["p0"] > 0 or s["p1"] > 0):
+        print(
+            f"UI style parity check FAILED (--fail-on-p1): P0={s['p0']} P1={s['p1']} must be 0 even when baselined:",
+            file=sys.stderr,
+        )
+        for r in report["findings"]:
+            if r["severity"] in {"P0", "P1"}:
+                print(f"  - [{r['severity']}] {r['rule']} {r['file']}:{r['line']}: {r['detail']}", file=sys.stderr)
+        return 1
+    print(
+        f"UI style parity check OK (0 new regressions vs baseline; "
+        f"baselined total={s['total']} [P0={s['p0']}, P1={s['p1']}, P2={s['p2']}])"
+    )
+    return 0
 
 
 def main() -> int:
@@ -708,13 +750,14 @@ def main() -> int:
     parser.add_argument("--report", help="Write full JSON report to this path")
     parser.add_argument("--write-baseline", help="Write baseline JSON snapshot of current findings")
     parser.add_argument("--baseline", help="Fail only on new regressions not present in baseline JSON")
+    parser.add_argument("--fail-on-p1", action="store_true", help="Fail on any P0 or P1 finding even when baselined")
     parser.add_argument("--strict", action="store_true", help="Fail on any finding")
     parser.add_argument("--self-test", action="store_true", help="Run negative-control mutation self-tests")
     args = parser.parse_args()
 
     if args.self_test:
         self_test()
-        if not (args.report or args.write_baseline or args.baseline or args.strict):
+        if not (args.report or args.write_baseline or args.baseline or args.strict or args.fail_on_p1):
             return 0
 
     report = build_report(scan_style_parity(ROOT))
@@ -737,24 +780,15 @@ def main() -> int:
             return 0
 
     if args.baseline:
-        bp = Path(args.baseline)
-        if not bp.is_file():
-            print(f"ERROR: baseline file not found: {bp}", file=sys.stderr)
-            return 1
-        baseline = json.loads(bp.read_text(encoding="utf-8"))
-        known = set(baseline.get("fingerprints", []))
-        regressions = [f for f in report["findings"] if f["fingerprint"] not in known]
-        if regressions:
-            print(f"UI style parity check FAILED: {len(regressions)} new regression(s) not in baseline:", file=sys.stderr)
-            for r in regressions:
-                print(f"  - [{r['severity']}] {r['rule']} {r['file']}:{r['line']}: {r['detail']} ({r['fingerprint']})", file=sys.stderr)
-            return 1
-        s = report["summary"]
+        return check_baseline_gate(report, Path(args.baseline), fail_on_p1=args.fail_on_p1)
+
+    if args.fail_on_p1 and (report["summary"]["p0"] > 0 or report["summary"]["p1"] > 0):
         print(
-            f"UI style parity check OK (0 new regressions vs baseline; "
-            f"baselined total={s['total']} [P0={s['p0']}, P1={s['p1']}, P2={s['p2']}])"
+            f"UI style parity check FAILED (--fail-on-p1): "
+            f"P0={report['summary']['p0']} P1={report['summary']['p1']}",
+            file=sys.stderr,
         )
-        return 0
+        return 1
 
     if args.strict and report["findings"]:
         print(f"UI style parity check FAILED (--strict): {report['summary']['total']} finding(s):", file=sys.stderr)
