@@ -955,7 +955,6 @@ Ich transkribiere.</string>
     <string name="model_row_startup_none">Keines</string>
     <string name="model_row_link_tag">Verknüpfen</string>
     <string name="model_row_copy_tag">Kopieren</string>
-    <string name="model_row_manage_actions">Modell verwalten</string>
     <plurals name="rec_model_eta_minutes">
         <item quantity="one">~%1$d Min. übrig</item>
         <item quantity="other">~%1$d Min. übrig</item>

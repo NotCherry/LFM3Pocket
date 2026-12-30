@@ -970,7 +970,6 @@ Przepiszę.</string>
     <string name="model_row_startup_none">Brak</string>
     <string name="model_row_link_tag">Powiąż</string>
     <string name="model_row_copy_tag">Kopiuj</string>
-    <string name="model_row_manage_actions">Zarządzaj modelem</string>
     <plurals name="rec_model_eta_minutes">
         <item quantity="one">pozostała ~%1$d min</item>
         <item quantity="few">pozostały ~%1$d min</item>

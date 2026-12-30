@@ -28,7 +28,7 @@ class WorkspaceSettingsSection(
     private var statusText: TextView? = null
 
     fun mount(configuration: LinearLayout, ink: Int) {
-        val card = StillwaterUi.settingsFlatSection(
+        val card = StillwaterSettingsLedger.flatSection(
             configuration,
             host.getString(R.string.workspace_heading),
         )

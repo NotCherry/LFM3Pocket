@@ -20,7 +20,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
@@ -35,11 +39,42 @@ internal fun LedgerKicker(text: String, modifier: Modifier = Modifier) {
         text = text.uppercase(Locale.getDefault()),
         style = MaterialTheme.atlasTypography.label,
         color = MaterialTheme.atlasColors.inkMuted,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { heading() },
     )
 }
 
-/** Flat Settings-list row (`label` left, muted `value` + `›` right) with 48dp touch floor. */
+/** Shared quiet 48dp+ text action used across Model hub rows. */
+@Composable
+internal fun LedgerTextButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    color: Color? = null,
+    danger: Boolean = false,
+) {
+    val atlas = MaterialTheme.atlasColors
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = MaterialTheme.atlasSpacing.space12),
+        contentPadding = PaddingValues(horizontal = 0.dp, vertical = MaterialTheme.atlasSpacing.space1),
+        colors = if (danger) StillwaterControls.dangerTextColors() else StillwaterControls.textButtonColors(),
+    ) {
+        val textColor = when {
+            danger -> if (enabled) atlas.danger else atlas.inkDisabled
+            color != null -> if (enabled) color else atlas.inkDisabled
+            else -> if (enabled) atlas.accent else atlas.inkDisabled
+        }
+        Text(text, color = textColor)
+    }
+}
+
+/** Flat Settings-list row (`label` left, wrapped `value` + decorative `›` right). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LedgerRow(
     label: String,
@@ -53,47 +88,45 @@ internal fun LedgerRow(
     val space = MaterialTheme.atlasSpacing
     val rowModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = 48.dp)
-        .let { base ->
-            if (onClick != null) {
-                base.clickable(enabled = enabled, onClick = onClick)
-            } else {
-                base
-            }
-        }
-        .padding(vertical = 10.dp)
+        .heightIn(min = space.space12)
+        .let { base -> if (onClick != null) base.clickable(enabled = enabled, onClick = onClick) else base }
+        .padding(vertical = space.space2)
     Row(
         modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(space.space2),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label,
-                style = type.body,
-                color = if (enabled) atlas.ink else atlas.inkDisabled,
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+        FlowRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Column(modifier = Modifier.padding(end = space.space2)) {
                 Text(
-                    text = subtitle,
+                    text = label,
+                    style = type.body,
+                    color = if (enabled) atlas.ink else atlas.inkDisabled,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(space.space1))
+                    Text(text = subtitle, style = type.bodySmall, color = atlas.inkMuted)
+                }
+            }
+            if (!value.isNullOrBlank()) {
+                Text(
+                    text = value,
                     style = type.bodySmall,
                     color = atlas.inkMuted,
+                    modifier = Modifier.padding(top = space.space1),
                 )
             }
-        }
-        if (!value.isNullOrBlank()) {
-            Text(
-                text = value,
-                style = type.bodySmall,
-                color = atlas.inkMuted,
-            )
         }
         if (onClick != null) {
             Text(
                 text = "›",
                 style = type.title,
                 color = atlas.inkMuted,
+                modifier = Modifier.clearAndSetSemantics {},
             )
         }
     }
@@ -101,7 +134,7 @@ internal fun LedgerRow(
 }
 
 /** Boxless flat Settings-list entry for a saved GGUF model (2A Pill & Hairline). */
-@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
+@Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedModelCard(
@@ -120,135 +153,100 @@ internal fun SavedModelCard(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-
-    val statusText = when {
-        isLoaded && isDefault ->
-            stringResource(R.string.model_badge_loaded) + " · " + stringResource(R.string.model_badge_default)
-        isLoaded -> stringResource(R.string.model_badge_loaded)
-        isDefault -> stringResource(R.string.model_badge_default)
-        else -> ModelLibraryStore.formatSize(model.sizeBytes).ifEmpty { null }
-    }
+    val statusText = savedModelStatusText(model, isLoaded, isDefault)
     val statusColor = when {
         isLoaded -> atlas.ok
         isDefault -> atlas.inkSoft
         else -> atlas.inkMuted
     }
-    val sourceLabel = stringResource(
-        if (model.source == ModelLibraryStore.Source.EXTERNAL_URI) {
-            R.string.model_source_link
-        } else {
-            R.string.model_source_copy
-        },
-    )
-    val sizeLabel = ModelLibraryStore.formatSize(model.sizeBytes)
-    val projText = when {
-        effectiveProjector == null -> stringResource(R.string.projector_none)
-        autoMatched -> effectiveProjector.displayName + " (" +
-            stringResource(R.string.model_badge_auto_matched) + ")"
-        else -> effectiveProjector.displayName
-    }
-    val metaLine = buildString {
-        append(modalityString(modality))
-        append(" · ")
-        append(sourceLabel)
-        if ((isLoaded || isDefault) && sizeLabel.isNotEmpty()) {
-            append(" · ")
-            append(sizeLabel)
-        }
-        if (model.familyLabel.isNotEmpty()) {
-            append(" · ")
-            append(model.familyLabel)
-        }
-    }
+    val metaLine = savedModelMeta(model, modality, isLoaded || isDefault)
+    val projText = savedModelProjectorText(effectiveProjector, autoMatched)
 
     Column(
         Modifier
             .fillMaxWidth()
             .padding(vertical = space.space2),
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(space.space2),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = model.displayName,
                 style = type.body,
                 color = atlas.ink,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = space.space2),
             )
             if (!statusText.isNullOrBlank()) {
-                Text(
-                    text = statusText,
-                    style = type.bodySmall,
-                    color = statusColor,
-                )
+                Text(text = statusText, style = type.bodySmall, color = statusColor)
             }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(space.space1))
         Text(text = metaLine, style = type.bodySmall, color = atlas.inkMuted)
-        Text(
-            text = stringResource(R.string.projector_label, projText),
-            style = type.bodySmall,
-            color = atlas.inkMuted,
-        )
+        Text(text = stringResource(R.string.projector_label, projText), style = type.bodySmall, color = atlas.inkMuted)
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(space.space3),
+            horizontalArrangement = Arrangement.spacedBy(space.space4),
             verticalArrangement = Arrangement.Center,
         ) {
             if (!isLoaded) {
-                TextButton(
-                    onClick = onLoad,
-                    enabled = !busy,
-                    modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                    colors = StillwaterControls.textButtonColors(),
-                ) {
-                    Text(stringResource(R.string.model_action_load))
-                }
+                LedgerTextButton(stringResource(R.string.model_action_load), onLoad, !busy)
             }
             if (!isDefault) {
-                TextButton(
-                    onClick = onSetDefault,
-                    enabled = !busy,
-                    modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                    colors = StillwaterControls.textButtonColors(),
-                ) {
-                    Text(
-                        stringResource(R.string.model_action_set_default),
-                        color = if (!busy) atlas.inkSoft else atlas.inkDisabled,
-                    )
-                }
+                LedgerTextButton(stringResource(R.string.model_action_set_default), onSetDefault, !busy, atlas.inkSoft)
             }
-            TextButton(
-                onClick = onPickProjector,
-                enabled = !busy,
-                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                colors = StillwaterControls.textButtonColors(),
-            ) {
-                Text(
-                    stringResource(R.string.model_action_projector),
-                    color = if (!busy) atlas.inkSoft else atlas.inkDisabled,
-                )
-            }
-            TextButton(
-                onClick = onRemove,
-                enabled = !busy,
-                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                colors = StillwaterControls.dangerTextColors(),
-            ) {
-                Text(stringResource(R.string.model_action_remove))
-            }
+            LedgerTextButton(stringResource(R.string.model_action_projector), onPickProjector, !busy, atlas.inkSoft)
+            LedgerTextButton(stringResource(R.string.model_action_remove), onRemove, !busy, danger = true)
         }
     }
     HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
 }
 
+@Composable
+private fun savedModelStatusText(
+    model: ModelLibraryStore.SavedModel,
+    isLoaded: Boolean,
+    isDefault: Boolean,
+): String? = when {
+    isLoaded && isDefault ->
+        stringResource(R.string.model_badge_loaded) + " · " + stringResource(R.string.model_badge_default)
+    isLoaded -> stringResource(R.string.model_badge_loaded)
+    isDefault -> stringResource(R.string.model_badge_default)
+    else -> ModelLibraryStore.formatSize(model.sizeBytes).ifEmpty { null }
+}
+
+@Composable
+private fun savedModelMeta(
+    model: ModelLibraryStore.SavedModel,
+    modality: ModelLibraryStore.Modality,
+    includeSize: Boolean,
+): String {
+    val sourceLabel = stringResource(
+        if (model.source == ModelLibraryStore.Source.EXTERNAL_URI) R.string.model_source_link
+        else R.string.model_source_copy,
+    )
+    val sizeLabel = ModelLibraryStore.formatSize(model.sizeBytes)
+    return buildString {
+        append(modalityString(modality))
+        append(" · ")
+        append(sourceLabel)
+        if (includeSize && sizeLabel.isNotEmpty()) append(" · $sizeLabel")
+        if (model.familyLabel.isNotEmpty()) append(" · ${model.familyLabel}")
+    }
+}
+
+@Composable
+private fun savedModelProjectorText(
+    effectiveProjector: ModelLibraryStore.SavedProjector?,
+    autoMatched: Boolean,
+): String = when {
+    effectiveProjector == null -> stringResource(R.string.projector_none)
+    autoMatched -> effectiveProjector.displayName + " (" + stringResource(R.string.model_badge_auto_matched) + ")"
+    else -> effectiveProjector.displayName
+}
+
 /** Boxless flat Settings-list entry for a saved mmproj projector (2A Pill & Hairline). */
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SavedProjectorCard(
@@ -262,27 +260,17 @@ internal fun SavedProjectorCard(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-
     val sourceLabel = stringResource(
-        if (projector.source == ModelLibraryStore.Source.EXTERNAL_URI) {
-            R.string.model_source_link
-        } else {
-            R.string.model_source_copy
-        },
+        if (projector.source == ModelLibraryStore.Source.EXTERNAL_URI) R.string.model_source_link
+        else R.string.model_source_copy,
     )
     val sizeLabel = ModelLibraryStore.formatSize(projector.sizeBytes)
     val meta = buildString {
         append(modalityString(projector.modality))
         append(" · ")
         append(sourceLabel)
-        if (sizeLabel.isNotEmpty()) {
-            append(" · ")
-            append(sizeLabel)
-        }
-        if (projector.familyLabel.isNotEmpty()) {
-            append(" · ")
-            append(projector.familyLabel)
-        }
+        if (sizeLabel.isNotEmpty()) append(" · $sizeLabel")
+        if (projector.familyLabel.isNotEmpty()) append(" · ${projector.familyLabel}")
     }
 
     Column(
@@ -291,55 +279,31 @@ internal fun SavedProjectorCard(
             .padding(vertical = space.space2),
     ) {
         Text(text = projector.displayName, style = type.body, color = atlas.ink)
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(space.space1))
         Text(text = meta, style = type.bodySmall, color = atlas.inkMuted)
         Text(
-            text = if (pairedModelNames.isEmpty()) {
-                stringResource(R.string.saved_projectors_unused)
-            } else {
-                stringResource(R.string.saved_projectors_used_by, pairedModelNames.joinToString(", "))
-            },
+            text = if (pairedModelNames.isEmpty()) stringResource(R.string.saved_projectors_unused)
+            else stringResource(R.string.saved_projectors_used_by, pairedModelNames.joinToString(", ")),
             style = type.bodySmall,
             color = atlas.inkSoft,
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(space.space3),
+            horizontalArrangement = Arrangement.spacedBy(space.space4),
             verticalArrangement = Arrangement.Center,
         ) {
             if (canPair) {
-                TextButton(
-                    onClick = onPair,
-                    enabled = !busy,
-                    modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                    colors = StillwaterControls.textButtonColors(),
-                ) {
-                    Text(
-                        stringResource(R.string.model_action_pair),
-                        color = if (!busy) atlas.inkSoft else atlas.inkDisabled,
-                    )
-                }
+                LedgerTextButton(stringResource(R.string.model_action_pair), onPair, !busy, atlas.inkSoft)
             }
-            TextButton(
-                onClick = onRemove,
-                enabled = !busy,
-                modifier = Modifier.minimumInteractiveComponentSize().heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
-                colors = StillwaterControls.dangerTextColors(),
-            ) {
-                Text(stringResource(R.string.model_action_remove))
-            }
+            LedgerTextButton(stringResource(R.string.model_action_remove), onRemove, !busy, danger = true)
         }
     }
     HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
 }
 
 @Composable
-internal fun modalityString(modality: ModelLibraryStore.Modality): String {
-    return when (modality) {
-        ModelLibraryStore.Modality.OMNI -> stringResource(R.string.model_modality_omni)
-        ModelLibraryStore.Modality.VISION -> stringResource(R.string.model_modality_vision)
-        ModelLibraryStore.Modality.AUDIO -> stringResource(R.string.model_modality_audio)
-        ModelLibraryStore.Modality.TEXT -> stringResource(R.string.model_modality_text)
-    }
+internal fun modalityString(modality: ModelLibraryStore.Modality): String = when (modality) {
+    ModelLibraryStore.Modality.OMNI -> stringResource(R.string.model_modality_omni)
+    ModelLibraryStore.Modality.VISION -> stringResource(R.string.model_modality_vision)
+    ModelLibraryStore.Modality.AUDIO -> stringResource(R.string.model_modality_audio)
+    ModelLibraryStore.Modality.TEXT -> stringResource(R.string.model_modality_text)
 }

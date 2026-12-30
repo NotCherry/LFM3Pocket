@@ -72,17 +72,45 @@ class RecommendedModelCardContractTest {
             .readText()
         assertFalse("RecommendedModelCard must not use nested shapes.large boxes", card.contains("shapes.large"))
         assertFalse("RecommendedModelCard must not use borderStrong outlines", card.contains("borderStrong"))
-        assertTrue("RecommendedModelCard primary CTA uses CircleShape pill", card.contains("CircleShape"))
+        assertTrue(
+            "RecommendedModelCard primary CTA uses shape = CircleShape pill",
+            card.contains("shape = CircleShape"),
+        )
         assertTrue("CancelButton must use quiet dangerTextColors()", card.contains("dangerTextColors()"))
+        assertFalse(
+            "Decorative chevrons must not be concatenated into spoken button labels",
+            card.contains("+ \" ›\""),
+        )
+        assertFalse(
+            "CompletedBody must not pair Loaded kicker with Loading title",
+            card.substringAfter("private fun CompletedBody").contains("model_status_loaded"),
+        )
 
         val section = root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ModelImportSettingsSection.kt")
             .toFile()
             .readText()
-        assertFalse("Model screen must use settingsFlatSection, not settingsCard", section.contains("settingsCard("))
+        assertFalse("Model screen must use flatSection, not settingsCard", section.contains("settingsCard("))
+        assertTrue("Final row before footnote must set showDivider = false", section.contains("showDivider = false"))
+        assertTrue(
+            "Recommended prompt collapses once saved models exist",
+            section.contains("recommendedSlot?.visibility"),
+        )
+
+        val panel = root.resolve("app/src/main/java/com/notcherry/lfm3pocket/ModelManagerPanel.kt")
+            .toFile()
+            .readText()
+        assertFalse(
+            "Localized strings must not be force-lowercased",
+            panel.contains("it.lowercase("),
+        )
 
         for (dir in listOf("values", "values-pl", "values-es", "values-pt-rBR", "values-de")) {
             val strings = root.resolve("app/src/main/res/$dir/strings.xml").toFile().readText()
             assertFalse("Decorative star glyph must be removed in $dir/strings.xml", strings.contains("★"))
+            assertFalse(
+                "Dead string model_row_manage_actions must be removed in $dir/strings.xml",
+                strings.contains("model_row_manage_actions"),
+            )
         }
     }
 

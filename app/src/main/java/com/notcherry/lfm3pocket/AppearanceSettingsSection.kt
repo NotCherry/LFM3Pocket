@@ -30,7 +30,7 @@ internal class AppearanceSettingsSection(private val host: MainActivitySettingsH
     }
 
     fun mount(configuration: LinearLayout, ink: Int, inkMuted: Int) {
-        val section = StillwaterUi.settingsFlatSection(
+        val section = StillwaterSettingsLedger.flatSection(
             configuration,
             host.getString(R.string.appearance_heading),
         )

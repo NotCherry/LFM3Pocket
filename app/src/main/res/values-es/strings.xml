@@ -937,7 +937,6 @@ Yo transcribo.</string>
     <string name="model_row_startup_none">Ninguno</string>
     <string name="model_row_link_tag">Enlazar</string>
     <string name="model_row_copy_tag">Copiar</string>
-    <string name="model_row_manage_actions">Administrar modelo</string>
     <plurals name="rec_model_eta_minutes">
         <item quantity="one">~%1$d min restante</item>
         <item quantity="other">~%1$d min restantes</item>

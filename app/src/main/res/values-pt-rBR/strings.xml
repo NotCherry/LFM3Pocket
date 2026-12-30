@@ -955,7 +955,6 @@ Eu transcrevo.</string>
     <string name="model_row_startup_none">Nenhum</string>
     <string name="model_row_link_tag">Vincular</string>
     <string name="model_row_copy_tag">Copiar</string>
-    <string name="model_row_manage_actions">Gerenciar modelo</string>
     <plurals name="rec_model_eta_minutes">
         <item quantity="one">~%1$d min restante</item>
         <item quantity="other">~%1$d min restantes</item>

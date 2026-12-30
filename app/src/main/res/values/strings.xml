@@ -957,7 +957,6 @@ I’ll transcribe.</string>
     <string name="model_row_startup_none">None</string>
     <string name="model_row_link_tag">Link</string>
     <string name="model_row_copy_tag">Copy</string>
-    <string name="model_row_manage_actions">Manage model</string>
     <plurals name="rec_model_eta_minutes">
         <item quantity="one">~%1$d min left</item>
         <item quantity="other">~%1$d min left</item>
