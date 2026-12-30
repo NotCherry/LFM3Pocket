@@ -113,7 +113,7 @@ public final class ChatUiE2eTest {
             UiObject2 status=device.wait(Until.findObject(By.res(packageName,"chat_live_status")
                     .textContains("Local / offline")),UI_TIMEOUT_MS);
             assertNotNull("Local inference status should appear before the first token",status);
-            assertTrue(status.getText().contains("preparing response"));
+            assertTrue(status.getText().contains("generating"));
             UiObject2 transcriptBeforeToken=device.findObject(By.res(packageName,"chat_transcript"));
             assertNotNull(transcriptBeforeToken);
             Rect statusBounds=status.getVisibleBounds();

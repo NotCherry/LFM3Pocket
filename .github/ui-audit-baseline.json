@@ -1,9 +1,9 @@
 {
   "summary": {
     "p0": 0,
-    "p1": 15,
-    "p2": 66,
-    "total": 81
+    "p1": 0,
+    "p2": 61,
+    "total": 61
   },
   "fingerprints": [
     "button_chrome:186166a31d7e8bc3",
@@ -50,27 +50,8 @@
     "button_chrome:ed217f06a6d3ee39",
     "button_chrome:f4110af58c84b4c9",
     "button_chrome:fb066ec4138ffaab",
-    "disabled_color:0a48a017e9489413",
-    "disabled_color:27ac5fa797f4bb1b",
-    "disabled_color:440ac26ef8529f9a",
-    "disabled_color:47ba9286e7af0cd4",
-    "disabled_color:8212cff25bca19e8",
-    "disabled_color:8d7777f7590acc74",
-    "disabled_color:a200ced03c682535",
-    "disabled_color:cc4295cc5a3f99f2",
-    "radius_scale:092b9ea6be72257e",
     "radius_scale:3d85350ba2bb835b",
-    "radius_scale:59a94e7002ba07ac",
-    "radius_scale:6871266188f02bb6",
-    "radius_scale:9753abf23030a865",
-    "radius_scale:b8ac7e22d04c5503",
     "radius_scale:eb237f898d8309a6",
-    "touch_target:12a9f0dedda026d9",
-    "touch_target:3b4cd8d7e42762bd",
-    "touch_target:d8b1bcfbc7ce1ff8",
-    "touch_target:dc248c4e722ca63a",
-    "touch_target:e8edb207f26056ae",
-    "touch_target:f4727858191a0d65",
     "typography:013c287d2d68d88a",
     "typography:244606975a6eedcd",
     "typography:4164dfe2e20cca35",
@@ -85,7 +66,6 @@
     "typography:daa436c90018fdb5",
     "typography:e3e64aa44373949a",
     "typography:e4844d97b50b6e12",
-    "typography:f45dc1c6c06a55df",
-    "unstyled_dialog:b5f028cd91da3566"
+    "typography:f45dc1c6c06a55df"
   ]
 }

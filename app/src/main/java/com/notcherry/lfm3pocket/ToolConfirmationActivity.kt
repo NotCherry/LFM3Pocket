@@ -75,7 +75,7 @@ class ToolConfirmationActivity : Activity() {
         val scroll = ScrollView(this)
         val panel = GradientDrawable()
         panel.setColor(StillwaterUi.CODE_BG)
-        panel.cornerRadius = dp(2).toFloat()
+        panel.cornerRadius = dp(12).toFloat()
         panel.setStroke(maxOf(1, dp(1)), border)
         details = TextView(this)
         details.id = R.id.tool_details
@@ -97,25 +97,17 @@ class ToolConfirmationActivity : Activity() {
         status.setPadding(0, dp(12), 0, dp(12))
         root.addView(status)
 
-        val buttons = LinearLayout(this)
-        buttons.orientation = LinearLayout.HORIZONTAL
         reject = Button(this)
         reject.setText(R.string.reject)
         reject.id = R.id.tool_reject
         StillwaterUi.dangerOutlined(reject)
-        StillwaterReadable.prepareWrappingControl(reject, minTouch)
 
         approve = Button(this)
         approve.setText(R.string.approve)
         approve.id = R.id.tool_approve
         StillwaterUi.primary(approve)
-        StillwaterReadable.prepareWrappingControl(approve, minTouch)
 
-        val rejectParams = LinearLayout.LayoutParams(0, -2, 1f)
-        rejectParams.rightMargin = dp(8)
-        buttons.addView(reject, rejectParams)
-        buttons.addView(approve, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(buttons)
+        StillwaterReadable.addFlexibleButtonRow(root, this, 48, reject, approve)
 
         done = Button(this)
         done.id = R.id.tool_done

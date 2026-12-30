@@ -27,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -200,6 +201,7 @@ private fun ToolCallStepRow(
         Row(
             Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .clickable { expanded = !expanded }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = space.space3, vertical = space.space2),
@@ -398,34 +400,61 @@ private fun ToolCodeSection(
     }
 }
 
+private fun reasoningPreview(reasoning: String): String {
+    val firstLine =
+        reasoning
+            .lineSequence()
+            .firstOrNull { it.isNotBlank() }
+            .orEmpty()
+            .trim()
+    if (firstLine.isEmpty()) return ""
+    return MarkdownParser
+        .plainText(MarkdownParser.parse(firstLine))
+        .replace('\n', ' ')
+        .trim()
+        .take(120)
+}
+
+@Composable
+private fun ReasoningRailBody(
+    reasoning: String,
+    streaming: Boolean,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val space = MaterialTheme.atlasSpacing
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = space.space4, end = space.space4, bottom = space.space3),
+    ) {
+        HorizontalDivider(
+            color = atlas.border,
+            thickness = 1.dp,
+            modifier = Modifier.padding(bottom = space.space2),
+        )
+        SelectionContainer {
+            MarkdownBody(
+                markdown = reasoning,
+                compact = true,
+                streaming = streaming,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
 @Composable
 fun ReasoningRail(
     reasoning: String,
     modifier: Modifier = Modifier,
     streaming: Boolean = false,
+    key: Any? = null,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    var expanded by remember { mutableStateOf(false) }
-    val preview =
-        remember(reasoning) {
-            val firstLine =
-                reasoning
-                    .lineSequence()
-                    .firstOrNull { it.isNotBlank() }
-                    .orEmpty()
-                    .trim()
-            if (firstLine.isEmpty()) {
-                ""
-            } else {
-                MarkdownParser
-                    .plainText(MarkdownParser.parse(firstLine))
-                    .replace('\n', ' ')
-                    .trim()
-                    .take(120)
-            }
-        }
+    var expanded by remember(key) { mutableStateOf(false) }
+    val preview = remember(reasoning) { reasoningPreview(reasoning) }
     Column(
         modifier
             .background(atlas.surfaceRaised, MaterialTheme.shapes.medium)
@@ -434,6 +463,7 @@ fun ReasoningRail(
         Row(
             Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .clickable { expanded = !expanded }
                 .heightIn(min = 48.dp)
                 .padding(horizontal = space.space4, vertical = space.space3),
@@ -472,25 +502,7 @@ fun ReasoningRail(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = space.space4, end = space.space4, bottom = space.space3),
-            ) {
-                HorizontalDivider(
-                    color = atlas.border,
-                    thickness = 1.dp,
-                    modifier = Modifier.padding(bottom = space.space2),
-                )
-                SelectionContainer {
-                    MarkdownBody(
-                        markdown = reasoning,
-                        compact = true,
-                        streaming = streaming,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
+            ReasoningRailBody(reasoning = reasoning, streaming = streaming)
         }
     }
 }

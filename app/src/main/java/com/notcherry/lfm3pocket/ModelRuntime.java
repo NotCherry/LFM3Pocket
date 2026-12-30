@@ -1834,12 +1834,12 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
     }
 
     private void saveTurn(ChatSession.CompletedTurn turn) {
-        if (turn.assistantText != null && !turn.assistantText.isBlank()
-                && turn.status != ChatSession.TerminalState.CANCELLED) {
+        if (turn.assistantText != null && !turn.assistantText.isBlank()) {
             lastAssistant = turn.assistantText;
             main.post(() -> { if (ui != null && ui.isUsable()) ui.onAssistantReply(lastAssistant); });
-            // Only COMPLETED replies become tool proposals. Cancelled text is inert.
-            // Document content is DOCUMENT/untrusted and must not authorize tool proposals.
+            // Partial CANCELLED replies may still be spoken, but only COMPLETED replies
+            // become tool proposals. Document content is DOCUMENT/untrusted and must not
+            // authorize tool proposals.
             if ("COMPLETED".equals(turn.status == null ? "" : turn.status.name())
                     && !turn.untrustedDocumentContext
                     && !turn.toolHandledInLoop) {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -80,7 +82,8 @@ internal fun DictationActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = atlas.surfaceRaised,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        containerColor = atlas.surfaceOverlay,
         contentColor = atlas.ink,
     ) {
         Column(
@@ -272,8 +275,8 @@ internal fun DictationActionSheet(
                             val active = fmt == selectedFormat
                             OutlinedButton(
                                 onClick = { selectedFormat = fmt },
-                                shape = MaterialTheme.shapes.small,
-                                border = BorderStroke(1.dp, if (active) atlas.accent else atlas.border),
+                                shape = MaterialTheme.shapes.medium,
+                                border = BorderStroke(1.dp, if (active) atlas.accent else atlas.borderStrong),
                                 colors = if (active) {
                                     StillwaterControls.buttonColors()
                                 } else {
@@ -404,6 +407,16 @@ internal fun DictationActionSheet(
                                 value = editedNames[speaker.speakerId] ?: speaker.displayName,
                                 onValueChange = { editedNames[speaker.speakerId] = it },
                                 singleLine = true,
+                                shape = MaterialTheme.shapes.medium,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = atlas.ink,
+                                    unfocusedTextColor = atlas.ink,
+                                    focusedBorderColor = atlas.borderStrong,
+                                    unfocusedBorderColor = atlas.borderStrong,
+                                    cursorColor = atlas.accent,
+                                    focusedContainerColor = atlas.surface,
+                                    unfocusedContainerColor = atlas.surface,
+                                ),
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
@@ -450,8 +463,8 @@ internal fun DictationActionSheet(
                                 val isSrc = sp.speakerId == mergeSourceId
                                 OutlinedButton(
                                     onClick = { mergeSourceId = sp.speakerId },
-                                    shape = MaterialTheme.shapes.small,
-                                    border = BorderStroke(1.dp, if (isSrc) atlas.accent else atlas.border),
+                                    shape = MaterialTheme.shapes.medium,
+                                    border = BorderStroke(1.dp, if (isSrc) atlas.accent else atlas.borderStrong),
                                     colors = StillwaterControls.outlinedColors(),
                                 ) {
                                     Text(
@@ -472,8 +485,8 @@ internal fun DictationActionSheet(
                                 val isDst = sp.speakerId == mergeTargetId
                                 OutlinedButton(
                                     onClick = { mergeTargetId = sp.speakerId },
-                                    shape = MaterialTheme.shapes.small,
-                                    border = BorderStroke(1.dp, if (isDst) atlas.ok else atlas.border),
+                                    shape = MaterialTheme.shapes.medium,
+                                    border = BorderStroke(1.dp, if (isDst) atlas.ok else atlas.borderStrong),
                                     colors = StillwaterControls.outlinedColors(),
                                 ) {
                                     Text(
@@ -523,6 +536,8 @@ internal fun DictationActionSheet(
                         val dstName = editedNames[mergeTargetId] ?: mergeTargetId.orEmpty()
                         AlertDialog(
                             onDismissRequest = { confirmMerge = false },
+                            modifier = Modifier.border(1.dp, atlas.borderStrong, MaterialTheme.shapes.large),
+                            shape = MaterialTheme.shapes.large,
                             containerColor = atlas.surfaceOverlay,
                             titleContentColor = atlas.ink,
                             textContentColor = atlas.inkSoft,
@@ -534,12 +549,16 @@ internal fun DictationActionSheet(
                                         confirmMerge = false
                                         onMergeSpeakers(mergeSourceId!!, mergeTargetId!!)
                                     },
+                                    shape = MaterialTheme.shapes.medium,
                                 ) {
                                     Text(stringResource(R.string.dictation_action_merge_selected), color = atlas.accent)
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { confirmMerge = false }) {
+                                TextButton(
+                                    onClick = { confirmMerge = false },
+                                    shape = MaterialTheme.shapes.medium,
+                                ) {
                                     Text(stringResource(R.string.dictation_back), color = atlas.inkSoft)
                                 }
                             },
