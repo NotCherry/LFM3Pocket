@@ -27,7 +27,7 @@ internal class LanguageSettingsSection(private val host: MainActivitySettingsHos
     }
 
     fun mount(configuration: LinearLayout, ink: Int) {
-        val section = StillwaterUi.settingsCard(
+        val section = StillwaterUi.settingsFlatSection(
             configuration,
             host.getString(R.string.language_heading),
         )

@@ -3,7 +3,13 @@ package com.notcherry.lfm3pocket
 import android.widget.Button
 import android.widget.LinearLayout
 
-/** Settings scroll section hosting the unified [ModelManagerPanel] hub and GGUF pickers. */
+/**
+ * Settings → Model screen using the **2A Pill & Hairline** standard:
+ * pure `#0E0E0C` canvas (no outer card, no nested boxes, no 2×2 button grid),
+ * one-tap download promoted to the top when no model is installed yet,
+ * flat Settings-list ledger rows for GGUF link/import actions, and a quiet
+ * bottom privacy/license footnote.
+ */
 @Suppress("LongParameterList")
 class ModelImportSettingsSection(
     private val ui: SettingsUiFactory,
@@ -26,8 +32,11 @@ class ModelImportSettingsSection(
     private var openProjectorUriButton: Button? = null
     private var modelManager: ModelManagerPanel? = null
 
-    fun mount(configuration: LinearLayout, accent: Int) {
-        val card = StillwaterUi.settingsCard(configuration, ui.getString(R.string.model_heading))
+    fun mount(configuration: LinearLayout, @Suppress("UNUSED_PARAMETER") accent: Int) {
+        val section = StillwaterUi.settingsFlatSection(configuration, ui.getString(R.string.model_heading))
+
+        // Lead directly with the borderless 2A one-tap download prompt (no scrolling past empty boxes).
+        mountRecommendedPrompt(section)
 
         val manager = ModelManagerPanel(
             ui.settingsActivity(),
@@ -38,63 +47,52 @@ class ModelImportSettingsSection(
         )
         modelManager = manager
         manager.setLibraryCallbacks(deps.libraryCallbacks)
-        card.addView(manager, LinearLayout.LayoutParams(-1, -2))
+        val managerLp = LinearLayout.LayoutParams(-1, -2)
+        managerLp.topMargin = ui.dp(12)
+        section.addView(manager, managerLp)
 
-        StillwaterUi.settingsDivider(card)
-        mountRecommendedCard(card)
+        val addHeading = StillwaterUi.settingsMutedKickerView(
+            ui.settingsActivity(),
+            ui.getString(R.string.add_gguf_heading),
+        )
+        val addLp = LinearLayout.LayoutParams(-1, -2)
+        addLp.topMargin = ui.dp(16)
+        section.addView(addHeading, addLp)
 
-        val addHeading = ui.label(ui.getString(R.string.add_gguf_heading), 12, accent)
-        addHeading.typeface = StillwaterUi.sansMedium(ui.settingsActivity())
-        addHeading.letterSpacing = 0.12f
-        StillwaterReadable.prepareWrappingLabel(addHeading)
-        card.addView(addHeading)
-
-        StillwaterUi.settingsHelp(card, ui.getString(R.string.add_gguf_help))
+        val linkTag = ui.getString(R.string.model_row_link_tag)
+        val copyTag = ui.getString(R.string.model_row_copy_tag)
 
         val openModel = ui.button(ui.getString(R.string.open_model_from_storage))
         openModelUriButton = openModel
         openModel.id = R.id.open_model_uri
-        StillwaterUi.accentOutlined(openModel)
-        openModel.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         openModel.setOnClickListener { deps.openModelUri.run() }
+        StillwaterUi.settingsLedgerRowButton(section, openModel, linkTag)
 
         val openProjector = ui.button(ui.getString(R.string.open_projector_from_storage))
         openProjectorUriButton = openProjector
         openProjector.id = R.id.open_projector_uri
-        StillwaterUi.outlined(openProjector)
-        openProjector.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         openProjector.setOnClickListener { deps.openProjectorUri.run() }
-        StillwaterReadable.addFlexibleButtonRow(
-            card,
-            ui.settingsActivity(),
-            50,
-            openModel,
-            openProjector,
-        )
+        StillwaterUi.settingsLedgerRowButton(section, openProjector, linkTag)
 
         val importModel = ui.button(ui.getString(R.string.import_model))
         modelButton = importModel
         importModel.id = R.id.import_model
-        StillwaterUi.outlined(importModel)
-        importModel.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         importModel.setOnClickListener { deps.pickModel.run() }
+        StillwaterUi.settingsLedgerRowButton(section, importModel, copyTag)
 
         val importProjector = ui.button(ui.getString(R.string.import_projector))
         mmprojButton = importProjector
         importProjector.id = R.id.import_projector
-        StillwaterUi.outlined(importProjector)
-        importProjector.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         importProjector.setOnClickListener { deps.pickMmproj.run() }
-        StillwaterReadable.addFlexibleButtonRow(
-            card,
-            ui.settingsActivity(),
-            50,
-            importModel,
-            importProjector,
+        StillwaterUi.settingsLedgerRowButton(section, importProjector, copyTag)
+
+        StillwaterUi.settingsFootnote(
+            section,
+            ui.getString(R.string.add_gguf_help),
         )
     }
 
-    private fun mountRecommendedCard(card: LinearLayout) {
+    private fun mountRecommendedPrompt(section: LinearLayout) {
         val host = androidx.compose.ui.platform.ComposeView(ui.settingsActivity()).apply {
             setContent {
                 com.notcherry.lfm3pocket.ui.theme.PocketTheme {
@@ -105,8 +103,8 @@ class ModelImportSettingsSection(
                 }
             }
         }
-        card.addView(host, LinearLayout.LayoutParams(-1, -2))
-        StillwaterUi.settingsDivider(card)
+        section.addView(host, LinearLayout.LayoutParams(-1, -2))
+        StillwaterUi.settingsDivider(section)
     }
 
     fun paintImportButtons(busy: Boolean) {
