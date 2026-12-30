@@ -627,14 +627,11 @@ public final class ChatSession {
         }
         if(text.trim().isEmpty() && submitted.isEmpty() && activeImages.isEmpty() && activeDocuments.isEmpty()) return false;
         if(!submittedImages.isEmpty()) {
-            // Keep earlier images viewable via turn chips until conversation clear, and detach
-            // unrelated carried documents unless documents were submitted in the same turn.
+            // Keep earlier images viewable via turn chips until conversation clear.
+            // Preserve activeDocuments so attaching a photo does not silently wipe document context.
             retainActiveImagePaths();
             activeImages.clear();
             activeImages.addAll(submittedImages);
-            if(submittedDocuments.isEmpty() && !activeDocuments.isEmpty()) {
-                activeDocuments.clear();
-            }
         }
         String question=text.trim().isEmpty()
                 ?voiceRecording?DEFAULT_VOICE_QUESTION:!activeDocuments.isEmpty()?"Summarize the attached documents.":"Describe this photo."
@@ -1354,9 +1351,14 @@ public final class ChatSession {
                 && groundedTurn) {
             GateResult gate=GroundedCitations.INSTANCE.gate(answer,groundedFragments);
             if(gate.getDecision()==GateDecision.NOT_FOUND) {
-                overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
-                        : "I didn't find that in your vault/PDF, so I won't guess.";
-                answer=overrideVisibleAnswer;
+                boolean replaceWithNotFound=vaultRetrieval
+                        || gate.getRejected()>0
+                        || GroundedCitations.INSTANCE.looksLikeNotFound(answer);
+                if(replaceWithNotFound) {
+                    overrideVisibleAnswer=host!=null ? host.groundedNotFoundText()
+                            : "I didn't find that in your vault/PDF, so I won't guess.";
+                    answer=overrideVisibleAnswer;
+                }
             } else if(!gate.getAnswer().equals(answer)) {
                 answer=gate.getAnswer();
                 gateRewroteAnswer=true;

@@ -49,12 +49,17 @@ data class GateResult(
 )
 
 object GroundedCitations {
-    /** Shorter quotes verify against almost anything; they prove nothing. */
+    /** Shorter quotes verify against almost anything; they prove nothing (except exact standalone codes/numbers). */
     const val MIN_QUOTE_CHARS = 12
+    const val MIN_EXACT_TOKEN_CHARS = 4
     const val MAX_CITATIONS = 5
 
     private val CITATION_LINE =
-        Regex("""^\s*(?:>\s*)?\[cite:\s*([^\]]+)]\s*["“](.+)["”]\s*$""")
+        Regex("""^\s*(?:>\s*|[-*]\s+)?\[cite:\s*([^\]]+)]\s*["“„](.+)["”]\s*[.;]?\s*$""")
+    private val NOT_FOUND_PHRASES = Regex(
+        """\b(?:could not find|couldn't find|cannot find|can't find|did not find|didn't find|not found|not mentioned|does not contain|doesn't contain|nie znalazłem|nie znalazłam|nie znaleziono|nie zawiera|brak informacji)\b""",
+        RegexOption.IGNORE_CASE,
+    )
     private val WHITESPACE = Regex("""\s+""")
     private val ELLIPSIS = Regex("""…|\.\.\.""")
     private val WORD = Regex("""[\p{L}\p{N}]+""")
@@ -93,8 +98,20 @@ object GroundedCitations {
                 total += segment.length
             }
         }
-        return ok && total >= MIN_QUOTE_CHARS
+        if (ok && total >= MIN_QUOTE_CHARS) return true
+        if (segments.size == 1) {
+            val token = segments[0]
+            if (token.length >= MIN_EXACT_TOKEN_CHARS && token.any { it.isDigit() } && !token.contains(' ')) {
+                val pattern = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(token)}(?![\\p{L}\\p{N}])")
+                return pattern.containsMatchIn(haystack)
+            }
+        }
+        return false
     }
+
+    /** True when the model explicitly reports the answer is absent from the source text. */
+    fun looksLikeNotFound(answer: String): Boolean =
+        answer.isNotBlank() && NOT_FOUND_PHRASES.containsMatchIn(answer)
 
     /** Citation lines parsed from an answer, in order, with raw labels. */
     fun parseCitations(answer: String): List<Pair<String, String>> =
@@ -169,7 +186,9 @@ object GroundedCitations {
             }
             is CitationSource.Pdf -> {
                 val name = normalize(source.fileName)
-                wanted == name || wanted.startsWith("$name p.") || wanted.startsWith("$name#")
+                wanted == name || wanted.startsWith("$name p.") || wanted.startsWith("$name p ") ||
+                    wanted.startsWith("$name, p.") || wanted.startsWith("$name, p ") ||
+                    wanted.startsWith("$name#")
             }
         }
     }

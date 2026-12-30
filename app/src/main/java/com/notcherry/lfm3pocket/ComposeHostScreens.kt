@@ -523,23 +523,23 @@ private fun StillwaterHome(
             .background(atlas.surface)
             .statusBarsPadding()
             .semantics { testTagsAsResourceId = true }
-            .padding(horizontal = space.screen, vertical = space.space5)
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = space.screen, vertical = space.space5),
     ) {
         Text(
             stringResource(R.string.home_eyebrow),
             style = type.label,
             color = atlas.inkMuted,
         )
-        Spacer(Modifier.height(space.space4))
+        Spacer(Modifier.height(space.space3))
         Text(stringResource(R.string.app_name), style = type.display, color = atlas.ink)
-        Spacer(Modifier.height(space.space4))
+        Spacer(Modifier.height(space.space3))
         Text(
             stringResource(R.string.home_tagline),
             style = type.body,
             color = atlas.inkSoft,
         )
-        Spacer(Modifier.height(space.space6))
+        Spacer(Modifier.height(space.space4))
         // Status once, in one quiet line.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -557,7 +557,7 @@ private fun StillwaterHome(
             Spacer(Modifier.width(space.space2))
             Text(statusText, style = type.bodySmall, color = atlas.inkMuted)
         }
-        Spacer(Modifier.height(space.space6))
+        Spacer(Modifier.height(space.space4))
         if (hasModel) {
             Button(
                 onClick = onOpenChat,
@@ -603,7 +603,7 @@ private fun StillwaterHome(
                 onReview = onOpenReflexes,
             )
         }
-        Spacer(Modifier.height(space.space6))
+        Spacer(Modifier.height(space.space4))
         Text(
             stringResource(R.string.recipe_heading),
             style = type.label,

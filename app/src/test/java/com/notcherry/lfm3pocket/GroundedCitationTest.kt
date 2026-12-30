@@ -133,4 +133,20 @@ class GroundedCitationTest {
         assertFalse(GroundedCitations.isRelevant("visa passport embassy", note.text))
         assertEquals(0.0, GroundedCitations.relevanceScore("", note.text), 0.0)
     }
+
+    @Test
+    fun shortExactAlphanumericTokensPolishQuotesAndBulletsVerify() {
+        val cfg = SourceFragment(CitationSource.Note("canary_doc2.md"), "SECRET_PORT=44917\nMODE=offline")
+        assertTrue(GroundedCitations.quoteVerifies("44917", cfg.text))
+        assertFalse(GroundedCitations.quoteVerifies("4491", cfg.text))
+        assertFalse(GroundedCitations.quoteVerifies("offline", cfg.text))
+
+        val answer = "Port info.\n- [cite: canary_doc2.md] „44917”."
+        val res = GroundedCitations.gate(answer, listOf(cfg))
+        assertEquals(GateDecision.ANSWER, res.decision)
+        assertEquals(1, res.verified.size)
+
+        val pdfAnswer = "Three months.\n[cite: contract.pdf, p. 3] \"The notice period is three months\""
+        assertEquals(GateDecision.ANSWER, GroundedCitations.gate(pdfAnswer, listOf(pdf)).decision)
+    }
 }

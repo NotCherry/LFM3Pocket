@@ -3,7 +3,10 @@ package com.notcherry.lfm3pocket
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,9 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -121,14 +127,22 @@ fun TextBottomNavigation(
             .semantics { testTagsAsResourceId = true },
     ) {
         HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
-        Row(Modifier.fillMaxWidth()) {
+        // ADR 0038: scroll horizontally at large font scales so tab words never split mid-word.
+        val largeFont = LocalDensity.current.fontScale >= StillwaterReadable.STACK_AT_FONT_SCALE
+        val rowModifier = if (largeFont) {
+            Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxWidth().selectableGroup()
+        }
+        Row(rowModifier) {
             NavTab.entries.forEach { tab ->
                 NavTabItem(
                     tab = tab,
                     active = tab == active,
                     packageName = packageName,
                     onSelect = { onSelect(tab) },
-                    modifier = Modifier.weight(1f),
+                    largeFont = largeFont,
+                    modifier = if (largeFont) Modifier.widthIn(min = 64.dp) else Modifier.weight(1f),
                 )
             }
         }
@@ -141,17 +155,20 @@ private fun NavTabItem(
     active: Boolean,
     packageName: String,
     onSelect: () -> Unit,
+    largeFont: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
+    val label = stringResource(tab.labelRes())
     Column(
         modifier
             .heightIn(min = 56.dp)
+            .testTag("$packageName:id/${tab.testTagSuffix()}")
+            .semantics(mergeDescendants = true) { contentDescription = label }
             .selectable(selected = active, role = Role.Tab) { onSelect() }
-            .padding(horizontal = space.space1, vertical = space.space2)
-            .testTag("$packageName:id/${tab.testTagSuffix()}"),
+            .padding(horizontal = if (largeFont) space.space3 else space.space1, vertical = space.space2),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Gold means one thing here: this is where you are. The slot is
@@ -163,14 +180,12 @@ private fun NavTabItem(
                 .background(if (active) atlas.accent else atlas.surface),
         )
         Text(
-            text = stringResource(tab.labelRes()),
-            // Tighter than bodySmall: five tabs share the width, and at
-            // fontScale 2.0 the DE label needs three short lines, not
-            // a taller bar eating the chat viewport.
+            text = label,
             style = type.bodySmall.copy(fontSize = 12.5.sp, lineHeight = 14.sp),
             color = if (active) atlas.ink else atlas.inkMuted,
             textAlign = TextAlign.Center,
-            maxLines = 3,
+            maxLines = if (largeFont) 1 else 2,
+            softWrap = !largeFont,
             modifier = Modifier.padding(top = space.space2),
         )
     }

@@ -27,5 +27,10 @@ class SettingsNavigationNormalizeTest {
     fun indexTitlesAreSentenceCase() {
         assertEquals("Web search", SettingsNavigationController.titleCase("WEB SEARCH"))
         assertEquals("Model", SettingsNavigationController.titleCase("MODEL"))
+        assertEquals("External tools & MCP", SettingsNavigationController.titleCase("EXTERNAL TOOLS & MCP"))
+        assertEquals(
+            "Zewnętrzne narzędzia i MCP",
+            SettingsNavigationController.titleCase("ZEWNĘTRZNE NARZĘDZIA I MCP"),
+        )
     }
 }

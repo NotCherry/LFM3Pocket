@@ -273,7 +273,8 @@ final class SettingsScrollHelper {
     private static String titleCase(String heading) {
         String lower = heading.toLowerCase(java.util.Locale.getDefault());
         if (lower.isEmpty()) return lower;
-        return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+        String titled = Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
+        return titled.replaceAll("(?i)\\bmcp\\b", "MCP");
     }
 
     /** Types into the real Settings search, which filters the section rows. */

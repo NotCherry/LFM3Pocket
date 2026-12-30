@@ -439,10 +439,14 @@ internal class MainActivityUiBuilder(
                     }
                 },
                 host.getString(R.string.inference_heading) to {
-                    host.getString(
-                        R.string.settings_value_context,
-                        host.inferenceSettings.contextTokens,
-                    )
+                    if (host.settingsLoaded) {
+                        host.getString(
+                            R.string.settings_value_context,
+                            host.inferenceSettings.contextTokens,
+                        )
+                    } else {
+                        host.getString(R.string.inference_settings_loading)
+                    }
                 },
                 host.getString(R.string.settings_images_heading).uppercase(java.util.Locale.getDefault()) to {
                     host.getString(
@@ -509,6 +513,7 @@ internal class MainActivityUiBuilder(
 
     @Suppress("LongMethod", "CyclomaticComplexMethod") // Verbatim control painting from MainActivity.
     fun updateControls() {
+        host.settingsNavigation?.refreshValues()
         val busyNow = host.isBusy()
         val modelLoading =
             (host.runtime != null && host.runtime.isLoading()) ||

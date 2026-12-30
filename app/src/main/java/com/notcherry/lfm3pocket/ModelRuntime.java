@@ -793,10 +793,11 @@ public final class ModelRuntime implements ModelRuntimeVoiceCallbacks.Host {
                 activeDraftLabel = "";
             }
         }
+        android.content.Context localized = AppLanguage.INSTANCE.localizedContext(app);
         String status = failure == null
                 ? (projectorSource == null || projectorSource.isEmpty()
-                    ? "Text model ready · offline"
-                    : "Model and projector loaded • offline")
+                    ? localized.getString(R.string.status_text_model_ready)
+                    : localized.getString(R.string.status_omni_model_ready))
                 : "Model error: " + failure;
         main.post(() -> {
             loading = false;

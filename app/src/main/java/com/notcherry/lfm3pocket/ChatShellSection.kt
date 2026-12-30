@@ -258,14 +258,18 @@ internal class ChatShellSection(
                         // never clip; ChatPanel gets exactly the remainder.
                         val panel = getChildAt(0)
                         val media = getChildAt(1)
-                        media.measure(
-                            widthMeasureSpec,
-                            MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.AT_MOST),
-                        )
+                        val mediaHeight = if (media.visibility == View.GONE) {
+                            0
+                        } else {
+                            media.measure(
+                                widthMeasureSpec,
+                                MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.AT_MOST),
+                            )
+                            media.measuredHeight
+                        }
                         val panelParams = panel.layoutParams as LayoutParams
                         val previousHeight = panelParams.height
-                        panelParams.height =
-                            maxOf(0, heightSize - media.measuredHeight)
+                        panelParams.height = maxOf(0, heightSize - mediaHeight)
                         super.onMeasure(
                             widthMeasureSpec,
                             MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY),
@@ -466,6 +470,11 @@ internal class ChatShellSection(
         if (imeVisible) {
             collapseAttachTray()
         }
+        val orientation = chatShellView?.resources?.configuration?.orientation
+        val compactLandscape = imeVisible &&
+            orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        topBarView?.visibility = if (compactLandscape) View.GONE else View.VISIBLE
+        topDividerView?.visibility = if (compactLandscape) View.GONE else View.VISIBLE
         mediaHostView?.visibility = if (imeVisible) View.GONE else View.VISIBLE
     }
 

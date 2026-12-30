@@ -151,28 +151,32 @@ fun ChatTurnList(
         }
     }
     AutoScrollToBottomEffect(scroll = scroll, turns = turns, autoScroll = autoScroll)
-    Box(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
-            ChatTurnListBody(
-                turns = turns,
-                packageName = packageName,
-                userMessageTag = userMessageTag,
-                assistantMessageTag = assistantMessageTag,
-                modelReady = modelReady,
-                modelLoading = modelLoading,
-                selectedModelName = selectedModelName,
-                onOpenSettings = onOpenSettings,
-                recipes = recipes,
-                onRetryInterrupted = onRetryInterrupted,
-                onOpenAttachment = onOpenAttachment,
-                speakReply = speakReply,
-            )
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
+                ChatTurnListBody(
+                    turns = turns,
+                    packageName = packageName,
+                    userMessageTag = userMessageTag,
+                    assistantMessageTag = assistantMessageTag,
+                    modelReady = modelReady,
+                    modelLoading = modelLoading,
+                    selectedModelName = selectedModelName,
+                    onOpenSettings = onOpenSettings,
+                    recipes = recipes,
+                    onRetryInterrupted = onRetryInterrupted,
+                    onOpenAttachment = onOpenAttachment,
+                    speakReply = speakReply,
+                )
+            }
         }
         if (showJumpToBottom && turns.isNotEmpty()) {
-            JumpToBottomPill(
-                onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(space.space3),
-            )
+            Box(Modifier.fillMaxWidth().padding(top = space.space1, end = space.space2)) {
+                JumpToBottomPill(
+                    onClick = { scope.launch { scroll.animateScrollTo(scroll.maxValue) } },
+                    modifier = Modifier.align(Alignment.CenterEnd),
+                )
+            }
         }
     }
 }

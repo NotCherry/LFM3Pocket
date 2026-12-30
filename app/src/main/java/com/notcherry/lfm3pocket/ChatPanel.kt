@@ -372,46 +372,50 @@ class ChatPanel @JvmOverloads constructor(
                         openSettings = openSettings,
                     )
                 }
-                ChatTurnList(
-                    turns = snapshot.turns,
-                    packageName = context.packageName,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    modelReady = modelReadyState,
-                    modelLoading = modelLoadingState,
-                    selectedModelName = selectedModelName,
-                    onOpenSettings = { openSettings.run() },
-                    recipes = RecipeListDeps(
-                        environment = recipeEnvState,
-                        onRecipe = { recipe -> onRecipe.accept(recipe) },
-                        onRepair = { repair -> onRecipeRepair.accept(repair) },
-                    ),
-                    onRetryInterrupted = { turnId -> retryInterrupted.accept(turnId) },
-                    onOpenAttachment = { ref -> openAttachment.accept(ref) },
-                    speakReply = SpeakReplyAction(
-                        visible = speakVisibleState,
-                        enabled = speakEnabledState,
-                        label = speakLabelState,
-                        onClick = { onSpeakReply.run() },
-                    ),
-                )
-                ChatPanelStrips(
-                    snapshot = snapshot,
-                    modelReadyState = modelReadyState,
-                    modelLoadingState = modelLoadingState,
-                    selectedModelName = selectedModelName,
-                    importingDocumentLabels = importingDocumentLabels,
-                    documentAttachments = documentAttachments,
-                    pendingImages = pendingImages,
-                    previewBitmaps = previewBitmaps,
-                    previewsLoaded = previewsLoaded,
-                    audioAttachment = audioAttachment,
-                    tag = ::tag,
-                    openAttachment = openAttachment,
-                    clearActiveDocuments = clearActiveDocuments,
-                    clearActiveImages = clearActiveImages,
-                )
+                // Keep strips inside the flexible upper region so landscape + IME
+                // can never push ChatComposer (input / Send / +) off-screen.
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    ChatTurnList(
+                        turns = snapshot.turns,
+                        packageName = context.packageName,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        modelReady = modelReadyState,
+                        modelLoading = modelLoadingState,
+                        selectedModelName = selectedModelName,
+                        onOpenSettings = { openSettings.run() },
+                        recipes = RecipeListDeps(
+                            environment = recipeEnvState,
+                            onRecipe = { recipe -> onRecipe.accept(recipe) },
+                            onRepair = { repair -> onRecipeRepair.accept(repair) },
+                        ),
+                        onRetryInterrupted = { turnId -> retryInterrupted.accept(turnId) },
+                        onOpenAttachment = { ref -> openAttachment.accept(ref) },
+                        speakReply = SpeakReplyAction(
+                            visible = speakVisibleState,
+                            enabled = speakEnabledState,
+                            label = speakLabelState,
+                            onClick = { onSpeakReply.run() },
+                        ),
+                    )
+                    ChatPanelStrips(
+                        snapshot = snapshot,
+                        modelReadyState = modelReadyState,
+                        modelLoadingState = modelLoadingState,
+                        selectedModelName = selectedModelName,
+                        importingDocumentLabels = importingDocumentLabels,
+                        documentAttachments = documentAttachments,
+                        pendingImages = pendingImages,
+                        previewBitmaps = previewBitmaps,
+                        previewsLoaded = previewsLoaded,
+                        audioAttachment = audioAttachment,
+                        tag = ::tag,
+                        openAttachment = openAttachment,
+                        clearActiveDocuments = clearActiveDocuments,
+                        clearActiveImages = clearActiveImages,
+                    )
+                }
                 val hasClearableContent = snapshot.turns.isNotEmpty() || input.isNotEmpty() ||
                     pendingImages.isNotEmpty() || audioAttachment != null || documentAttachments.isNotEmpty()
                 val showCompact = controls.compact && snapshot.turns.isNotEmpty()
@@ -429,7 +433,9 @@ class ChatPanel @JvmOverloads constructor(
                         liveStatus, context.packageName,
                         snapshot.traceLines, traceExpanded,
                     )
-                    Spacer(Modifier.height(space.space2))
+                    if (liveStatus.isNotBlank() || snapshot.traceLines.isNotEmpty()) {
+                        Spacer(Modifier.height(space.space2))
+                    }
                     ChatComposer(
                         state = ChatComposerState(
                             input = input,
