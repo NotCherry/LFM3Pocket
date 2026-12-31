@@ -228,12 +228,6 @@ class RuntimePolicy {
         return view(false, false)
     }
 
-    fun onVoiceThinking(): Effects {
-        checkOwner()
-        idleDeadlineMs = -1L
-        return view(false, false)
-    }
-
     fun stopRequested(nowMs: Long): Effects {
         checkOwner()
         val cancel = generating || synthesizing || playing || listening

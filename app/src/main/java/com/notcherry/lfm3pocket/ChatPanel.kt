@@ -243,18 +243,6 @@ class ChatPanel @JvmOverloads constructor(
         }
     }
 
-    fun showImageAttachment(path: String, onRemove: Runnable) {
-        showImageAttachment(path, "", onRemove)
-    }
-
-    fun showImageAttachment(path: String, caption: String, onRemove: Runnable) {
-        pendingImages = listOf(
-            ImageItem(path, "", caption.orEmpty(), onRemove) {
-                openAttachment.accept(ChatSnapshot.AttachmentRef("PHOTO", "Photo", path, "", ""))
-            },
-        )
-    }
-
     fun setImageAttachments(items: List<ImageItem>) {
         pendingImages = items.toList()
     }

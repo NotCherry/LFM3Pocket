@@ -29,7 +29,6 @@ object LfmToolGrammar {
      * backtracking and Android `libc++` regex stack exhaustion.
      */
     const val LAZY_TRIGGER_PATTERN = "(<tool_call>)"
-    const val ROOT_SYMBOL = "root"
 
     private const val PARAM_VALUE_RULE =
         "param-value ::= ( [^<] | \"<\" [^/] | \"</\" [^p] | \"</p\" [^a] | \"</pa\" [^r]" +
