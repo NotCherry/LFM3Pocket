@@ -95,9 +95,6 @@ class McpServerConfig(
     fun withCachedTools(tools: List<ToolDef>?): McpServerConfig =
         McpServerConfig(id, label, url, bearerToken, enabled, allowLanHttp, tools)
 
-    fun withEnabled(nextEnabled: Boolean): McpServerConfig =
-        McpServerConfig(id, label, url, bearerToken, nextEnabled, allowLanHttp, cachedTools)
-
     fun wireNameFor(remoteToolName: String?): String =
         "mcp.$id.${CustomShortcut.sanitizeId(remoteToolName)}"
 

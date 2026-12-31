@@ -28,8 +28,6 @@ enum class ReasoningLevel(
 
     fun wireName(): String = wire
 
-    fun nominalBudgetTokens(): Int = nominalBudget
-
     /** Prefix appended immediately after `<|im_start|>assistant\n` in the chat prompt. */
     fun promptPrefix(): String =
         when {

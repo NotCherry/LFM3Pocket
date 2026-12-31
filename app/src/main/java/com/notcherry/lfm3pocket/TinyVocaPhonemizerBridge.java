@@ -51,12 +51,6 @@ public final class TinyVocaPhonemizerBridge {
         }
     }
 
-    public static void load(File phonemizerDir) {
-        synchronized (LOAD_LOCK) {
-            loadLocked(phonemizerDir);
-        }
-    }
-
     private static boolean loadLocked(File phonemizerDir) {
         dataDir = phonemizerDir;
         if (!phonemizerDir.isDirectory()) {
