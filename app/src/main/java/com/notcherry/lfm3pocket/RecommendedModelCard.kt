@@ -6,23 +6,25 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -35,12 +37,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.notcherry.lfm3pocket.ui.theme.StillwaterControls
 import com.notcherry.lfm3pocket.ui.theme.atlasColors
@@ -63,7 +70,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Formats a byte count in GB/MB for user-facing model download cards. */
+/** Formats a byte count in GB/MB for user-facing model download prompts. */
 internal fun formatModelSize(bytes: Long): String {
     val safe = bytes.coerceAtLeast(0L)
     val gb = safe / 1_000_000_000.0
@@ -76,15 +83,9 @@ internal fun formatModelSize(bytes: Long): String {
 
 /** Starts, confirms metered network, or cancels the managed recommended LFM3 download. */
 internal object RecommendedModelStarter {
-    fun start(
-        context: Context,
-        variant: RecommendedModelVariant,
-        onNotice: (String) -> Unit,
-    ) {
+    fun start(context: Context, variant: RecommendedModelVariant, onNotice: (String) -> Unit) {
         val activity = context.findActivity()
-        if (activity is MainActivity) {
-            activity.requestNotificationPermissionForModelDownloadIfNeeded()
-        }
+        if (activity is MainActivity) activity.requestNotificationPermissionForModelDownloadIfNeeded()
         RuntimePreferences(context).setRecommendedModelVariantId(variant.id)
         RecommendedModelDownloadTask.clearTerminalState()
         val manager = ModelDownloadManager.getInstance(context)
@@ -137,9 +138,10 @@ internal object RecommendedModelStarter {
 }
 
 /**
- * One-tap recommended model download card with device-fit verdict, resume-aware
- * progress & ETA, and human-readable errors. Used in [EmptyConversationCards]
- * and [ModelImportSettingsSection].
+ * One-tap recommended model download flow using the **2A Pill & Hairline** standard
+ * (`docs/design-standards.md`): zero outer card/border, muted dot kicker + tabular meta,
+ * serif title, single full-width `CircleShape` candle pill CTA, `4dp` rounded progress bar,
+ * and quiet `TextButton`s for secondary/destructive actions.
  */
 @Composable
 fun RecommendedModelCard(
@@ -160,17 +162,11 @@ fun RecommendedModelCard(
 
     val atlas = MaterialTheme.atlasColors
     val space = MaterialTheme.atlasSpacing
-    val borderColor = when (downloadState) {
-        is RecommendedDownloadState.Downloading, is RecommendedDownloadState.Queued -> atlas.accent
-        is RecommendedDownloadState.Failed -> atlas.danger
-        else -> atlas.borderStrong
-    }
+    val embeddedInSettings = onOpenSettings == null
     Column(
         modifier
             .fillMaxWidth()
-            .background(atlas.surfaceRaised, MaterialTheme.shapes.large)
-            .border(1.dp, borderColor, MaterialTheme.shapes.large)
-            .padding(space.space4)
+            .padding(vertical = space.space2)
             .testTag("$packageName:id/recommended_model_card"),
     ) {
         CardStateBody(
@@ -191,6 +187,10 @@ fun RecommendedModelCard(
             },
             onOpenSettings = onOpenSettings,
         )
+        if (!embeddedInSettings) {
+            Spacer(Modifier.height(space.space4))
+            HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+        }
     }
 }
 
@@ -212,13 +212,7 @@ private fun CardStateBody(
         is RecommendedDownloadState.Completed -> CompletedBody(state.displayName)
         is RecommendedDownloadState.Failed -> {
             val variant = RecommendedModelManifest.byId(state.variantId) ?: RecommendedModelManifest.OMNI_Q4_K_M
-            FailedBody(
-                packageName = packageName,
-                state = state,
-                onRetry = { onDownload(variant) },
-                onDiscard = { onDiscard(variant) },
-                onOpenSettings = onOpenSettings,
-            )
+            FailedBody(packageName, state, { onDownload(variant) }, { onDiscard(variant) }, onOpenSettings)
         }
         RecommendedDownloadState.Idle -> IdleBody(packageName, fit, inlineNotice, onDownload, onOpenSettings)
     }
@@ -233,6 +227,59 @@ private fun sampleFit(context: Context): FitSnapshot {
     return FitSnapshot(DeviceFitEvaluator.evaluate(caps), caps.totalRamMb, partial)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatusHeaderRow(
+    dotColor: Color,
+    kickerText: String,
+    kickerColor: Color,
+    trailingText: String?,
+    trailingColor: Color? = null,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space.space2),
+            modifier = Modifier.padding(end = space.space2),
+        ) {
+            Box(Modifier.size(8.dp).background(dotColor, CircleShape))
+            Text(
+                text = kickerText.uppercase(Locale.getDefault()),
+                style = type.label,
+                color = kickerColor,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        if (!trailingText.isNullOrBlank()) {
+            Text(text = trailingText, style = type.mono, color = trailingColor ?: atlas.inkMuted)
+        }
+    }
+}
+
+@Composable
+private fun ChevronTextLink(label: String, onClick: () -> Unit, testTag: String) {
+    val atlas = MaterialTheme.atlasColors
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = MaterialTheme.atlasSpacing.space12)
+            .testTag(testTag),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = MaterialTheme.atlasSpacing.space1),
+        colors = StillwaterControls.textButtonColors(),
+    ) {
+        Text(label, color = atlas.inkSoft)
+        Text(" ›", color = atlas.inkMuted, modifier = Modifier.clearAndSetSemantics {})
+    }
+}
+
 @Composable
 private fun IdleBody(
     packageName: String,
@@ -244,50 +291,64 @@ private fun IdleBody(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    Text(text = stringResource(R.string.rec_model_title), style = type.title, color = atlas.ink)
-    Spacer(Modifier.height(space.space1))
-    IdleVerdictSection(fit)
+    val embeddedInSettings = onOpenSettings == null
+    IdleVerdictSection(fit, embeddedInSettings)
     if (!inlineNotice.isNullOrBlank()) {
         Spacer(Modifier.height(space.space2))
-        Text(text = inlineNotice, style = type.bodySmall, color = atlas.danger)
+        Text(inlineNotice, style = type.bodySmall, color = atlas.danger)
     }
     Spacer(Modifier.height(space.space3))
     IdleActions(packageName, fit, onDownload, onOpenSettings)
 }
 
 @Composable
-private fun IdleVerdictSection(fit: FitSnapshot?) {
+private fun IdleVerdictSection(fit: FitSnapshot?, embeddedInSettings: Boolean) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
     when (val verdict = fit?.verdict) {
-        null -> Text(text = stringResource(R.string.rec_model_checking), style = type.bodySmall, color = atlas.inkSoft)
+        null -> {
+            StatusHeaderRow(atlas.inkMuted, stringResource(R.string.rec_model_kicker_recommended), atlas.inkMuted, null)
+            Spacer(Modifier.height(space.space2))
+            Text(stringResource(R.string.rec_model_title), style = type.title, color = atlas.ink)
+            Spacer(Modifier.height(space.space1))
+            Text(stringResource(R.string.rec_model_checking), style = type.bodySmall, color = atlas.inkMuted)
+        }
         is FitVerdict.Recommended -> ReadyVariantInfo(
-            variant = verdict.variant,
-            badgeText = stringResource(R.string.rec_model_fit_ok, formatRamGb(fit.totalRamMb)),
-            badgeColor = atlas.ok,
-            detailText = if (verdict.cpuSlowWarning) stringResource(R.string.rec_model_cpu_slow_note) else null,
+            verdict.variant,
+            stringResource(R.string.rec_model_kicker_recommended),
+            atlas.ok,
+            stringResource(R.string.rec_model_fit_ok, formatRamGb(fit.totalRamMb)),
+            atlas.ok,
+            if (verdict.cpuSlowWarning) stringResource(R.string.rec_model_cpu_slow_note) else null,
+            embeddedInSettings,
         )
         is FitVerdict.TightRamFallback -> ReadyVariantInfo(
-            variant = verdict.variant,
-            badgeText = stringResource(R.string.rec_model_fit_tight_ram, formatRamGb(fit.totalRamMb)),
-            badgeColor = atlas.warn,
-            detailText = stringResource(R.string.rec_model_tight_ram_detail),
+            verdict.variant,
+            stringResource(R.string.rec_model_kicker_compact),
+            atlas.warn,
+            stringResource(R.string.rec_model_fit_tight_ram, formatRamGb(fit.totalRamMb)),
+            atlas.warn,
+            stringResource(R.string.rec_model_tight_ram_detail),
+            embeddedInSettings,
         )
         is FitVerdict.TightStorageFallback -> ReadyVariantInfo(
-            variant = verdict.variant,
-            badgeText = stringResource(R.string.rec_model_fit_tight_storage),
-            badgeColor = atlas.warn,
-            detailText = stringResource(
+            verdict.variant,
+            stringResource(R.string.rec_model_kicker_compact),
+            atlas.warn,
+            stringResource(R.string.rec_model_fit_tight_storage),
+            atlas.warn,
+            stringResource(
                 R.string.rec_model_tight_storage_detail,
                 formatModelSize(verdict.requiredBytesForPreferred),
                 formatModelSize(verdict.availableBytes),
             ),
+            embeddedInSettings,
         )
         is FitVerdict.Blocked -> BlockedVariantInfo(verdict)
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun IdleActions(
     packageName: String,
@@ -296,19 +357,12 @@ private fun IdleActions(
     onOpenSettings: (() -> Unit)?,
 ) {
     val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     val verdict = fit?.verdict
-    val targetVariant = when (verdict) {
-        is FitVerdict.Recommended -> verdict.variant
-        is FitVerdict.TightRamFallback -> verdict.variant
-        is FitVerdict.TightStorageFallback -> verdict.variant
-        else -> null
-    }
+    val targetVariant = targetVariantFor(verdict)
     val hasPartial = (fit?.partialBytes ?: 0L) > 0L
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(space.space2),
-        verticalArrangement = Arrangement.spacedBy(space.space2),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(space.space2)) {
         if (targetVariant != null) {
             val ctaRes = when {
                 hasPartial -> R.string.rec_model_cta_resume
@@ -318,103 +372,128 @@ private fun IdleActions(
             Button(
                 onClick = { onDownload(targetVariant) },
                 modifier = Modifier
+                    .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = space.space12)
                     .testTag("$packageName:id/chat_empty_download_recommended"),
-                shape = MaterialTheme.shapes.medium,
+                shape = CircleShape,
                 colors = StillwaterControls.buttonColors(),
             ) {
-                Text(stringResource(ctaRes))
+                Text(stringResource(ctaRes), style = type.body.copy(color = atlas.candleInk))
             }
         }
         if (onOpenSettings != null) {
-            OutlinedButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 42.dp)
-                    .testTag("$packageName:id/chat_empty_open_settings"),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, atlas.borderStrong),
-                colors = StillwaterControls.outlinedColors(),
-            ) {
-                Text(stringResource(R.string.chat_empty_open_settings))
+            val labelRes = if (targetVariant != null) {
+                R.string.rec_model_cta_choose_manually
+            } else {
+                R.string.chat_empty_open_settings
+            }
+            ChevronTextLink(stringResource(labelRes), onOpenSettings, "$packageName:id/chat_empty_open_settings")
+            if (targetVariant != null) {
+                HorizontalDivider(color = atlas.borderSubtle, thickness = 1.dp)
+                Text(
+                    stringResource(R.string.rec_model_privacy_note, targetVariant.licenseName),
+                    style = type.bodySmall,
+                    color = atlas.inkMuted,
+                )
             }
         }
     }
 }
 
+private fun targetVariantFor(verdict: FitVerdict?): RecommendedModelVariant? = when (verdict) {
+    is FitVerdict.Recommended -> verdict.variant
+    is FitVerdict.TightRamFallback -> verdict.variant
+    is FitVerdict.TightStorageFallback -> verdict.variant
+    else -> null
+}
+
+@Suppress("LongParameterList")
 @Composable
 private fun ReadyVariantInfo(
     variant: RecommendedModelVariant,
-    badgeText: String,
-    badgeColor: Color,
+    kickerText: String,
+    dotColor: Color,
+    fitText: String,
+    fitColor: Color,
     detailText: String?,
+    embeddedInSettings: Boolean,
 ) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
     val summaryRes = if (variant.isOmni) R.string.rec_model_summary_omni else R.string.rec_model_summary_text
-    Text(
-        text = "${variant.displayName} · ${formatModelSize(variant.totalBytes)}",
-        style = type.mono,
-        color = atlas.accent,
-    )
+    StatusHeaderRow(dotColor, kickerText, atlas.inkMuted, formatModelSize(variant.totalBytes))
+    Spacer(Modifier.height(space.space2))
+    Text(variant.displayName, style = if (embeddedInSettings) type.title else type.headline, color = atlas.ink)
     Spacer(Modifier.height(space.space1))
-    Text(text = stringResource(summaryRes), style = type.bodySmall, color = atlas.inkSoft)
+    Text(stringResource(summaryRes), style = type.bodySmall, color = atlas.inkSoft)
     Spacer(Modifier.height(space.space1))
-    Text(text = badgeText, style = type.label, color = badgeColor)
+    Text(fitText, style = type.bodySmall, color = fitColor)
     if (!detailText.isNullOrBlank()) {
         Spacer(Modifier.height(space.space1))
-        Text(text = detailText, style = type.bodySmall, color = atlas.inkSoft)
+        Text(detailText, style = type.bodySmall, color = atlas.inkMuted)
     }
-    Spacer(Modifier.height(space.space2))
-    Text(
-        text = stringResource(R.string.rec_model_privacy_note, variant.licenseName),
-        style = type.bodySmall,
-        color = atlas.inkMuted,
-    )
 }
 
 @Composable
 private fun BlockedVariantInfo(verdict: FitVerdict.Blocked) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
     val message = when (verdict.reason) {
         BlockReason.UNSUPPORTED_ARCH -> stringResource(R.string.rec_model_blocked_arch)
-        BlockReason.INSUFFICIENT_RAM -> stringResource(
-            R.string.rec_model_blocked_ram,
-            formatRamGb(verdict.totalRamMb),
-        )
+        BlockReason.INSUFFICIENT_RAM -> stringResource(R.string.rec_model_blocked_ram, formatRamGb(verdict.totalRamMb))
         BlockReason.INSUFFICIENT_STORAGE -> stringResource(
             R.string.rec_model_blocked_storage,
             formatModelSize(verdict.requiredStorageBytes),
             formatModelSize(verdict.availableStorageBytes),
         )
     }
-    Text(text = message, style = type.bodySmall, color = atlas.danger)
+    val trailing = if (verdict.reason == BlockReason.INSUFFICIENT_RAM) {
+        "${formatRamGb(verdict.totalRamMb)} GB"
+    } else {
+        null
+    }
+    StatusHeaderRow(atlas.danger, stringResource(R.string.rec_model_kicker_unavailable), atlas.danger, trailing)
+    Spacer(Modifier.height(space.space2))
+    Text(stringResource(R.string.rec_model_blocked_title), style = type.title, color = atlas.ink)
+    Spacer(Modifier.height(space.space1))
+    Text(message, style = type.bodySmall, color = atlas.inkSoft)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QueuedBody(packageName: String, displayName: String, onCancel: () -> Unit) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    Text(text = stringResource(R.string.rec_model_downloading_title), style = type.title, color = atlas.ink)
-    Spacer(Modifier.height(space.space1))
-    Text(text = displayName, style = type.mono, color = atlas.accent)
+    StatusHeaderRow(atlas.accent, stringResource(R.string.rec_model_kicker_downloading), atlas.inkSoft, null)
     Spacer(Modifier.height(space.space2))
+    Text(displayName, style = type.title, color = atlas.ink)
+    Spacer(Modifier.height(space.space3))
     LinearProgressIndicator(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(space.space1).clip(CircleShape),
         color = atlas.accent,
         trackColor = atlas.border,
     )
     Spacer(Modifier.height(space.space2))
-    Text(text = stringResource(R.string.model_download_starting), style = type.bodySmall, color = atlas.inkSoft)
-    Spacer(Modifier.height(space.space2))
-    CancelButton(packageName, onCancel)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            stringResource(R.string.model_download_starting),
+            style = type.bodySmall,
+            color = atlas.inkMuted,
+            modifier = Modifier.padding(end = space.space2),
+        )
+        CancelButton(packageName, onCancel)
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DownloadingBody(
     packageName: String,
@@ -429,29 +508,72 @@ private fun DownloadingBody(
     } else {
         0f
     }
-    val percent = (fraction * 100f).toInt()
-    val etaLabel = formatEta(state.etaSeconds)
-    Text(text = stringResource(R.string.rec_model_downloading_title), style = type.title, color = atlas.ink)
-    Spacer(Modifier.height(space.space1))
-    val stepSuffix = if (state.fileCount > 1) " (${state.fileIndex}/${state.fileCount})" else ""
-    Text(text = "${state.displayName}$stepSuffix", style = type.mono, color = atlas.accent)
+    val stepText = if (state.fileCount > 1) {
+        val stepRes = if (state.fileIndex >= 2) R.string.rec_model_step_projector else R.string.rec_model_step_model
+        stringResource(stepRes, state.fileIndex, state.fileCount)
+    } else {
+        stringResource(R.string.rec_model_downloading_title)
+    }
+    StatusHeaderRow(
+        atlas.accent,
+        stringResource(R.string.rec_model_kicker_downloading),
+        atlas.inkSoft,
+        "${(fraction * 100f).toInt()}%",
+        atlas.ink,
+    )
     Spacer(Modifier.height(space.space2))
+    Text(state.displayName, style = type.title, color = atlas.ink)
+    Spacer(Modifier.height(space.space1))
+    Text(stepText, style = type.bodySmall, color = atlas.inkMuted)
+    Spacer(Modifier.height(space.space3))
     LinearProgressIndicator(
         progress = { fraction },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(space.space1).clip(CircleShape),
         color = atlas.accent,
         trackColor = atlas.border,
     )
-    Spacer(Modifier.height(space.space1))
-    val progressLine = buildString {
-        append("$percent% · ${formatModelSize(state.downloadedBytes)} / ${formatModelSize(state.totalBytes)}")
-        if (etaLabel != null) append(" · $etaLabel")
-    }
-    Text(text = progressLine, style = type.bodySmall, color = atlas.inkSoft)
-    Spacer(Modifier.height(space.space1))
-    Text(text = stringResource(R.string.rec_model_background_note), style = type.bodySmall, color = atlas.inkMuted)
     Spacer(Modifier.height(space.space2))
-    CancelButton(packageName, onCancel)
+    DownloadingFooterMeta(packageName, state, onCancel)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DownloadingFooterMeta(
+    packageName: String,
+    state: RecommendedDownloadState.Downloading,
+    onCancel: () -> Unit,
+) {
+    val atlas = MaterialTheme.atlasColors
+    val type = MaterialTheme.atlasTypography
+    val space = MaterialTheme.atlasSpacing
+    val etaLabel = formatEta(state.etaSeconds)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            "${formatModelSize(state.downloadedBytes)} / ${formatModelSize(state.totalBytes)}",
+            style = type.mono,
+            color = atlas.inkMuted,
+            modifier = Modifier.padding(end = space.space2),
+        )
+        if (etaLabel != null) Text(etaLabel, style = type.bodySmall, color = atlas.inkMuted)
+    }
+    Spacer(Modifier.height(space.space1))
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            stringResource(R.string.rec_model_background_note),
+            style = type.bodySmall,
+            color = atlas.inkMuted,
+            modifier = Modifier.padding(end = space.space2),
+        )
+        CancelButton(packageName, onCancel)
+    }
 }
 
 @Composable
@@ -459,9 +581,11 @@ private fun CompletedBody(displayName: String) {
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    Text(text = stringResource(R.string.chat_empty_loading_model_title), style = type.title, color = atlas.ink)
+    StatusHeaderRow(atlas.accent, stringResource(R.string.loading_short), atlas.inkSoft, null)
+    Spacer(Modifier.height(space.space2))
+    Text(stringResource(R.string.chat_empty_loading_model_title), style = type.title, color = atlas.ink)
     Spacer(Modifier.height(space.space1))
-    Text(text = displayName, style = type.mono, color = atlas.ok)
+    Text(displayName, style = type.bodySmall, color = atlas.inkSoft)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -476,77 +600,78 @@ private fun FailedBody(
     val atlas = MaterialTheme.atlasColors
     val type = MaterialTheme.atlasTypography
     val space = MaterialTheme.atlasSpacing
-    val messageRes = when (state.kind) {
-        DownloadErrorKind.NO_NETWORK -> R.string.rec_model_err_no_network
-        DownloadErrorKind.INSUFFICIENT_SPACE -> R.string.rec_model_err_no_space
-        DownloadErrorKind.SHA_MISMATCH -> R.string.rec_model_err_sha_mismatch
-        DownloadErrorKind.HTTP_ERROR -> R.string.rec_model_err_server
-        DownloadErrorKind.INTERRUPTED -> R.string.rec_model_err_interrupted
-        DownloadErrorKind.UNKNOWN -> R.string.rec_model_err_unknown
-    }
-    Text(text = stringResource(R.string.rec_model_err_title), style = type.title, color = atlas.danger)
+    val saved = if (state.hasPartialFiles) stringResource(R.string.rec_model_progress_saved) else null
+    StatusHeaderRow(atlas.danger, stringResource(R.string.rec_model_kicker_paused), atlas.danger, saved)
+    Spacer(Modifier.height(space.space2))
+    Text(state.displayName, style = type.title, color = atlas.ink)
     Spacer(Modifier.height(space.space1))
-    Text(text = stringResource(messageRes), style = type.bodySmall, color = atlas.inkSoft)
+    Text(stringResource(downloadErrorMessageRes(state.kind)), style = type.bodySmall, color = atlas.inkSoft)
     Spacer(Modifier.height(space.space3))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(space.space2),
-        verticalArrangement = Arrangement.spacedBy(space.space2),
+    Button(
+        onClick = onRetry,
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .heightIn(min = space.space12)
+            .testTag("$packageName:id/chat_empty_download_retry"),
+        shape = CircleShape,
+        colors = StillwaterControls.buttonColors(),
     ) {
-        Button(
-            onClick = onRetry,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 42.dp)
-                .testTag("$packageName:id/chat_empty_download_retry"),
-            shape = MaterialTheme.shapes.medium,
-            colors = StillwaterControls.buttonColors(),
+        val labelRes = if (state.hasPartialFiles) R.string.rec_model_cta_resume else R.string.rec_model_cta_retry
+        Text(stringResource(labelRes), style = type.body.copy(color = atlas.candleInk))
+    }
+    if (state.hasPartialFiles || onOpenSettings != null) {
+        Spacer(Modifier.height(space.space1))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
-            val labelRes = if (state.hasPartialFiles) R.string.rec_model_cta_resume else R.string.rec_model_cta_retry
-            Text(stringResource(labelRes))
-        }
-        if (state.hasPartialFiles) {
-            TextButton(
-                onClick = onDiscard,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("$packageName:id/chat_empty_download_discard"),
-                colors = ButtonDefaults.textButtonColors(contentColor = atlas.danger),
-            ) {
-                Text(stringResource(R.string.rec_model_cta_discard))
+            if (state.hasPartialFiles) {
+                TextButton(
+                    onClick = onDiscard,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .heightIn(min = space.space12)
+                        .testTag("$packageName:id/chat_empty_download_discard"),
+                    contentPadding = PaddingValues(horizontal = space.space1, vertical = space.space1),
+                    colors = StillwaterControls.dangerTextColors(),
+                ) { Text(stringResource(R.string.rec_model_cta_discard)) }
             }
-        }
-        if (onOpenSettings != null) {
-            OutlinedButton(
-                onClick = onOpenSettings,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 42.dp)
-                    .testTag("$packageName:id/chat_empty_open_settings"),
-                shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, atlas.borderStrong),
-                colors = StillwaterControls.outlinedColors(),
-            ) {
-                Text(stringResource(R.string.chat_empty_open_settings))
+            if (onOpenSettings != null) {
+                ChevronTextLink(
+                    stringResource(R.string.chat_empty_open_settings),
+                    onOpenSettings,
+                    "$packageName:id/chat_empty_open_settings",
+                )
             }
         }
     }
 }
 
+private fun downloadErrorMessageRes(kind: DownloadErrorKind): Int = when (kind) {
+    DownloadErrorKind.NO_NETWORK -> R.string.rec_model_err_no_network
+    DownloadErrorKind.INSUFFICIENT_SPACE -> R.string.rec_model_err_no_space
+    DownloadErrorKind.SHA_MISMATCH -> R.string.rec_model_err_sha_mismatch
+    DownloadErrorKind.HTTP_ERROR -> R.string.rec_model_err_server
+    DownloadErrorKind.INTERRUPTED -> R.string.rec_model_err_interrupted
+    DownloadErrorKind.UNKNOWN -> R.string.rec_model_err_unknown
+}
+
 @Composable
 private fun CancelButton(packageName: String, onCancel: () -> Unit) {
-    val atlas = MaterialTheme.atlasColors
-    OutlinedButton(
+    TextButton(
         onClick = onCancel,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .heightIn(min = 42.dp)
+            .heightIn(min = MaterialTheme.atlasSpacing.space12)
             .testTag("$packageName:id/chat_empty_download_cancel"),
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, atlas.danger),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = atlas.danger),
-    ) {
-        Text(stringResource(R.string.model_download_cancel))
-    }
+        contentPadding = PaddingValues(
+            horizontal = MaterialTheme.atlasSpacing.space2,
+            vertical = MaterialTheme.atlasSpacing.space1,
+        ),
+        colors = StillwaterControls.dangerTextColors(),
+    ) { Text(stringResource(R.string.model_download_cancel)) }
 }
 
 @Composable

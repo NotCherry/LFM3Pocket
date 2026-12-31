@@ -28,7 +28,7 @@ class WorkspaceSettingsSection(
     private var statusText: TextView? = null
 
     fun mount(configuration: LinearLayout, ink: Int) {
-        val card = StillwaterUi.settingsCard(
+        val card = StillwaterSettingsLedger.flatSection(
             configuration,
             host.getString(R.string.workspace_heading),
         )
@@ -48,7 +48,7 @@ class WorkspaceSettingsSection(
 
         val clearButton = host.button(host.getString(R.string.workspace_clear_button))
         clearButton.id = R.id.settings_workspace_clear
-        StillwaterUi.dangerOutlined(clearButton)
+        StillwaterUi.dangerQuiet(clearButton)
         clearButton.setOnClickListener { clearWorkspace() }
 
         StillwaterReadable.addFlexibleButtonRow(

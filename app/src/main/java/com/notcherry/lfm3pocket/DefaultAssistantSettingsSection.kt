@@ -25,7 +25,7 @@ class DefaultAssistantSettingsSection(
     }
 
     fun mount(configuration: LinearLayout, inkMuted: Int) {
-        val card = StillwaterUi.settingsCard(
+        val card = StillwaterSettingsLedger.flatSection(
             configuration,
             ui.getString(R.string.default_assistant_heading),
         )

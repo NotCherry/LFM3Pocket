@@ -48,17 +48,30 @@ no emoji, typography and spacing do the work, one focus per screen.
 10. **Zero ad-hoc hex colors** in UI packages (ADR 0013, `check-ui-tokens.py`).
     New color needs a token in `AtlasColors` and a row in `docs/DESIGN.md`.
 
+## 2A Pill & Hairline standard (2026-12-30 refinement)
+
+Every new or refactored Settings sub-screen, onboarding prompt, and model/pack download flow uses the **2A Pill & Hairline** template — matching `Home`, `Tasks`, `History`, `About`, `Voice`, and the `Settings` index list:
+
+- **Open `#0E0E0C` canvas.** No outer `settingsCard` wrapper around full-screen Settings sub-pages, no nested card-in-card boxes, and no 2×2 bordered button grids.
+- **Muted uppercase kickers (`#8F897C`).** Section kickers (`RECOMMENDED`, `ACTIVE`, `STARTUP`, `SAVED MODELS`, `ADD FILES`) stay `inkMuted` — never gold.
+- **Flat hairline rows (`48dp+`).** Secondary items, toggles, model/projector entries, and file pickers use crisp horizontal rows (`ink` label left, `inkMuted` value + `›` chevron right) separated only by `1dp` `borderSubtle` (`#23221F`) hairlines. Secondary actions and destructive controls (`Cancel`, `Delete partial`, `Remove`) use quiet `TextButton`s — never bordered red boxes.
+- **One full-width `CircleShape` pill CTA.** When a screen has a clear single next action (e.g., `Download model`, `Resume download`, `Start a task`), render it as a borderless full-width `CircleShape` candle pill (`min 48dp` height, matching `AboutFooter` and `History`'s `New chat` pill). Never add a competing gold button or decorative glyph (`★`) on the same screen.
+- **Serif hero + tabular mono.** Product/model names in open top prompts (`Home`, `Empty Chat`, `Model`) use `type.title` (serif, `atlas.ink`); `type.mono` is reserved strictly for numeric readouts (sizes, RAM, percentages, context/thread counts, code, paths).
+- **Thin `3dp` rounded progress + human step labels.** Download progress uses a `3dp` rounded bar (`accent` on `border`), human-readable step text (`Step 1 of 2 · Language model`), and a split byte/ETA metadata line underneath.
+- **Bottom hairline footnote.** One-time network / privacy / license disclosures sit as a quiet `borderSubtle`-topped footnote (`History` footer pattern) rather than bloating the top prompt.
+
 ## Per-panel direction (2026-12-18 audit)
 
 | Panel | Direction |
 |---|---|
-| Home | A desk, not a poster: status, continue the last conversation, three starter tasks, bottom navigation. No model yet → the download card is the primary action on Home, not buried in Settings. |
+| Home | A desk, not a poster: status, continue the last conversation, three starter tasks, bottom navigation. No model yet → the **borderless 2A pill download prompt** is the primary action on Home, not a boxy card buried in Settings. |
 | Tasks / Recipes | Numbered typographic list, no icons, no chips, requirement stated in the description, no composer on this screen. |
 | Chat | Status once in one line, one-line title, quiet text actions under the answer, composer is a single pill, Send active only with text, Compact/Clear/Trace behind overflow. |
 | Approve / Reject | Human question in serif, four facts (what, where, reversible?, expires), decision resolves in place. |
 | History | Clean previews (no model syntax), grouped Today/Yesterday, swipe + undo, delete-all at the bottom with confirmation. |
 | Voice / Dictation | One recommended pack for the user's language with progress; the full catalog lives under "All models". Recording disabled states carry a reason. |
 | Settings | Search, rows of value + chevron, instant save with confirmation, file details only after entering Model. No sticky save bar over unrelated sections. |
+| Settings → Model | **2A Pill & Hairline**: no outer card, no nested boxes, no 2×2 button grid, no `★` star glyph. One-tap download sits on top when 0 models exist (serif name + full-width pill CTA); below it, flat hairline rows for `Startup`, `Saved models`, and `Add files`, plus a bottom privacy/license footnote. |
 | Reflexes | Progress toward the first candidate, the promise of consent, and a Home card when a candidate exists — not the bottom of the longest scroll in the app. |
 | About / Offline | Three statements (privacy, protected actions, Reflexes), version from build metadata, a starter-task call to action. Not a wall of text. |
 | Navigation | Constant bottom navigation, text only: Chat / Tasks / History / Voice / Settings, gold hairline on the active tab. One back-label convention. |

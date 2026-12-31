@@ -313,6 +313,22 @@ internal object StillwaterUi {
         StillwaterReadable.setTextSizeSp(button, 14.5f)
     }
 
+    /** Quiet borderless destructive text action matching Compose `dangerTextColors()`. */
+    @JvmStatic
+    @JvmName("dangerQuiet")
+    internal fun dangerQuiet(button: Button) {
+        val context = button.context
+        button.isAllCaps = false
+        button.backgroundTintList = null
+        val bg = StateListDrawable()
+        bg.addState(intArrayOf(android.R.attr.state_pressed), box(context, PRESSED_FILL, Color.TRANSPARENT))
+        bg.addState(intArrayOf(), box(context, Color.TRANSPARENT, Color.TRANSPARENT))
+        button.background = bg
+        button.setTextColor(enabledTextColors(DANGER, DISABLED))
+        button.typeface = sansMedium(context)
+        StillwaterReadable.setTextSizeSp(button, 14.5f)
+    }
+
     @JvmStatic
     @JvmName("tintStatefulIcon")
     internal fun tintStatefulIcon(button: Button) {
