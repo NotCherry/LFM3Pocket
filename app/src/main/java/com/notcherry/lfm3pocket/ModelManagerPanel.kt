@@ -184,7 +184,7 @@ class ModelManagerPanel @JvmOverloads constructor(
         Column(Modifier.fillMaxWidth()) {
             ActiveStatusHeader(state.loading, state.unloading, state.loaded, state.failed, activeIsDefault)
             Spacer(Modifier.height(space.space2))
-            Text(modelName, style = type.title, color = atlas.ink)
+            Text(stringResource(R.string.model_label, modelName), style = type.title, color = atlas.ink)
             Spacer(Modifier.height(space.space1))
             Text(stringResource(R.string.projector_label, projectorName), style = type.bodySmall, color = atlas.inkSoft)
             Spacer(Modifier.height(space.space1))
